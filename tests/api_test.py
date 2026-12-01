@@ -142,6 +142,24 @@ stale['tasks'][1]['review'] = {'status': 'complete', 'feedback': 'Logical, progr
 saved = evaluator.write('s_evalRequests', stale).get('data')
 check([s['id'] for s in saved['tasks'][0]['submissions']] == ['s-1'] and saved['tasks'][0]['review']['status'] == 'complete', 'evaluator feedback saved without losing coach work')
 
+# Evaluation tools: drafts are hidden from the coach, who can't write them; sharing reveals them.
+r = evaluator.docs('s_evalRequests')[rid]
+r['tasks'][1]['evalTools'] = {'status': 'draft', 'by': 'u-c2', 'updatedAt': '2026-11-24T13:10:00Z', 'data': {'r-safe': {'level': 'standard', 'ev': {'standard:0': True}, 'comment': 'Draft note'}}}
+check(evaluator.write('s_evalRequests', r)['status'] == 'ok', 'evaluator saves a draft of the evaluation tools')
+check('evalTools' not in coach.docs('s_evalRequests')[rid]['tasks'][1], 'coach cannot read the draft evaluation tools')
+r = coach.docs('s_evalRequests')[rid]
+r['tasks'][1]['evalTools'] = {'status': 'shared', 'data': {'r-safe': {'level': 'high'}}}
+r['messages'] = r.get('messages', []) + [{'id': 'm-2', 'by': 'u-c4', 'text': 'Thanks', 'at': '2026-11-24T13:20:00Z'}]
+coach.write('s_evalRequests', r)
+kept = admin.docs('s_evalRequests')[rid]['tasks'][1].get('evalTools', {})
+check(kept.get('status') == 'draft' and kept['data']['r-safe']['level'] == 'standard', 'coach cannot change the tools, and their save keeps the draft')
+r = evaluator.docs('s_evalRequests')[rid]
+r['tasks'][1]['evalTools'] = {**r['tasks'][1]['evalTools'], 'status': 'shared', 'sharedAt': '2026-11-24T13:30:00Z'}
+evaluator.write('s_evalRequests', r)
+seen = coach.docs('s_evalRequests')[rid]['tasks'][1].get('evalTools', {})
+check(seen.get('status') == 'shared' and seen['data']['r-safe']['level'] == 'standard', 'coach sees the tools once shared')
+check('evalTools' not in other.docs('s_evalRequests').get(rid, {'tasks': [{}, {}]})['tasks'][1], 'other members never see them')
+
 # Coach can no longer change a completed task.
 r = coach.docs('s_evalRequests')[rid]
 r['tasks'][0]['submissions'] = []

@@ -9,6 +9,12 @@ if (process.argv[4]) {
   if (!src.includes('/*@COACH_PATHWAY@*/null')) { console.error('ERR pathway placeholder not found'); process.exit(1); }
   src = src.replace('/*@COACH_PATHWAY@*/null', () => pathway);
 }
+// The evaluator tools (Appendices D-F of the Evaluation Packages) sit next to the pathway file.
+const toolsFile = process.argv[4] && require('path').join(require('path').dirname(process.argv[4]), 'eval-tools.json');
+if (toolsFile && fs.existsSync(toolsFile) && src.includes('/*@EVAL_TOOLS@*/null')) {
+  const tools = JSON.stringify(JSON.parse(fs.readFileSync(toolsFile, 'utf8')));
+  src = src.replace('/*@EVAL_TOOLS@*/null', () => tools);
+}
 const out = ts.transpileModule(src, { reportDiagnostics: true, compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.None } });
 const errs = (out.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
 errs.slice(0, 10).forEach(d => { const p = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : { line: -1 }; console.error('ERR', p.line + 1, ts.flattenDiagnosticMessageText(d.messageText, '\n')); });
