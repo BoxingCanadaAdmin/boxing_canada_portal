@@ -116,7 +116,7 @@ class BCP_Coach_Eval {
 		}
 		$p = self::program();
 		if ( $p && isset( $p['schema'] ) && (int) $p['schema'] >= (int) $def['schema'] ) {
-			return false;
+			return self::merge_defaults();
 		}
 		$out = $def['program'];
 		if ( $p ) {
@@ -154,7 +154,88 @@ class BCP_Coach_Eval {
 		$out['emailTemplates'] = $def['emailTemplates'];
 		$out['schema']         = $def['schema'];
 		BCP_Store::put( 's_programs', 'prog-coach', $out );
+		self::merge_defaults();
 		return true;
+	}
+
+	/**
+	 * Adds fields introduced after the pathway was installed (where to take each course,
+	 * provincial coaching centres, task criteria and tools, the readiness email) without
+	 * touching anything Boxing Canada has already edited.
+	 */
+	public static function merge_defaults() {
+		$def = self::pathway();
+		$p   = self::program();
+		if ( ! $def || ! $p ) {
+			return false;
+		}
+		// The interface's matching data upgrade (version 26) is done here, so a member's browser
+		// never has to save it (only administrators may change the shared data version).
+		$ver = BCP_Store::get( 'meta', 'version' );
+		if ( is_array( $ver ) && isset( $ver['v'] ) && 25 === (int) $ver['v'] ) {
+			BCP_Store::put( 'meta', 'version', array( 'v' => 26 ) );
+		}
+		$changed = false;
+		if ( empty( $p['coachingCentres'] ) && ! empty( $def['program']['coachingCentres'] ) ) {
+			$p['coachingCentres'] = $def['program']['coachingCentres'];
+			$changed              = true;
+		}
+		if ( ! isset( $p['emailTemplates'] ) || ! is_array( $p['emailTemplates'] ) ) {
+			$p['emailTemplates'] = array();
+		}
+		foreach ( (array) $def['emailTemplates'] as $k => $tpl ) {
+			if ( empty( $p['emailTemplates'][ $k ] ) ) {
+				$p['emailTemplates'][ $k ] = $tpl;
+				$changed                   = true;
+			}
+		}
+		$dl = array();
+		foreach ( $def['levels'] as $l ) {
+			$dl[ $l['id'] ] = $l;
+		}
+		foreach ( (array) $p['levels'] as $li => $l ) {
+			if ( ! isset( $l['id'], $dl[ $l['id'] ] ) ) {
+				continue;
+			}
+			$d = $dl[ $l['id'] ];
+			foreach ( array( 'reqs' => array( 'delivery', 'alsoMetBy', 'note', 'noteFr' ), 'tasks' => array( 'criteria', 'criteriaFr' ) ) as $list => $keys ) {
+				$byid = array();
+				foreach ( isset( $d[ $list ] ) ? (array) $d[ $list ] : array() as $x ) {
+					$byid[ $x['id'] ] = $x;
+				}
+				foreach ( isset( $l[ $list ] ) ? (array) $l[ $list ] : array() as $xi => $x ) {
+					if ( ! isset( $x['id'], $byid[ $x['id'] ] ) ) {
+						continue;
+					}
+					foreach ( $keys as $k ) {
+						if ( ! isset( $x[ $k ] ) && isset( $byid[ $x['id'] ][ $k ] ) ) {
+							$p['levels'][ $li ][ $list ][ $xi ][ $k ] = $byid[ $x['id'] ][ $k ];
+							$changed = true;
+						}
+					}
+					if ( 'tasks' === $list && ! empty( $byid[ $x['id'] ]['resources'] ) ) {
+						$have = array();
+						foreach ( isset( $x['resources'] ) ? (array) $x['resources'] : array() as $r ) {
+							$have[ $r['url'] ] = true;
+						}
+						$add = array();
+						foreach ( $byid[ $x['id'] ]['resources'] as $r ) {
+							if ( empty( $have[ $r['url'] ] ) ) {
+								$add[] = $r;
+							}
+						}
+						if ( $add ) {
+							$p['levels'][ $li ][ $list ][ $xi ]['resources'] = array_merge( $add, isset( $x['resources'] ) ? (array) $x['resources'] : array() );
+							$changed = true;
+						}
+					}
+				}
+			}
+		}
+		if ( $changed ) {
+			BCP_Store::put( 's_programs', 'prog-coach', $p );
+		}
+		return $changed;
 	}
 
 	/* ================================================================
@@ -912,6 +993,7 @@ class BCP_Coach_Eval {
 	public static function prepare_mail( $mail ) {
 		$kind = isset( $mail['kind'] ) ? (string) $mail['kind'] : '';
 		if ( 0 !== strpos( $kind, 'eval_' ) ) {
+			unset( $mail['html'] ); // Only evaluator emails may be HTML, and only after the check below.
 			return $mail;
 		}
 		$c   = BCP_Access::context();
@@ -922,6 +1004,7 @@ class BCP_Coach_Eval {
 		$coach = $er && isset( $users[ BCP_Store::safe_id( $er['requesterId'] ) ] ) ? $users[ BCP_Store::safe_id( $er['requesterId'] ) ] : null;
 		if ( 'eval_assigned' === $kind || ! $ok || ! $coach || ! is_email( $coach['email'] ) ) {
 			$mail['to']   = '';
+			$mail['html'] = '';
 			$mail['body'] = 'Not sent: only the assigned evaluator can email the coach of an evaluation.';
 			return $mail;
 		}
@@ -934,7 +1017,19 @@ class BCP_Coach_Eval {
 		$mail['cc'] = is_email( $s['eval_cc'] ) ? $s['eval_cc'] : '';
 		$mail['subject'] = sanitize_text_field( isset( $mail['subject'] ) ? $mail['subject'] : '' );
 		$mail['body']    = sanitize_textarea_field( isset( $mail['body'] ) ? $mail['body'] : '' );
+		$mail['html']    = isset( $mail['html'] ) && is_string( $mail['html'] ) && strlen( $mail['html'] ) < 200000 ? wp_kses( $mail['html'], self::mail_tags() ) : '';
 		return $mail;
+	}
+
+	/** The HTML allowed in evaluator emails: layout tables, text, links and inline styles. */
+	public static function mail_tags() {
+		$box = array( 'style' => true, 'align' => true, 'width' => true, 'bgcolor' => true, 'valign' => true, 'colspan' => true, 'cellpadding' => true, 'cellspacing' => true, 'border' => true, 'role' => true );
+		$t   = array();
+		foreach ( array( 'div', 'p', 'span', 'b', 'strong', 'i', 'em', 'br', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'small', 'hr' ) as $tag ) {
+			$t[ $tag ] = $box;
+		}
+		$t['a'] = array( 'href' => true, 'style' => true, 'target' => true, 'rel' => true );
+		return $t;
 	}
 
 	/* ================================================================

@@ -204,7 +204,21 @@ class BCP_REST {
 		if ( ! empty( $mail['cc'] ) && is_email( $mail['cc'] ) ) {
 			$headers[] = 'Cc: ' . $mail['cc'];
 		}
-		return wp_mail( $mail['to'], wp_strip_all_tags( isset( $mail['subject'] ) ? $mail['subject'] : 'Boxing Canada' ), isset( $mail['body'] ) ? $mail['body'] : '', $headers );
+		$subject = wp_strip_all_tags( isset( $mail['subject'] ) ? $mail['subject'] : 'Boxing Canada' );
+		$text    = isset( $mail['body'] ) ? $mail['body'] : '';
+		if ( empty( $mail['html'] ) ) {
+			return wp_mail( $mail['to'], $subject, $text, $headers );
+		}
+		// HTML email with the plain-text version alongside, for mail apps that prefer it.
+		$headers[] = 'Content-Type: text/html; charset=UTF-8';
+		$alt       = function ( $phpmailer ) use ( $text ) {
+			$phpmailer->AltBody = $text;
+		};
+		add_action( 'phpmailer_init', $alt );
+		$html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f4f4f5">' . $mail['html'] . '</body></html>';
+		$ok   = wp_mail( $mail['to'], $subject, $html, $headers );
+		remove_action( 'phpmailer_init', $alt );
+		return $ok;
 	}
 
 	public static function queue_mail( $mail ) {

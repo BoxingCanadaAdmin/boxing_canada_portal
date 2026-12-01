@@ -13,7 +13,7 @@ rm -rf "$W/site" && cp -r "$W/wp" "$W/site"
 P="$W/site/wp-content/plugins/sqlite-database-integration"
 cp -r "$W/sqlite" "$P"
 sed -e "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$P#" -e "s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" "$P/db.copy" > "$W/site/wp-content/db.php"
-ln -s "$REPO/plugin/boxing-canada-portal" "$W/site/wp-content/plugins/boxing-canada-portal"
+sh "$REPO/tests/sync-plugin.sh"
 mkdir -p "$W/site/wp-content/database"
 cat > "$W/site/wp-config.php" <<'CFG'
 <?php
