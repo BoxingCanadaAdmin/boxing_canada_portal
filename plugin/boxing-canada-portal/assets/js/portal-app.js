@@ -5900,11 +5900,24 @@ function EvaluatorView() {
         React.createElement(Section, { title: "Completed evaluations" },
             React.createElement(Table, { head: ['Coach', 'Level', 'Status', 'Tasks', 'Requested', ''], isEmpty: !done.length, empty: "None yet." }, done.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "evaluator" })))));
 }
+/* Evaluators for a request, best first: same province as the coach gets first opportunity,
+   then anyone qualified, fewest open evaluations first. Below-level evaluators go last. */
+function rankEvaluators(data, req) {
+    const prog = data.programs.find(p => p.id === req.programId);
+    const coach = getUser(data, req.requesterId) || {};
+    const rank = id => prog ? prog.levels.findIndex(l => l.id === id) : 0;
+    const load = u => (data.evalRequests || []).filter(x => x.assignedEvaluatorId === u.id && ['assigned', 'not_ready', 'in_progress'].includes(x.status)).length;
+    return data.users.filter(u => u.status === 'approved' && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId)
+        .map(u => { const lv = (u.certs || {})[req.programId]; return { u, lv, load: load(u), under: !!(lv && rank(lv) < rank(req.levelId)), local: !!coach.province && u.province === coach.province }; })
+        .sort((a, b) => (a.under - b.under) || (b.local - a.local) || (a.load - b.load) || fullName(a.u).localeCompare(fullName(b.u)));
+}
 function AssignModal({ req, onClose }) {
     const { data, update, viewer, notify } = useApp();
     const prog = data.programs.find(p => p.id === req.programId);
-    const evaluators = data.users.filter(u => u.status === 'approved' && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId);
-    const [ev, setEv] = useState(req.assignedEvaluatorId || '');
+    const ranked = rankEvaluators(data, req);
+    const evaluators = ranked.map(r => r.u);
+    const localFirst = ranked.find(r => r.local && !r.under);
+    const [ev, setEv] = useState(req.assignedEvaluatorId || (localFirst ? localFirst.u.id : ''));
     const [mode, setMode] = useState('assign');
     const [reason, setReason] = useState('');
     const [err, setErr] = useState('');
@@ -5957,20 +5970,27 @@ function AssignModal({ req, onClose }) {
             React.createElement("div", { className: "rounded-md border border-line p-3" },
                 React.createElement(LevelChecklist, { user: coach, level: level, request: req, title: "Readiness preview (the evaluator confirms it)" })),
             React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['assign', 'Assign'], ['decline', 'Decline']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setMode(k); setErr(''); }, className: cx('rounded px-3 py-1 text-xs font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
-            mode === 'assign' ? React.createElement(Field, { label: "Evaluator", required: true, hint: "In general a coach shouldn\u2019t be evaluated by the person who was their Learning Facilitator." }, evaluators.length ? React.createElement("div", { className: "space-y-1.5" }, evaluators.map(u => { const lv = (u.certs || {})[req.programId]; const load = (data.evalRequests || []).filter(x => x.assignedEvaluatorId === u.id && ['assigned', 'not_ready', 'in_progress'].includes(x.status)).length; const under = lv && rank(lv) < rank(req.levelId); return React.createElement("label", { key: u.id, className: cx('flex cursor-pointer flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ev === u.id ? 'border-rope bg-ropesoft' : 'border-line') },
-                React.createElement("input", { type: "radio", name: "ev", checked: ev === u.id, onChange: () => setEv(u.id) }),
-                React.createElement("span", { className: "font-semibold" }, fullName(u)),
-                React.createElement("span", { className: "text-xs text-muted" },
-                    u.province,
-                    ", ",
-                    lv ? levelName(data, req.programId, lv) : u.role === 'nsoadmin' ? 'Boxing Canada staff' : 'level not recorded',
-                    langOf(u) === 'fr' ? ', French' : ''),
-                React.createElement(Badge, { tone: load ? 'warn' : 'ok', className: "ml-auto" },
-                    load,
-                    " open"),
-                under && React.createElement(Badge, { tone: "bad" }, "Below requested level"),
-                u.province === coach.province && React.createElement(Badge, { tone: "info" }, "Same province"),
-                langOf(u) === langOf(coach) && langOf(u) === 'fr' && React.createElement(Badge, { tone: "info" }, "Same language")); })) : React.createElement("p", { className: "text-sm text-muted" }, "No evaluators are set up for this program. Add some under Evaluators below."))
+            mode === 'assign' ? React.createElement(Field, { label: "Evaluator", required: true, hint: "Evaluators from the coach\u2019s province are listed first and get the first opportunity. In general a coach shouldn\u2019t be evaluated by the person who was their Learning Facilitator." }, evaluators.length ? React.createElement("div", { className: "space-y-1.5" },
+                !localFirst && React.createElement(Banner, { tone: "warn" },
+                    "No evaluator from ",
+                    PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province || 'the coach’s province',
+                    " is set up for this level. Choose one from another province."),
+                ranked.map(({ u, lv, load, under, local }, i) => { const head = i === 0 || ranked[i - 1].local !== local || ranked[i - 1].under !== under; return React.createElement(React.Fragment, { key: u.id },
+                    head && React.createElement("div", { className: "pt-1 text-xs font-semibold uppercase tracking-wide text-muted" }, under ? 'Below the requested level' : local ? `From ${PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province}: first opportunity` : 'Other provinces'),
+                    React.createElement("label", { className: cx('flex cursor-pointer flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ev === u.id ? 'border-rope bg-ropesoft' : local && !under ? 'border-ok' : 'border-line') },
+                        React.createElement("input", { type: "radio", name: "ev", checked: ev === u.id, onChange: () => setEv(u.id) }),
+                        React.createElement("span", { className: "font-semibold" }, fullName(u)),
+                        React.createElement("span", { className: "text-xs text-muted" },
+                            u.province,
+                            ", ",
+                            lv ? levelName(data, req.programId, lv) : u.role === 'nsoadmin' ? 'Boxing Canada staff' : 'level not recorded',
+                            langOf(u) === 'fr' ? ', French' : ''),
+                        React.createElement(Badge, { tone: load ? 'warn' : 'ok', className: "ml-auto" },
+                            load,
+                            " open"),
+                        under && React.createElement(Badge, { tone: "bad" }, "Below requested level"),
+                        local && React.createElement(Badge, { tone: "ok" }, "Same province"),
+                        langOf(u) === langOf(coach) && langOf(u) === 'fr' && React.createElement(Badge, { tone: "info" }, "Same language"))); })) : React.createElement("p", { className: "text-sm text-muted" }, "No evaluators are set up for this program. Add some under Evaluators below."))
                 : React.createElement(Field, { label: "Reason shared with the coach", required: true, hint: "Refund the order in Square: the portal doesn\u2019t process refunds." },
                     React.createElement("textarea", { rows: 3, className: "field", value: reason, onChange: e => setReason(e.target.value) }))));
 }
@@ -6513,7 +6533,11 @@ function EvalAdminView({ kind = 'coach' }) {
                     r.payment ? money(r.payment.amount) : '—',
                     React.createElement("div", { className: "text-muted" }, r.payment && r.payment.transactionId)),
                 React.createElement(Td, { className: "whitespace-nowrap" }, fmtStamp(r.createdAt)),
-                React.createElement(Td, { className: "text-right" }, ro ? React.createElement(Badge, { tone: "warn" }, "Awaiting Boxing Canada") : React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setReview(r) }, "Assign evaluator"))); }))),
+                React.createElement(Td, { className: "text-right" },
+                    ro ? React.createElement(Badge, { tone: "warn" }, "Awaiting Boxing Canada") : React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setReview(r) }, "Assign evaluator"),
+                    !ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return React.createElement("div", { className: "mt-1 text-xs text-muted" }, loc.length ? React.createElement(React.Fragment, null,
+                        "Same province: ",
+                        React.createElement("span", { className: "font-semibold text-ink" }, loc.map(x => fullName(x.u)).join(', '))) : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`); })())); }))),
         !ro && locker.length > 0 && React.createElement(Section, { title: "Certified: enter in The Locker", sub: "Evaluations certified in the portal that aren\u2019t marked as entered in The Locker yet. Create the evaluation event in The Locker, then mark it here.", actions: React.createElement(Badge, { tone: "warn" }, locker.length) },
             React.createElement(Table, { head: ['Coach', 'NCCP #', 'Level', 'Certified', 'Evaluator', ''] }, locker.map(r => { const c = getUser(data, r.requesterId); return React.createElement("tr", { key: r.id },
                 React.createElement(Td, { className: "font-semibold" }, fullName(c)),

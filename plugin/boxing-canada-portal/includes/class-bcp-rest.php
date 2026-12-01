@@ -209,14 +209,14 @@ class BCP_REST {
 
 	public static function queue_mail( $mail ) {
 		$mail['id'] = 'mail-' . strtolower( wp_generate_password( 8, false ) );
-		$mail['at'] = gmdate( 'Y-m-d\TH:i:s' );
+		$mail['at'] = gmdate( 'Y-m-d\TH:i:s\Z' );
 		BCP_Store::put( 's_outbox', $mail['id'], $mail );
 		self::send_mail( $mail );
 	}
 
 	public static function notify( $to, $text, $tab ) {
 		$id = 'nt-' . strtolower( wp_generate_password( 8, false ) );
-		BCP_Store::put( 's_notifications', $id, array( 'id' => $id, 'to' => $to, 'text' => $text, 'tab' => $tab, 'at' => gmdate( 'Y-m-d\TH:i:s' ), 'readBy' => array(), '_o' => -time() ) );
+		BCP_Store::put( 's_notifications', $id, array( 'id' => $id, 'to' => $to, 'text' => $text, 'tab' => $tab, 'at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'readBy' => array(), '_o' => -time() ) );
 	}
 
 	/* ------------------------------------------------------------------ Sign-in */
@@ -318,7 +318,7 @@ class BCP_REST {
 			'club'             => $coach && isset( $coach['club'] ) ? $coach['club'] : '',
 			'certs'            => (object) array(),
 			'evaluatorPrograms' => array(),
-			'createdAt'        => gmdate( 'Y-m-d\TH:i:s' ),
+			'createdAt'        => gmdate( 'Y-m-d\TH:i:s\Z' ),
 			'_o'               => count( BCP_Store::all( 's_users' ) ),
 		);
 		if ( 'medical' === $p['role'] ) {
@@ -332,7 +332,7 @@ class BCP_REST {
 		}
 		if ( $coach && 'boxer' === $p['role'] ) {
 			$rid = 'rel-' . strtolower( wp_generate_password( 8, false ) );
-			$now = gmdate( 'Y-m-d\TH:i:s' );
+			$now = gmdate( 'Y-m-d\TH:i:s\Z' );
 			BCP_Store::put( 's_coachRequests', $rid, array( 'id' => $rid, 'boxerId' => $id, 'coachId' => $coach['id'], 'type' => 'start', 'status' => 'pending_coach', 'requestedBy' => $id, 'otherCoaches' => array(), 'at' => $now, 'pendingCoachAt' => $now, 'note' => 'Requested when creating my account.', 'history' => array( array( 'at' => $now, 'by' => $id, 'text' => 'Requested' ) ), '_o' => -time() ) );
 		}
 		$name = $doc['firstName'] . ' ' . $doc['lastName'];
@@ -383,8 +383,8 @@ class BCP_REST {
 			return self::err( 'bcp_wp', $wp->get_error_message() );
 		}
 		$u['status']              = 'approved';
-		$u['activatedAt']         = gmdate( 'Y-m-d\TH:i:s' );
-		$u['activation']['usedAt'] = gmdate( 'Y-m-d\TH:i:s' );
+		$u['activatedAt']         = gmdate( 'Y-m-d\TH:i:s\Z' );
+		$u['activation']['usedAt'] = gmdate( 'Y-m-d\TH:i:s\Z' );
 		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
 		foreach ( BCP_Store::all( 's_interests' ) as $iid => $i ) {
 			if ( isset( $i['email'] ) && strtolower( $i['email'] ) === strtolower( $u['email'] ) ) {

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.2.7
+Stable tag: 0.2.8
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.2.8 =
+* Assigning an evaluator: evaluators from the coach's province come first and are pre-selected; the waiting list names them.
+* Times written by the server are marked as UTC, so they show in local time.
+* Developer copies (a linked git checkout) are never self-updated.
 
 = 0.2.7 =
 * Members' menu: other plugins on the same website can add a section for a member (filter `bcp_member_links`), shown as a link in the section menu. The Boxing Canada Tournament App uses it to show "Judging practice" (French: "Pratique du jugement") to officials only.
