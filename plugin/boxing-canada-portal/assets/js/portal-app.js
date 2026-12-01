@@ -5219,6 +5219,31 @@ async function uploadEvalFile(file, requestId) {
 const fileHref = s => s.dataUrl || (WP ? `${WP.rest}files/${s.fileId}?_wpnonce=${WP.nonce}` : '#');
 const isUrl = s => /^https?:\/\/\S+\.\S+/i.test(String(s || '').trim());
 const linkLabel = u => { const s = String(u); return /youtu\.?be/i.test(s) ? 'YouTube' : /drive\.google|docs\.google/i.test(s) ? 'Google Drive' : /vimeo/i.test(s) ? 'Vimeo' : /dropbox/i.test(s) ? 'Dropbox' : /onedrive|sharepoint/i.test(s) ? 'OneDrive' : 'Link'; };
+/* Video links that can play inside the portal: YouTube, Vimeo and Google Drive. */
+function embedUrl(u) {
+    let m;
+    const s = String(u || '');
+    if ((m = s.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,})/i)))
+        return `https://www.youtube-nocookie.com/embed/${m[1]}`;
+    if ((m = s.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/i)))
+        return `https://player.vimeo.com/video/${m[1]}${m[2] ? `?h=${m[2]}` : ''}`;
+    if ((m = s.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]{10,})/i)))
+        return `https://drive.google.com/file/d/${m[1]}/preview`;
+    return null;
+}
+const canWatch = s => s && (s.kind === 'link' ? !!embedUrl(s.url) : /^video\//.test(s.mime || ''));
+function VideoViewer({ sub, onClose }) {
+    const src = sub.kind === 'link' ? embedUrl(sub.url) : null;
+    return React.createElement("div", { className: "mx-auto w-full max-w-3xl rounded-md border border-line bg-ink p-1" },
+        React.createElement("div", { className: "relative w-full overflow-hidden rounded", style: { paddingTop: '56.25%' } }, src ? React.createElement("iframe", { title: sub.label || 'Video', src: src, className: "absolute inset-0 h-full w-full", allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowFullScreen: true, referrerPolicy: "strict-origin-when-cross-origin" })
+            : React.createElement("video", { className: "absolute inset-0 h-full w-full", src: fileHref(sub), controls: true, preload: "metadata" })),
+        React.createElement("div", { className: "flex flex-wrap items-center gap-2 px-1 pt-1 text-xs text-white" },
+            React.createElement("span", { className: "min-w-0 flex-1 truncate" }, sub.label || sub.name || sub.url),
+            sub.kind === 'link' && React.createElement("a", { className: "underline", href: sub.url, target: "_blank", rel: "noopener noreferrer nofollow" }, "Open in a new tab \u2197"),
+            onClose && React.createElement("button", { type: "button", className: "underline", onClick: onClose }, "Close")),
+        sub.kind === 'link' && /drive\.google/i.test(sub.url) && React.createElement("p", { className: "px-1 pb-1 text-[11px] text-white/80" }, "Google Drive videos play here only if the file is shared as \u201CAnyone with the link\u201D."));
+}
+const openTask = id => window.dispatchEvent(new CustomEvent('bcp-open-task', { detail: id }));
 function Thread({ items, onAdd, placeholder, emptyText }) {
     const { data, viewer } = useApp();
     const [txt, setTxt] = useState('');
@@ -5464,6 +5489,82 @@ function TimeGridTool({ def, value, onChange, readOnly, lang }) {
                 String(t.tot * 10 % 60).padStart(2, '0'))));
 }
 const TOOL_EDITORS = { rubric: RubricTool, checklist: ChecklistTool, tally: TallyTool, timegrid: TimeGridTool };
+/* One row per task: what the coach has sent in, when, and where the review stands. */
+function SubmissionsOverview({ req, tasks, canEval }) {
+    const { data } = useApp();
+    const [watch, setWatch] = useState(null);
+    const coach = getUser(data, req.requesterId) || {};
+    const all = tasks.flatMap(t => (t.submissions || []).map(s => ({ ...s, task: t })));
+    const w = watch && all.find(s => s.id === watch);
+    return React.createElement("section", { className: "rounded-lg border border-line bg-surface", "aria-label": "What\u2019s been sent in" },
+        React.createElement("div", { className: "flex flex-wrap items-center gap-2 border-b border-line px-4 py-2" },
+            React.createElement("h4", { className: "font-display text-lg font-bold" }, "What\u2019s been sent in"),
+            React.createElement("span", { className: "text-xs text-muted" }, canEval ? `Everything ${coach.firstName || 'the coach'} has sent, task by task.` : 'Everything you’ve sent, task by task.')),
+        React.createElement("div", { className: "overflow-x-auto" },
+            React.createElement("table", { className: "w-full text-sm" },
+                React.createElement("thead", null,
+                    React.createElement("tr", { className: "bg-sunk text-left text-xs text-muted" },
+                        React.createElement("th", { className: "px-3 py-1.5" }, "Task"),
+                        React.createElement("th", { className: "px-3 py-1.5" }, "Sent in"),
+                        React.createElement("th", { className: "px-3 py-1.5" }, "Status"),
+                        canEval && React.createElement("th", { className: "px-3 py-1.5" }, "Evaluation tools"),
+                        React.createElement("th", null))),
+                React.createElement("tbody", { className: "divide-y divide-line" }, tasks.map(t => {
+                    const st = taskState(t);
+                    const subs = t.submissions || [];
+                    const form = t.form && formFilled(t.form, t.answer);
+                    const text = t.answer && t.answer.text;
+                    const pr = t.request && t.request.text && !(t.submittedAt && t.submittedAt > t.request.at);
+                    const defs = toolDefs(t);
+                    const et = t.evalTools;
+                    const nTools = defs.filter(dd => toolFilled(dd, ((et && et.data) || {})[dd.id])).length;
+                    return React.createElement("tr", { key: t.id, className: st === 'submitted' ? 'bg-warnsoft' : '' },
+                        React.createElement("td", { className: "px-3 py-2 align-top" },
+                            React.createElement("span", { className: "mr-1 rounded bg-rope px-1.5 py-0.5 text-xs font-bold text-white" }, t.step),
+                            React.createElement("span", { className: "font-semibold" }, tr(t, 'title')),
+                            t.assignment && React.createElement("div", { className: "text-xs text-muted" },
+                                "Assigned: ",
+                                t.assignment)),
+                        React.createElement("td", { className: "px-3 py-2 align-top" },
+                            subs.length || form || text ? React.createElement("ul", { className: "space-y-1" },
+                                subs.map(s => React.createElement("li", { key: s.id, className: "flex flex-wrap items-center gap-1.5" },
+                                    React.createElement(Badge, { tone: "info" }, s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)),
+                                    s.kind === 'file' ? React.createElement("a", { className: "text-rope underline", href: fileHref(s), target: "_blank", rel: "noopener noreferrer" }, s.name) : React.createElement("a", { className: "break-all text-rope underline", href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" }, s.label || s.url),
+                                    canWatch(s) && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => setWatch(watch === s.id ? null : s.id) }, watch === s.id ? 'hide' : '▶ watch'),
+                                    React.createElement("span", { className: "text-xs text-muted" }, fmtStamp(s.at)))),
+                                form && React.createElement("li", null,
+                                    React.createElement(Badge, { tone: "neutral" }, "Online form filled in")),
+                                text && React.createElement("li", null,
+                                    React.createElement(Badge, { tone: "neutral" }, "Written answer")))
+                                : React.createElement("span", { className: "text-muted" }, "Nothing yet"),
+                            pr && React.createElement("div", { className: "mt-1 text-xs font-semibold text-rope" },
+                                "Requested ",
+                                fmtDate(t.request.at.slice(0, 10)),
+                                ": ",
+                                t.request.text.slice(0, 80),
+                                t.request.text.length > 80 ? '…' : '')),
+                        React.createElement("td", { className: "px-3 py-2 align-top" },
+                            React.createElement(Badge, { tone: TASK_STATUS[st].tone }, TASK_STATUS[st].label),
+                            t.submittedAt && React.createElement("div", { className: "text-xs text-muted" },
+                                "Submitted ",
+                                fmtStamp(t.submittedAt))),
+                        canEval && React.createElement("td", { className: "px-3 py-2 align-top text-xs" }, defs.length ? (et && et.status === 'shared' ? React.createElement(Badge, { tone: "ok" }, "\u2713 Shared") : nTools ? React.createElement(Badge, { tone: "info" },
+                            "Draft: ",
+                            nTools,
+                            " of ",
+                            defs.length) : React.createElement("span", { className: "text-muted" }, "Not started")) : '—'),
+                        React.createElement("td", { className: "px-3 py-2 text-right align-top" },
+                            React.createElement(Btn, { size: "xs", variant: canEval && st === 'submitted' ? 'primary' : 'secondary', onClick: () => openTask(t.id) }, canEval && st === 'submitted' ? 'Review' : 'Open')));
+                })))),
+        w && React.createElement("div", { className: "border-t border-line p-3" },
+            React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" },
+                "Task ",
+                w.task.step,
+                ": ",
+                tr(w.task, 'title')),
+            React.createElement(VideoViewer, { sub: w, onClose: () => setWatch(null) })),
+        !all.length && React.createElement("p", { className: "border-t border-line px-4 py-2 text-xs text-muted" }, canEval ? 'The coach adds video links (YouTube unlisted, Google Drive, Vimeo), photos or PDFs on each task, then submits it for review.' : 'On each task below, add your video link (YouTube unlisted, Google Drive or Vimeo), a photo or a PDF, then submit the task for review.'));
+}
 /* On each task: the evaluator's tools, or (for the coach) the completed and shared ones. */
 function EvalToolsPanel({ req, task, canEval, canCoach }) {
     const { data, update, viewer, notify } = useApp();
@@ -5586,8 +5687,18 @@ function TaskCard({ req, task, canCoach, canEval }) {
     const [emailCoach, setEmailCoach] = useState(true);
     useEffect(() => { if (!dirty)
         setAnswer(task.answer); }, [task.answer]);
+    const [watch, setWatch] = useState(null);
+    const [reqOpen, setReqOpen] = useState(false);
+    const [reqText, setReqText] = useState('');
+    const [reqEmail, setReqEmail] = useState(true);
+    const cardRef = useRef(null);
+    useEffect(() => { const h = e => { if (e.detail === task.id) {
+        setOpen(true);
+        setTimeout(() => cardRef.current && cardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    } }; window.addEventListener('bcp-open-task', h); return () => window.removeEventListener('bcp-open-task', h); }, [task.id]);
     const coach = getUser(data, req.requesterId);
     const lvl = levelName(data, req.programId, req.levelId);
+    const pendingReq = task.request && task.request.text && !(task.submittedAt && task.submittedAt > task.request.at) ? task.request : null;
     const mutTask = (fn, after) => update(d => { const x = d.evalRequests.find(y => y.id === req.id); const t = x.tasks.find(y => y.id === task.id); fn(t, x, d); if (after)
         after(x, d); });
     const addSub = s => mutTask(t => { t.submissions = [...(t.submissions || []), { id: uid('s'), by: viewer.id, at: nowIso(), ...s }]; });
@@ -5636,13 +5747,32 @@ function TaskCard({ req, task, canCoach, canEval }) {
     };
     const saveAsg = () => { mutTask(t => { t.assignment = asg.trim(); }, (x, d) => notifyUsers(d, x.requesterId, `Your evaluator updated the assignment for task ${task.step}: ${asg.trim()}.`, 'EVALS', { evalId: x.id })); setAsgEdit(false); };
     const addComment = txt => mutTask(t => { t.comments = [...(t.comments || []), { id: uid('c'), by: viewer.id, at: nowIso(), text: txt }]; }, (x, d) => notifyUsers(d, viewer.id === x.requesterId ? x.assignedEvaluatorId : x.requesterId, `${fullName(viewer)} commented on task ${task.step}: “${txt.slice(0, 80)}”`, viewer.id === x.requesterId ? 'EVALUATOR' : 'EVALS', { evalId: x.id }));
+    const sendRequest = () => {
+        const text = reqText.trim();
+        if (!text) {
+            setErr('Say what you need the coach to send.');
+            return;
+        }
+        setErr('');
+        mutTask(t => { t.request = { text, at: nowIso(), by: viewer.id, history: [...((t.request && t.request.history) || []), ...(t.request && t.request.text ? [{ text: t.request.text, at: t.request.at, by: t.request.by }] : [])] }; }, (x, d) => {
+            notifyUsers(d, x.requesterId, `Your evaluator asked for material on task ${task.step}: “${text.slice(0, 90)}”`, 'EVALS', { evalId: x.id });
+            if (reqEmail) {
+                const lang = langOf(coach);
+                queueEvalMail(d, x, 'eval_request', `${lvName(levelOf(d, x.programId, x.levelId), lang)}: ${isFr(lang) ? 'demande pour la tâche' : 'request for task'} ${task.step}`, `${coach.firstName},\n\n${isFr(lang) ? 'Pour la tâche' : 'For task'} ${task.step} (${tr(task, 'title', lang)}), ${isFr(lang) ? 'pourriez-vous m’envoyer' : 'please send me'}:\n\n${text}\n\n${isFr(lang) ? 'Ajoutez-le à la tâche dans le portail (lien vidéo YouTube non répertorié ou Google Drive, photo ou PDF), puis soumettez la tâche' : 'Add it to the task in the portal (an unlisted YouTube or Google Drive video link, a photo or a PDF), then submit the task'}: ${evalPortalUrl()}\n\n${fullName(viewer)}`, viewer.id);
+            }
+        });
+        setReqOpen(false);
+        setReqText('');
+        notify(`Request sent to ${coach.firstName} for task ${task.step}.`);
+    };
     const subs = task.submissions || [];
     const submits = task.submit || ['link', 'file', 'text'];
-    return React.createElement("article", { className: cx('rounded-lg border-2 bg-surface', done ? 'border-ok' : st === 'needs_work' ? 'border-maple' : st === 'submitted' ? 'border-warn' : 'border-line') },
+    return React.createElement("article", { id: `task-${task.id}`, ref: cardRef, className: cx('scroll-mt-24 rounded-lg border-2 bg-surface', done ? 'border-ok' : st === 'needs_work' ? 'border-maple' : st === 'submitted' ? 'border-warn' : pendingReq ? 'border-rope' : 'border-line') },
         React.createElement("button", { type: "button", onClick: () => setOpen(o => !o), "aria-expanded": open, className: "flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left" },
             React.createElement("span", { className: "rounded bg-rope px-2 py-0.5 font-display text-sm font-bold text-white" }, task.step),
             React.createElement("span", { className: "min-w-0 flex-1 font-display text-lg font-bold leading-tight" }, tr(task, 'title')),
             task.inPerson && React.createElement(Badge, { tone: "neutral" }, "In person"),
+            pendingReq && !done && React.createElement(Badge, { tone: "info" }, "Material requested"),
             React.createElement(Badge, { tone: TASK_STATUS[st].tone }, TASK_STATUS[st].label),
             React.createElement("span", { className: "text-xs text-muted", "aria-hidden": "true" }, open ? '▲' : '▼')),
         open && React.createElement("div", { className: "space-y-3 border-t border-line px-4 pb-4 pt-3" },
@@ -5660,6 +5790,27 @@ function TaskCard({ req, task, canCoach, canEval }) {
                     (task.resources || []).length > 0 && React.createElement("div", { className: "mt-1 flex flex-wrap gap-1.5" }, task.resources.map(r => React.createElement("a", { key: r.url + r.label, href: r.url, target: "_blank", rel: "noopener noreferrer", className: "rounded-full border border-rope px-2 py-0.5 text-xs font-semibold text-rope hover:bg-ropesoft" },
                         "\u2197 ",
                         tr(r, 'label')))))),
+            pendingReq && !done && React.createElement("div", { className: "rounded-md border-2 border-rope bg-ropesoft px-3 py-2 text-sm" },
+                React.createElement("div", { className: "text-xs font-semibold text-muted" },
+                    canCoach ? 'Your evaluator asked you to send' : `You asked ${coach ? coach.firstName : 'the coach'} to send`,
+                    " \u00B7 ",
+                    fmtStamp(pendingReq.at)),
+                React.createElement("p", { className: "whitespace-pre-wrap font-semibold" }, pendingReq.text),
+                canCoach && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Add it below (a video link, a photo or a PDF), then submit the task.")),
+            canEval && !done && req.status === 'in_progress' && (reqOpen ? React.createElement("div", { className: "space-y-2 rounded-md border border-rope p-3" },
+                React.createElement(Field, { label: `What should ${coach ? coach.firstName : 'the coach'} send for task ${task.step}?` },
+                    React.createElement("textarea", { rows: 2, className: "field", autoFocus: true, value: reqText, onChange: e => setReqText(e.target.value), placeholder: "For example: a 10 to 12 minute video of you leading the warm-up, with your written plan visible at the start." })),
+                React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2" },
+                    React.createElement("label", { className: "mr-auto flex items-center gap-2 text-xs font-semibold text-muted" },
+                        React.createElement("input", { type: "checkbox", checked: reqEmail, onChange: e => setReqEmail(e.target.checked) }),
+                        "Also email ",
+                        coach ? coach.firstName : 'the coach'),
+                    React.createElement(Btn, { size: "sm", onClick: () => setReqOpen(false) }, "Cancel"),
+                    React.createElement(Btn, { size: "sm", variant: "primary", onClick: sendRequest }, "Send request")))
+                : React.createElement("div", { className: "text-right" },
+                    React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setReqOpen(true) },
+                        "\u2709 Request material for ",
+                        task.step))),
             (task.assignable || task.assignment) && React.createElement("div", { className: "rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm" },
                 React.createElement("span", { className: "text-xs font-semibold text-muted" }, "Assigned by your evaluator: "),
                 asgEdit ? React.createElement("span", { className: "inline-flex flex-wrap items-center gap-1" },
@@ -5682,6 +5833,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
                         s.kind === 'file' ? React.createElement("a", { className: "font-semibold text-rope underline", href: fileHref(s), target: "_blank", rel: "noopener noreferrer", download: s.dataUrl ? s.name : undefined }, s.name) : React.createElement("a", { className: "break-all font-semibold text-rope underline", href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" }, s.label || s.url),
                         s.size ? React.createElement("span", { className: "text-xs text-muted" }, fmtSize(s.size)) : null,
                         React.createElement("span", { className: "text-xs text-muted" }, fmtStamp(s.at)),
+                        canWatch(s) && React.createElement(Btn, { size: "xs", variant: watch === s.id ? 'primary' : 'rope', onClick: () => setWatch(watch === s.id ? null : s.id) }, watch === s.id ? 'Hide video' : '▶ Watch here'),
                         editable && s.by === viewer.id && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => removeSub(s) }, "Remove")))) : !editable && !(task.form && formFilled(task.form, task.answer)) && !(task.answer && task.answer.text) ? React.createElement("p", { className: "text-sm text-muted" }, "Nothing submitted yet.") : null,
                     task.form && (editable || formFilled(task.form, task.answer)) && React.createElement("div", null,
                         React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" },
@@ -5729,6 +5881,8 @@ function TaskCard({ req, task, canCoach, canEval }) {
                         fmtStamp(task.review.at))) : React.createElement("p", { className: "text-sm text-muted" }, "No feedback yet."),
                 canEval && done && req.status === 'in_progress' && React.createElement("div", { className: "mt-2 text-right" },
                     React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => mutTask(t => { t.review = { ...t.review, status: 'needs_work' }; }) }, "Reopen this task"))) : null,
+            watch && subs.find(s => s.id === watch) && React.createElement("div", { className: "lg:sticky lg:top-24 lg:z-10" },
+                React.createElement(VideoViewer, { sub: subs.find(s => s.id === watch), onClose: () => setWatch(null) })),
             React.createElement(EvalToolsPanel, { req: req, task: task, canEval: canEval, canCoach: canCoach }),
             React.createElement("div", null,
                 React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Questions and comments on this task"),
@@ -6406,6 +6560,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
             React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                 React.createElement("h3", { className: "font-display text-xl font-bold" }, "Evaluation tasks"),
                 canEval && req.status === 'in_progress' && React.createElement(Btn, { variant: allDone ? 'ok' : 'secondary', onClick: () => setMail('outcome') }, allDone ? '✓ Record outcome & send feedback' : 'Send overall feedback')),
+            React.createElement(SubmissionsOverview, { req: req, tasks: tasks, canEval: canEval }),
             tasks.map(tk => React.createElement(TaskCard, { key: tk.id, req: req, task: tk, canCoach: canCoach, canEval: canEval }))),
         (isCoach || canEval || req.messages && req.messages.length) && req.status !== 'paid' ? React.createElement(Section, { title: "Messages", sub: isCoach ? 'Questions for your evaluator.' : 'Messages with the coach.' },
             React.createElement(Thread, { items: req.messages, onAdd: (isCoach || canEval) && req.status !== 'completed' ? addMsg : null, placeholder: isCoach ? 'Ask your evaluator a question' : `Write to ${coach.firstName}`, emptyText: "No messages yet." })) : null,

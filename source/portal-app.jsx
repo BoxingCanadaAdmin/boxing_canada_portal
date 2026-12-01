@@ -3515,6 +3515,28 @@ const fileHref = s => s.dataUrl || (WP ? `${WP.rest}files/${s.fileId}?_wpnonce=$
 const isUrl = s => /^https?:\/\/\S+\.\S+/i.test(String(s || '').trim());
 const linkLabel = u => { const s = String(u); return /youtu\.?be/i.test(s) ? 'YouTube' : /drive\.google|docs\.google/i.test(s) ? 'Google Drive' : /vimeo/i.test(s) ? 'Vimeo' : /dropbox/i.test(s) ? 'Dropbox' : /onedrive|sharepoint/i.test(s) ? 'OneDrive' : 'Link'; };
 
+/* Video links that can play inside the portal: YouTube, Vimeo and Google Drive. */
+function embedUrl(u) {
+  let m; const s = String(u || '');
+  if ((m = s.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,})/i))) return `https://www.youtube-nocookie.com/embed/${m[1]}`;
+  if ((m = s.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/i))) return `https://player.vimeo.com/video/${m[1]}${m[2] ? `?h=${m[2]}` : ''}`;
+  if ((m = s.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]{10,})/i))) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  return null;
+}
+const canWatch = s => s && (s.kind === 'link' ? !!embedUrl(s.url) : /^video\//.test(s.mime || ''));
+function VideoViewer({ sub, onClose }) {
+  const src = sub.kind === 'link' ? embedUrl(sub.url) : null;
+  return <div className="mx-auto w-full max-w-3xl rounded-md border border-line bg-ink p-1">
+    <div className="relative w-full overflow-hidden rounded" style={{ paddingTop: '56.25%' }}>
+      {src ? <iframe title={sub.label || 'Video'} src={src} className="absolute inset-0 h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        : <video className="absolute inset-0 h-full w-full" src={fileHref(sub)} controls preload="metadata" />}
+    </div>
+    <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-xs text-white"><span className="min-w-0 flex-1 truncate">{sub.label || sub.name || sub.url}</span>{sub.kind === 'link' && <a className="underline" href={sub.url} target="_blank" rel="noopener noreferrer nofollow">Open in a new tab ↗</a>}{onClose && <button type="button" className="underline" onClick={onClose}>Close</button>}</div>
+    {sub.kind === 'link' && /drive\.google/i.test(sub.url) && <p className="px-1 pb-1 text-[11px] text-white/80">Google Drive videos play here only if the file is shared as “Anyone with the link”.</p>}
+  </div>;
+}
+const openTask = id => window.dispatchEvent(new CustomEvent('bcp-open-task', { detail: id }));
+
 function Thread({ items, onAdd, placeholder, emptyText }) {
   const { data, viewer } = useApp();
   const [txt, setTxt] = useState('');
@@ -3632,6 +3654,31 @@ function TimeGridTool({ def, value, onChange, readOnly, lang }) {
 }
 const TOOL_EDITORS = { rubric: RubricTool, checklist: ChecklistTool, tally: TallyTool, timegrid: TimeGridTool };
 
+/* One row per task: what the coach has sent in, when, and where the review stands. */
+function SubmissionsOverview({ req, tasks, canEval }) {
+  const { data } = useApp();
+  const [watch, setWatch] = useState(null);
+  const coach = getUser(data, req.requesterId) || {};
+  const all = tasks.flatMap(t => (t.submissions || []).map(s => ({ ...s, task: t })));
+  const w = watch && all.find(s => s.id === watch);
+  return <section className="rounded-lg border border-line bg-surface" aria-label="What’s been sent in">
+    <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2"><h4 className="font-display text-lg font-bold">What’s been sent in</h4><span className="text-xs text-muted">{canEval ? `Everything ${coach.firstName || 'the coach'} has sent, task by task.` : 'Everything you’ve sent, task by task.'}</span></div>
+    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-sunk text-left text-xs text-muted"><th className="px-3 py-1.5">Task</th><th className="px-3 py-1.5">Sent in</th><th className="px-3 py-1.5">Status</th>{canEval && <th className="px-3 py-1.5">Evaluation tools</th>}<th /></tr></thead>
+      <tbody className="divide-y divide-line">{tasks.map(t => { const st = taskState(t); const subs = t.submissions || []; const form = t.form && formFilled(t.form, t.answer); const text = t.answer && t.answer.text; const pr = t.request && t.request.text && !(t.submittedAt && t.submittedAt > t.request.at);
+        const defs = toolDefs(t); const et = t.evalTools; const nTools = defs.filter(dd => toolFilled(dd, ((et && et.data) || {})[dd.id])).length;
+        return <tr key={t.id} className={st === 'submitted' ? 'bg-warnsoft' : ''}>
+          <td className="px-3 py-2 align-top"><span className="mr-1 rounded bg-rope px-1.5 py-0.5 text-xs font-bold text-white">{t.step}</span><span className="font-semibold">{tr(t, 'title')}</span>{t.assignment && <div className="text-xs text-muted">Assigned: {t.assignment}</div>}</td>
+          <td className="px-3 py-2 align-top">{subs.length || form || text ? <ul className="space-y-1">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-1.5"><Badge tone="info">{s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)}</Badge>{s.kind === 'file' ? <a className="text-rope underline" href={fileHref(s)} target="_blank" rel="noopener noreferrer">{s.name}</a> : <a className="break-all text-rope underline" href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label || s.url}</a>}{canWatch(s) && <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => setWatch(watch === s.id ? null : s.id)}>{watch === s.id ? 'hide' : '▶ watch'}</button>}<span className="text-xs text-muted">{fmtStamp(s.at)}</span></li>)}{form && <li><Badge tone="neutral">Online form filled in</Badge></li>}{text && <li><Badge tone="neutral">Written answer</Badge></li>}</ul>
+            : <span className="text-muted">Nothing yet</span>}{pr && <div className="mt-1 text-xs font-semibold text-rope">Requested {fmtDate(t.request.at.slice(0, 10))}: {t.request.text.slice(0, 80)}{t.request.text.length > 80 ? '…' : ''}</div>}</td>
+          <td className="px-3 py-2 align-top"><Badge tone={TASK_STATUS[st].tone}>{TASK_STATUS[st].label}</Badge>{t.submittedAt && <div className="text-xs text-muted">Submitted {fmtStamp(t.submittedAt)}</div>}</td>
+          {canEval && <td className="px-3 py-2 align-top text-xs">{defs.length ? (et && et.status === 'shared' ? <Badge tone="ok">✓ Shared</Badge> : nTools ? <Badge tone="info">Draft: {nTools} of {defs.length}</Badge> : <span className="text-muted">Not started</span>) : '—'}</td>}
+          <td className="px-3 py-2 text-right align-top"><Btn size="xs" variant={canEval && st === 'submitted' ? 'primary' : 'secondary'} onClick={() => openTask(t.id)}>{canEval && st === 'submitted' ? 'Review' : 'Open'}</Btn></td>
+        </tr>; })}</tbody></table></div>
+    {w && <div className="border-t border-line p-3"><div className="mb-1 text-xs font-semibold text-muted">Task {w.task.step}: {tr(w.task, 'title')}</div><VideoViewer sub={w} onClose={() => setWatch(null)} /></div>}
+    {!all.length && <p className="border-t border-line px-4 py-2 text-xs text-muted">{canEval ? 'The coach adds video links (YouTube unlisted, Google Drive, Vimeo), photos or PDFs on each task, then submits it for review.' : 'On each task below, add your video link (YouTube unlisted, Google Drive or Vimeo), a photo or a PDF, then submit the task for review.'}</p>}
+  </section>;
+}
+
 /* On each task: the evaluator's tools, or (for the coach) the completed and shared ones. */
 function EvalToolsPanel({ req, task, canEval, canCoach }) {
   const { data, update, viewer, notify } = useApp();
@@ -3707,7 +3754,11 @@ function TaskCard({ req, task, canCoach, canEval }) {
   const [asg, setAsg] = useState(task.assignment || ''); const [asgEdit, setAsgEdit] = useState(false);
   const [emailCoach, setEmailCoach] = useState(true);
   useEffect(() => { if (!dirty) setAnswer(task.answer); }, [task.answer]);
+  const [watch, setWatch] = useState(null); const [reqOpen, setReqOpen] = useState(false); const [reqText, setReqText] = useState(''); const [reqEmail, setReqEmail] = useState(true);
+  const cardRef = useRef(null);
+  useEffect(() => { const h = e => { if (e.detail === task.id) { setOpen(true); setTimeout(() => cardRef.current && cardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } }; window.addEventListener('bcp-open-task', h); return () => window.removeEventListener('bcp-open-task', h); }, [task.id]);
   const coach = getUser(data, req.requesterId); const lvl = levelName(data, req.programId, req.levelId);
+  const pendingReq = task.request && task.request.text && !(task.submittedAt && task.submittedAt > task.request.at) ? task.request : null;
   const mutTask = (fn, after) => update(d => { const x = d.evalRequests.find(y => y.id === req.id); const t = x.tasks.find(y => y.id === task.id); fn(t, x, d); if (after) after(x, d); });
   const addSub = s => mutTask(t => { t.submissions = [...(t.submissions || []), { id: uid('s'), by: viewer.id, at: nowIso(), ...s }]; });
   const removeSub = s => { mutTask(t => { t.submissions = (t.submissions || []).filter(x => x.id !== s.id); }); if (WP && s.fileId && !s.dataUrl) wpApi('files/' + s.fileId, null, 'DELETE').catch(() => {}); };
@@ -3732,13 +3783,22 @@ function TaskCard({ req, task, canCoach, canEval }) {
   };
   const saveAsg = () => { mutTask(t => { t.assignment = asg.trim(); }, (x, d) => notifyUsers(d, x.requesterId, `Your evaluator updated the assignment for task ${task.step}: ${asg.trim()}.`, 'EVALS', { evalId: x.id })); setAsgEdit(false); };
   const addComment = txt => mutTask(t => { t.comments = [...(t.comments || []), { id: uid('c'), by: viewer.id, at: nowIso(), text: txt }]; }, (x, d) => notifyUsers(d, viewer.id === x.requesterId ? x.assignedEvaluatorId : x.requesterId, `${fullName(viewer)} commented on task ${task.step}: “${txt.slice(0, 80)}”`, viewer.id === x.requesterId ? 'EVALUATOR' : 'EVALS', { evalId: x.id }));
+  const sendRequest = () => {
+    const text = reqText.trim(); if (!text) { setErr('Say what you need the coach to send.'); return; }
+    setErr('');
+    mutTask(t => { t.request = { text, at: nowIso(), by: viewer.id, history: [...((t.request && t.request.history) || []), ...(t.request && t.request.text ? [{ text: t.request.text, at: t.request.at, by: t.request.by }] : [])] }; },
+      (x, d) => { notifyUsers(d, x.requesterId, `Your evaluator asked for material on task ${task.step}: “${text.slice(0, 90)}”`, 'EVALS', { evalId: x.id });
+        if (reqEmail) { const lang = langOf(coach); queueEvalMail(d, x, 'eval_request', `${lvName(levelOf(d, x.programId, x.levelId), lang)}: ${isFr(lang) ? 'demande pour la tâche' : 'request for task'} ${task.step}`, `${coach.firstName},\n\n${isFr(lang) ? 'Pour la tâche' : 'For task'} ${task.step} (${tr(task, 'title', lang)}), ${isFr(lang) ? 'pourriez-vous m’envoyer' : 'please send me'}:\n\n${text}\n\n${isFr(lang) ? 'Ajoutez-le à la tâche dans le portail (lien vidéo YouTube non répertorié ou Google Drive, photo ou PDF), puis soumettez la tâche' : 'Add it to the task in the portal (an unlisted YouTube or Google Drive video link, a photo or a PDF), then submit the task'}: ${evalPortalUrl()}\n\n${fullName(viewer)}`, viewer.id); } });
+    setReqOpen(false); setReqText(''); notify(`Request sent to ${coach.firstName} for task ${task.step}.`);
+  };
   const subs = task.submissions || [];
   const submits = task.submit || ['link', 'file', 'text'];
-  return <article className={cx('rounded-lg border-2 bg-surface', done ? 'border-ok' : st === 'needs_work' ? 'border-maple' : st === 'submitted' ? 'border-warn' : 'border-line')}>
+  return <article id={`task-${task.id}`} ref={cardRef} className={cx('scroll-mt-24 rounded-lg border-2 bg-surface', done ? 'border-ok' : st === 'needs_work' ? 'border-maple' : st === 'submitted' ? 'border-warn' : pendingReq ? 'border-rope' : 'border-line')}>
     <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left">
       <span className="rounded bg-rope px-2 py-0.5 font-display text-sm font-bold text-white">{task.step}</span>
       <span className="min-w-0 flex-1 font-display text-lg font-bold leading-tight">{tr(task, 'title')}</span>
       {task.inPerson && <Badge tone="neutral">In person</Badge>}
+      {pendingReq && !done && <Badge tone="info">Material requested</Badge>}
       <Badge tone={TASK_STATUS[st].tone}>{TASK_STATUS[st].label}</Badge>
       <span className="text-xs text-muted" aria-hidden="true">{open ? '▲' : '▼'}</span>
     </button>
@@ -3750,6 +3810,9 @@ function TaskCard({ req, task, canCoach, canEval }) {
           {taskCriteria(data, req, task).length > 0 && <><div className="mt-1 text-xs font-semibold text-muted">The evaluator looks for</div><ul className="ml-4 list-disc text-sm">{taskCriteria(data, req, task).map((c, k) => <li key={k}>{c}</li>)}</ul></>}
           {(task.resources || []).length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{task.resources.map(r => <a key={r.url + r.label} href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full border border-rope px-2 py-0.5 text-xs font-semibold text-rope hover:bg-ropesoft">↗ {tr(r, 'label')}</a>)}</div>}</div>
       </div>
+      {pendingReq && !done && <div className="rounded-md border-2 border-rope bg-ropesoft px-3 py-2 text-sm"><div className="text-xs font-semibold text-muted">{canCoach ? 'Your evaluator asked you to send' : `You asked ${coach ? coach.firstName : 'the coach'} to send`} · {fmtStamp(pendingReq.at)}</div><p className="whitespace-pre-wrap font-semibold">{pendingReq.text}</p>{canCoach && <p className="mt-1 text-xs text-muted">Add it below (a video link, a photo or a PDF), then submit the task.</p>}</div>}
+      {canEval && !done && req.status === 'in_progress' && (reqOpen ? <div className="space-y-2 rounded-md border border-rope p-3"><Field label={`What should ${coach ? coach.firstName : 'the coach'} send for task ${task.step}?`}><textarea rows={2} className="field" autoFocus value={reqText} onChange={e => setReqText(e.target.value)} placeholder="For example: a 10 to 12 minute video of you leading the warm-up, with your written plan visible at the start." /></Field><div className="flex flex-wrap items-center justify-end gap-2"><label className="mr-auto flex items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={reqEmail} onChange={e => setReqEmail(e.target.checked)} />Also email {coach ? coach.firstName : 'the coach'}</label><Btn size="sm" onClick={() => setReqOpen(false)}>Cancel</Btn><Btn size="sm" variant="primary" onClick={sendRequest}>Send request</Btn></div></div>
+        : <div className="text-right"><Btn size="xs" variant="ghost" onClick={() => setReqOpen(true)}>✉ Request material for {task.step}</Btn></div>)}
       {(task.assignable || task.assignment) && <div className="rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">
         <span className="text-xs font-semibold text-muted">Assigned by your evaluator: </span>
         {asgEdit ? <span className="inline-flex flex-wrap items-center gap-1"><input className="field w-64 py-0.5 text-sm" value={asg} placeholder={task.assignHint || ''} onChange={e => setAsg(e.target.value)} /><Btn size="xs" variant="primary" onClick={saveAsg}>Save</Btn><Btn size="xs" variant="ghost" onClick={() => { setAsg(task.assignment || ''); setAsgEdit(false); }}>Cancel</Btn></span>
@@ -3764,6 +3827,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
             <Badge tone="info">{s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)}</Badge>
             {s.kind === 'file' ? <a className="font-semibold text-rope underline" href={fileHref(s)} target="_blank" rel="noopener noreferrer" download={s.dataUrl ? s.name : undefined}>{s.name}</a> : <a className="break-all font-semibold text-rope underline" href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label || s.url}</a>}
             {s.size ? <span className="text-xs text-muted">{fmtSize(s.size)}</span> : null}<span className="text-xs text-muted">{fmtStamp(s.at)}</span>
+            {canWatch(s) && <Btn size="xs" variant={watch === s.id ? 'primary' : 'rope'} onClick={() => setWatch(watch === s.id ? null : s.id)}>{watch === s.id ? 'Hide video' : '▶ Watch here'}</Btn>}
             {editable && s.by === viewer.id && <Btn size="xs" variant="ghost" onClick={() => removeSub(s)}>Remove</Btn>}
           </li>)}</ul> : !editable && !(task.form && formFilled(task.form, task.answer)) && !(task.answer && task.answer.text) ? <p className="text-sm text-muted">Nothing submitted yet.</p> : null}
           {task.form && (editable || formFilled(task.form, task.answer)) && <div><div className="mb-1 text-xs font-semibold text-muted">Online form{task.form && task.form.optional ? ' (optional)' : ''}</div><TableForm form={task.form} value={editable ? answer : task.answer} readOnly={!editable} onChange={v => { setAnswer({ ...(answer || {}), ...v }); setDirty(true); }} /></div>}
@@ -3786,6 +3850,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
         </div> : task.review && task.review.feedback ? <p className="whitespace-pre-wrap text-sm">{task.review.feedback}<span className="block text-xs text-muted">{nameOf(data, task.review.by)}, {fmtStamp(task.review.at)}</span></p> : <p className="text-sm text-muted">No feedback yet.</p>}
         {canEval && done && req.status === 'in_progress' && <div className="mt-2 text-right"><Btn size="xs" variant="ghost" onClick={() => mutTask(t => { t.review = { ...t.review, status: 'needs_work' }; })}>Reopen this task</Btn></div>}
       </div> : null}
+      {watch && subs.find(s => s.id === watch) && <div className="lg:sticky lg:top-24 lg:z-10"><VideoViewer sub={subs.find(s => s.id === watch)} onClose={() => setWatch(null)} /></div>}
       <EvalToolsPanel req={req} task={task} canEval={canEval} canCoach={canCoach} />
       <div><div className="mb-1 text-xs font-semibold text-muted">Questions and comments on this task</div><Thread items={task.comments} onAdd={(canCoach || canEval) && req.status !== 'completed' ? addComment : null} emptyText="No comments yet." /></div>
     </div>}
@@ -4205,6 +4270,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
 
     {tasks.length > 0 && <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-xl font-bold">Evaluation tasks</h3>{canEval && req.status === 'in_progress' && <Btn variant={allDone ? 'ok' : 'secondary'} onClick={() => setMail('outcome')}>{allDone ? '✓ Record outcome & send feedback' : 'Send overall feedback'}</Btn>}</div>
+      <SubmissionsOverview req={req} tasks={tasks} canEval={canEval} />
       {tasks.map(tk => <TaskCard key={tk.id} req={req} task={tk} canCoach={canCoach} canEval={canEval} />)}
     </div>}
 

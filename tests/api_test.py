@@ -160,6 +160,16 @@ seen = coach.docs('s_evalRequests')[rid]['tasks'][1].get('evalTools', {})
 check(seen.get('status') == 'shared' and seen['data']['r-safe']['level'] == 'standard', 'coach sees the tools once shared')
 check('evalTools' not in other.docs('s_evalRequests').get(rid, {'tasks': [{}, {}]})['tasks'][1], 'other members never see them')
 
+# Material requests: only the evaluator can write them.
+r = evaluator.docs('s_evalRequests')[rid]
+r['tasks'][1]['request'] = {'text': 'Please send the warm-up video with your plan visible.', 'at': '2026-11-24T13:40:00Z', 'by': 'u-c2'}
+evaluator.write('s_evalRequests', r)
+r = coach.docs('s_evalRequests')[rid]
+check(r['tasks'][1].get('request', {}).get('text', '').startswith('Please send'), 'coach sees the evaluator’s request for material')
+r['tasks'][1]['request'] = {'text': 'Nothing needed', 'at': '2026-11-24T13:50:00Z', 'by': 'u-c2'}
+coach.write('s_evalRequests', r)
+check(admin.docs('s_evalRequests')[rid]['tasks'][1]['request']['text'].startswith('Please send'), 'coach cannot change the request')
+
 # Coach can no longer change a completed task.
 r = coach.docs('s_evalRequests')[rid]
 r['tasks'][0]['submissions'] = []

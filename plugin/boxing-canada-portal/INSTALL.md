@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.4.0
+Version 0.4.1
 
 ## What this plugin does
 
@@ -123,6 +123,8 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
 5. **Coach and evaluator share one screen.** For each task:
    - The coach adds video links, uploads photos or PDFs of templates (private storage, 20 MB at most), fills in the online forms or writes answers, then submits the task for review.
    - The evaluator assigns videos or skills, gives feedback, and marks the task complete or asks for more work.
+   - **What's been sent in** at the top lists, task by task, every link and file the coach has sent, when, and where the review stands, with **Review** to jump to the task. YouTube, Vimeo and Google Drive links and uploaded video files play inside the portal (**▶ Watch here**), next to the evaluation tools.
+   - **Request material** on a task asks the coach for something specific. The coach is notified (and emailed, if ticked) and sees the request highlighted on that task until they submit it.
    - Both can comment on each task and send messages.
    - **Evaluation tools:** each task has the evaluator tools from its Evaluation Package as forms, in English and French. They are the achievement rubrics (Appendix D, from "below standard" to "highly effective", with the evidence observed), the performance-analysis checklist (Appendix E), the competency checklist, intervention-frequency tally and 10-second time-management grid (Appendix F). The evaluator saves drafts, which only they and Boxing Canada can see. **Complete and share** makes the filled-in tools visible to the coach, read-only, with the evaluator's comments. The server never sends drafts to the coach.
 6. **The evaluator records the outcome** and sends the feedback email. A **certified** outcome updates the coach's level in the portal, and the evaluation appears under **Certified: enter in The Locker** until someone marks it entered.
