@@ -774,7 +774,7 @@ class BCP_Access {
 		$old_tasks = self::by_id( isset( $old['tasks'] ) ? $old['tasks'] : array() );
 		$new_tasks = self::by_id( isset( $new['tasks'] ) ? $new['tasks'] : array() );
 		$coach_keys = array( 'submissions', 'answer', 'submittedAt', 'draftAt' );
-		$eval_keys  = array( 'assignment', 'review', 'evalTools' );
+		$eval_keys  = array( 'assignment', 'review', 'evalTools', 'request' );
 
 		$out['messages'] = self::merge_thread( isset( $old['messages'] ) ? $old['messages'] : array(), isset( $new['messages'] ) ? $new['messages'] : array(), $me );
 		$out['history']  = self::merge_thread( isset( $old['history'] ) ? $old['history'] : array(), isset( $new['history'] ) ? $new['history'] : array(), $me );
