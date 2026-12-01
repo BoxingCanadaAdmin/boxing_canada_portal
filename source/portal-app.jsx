@@ -6975,6 +6975,12 @@ function App() {
   const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
   const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
   const tabCountBase = t => t === 'USERS' ? openPending + relUrgent : t === 'BOXERS' && viewer.role === 'coach' ? relCoach : t === 'COACHES' && viewer.role === 'boxer' ? (data.coachRequests || []).filter(r => r.boxerId === viewer.id && (r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).length : t === 'DOCS' && viewer.role === 'nsoadmin' ? (data.docs || []).filter(d => d.status === 'pending').length : t === 'CALENDAR' ? calPendingFor(data, viewer).length : 0;
+  // sections other plugins on this website add for this member (WP.links), e.g. Judging practice for judges: links to their pages
+  const extLinks = (WP && Array.isArray(WP.links) ? WP.links : []).filter(l => l && l.url && l.label);
+  const navTabs = [...tabsFor(viewer), ...extLinks.map((l, i) => 'LINK' + i)];
+  const extOf = t => /^LINK\d+$/.test(t) ? extLinks[Number(t.slice(4))] : null;
+  const tabLabel = t => { const l = extOf(t); return l ? (lang === 'fr' && l.labelFr ? l.labelFr : l.label) : TAB_LABELS[viewer.role][t]; };
+  const pickTab = t => { const l = extOf(t); if (l) { window.location.href = l.url; return; } go(t); };
   let main = null;
   if (tab === 'DASHBOARD') main = viewer.role === 'boxer' ? <RecordBook boxerId={viewer.id} /> : viewer.role === 'coach' ? <CoachDashboard /> : <DirectoryDashboard national={viewer.role === 'nsoadmin'} />;
   if (tab === 'EVENTS') main = <EventsView />;
@@ -7016,9 +7022,9 @@ function App() {
             <NotificationBell /><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn><LangToggle /><Btn size="sm" onClick={signOut}>Sign Out</Btn>
           </div>
         </div>
-        <MobileSectionMenu items={tabsFor(viewer).map(t => ({ key: t, label: TAB_LABELS[viewer.role][t], count: tabCount(t) }))} current={tab} onPick={t => go(t)} />
+        <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />
         <nav className="mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex" aria-label="Sections">
-          {tabsFor(viewer).map(t => <button key={t} type="button" onClick={() => go(t)} aria-current={tab === t ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{TAB_LABELS[viewer.role][t]}{(() => { const n = tabCount(t); return n ? <span className="ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span> : null; })()}</button>)}
+          {navTabs.map(t => <button key={t} type="button" onClick={() => pickTab(t)} aria-current={tab === t ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{tabLabel(t)}{(() => { const n = extOf(t) ? 0 : tabCount(t); return n ? <span className="ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span> : null; })()}</button>)}
         </nav>
       </header>
       {(!WP || WP.testMode) && <div className="hidden border-b border-line bg-sunk md:block">
