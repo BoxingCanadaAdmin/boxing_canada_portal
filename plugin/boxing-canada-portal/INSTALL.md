@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.2.9
+Version 0.3.0
 
 ## What this plugin does
 
@@ -115,10 +115,11 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
    - **Duplicates** (the same order or email twice) are recorded but don't create a second request.
    - **Missing emails:** administrators can drag order emails onto **Drag order emails here** (Coach Programs › Square evaluation orders), or click **Choose files**. It takes Outlook .msg files (dragged from Outlook for Windows) and .eml files (dragged from Outlook for Mac, or downloaded from Outlook on the web or Gmail), several at once, including orders forwarded as attachments. Tick **Only check how they read** to test without adding anything. The same order is never added twice, so it is safe to drop an email the automatic route may already have delivered. **Add an order email** still takes pasted text.
 3. **Boxing Canada assigns an evaluator.** Evaluators from the coach's province are listed first, with the first one pre-selected, so they get the first opportunity; the waiting list names them too. The evaluator gets a portal notification and an email, and a daily reminder after one day.
-4. **The evaluator checks readiness.** The evaluation shows the pathway chart filled in from The Locker (NCCP #) and Trackie (membership).
+4. **The evaluator checks readiness.** The **NCCP readiness overview** shows where the coach stands, what's missing and the pathway chart, filled in from The Locker (NCCP #) and Trackie (membership).
    - An item confirmed another way (for example a course not yet in The Locker) can be marked as met, with a note.
    - If the boxing course is missing, the evaluator can choose a **Challenge evaluation**.
-   - The evaluator then sends the **ready** email, which opens the tasks, or the **outstanding items** email. Both are built from the templates and are editable before sending, in English or French.
+   - The evaluator clicks **Send readiness email**. The portal writes the whole email: where the coach stands, each missing item and where to take it in their province, the evaluation tasks with how each is judged, and the tools and reference documents. The evaluator can add a note to any missing item and a personal message, switch English or French, and preview it, then sends. **Ready** opens the tasks; **Not yet** waits for the courses.
+   - Missing multi-sport modules point to the coach's provincial or territorial coaching centre. Keep the list current under **Coaching pathway › Where coaches take courses**. The email's wording is under **Coaching pathway › Email templates › Readiness email**.
 5. **Coach and evaluator share one screen.** For each task:
    - The coach adds video links, uploads photos or PDFs of templates (private storage, 20 MB at most), fills in the online forms or writes answers, then submits the task for review.
    - The evaluator assigns videos or skills, gives feedback, and marks the task complete or asks for more work.

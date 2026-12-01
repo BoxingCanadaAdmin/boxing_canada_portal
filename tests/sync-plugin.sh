@@ -1,0 +1,9 @@
+#!/bin/sh
+# Copies the plugin into the test site. A copy, never a link: WordPress's update backups
+# and their cleanup follow links, which once deleted the repository's plugin folder.
+set -e
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+DEST="$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-portal"
+[ -L "$DEST" ] && rm "$DEST"
+
+rm -rf "$DEST" && cp -R "$REPO/plugin/boxing-canada-portal" "$DEST"

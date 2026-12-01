@@ -60,10 +60,16 @@ with sync_playwright() as pw:
     p.get_by_placeholder('How you confirmed it').fill('Certificate emailed by the coach')
     p.get_by_role('button', name='Confirm').click()
     p.wait_for_timeout(700)
-    p.get_by_role('button', name='Send outstanding items').click()
+    p.get_by_role('button', name='✉ Send readiness email').first.click()
     p.wait_for_timeout(600)
+    dlg = p.locator('div[role="dialog"]')
+    assert dlg.get_by_text('What’s still needed and where to go').count() == 0  # preview is in the iframe
+    src = dlg.locator('iframe[title="Email preview"]').get_attribute('srcdoc')
+    for want in ('What’s still needed and where to go', 'Coaches Association of Ontario', 'How it’s evaluated', 'Tools and reference documents'):
+        assert want in src, want
+    dlg.get_by_placeholder(re.compile('Note for Priya')).first.fill('There is an online session on Dec 12.')
     shot(p, '03-outstanding-email', full=False)
-    p.locator('div[role="dialog"]').get_by_role('button', name='Send', exact=True).click()
+    dlg.get_by_role('button', name='Send readiness email').click()
     p.wait_for_timeout(1500)
     shot(p, '04-after-outstanding')
     p.get_by_role('button', name=re.compile('All evaluations')).click()

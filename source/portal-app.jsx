@@ -269,7 +269,7 @@ function makeSeed() {
   const sl = { user: users.find(u => u.id === 'u-c2') };
   sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
-  return upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed))))))))))))))))));
+  return upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
 }
 
 /* =========================================================
@@ -3334,6 +3334,21 @@ function upgradeTo8(d) {
   return d;
 }
 /* v25: coaching pathway with real NCCP levels, 2027 renames, readiness requirements and evaluation tasks; Square intake. */
+/* Adds the fields introduced with the readiness email (where to take each course, coaching centres,
+   task criteria and tools, the readiness template) without touching anything already edited. */
+function upgradeTo26(d) {
+  const def = coachProgramDefault(); const p = (d.programs || []).find(x => x.id === 'prog-coach');
+  if (p && def) {
+    if (!p.coachingCentres && def.coachingCentres) p.coachingCentres = structuredClone(def.coachingCentres);
+    p.emailTemplates = p.emailTemplates || {};
+    Object.entries(def.emailTemplates || {}).forEach(([k, v]) => { if (!p.emailTemplates[k]) p.emailTemplates[k] = structuredClone(v); });
+    (p.levels || []).forEach(l => { const dl = (def.levels || []).find(x => x.id === l.id); if (!dl) return;
+      (l.reqs || []).forEach(r => { const dr = (dl.reqs || []).find(x => x.id === r.id); if (dr) ['delivery', 'alsoMetBy', 'note', 'noteFr'].forEach(k => { if (r[k] === undefined && dr[k] !== undefined) r[k] = structuredClone(dr[k]); }); });
+      (l.tasks || []).forEach(t => { const dt = (dl.tasks || []).find(x => x.id === t.id); if (!dt) return; ['criteria', 'criteriaFr'].forEach(k => { if (t[k] === undefined && dt[k]) t[k] = structuredClone(dt[k]); }); const have = new Set((t.resources || []).map(r => r.url)); const add = (dt.resources || []).filter(r => !have.has(r.url)); if (add.length) t.resources = [...structuredClone(add), ...(t.resources || [])]; });
+    });
+  }
+  d.version = 26; return d;
+}
 function upgradeTo25(d) {
   const def = coachProgramDefault();
   const i = (d.programs || []).findIndex(p => p.id === 'prog-coach');
@@ -3383,7 +3398,13 @@ function reqStatus(d, user, r, request, prog) {
   if (r.kind === 'membership') { const exp = t['NSO EXPIRY']; if (exp) return exp >= REF_DATE ? { met: true, detail: `Valid until ${fmtDate(exp)}`, source: 'trackie' } : { met: false, detail: `Expired ${fmtDate(exp)}`, source: 'trackie' }; return user.status === 'approved' ? { met: true, detail: 'Portal member (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' }; }
   if (r.kind === 'nccp') return no ? { met: true, detail: `NCCP # ${no}`, source: 'locker' } : { met: false, detail: 'No NCCP # on file', source: 'trackie' };
   if (r.kind === 'trackie') { const v = t[r.field]; return v ? { met: true, date: /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '', detail: /^\d{4}-/.test(v) ? '' : v, source: 'trackie' } : { met: false, source: 'trackie' }; }
-  if (r.kind === 'event' || r.kind === 'module') { const rec = nccpRecord(d, no); const hit = reqHit(rec, r); return hit ? { met: true, date: hit.date, detail: hit.name, source: 'locker' } : { met: false, source: 'locker', detail: rec ? '' : no ? 'No Locker record for this NCCP #' : 'No NCCP #' }; }
+  if (r.kind === 'event' || r.kind === 'module') { const rec = nccpRecord(d, no); const hit = reqHit(rec, r);
+    if (!hit && r.alsoMetBy && rec) { // e.g. the 2026 Make Ethical Decisions eLearning includes its evaluation
+      const other = (d.programs || []).flatMap(p => p.levels || []).flatMap(l => l.reqs || []).find(x => x.id === r.alsoMetBy.req);
+      const h2 = other && reqHit(rec, other);
+      if (h2 && (!r.alsoMetBy.from || h2.date >= r.alsoMetBy.from)) return { met: true, date: h2.date, detail: `${h2.name} (includes the evaluation)`, source: 'locker' };
+    }
+    return hit ? { met: true, date: hit.date, detail: hit.name, source: 'locker' } : { met: false, source: 'locker', detail: rec ? '' : no ? 'No Locker record for this NCCP #' : 'No NCCP #' }; }
   if (r.kind === 'cert') {
     const p = prog || (d.programs || []).find(x => x.levels.some(l => l.id === r.levelId));
     const cur = p && (user.certs || {})[p.id]; const rank = id => p ? p.levels.findIndex(l => l.id === id) : -1;
@@ -3467,9 +3488,10 @@ function evalVars(d, req, lang) {
   const level = levelOf(d, req.programId, req.levelId) || { name: '' };
   return { coachFirst: coach.firstName || '', coachName: fullName(coach), levelName: lvName(level, lang), evaluatorName: fullName(ev), evaluatorEmail: ev.email || (req.evaluatorContact || {}).email || '', portalUrl: evalPortalUrl(), pathwayUrl: level.pathwayUrl || ((d.programs || []).find(p => p.id === req.programId) || {}).coachingPage || 'https://boxingcanada.org/coaching/', nccp: reqNccp(d, req), province: coach.province || '', orderNo: (req.payment || {}).transactionId || '', trackNote: req.track === 'challenge' ? (isFr(lang) ? ' sous forme d’évaluation de type défi' : ' as a Challenge evaluation') : '' };
 }
-function queueEvalMail(d, req, kind, subject, body, by) {
+function queueEvalMail(d, req, kind, subject, body, by, html) {
   const coach = getUser(d, req.requesterId);
   const m = { id: uid('mail'), kind, requestId: req.id, to: coach ? coach.email : '', userId: req.requesterId, subject, body, at: nowIso() };
+  if (html) m.html = html;
   d.outbox = d.outbox || []; d.outbox.unshift(m);
   req.emails = [...(req.emails || []), { id: uid('em'), kind, subject, at: m.at, by }];
 }
@@ -3573,6 +3595,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
       <div className="grid gap-3 md:grid-cols-2">
         <div><div className="text-xs font-semibold text-muted">What to do</div><p className="text-sm">{tr(task, 'what')}</p></div>
         <div><div className="text-xs font-semibold text-muted">How it’s evaluated</div><p className="text-sm">{tr(task, 'how')}</p>
+          {taskCriteria(data, req, task).length > 0 && <><div className="mt-1 text-xs font-semibold text-muted">The evaluator looks for</div><ul className="ml-4 list-disc text-sm">{taskCriteria(data, req, task).map((c, k) => <li key={k}>{c}</li>)}</ul></>}
           {(task.resources || []).length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{task.resources.map(r => <a key={r.url + r.label} href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full border border-rope px-2 py-0.5 text-xs font-semibold text-rope hover:bg-ropesoft">↗ {tr(r, 'label')}</a>)}</div>}</div>
       </div>
       {(task.assignable || task.assignment) && <div className="rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">
@@ -3614,6 +3637,264 @@ function TaskCard({ req, task, canCoach, canEval }) {
       <div><div className="mb-1 text-xs font-semibold text-muted">Questions and comments on this task</div><Thread items={task.comments} onAdd={(canCoach || canEval) && req.status !== 'completed' ? addComment : null} emptyText="No comments yet." /></div>
     </div>}
   </article>;
+}
+
+/* ---------- Readiness report: the evaluator's one-click email to the coach ----------
+   Built from the coach's Locker and Trackie records: where they stand, what is missing and
+   where to take it in their province, the evaluation tasks with how each is judged, and the
+   tools and reference documents. Sent as HTML with a plain-text copy. */
+const escHtml = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const RR = { red: '#b5121b', ink: '#1f2937', muted: '#6b7280', line: '#e5e7eb', ok: '#166534', okBg: '#e8f5ea', warn: '#8a5a00', warnBg: '#fff4d6', info: '#1e40af', infoBg: '#e8eefc', sunk: '#f3f4f6' };
+const rrFont = 'font-family:Arial,Helvetica,sans-serif;';
+function coachProgram(d) { return (d.programs || []).find(p => p.id === 'prog-coach') || coachProgramDefault(); }
+function coachingCentre(d, prov) { const p = coachProgram(d); const cc = p.coachingCentres || (COACH_PATHWAY && COACH_PATHWAY.program && COACH_PATHWAY.program.coachingCentres) || {}; return prov ? cc[prov] || null : null; }
+const rrLink = (url, label) => `<a href="${escHtml(url)}" style="color:${RR.red};font-weight:bold" target="_blank" rel="noopener">${escHtml(label)}</a>`;
+/* Where a coach goes to complete one requirement, for their province. */
+function whereToGo(d, item, coach, lang, track) {
+  const fr = isFr(lang); const prov = coach && coach.province; const pi = PROVINCE_INFO[prov];
+  const provName = pi ? pi.name : ''; const centre = coachingCentre(d, prov); const link = tr(item, 'link', lang); const inProv = centre && provName && !centre.name.includes(provName) ? ` (${provName})` : '';
+  const ptso = provName ? (fr ? `l’association provinciale de boxe (${provName})` : `the provincial boxing association in ${provName}`) : (fr ? 'votre association provinciale de boxe' : 'your provincial boxing association');
+  const out = { text: '', links: [] };
+  switch (item.delivery) {
+    case 'elearning':
+      out.text = fr ? 'Module en ligne, à votre rythme, dans le Casier (connectez-vous avec votre numéro du PNCE, puis « Apprentissage en ligne »).' : 'Online, at your own pace, in The Locker (sign in with your NCCP #, then eLearning).';
+      if (link) out.links.push({ label: fr ? 'Ouvrir le module' : 'Open the module', url: link });
+      break;
+    case 'ptcr':
+      out.text = centre
+        ? (fr ? `Module multisport du PNCE, offert en ligne et en personne par ${centre.name}${inProv}. Trouvez une date et inscrivez-vous sur leur site.${centre.contact ? ` Questions : ${centre.contact}.` : ''} Une séance en ligne d’une autre province compte aussi : le calendrier du Casier les affiche toutes.` : `NCCP multi-sport module, offered online and in person by ${centre.name}${inProv}. Find a date and register on their site.${centre.contact ? ` Questions: ${centre.contact}.` : ''} An online session from another province counts too: The Locker’s Calendar lists them all.`)
+        : (fr ? 'Module multisport du PNCE, offert par le représentant provincial ou territorial de la formation des entraîneurs. Le calendrier du Casier affiche les séances de toutes les provinces.' : 'NCCP multi-sport module, offered by your provincial or territorial coaching representative. The Locker’s Calendar lists sessions in every province.');
+      if (centre && centre.url) out.links.push({ label: fr ? `Cours offerts par ${centre.name}` : `Courses from ${centre.name}`, url: centre.url });
+      out.links.push({ label: fr ? 'Calendrier du Casier' : 'The Locker’s Calendar', url: 'https://thelocker.coach.ca/' });
+      if (link) out.links.push({ label: fr ? 'À propos du module' : 'About the module', url: link });
+      break;
+    case 'ptso':
+      out.text = fr ? `Cours de boxe donné par ${ptso}. Demandez-leur la date du prochain cours.` : `Boxing course run by ${ptso}. Ask them when the next course is.`;
+      if (item.onMissing === 'challenge') out.text += fr ? ' Si vous avez beaucoup d’expérience, vous pouvez aussi demander une évaluation « challenge », sans le cours : répondez-moi pour en parler.' : ' If you have a lot of experience, you can also ask for a Challenge evaluation, without the course: reply to me to talk about it.';
+      out.links.push({ label: fr ? 'Associations provinciales de boxe' : 'Provincial boxing associations', url: link || 'https://boxingcanada.org/about/#provinces' });
+      break;
+    case 'membership':
+      out.text = fr ? `Inscrivez-vous ou renouvelez votre adhésion auprès de ${ptso}.` : `Register or renew through ${ptso}.`;
+      out.links.push({ label: fr ? 'Associations provinciales de boxe' : 'Provincial boxing associations', url: link || 'https://boxingcanada.org/about/#provinces' });
+      break;
+    case 'nccpnumber':
+      out.text = fr ? 'Créez votre numéro du PNCE gratuitement dans le Casier, puis envoyez-le-moi.' : 'Create your free NCCP # in The Locker, then send it to me.';
+      out.links.push({ label: fr ? 'Le Casier' : 'The Locker', url: link || 'https://thelocker.coach.ca/account/login?mode=login' });
+      break;
+    case 'cert':
+      out.text = fr ? 'Ce niveau doit être certifié avant cette évaluation. Répondez-moi si vous pensez satisfaire à cette exigence autrement.' : 'This level needs to be certified before this evaluation. Reply to me if you think you meet it another way.';
+      if (link) out.links.push({ label: fr ? 'Détails' : 'Details', url: link });
+      break;
+    default:
+      if (link) out.links.push({ label: fr ? 'Comment faire' : 'How to do it', url: link });
+  }
+  if (tr(item, 'note', lang)) out.text += (out.text ? ' ' : '') + tr(item, 'note', lang);
+  return out;
+}
+function rrMissing(pr, track) { return pr.blocking.concat(track === 'challenge' ? [] : pr.challenge); }
+function rrTasks(d, req, level, asg) { return (req.tasks || []).length ? req.tasks : startTasks(level, asg); }
+const taskCriteria = (d, req, t, lang) => { const lv = levelOf(d, req.programId, req.levelId); const def = ((lv && lv.tasks) || []).find(x => x.id === t.id) || {}; const c = (isFr(lang) && (t.criteriaFr || def.criteriaFr)) || t.criteria || def.criteria || []; return c; };
+const resUrl = (r, lang) => (isFr(lang) && r.urlFr) || r.url;
+/* Builds the email. o = { ready, track, asg, notes: { reqId: text }, note, template } */
+function readinessReport(d, req, lang, o) {
+  const fr = isFr(lang);
+  const coach = getUser(d, req.requesterId) || {};
+  const level = levelOf(d, req.programId, req.levelId);
+  const prog = coachProgram(d);
+  const pr = levelProgress(d, coach, level, req);
+  const missing = rrMissing(pr, o.track);
+  const tasks = rrTasks(d, req, level, o.asg);
+  const v = { ...evalVars(d, { ...req, track: o.track }, lang) };
+  const H = {}, T = {};
+  const h2 = txt => `<h2 style="${rrFont}font-size:17px;color:${RR.red};margin:26px 0 8px;border-bottom:2px solid ${RR.red};padding-bottom:4px">${escHtml(txt)}</h2>`;
+  // Status
+  const ready = !!o.ready;
+  v.statusShort = ready ? (fr ? 'vous êtes prêt' : 'you’re ready to start') : (fr ? `${missing.length} élément${missing.length === 1 ? '' : 's'} à compléter` : `${missing.length} item${missing.length === 1 ? '' : 's'} to complete first`);
+  const statusTxt = ready
+    ? (fr ? `Bonne nouvelle : vous êtes prêt à commencer votre évaluation${o.track === 'challenge' ? ' (évaluation « challenge »)' : ''}. Vos tâches sont maintenant ouvertes dans le portail de Boxe Canada.` : `Good news: you’re ready to begin your evaluation${o.track === 'challenge' ? ' (Challenge evaluation)' : ''}. Your evaluation tasks are now open in the Boxing Canada portal.`)
+    : (fr ? `Avant de commencer les tâches d’évaluation, ${missing.length === 1 ? 'un élément doit être complété' : `${missing.length} éléments doivent être complétés`}. Vous trouverez ci-dessous où aller pour chacun. Les tâches d’évaluation sont aussi décrites plus bas pour que vous puissiez commencer à vous préparer.` : `Before we can start the evaluation tasks, ${missing.length === 1 ? 'one item needs' : `${missing.length} items need`} to be completed. Below is where to go for each one. Your evaluation tasks are also described further down so you can start preparing.`);
+  H.status = `<div style="${rrFont}background:${ready ? RR.okBg : RR.warnBg};border-left:5px solid ${ready ? RR.ok : RR.warn};padding:12px 14px;margin:12px 0;font-size:15px;color:${RR.ink}"><b style="color:${ready ? RR.ok : RR.warn}">${ready ? (fr ? '✓ Prêt pour l’évaluation' : '✓ Ready for evaluation') : (fr ? 'Quelques étapes d’abord' : 'A few steps first')}</b><br>${escHtml(statusTxt)}</div>`;
+  T.status = (ready ? (fr ? '✓ PRÊT POUR L’ÉVALUATION' : '✓ READY FOR EVALUATION') : (fr ? 'QUELQUES ÉTAPES D’ABORD' : 'A FEW STEPS FIRST')) + '\n' + statusTxt;
+  // Personal note
+  const note = (o.note || '').trim();
+  H.note = note ? `<div style="${rrFont}background:${RR.sunk};padding:10px 14px;margin:12px 0;font-size:14px;color:${RR.ink};white-space:pre-wrap">${escHtml(note)}</div>` : '';
+  T.note = note;
+  // Missing items and where to go
+  if (missing.length) {
+    const rows = missing.map(i => { const w = whereToGo(d, i, coach, lang, o.track); const n = ((o.notes || {})[i.id] || '').trim();
+      return { i, w, n, html: `<tr><td style="${rrFont}padding:10px 12px;border-top:1px solid ${RR.line};vertical-align:top;font-size:14px;color:${RR.ink}"><b style="color:${RR.warn}">✗</b> <b>${escHtml(tr(i, 'label', lang))}</b>${i.st.detail && !i.st.met ? `<div style="color:${RR.muted};font-size:12px">${escHtml(i.st.detail)}</div>` : ''}<div style="margin-top:4px">${escHtml(w.text)}</div>${w.links.length ? `<div style="margin-top:4px">${w.links.map(l => rrLink(l.url, l.label + ' ›')).join(' &nbsp; ')}</div>` : ''}${n ? `<div style="margin-top:6px;background:${RR.infoBg};padding:6px 8px;color:${RR.info}"><b>${fr ? 'Note de votre évaluateur' : 'From your evaluator'}:</b> ${escHtml(n)}</div>` : ''}</td></tr>` }; });
+    H.missing = h2(fr ? 'Ce qu’il reste à faire et où aller' : 'What’s still needed and where to go') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${RR.line};background:#fff">${rows.map(r => r.html).join('')}</table><p style="${rrFont}font-size:12px;color:${RR.muted};margin:6px 0 0">${escHtml(fr ? 'Si vous avez déjà terminé un élément, il n’est peut-être pas encore inscrit au Casier : dites-le-moi. Quand tout sera fait, répondez à ce courriel ou utilisez le portail et je vérifierai de nouveau.' : 'If you’ve already finished something listed, it may not have reached The Locker yet: let me know. When everything is done, reply to this email or use the portal and I’ll check again.')}</p>`;
+    T.missing = (fr ? 'CE QU’IL RESTE À FAIRE ET OÙ ALLER' : 'WHAT’S STILL NEEDED AND WHERE TO GO') + '\n' + rows.map(r => `✗ ${tr(r.i, 'label', lang)}\n   ${r.w.text}${r.w.links.map(l => `\n   ${l.label}: ${l.url}`).join('')}${r.n ? `\n   ${fr ? 'Note de votre évaluateur' : 'From your evaluator'}: ${r.n}` : ''}`).join('\n\n');
+  } else { H.missing = ''; T.missing = ''; }
+  // Pathway chart with status
+  const chartRows = []; const chartTxt = [];
+  const stageRow = txt => `<tr><td colspan="3" style="${rrFont}background:${RR.sunk};padding:5px 10px;font-size:12px;font-weight:bold;font-style:italic;color:${RR.muted}">${escHtml(txt)}</td></tr>`;
+  CE_STAGES.forEach(s => {
+    pr.items.filter(i => (i.stage || 'start') === s.key && (!i.optional || i.st.met)).forEach(i => {
+      const met = i.st.met; const bg = met ? RR.okBg : RR.warnBg;
+      chartRows.push(`<tr style="background:${bg}"><td style="${rrFont}padding:6px 8px;width:22px;text-align:center;font-weight:bold;color:${met ? RR.ok : RR.warn};border-top:1px solid #fff">${met ? '✓' : '✗'}</td><td style="${rrFont}padding:6px 8px;font-size:14px;color:${RR.ink};border-top:1px solid #fff">${escHtml(tr(i, 'label', lang))}</td><td style="${rrFont}padding:6px 8px;font-size:12px;color:${RR.muted};border-top:1px solid #fff">${met ? escHtml([i.st.date ? fmtDate(i.st.date) : '', i.st.source === 'evaluator' ? (fr ? 'confirmé par l’évaluateur' : 'confirmed by your evaluator') : ''].filter(Boolean).join(', ') || (fr ? 'Fait' : 'Done')) : (tr(i, 'link', lang) ? rrLink(tr(i, 'link', lang), fr ? 'Comment ›' : 'How ›') : escHtml(fr ? 'À compléter' : 'To complete'))}</td></tr>`);
+      chartTxt.push(`${met ? '✓' : '✗'} ${tr(i, 'label', lang)}${met ? (i.st.date ? ` (${i.st.date})` : '') : tr(i, 'link', lang) ? ` → ${tr(i, 'link', lang)}` : ''}`);
+    });
+    if (s.key !== 'evaluation') { chartRows.push(stageRow(s.heading(level, lang))); chartTxt.push(`   —— ${s.heading(level, lang)} ——`); }
+  });
+  tasks.forEach(t => { const done = taskState(t) === 'complete'; chartRows.push(`<tr style="background:#fff"><td style="${rrFont}padding:6px 8px;text-align:center;color:${done ? RR.ok : RR.muted};border-top:1px solid ${RR.line}">${done ? '✓' : '○'}</td><td colspan="2" style="${rrFont}padding:6px 8px;font-size:14px;color:${RR.ink};border-top:1px solid ${RR.line}"><b>${escHtml(t.step)}</b> ${escHtml(tr(t, 'title', lang))}</td></tr>`); chartTxt.push(`   ${t.step} ${tr(t, 'title', lang)}`); });
+  const certTxt = `${lvName(level, lang)} ${fr ? '« certifié »' : '“Certified”'}`;
+  chartRows.push(stageRow(certTxt)); chartTxt.push(`   —— ${certTxt} ——`);
+  H.chart = h2(fr ? `Votre parcours vers ${lvName(level, lang)} certifié` : `Your pathway to Certified ${lvName(level, lang)}`) + `<p style="${rrFont}font-size:13px;color:${RR.muted};margin:0 0 6px">${escHtml(fr ? 'Chaque étape, avec votre statut (✓ fait, ✗ à compléter).' : 'Every step, with your status filled in (✓ done, ✗ needs attention).')}</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${RR.line}">${chartRows.join('')}</table>`;
+  T.chart = (fr ? `VOTRE PARCOURS VERS ${lvName(level, lang).toUpperCase()} CERTIFIÉ` : `YOUR PATHWAY TO CERTIFIED ${lvName(level, lang).toUpperCase()}`) + '\n' + chartTxt.join('\n');
+  // Tasks with criteria and tools
+  const lbl = (en, frl) => fr ? frl : en;
+  H.tasks = tasks.length ? h2(lbl('Your evaluation tasks and how they’re evaluated', 'Vos tâches d’évaluation et comment elles sont évaluées')) + `<p style="${rrFont}font-size:14px;color:${RR.ink};margin:0 0 8px">${escHtml(ready ? lbl('Submit each task in the portal: add your video links, upload photos of your templates or fill in the online forms. I’ll review each one and give you feedback there.', 'Soumettez chaque tâche dans le portail : ajoutez vos liens vidéo, téléversez des photos de vos modèles ou remplissez les formulaires en ligne. J’examinerai chacune et vous donnerai mes commentaires dans le portail.') : lbl('These open in the portal once the items above are done. You can start preparing now.', 'Elles s’ouvriront dans le portail une fois les éléments ci-dessus complétés. Vous pouvez commencer à vous préparer dès maintenant.'))} ${rrLink(evalPortalUrl(), lbl('Boxing Canada portal ›', 'Portail de Boxe Canada ›'))}</p>` + tasks.map(t => { const crit = taskCriteria(d, req, t, lang); const res = t.resources || [];
+    return `<div style="${rrFont}border:1px solid ${RR.line};border-left:5px solid ${RR.red};padding:10px 14px;margin:0 0 10px;background:#fff"><div style="font-size:15px;color:${RR.ink}"><span style="background:${RR.red};color:#fff;font-weight:bold;padding:1px 6px;margin-right:6px">${escHtml(t.step)}</span><b>${escHtml(tr(t, 'title', lang))}</b>${t.inPerson ? ` <span style="color:${RR.muted};font-size:12px">(${lbl('in person', 'en personne')})</span>` : ''}</div>`
+      + `<p style="font-size:14px;color:${RR.ink};margin:8px 0 0"><b>${lbl('What to do', 'À faire')}:</b> ${escHtml(tr(t, 'what', lang))}</p>`
+      + (t.assignment ? `<p style="font-size:14px;margin:6px 0 0;background:${RR.infoBg};color:${RR.info};padding:4px 8px"><b>${lbl('Assigned to you', 'Assigné')}:</b> ${escHtml(t.assignment)}</p>` : '')
+      + `<p style="font-size:14px;color:${RR.ink};margin:6px 0 0"><b>${lbl('How it’s evaluated', 'Comment c’est évalué')}:</b> ${escHtml(tr(t, 'how', lang))}</p>`
+      + (crit.length ? `<p style="font-size:13px;color:${RR.ink};margin:4px 0 0">${lbl('Your evaluator looks for:', 'Votre évaluateur vérifie que vous :')}</p><ul style="margin:2px 0 0 18px;padding:0;font-size:13px;color:${RR.ink}">${crit.map(c => `<li style="margin:2px 0">${escHtml(c)}</li>`).join('')}</ul>` : '')
+      + (res.length ? `<p style="font-size:13px;margin:6px 0 0"><b>${lbl('Tools', 'Outils')}:</b> ${res.map(r => rrLink(resUrl(r, lang), tr(r, 'label', lang))).join(' · ')}</p>` : '') + '</div>'; }).join('') : '';
+  T.tasks = tasks.length ? lbl('YOUR EVALUATION TASKS AND HOW THEY’RE EVALUATED', 'VOS TÂCHES D’ÉVALUATION ET COMMENT ELLES SONT ÉVALUÉES') + `\n${lbl('Submit each task in the portal', 'Soumettez chaque tâche dans le portail')}: ${evalPortalUrl()}\n\n` + tasks.map(t => { const crit = taskCriteria(d, req, t, lang);
+    return `${t.step}. ${tr(t, 'title', lang)}\n   ${lbl('What to do', 'À faire')}: ${tr(t, 'what', lang)}${t.assignment ? `\n   ${lbl('Assigned to you', 'Assigné')}: ${t.assignment}` : ''}\n   ${lbl('How it’s evaluated', 'Comment c’est évalué')}: ${tr(t, 'how', lang)}${crit.map(c => `\n     • ${c}`).join('')}${(t.resources || []).map(r => `\n   ${tr(r, 'label', lang)}: ${resUrl(r, lang)}`).join('')}`; }).join('\n\n') : '';
+  // Tools and reference documents (everything in one place)
+  const seen = new Set(); const docs = [];
+  tasks.forEach(t => (t.resources || []).forEach(r => { const u = resUrl(r, lang); if (!seen.has(u)) { seen.add(u); docs.push({ label: tr(r, 'label', lang), url: u, step: t.step }); } }));
+  const extra = [{ label: lbl(`The ${lvName(level, lang)} pathway`, `Le parcours ${lvName(level, lang)}`), url: v.pathwayUrl }, { label: lbl('Your NCCP transcript in The Locker', 'Votre relevé du PNCE dans le Casier'), url: 'https://thelocker.coach.ca/account/login?mode=login' }, { label: lbl('Boxing Canada portal (submit your tasks)', 'Portail de Boxe Canada (soumettre vos tâches)'), url: evalPortalUrl() }].filter(x => x.url && !seen.has(x.url));
+  const allDocs = docs.concat(extra);
+  H.resources = allDocs.length ? h2(lbl('Tools and reference documents', 'Outils et documents de référence')) + `<ul style="${rrFont}margin:0 0 0 18px;padding:0;font-size:14px;color:${RR.ink}">${allDocs.map(x => `<li style="margin:3px 0">${rrLink(x.url, x.label)}${x.step ? ` <span style="color:${RR.muted};font-size:12px">(${lbl('task', 'tâche')} ${escHtml(x.step)})</span>` : ''}</li>`).join('')}</ul>` : '';
+  T.resources = allDocs.length ? lbl('TOOLS AND REFERENCE DOCUMENTS', 'OUTILS ET DOCUMENTS DE RÉFÉRENCE') + '\n' + allDocs.map(x => `• ${x.label}: ${x.url}`).join('\n') : '';
+  // Assemble from the template
+  const tplAll = o.template || ((prog.emailTemplates || {}).readiness) || ((COACH_PATHWAY && COACH_PATHWAY.emailTemplates && COACH_PATHWAY.emailTemplates.readiness) || {});
+  const tpl = tplAll[lang] || tplAll.en || { subject: '{levelName}: {coachFirst}', body: '{status}\n\n{missing}\n\n{chart}\n\n{tasks}\n\n{resources}' };
+  const blocks = ['status', 'note', 'missing', 'chart', 'tasks', 'resources'];
+  const paras = String(tpl.body || '').split(/\n\s*\n/);
+  const htmlParts = []; const textParts = [];
+  paras.forEach(p => {
+    const m = p.trim().match(/^\{(\w+)\}$/);
+    if (m && blocks.includes(m[1])) { if (H[m[1]]) htmlParts.push(H[m[1]]); if (T[m[1]]) textParts.push(T[m[1]]); return; }
+    // Inline fill-ins; block fill-ins used inside a sentence fall back to their text form.
+    const filled = fillTpl(p, { ...v, ...Object.fromEntries(blocks.map(b => [b, T[b]])) });
+    if (!filled.trim()) return;
+    textParts.push(filled.trim());
+    htmlParts.push(`<p style="${rrFont}font-size:15px;line-height:1.5;color:${RR.ink};margin:12px 0">${escHtml(filled.trim()).replace(/\n/g, '<br>')}</p>`);
+  });
+  const html = `<div style="background:#f4f4f5;padding:16px 0"><div style="max-width:680px;margin:0 auto;background:#ffffff;padding:22px 26px;border-top:6px solid ${RR.red}"><div style="${rrFont}font-size:12px;font-weight:bold;letter-spacing:1px;color:${RR.red};text-transform:uppercase">${escHtml(fr ? 'Boxe Canada · Évaluation d’entraîneur' : 'Boxing Canada · Coach Evaluation')}</div><div style="${rrFont}font-size:20px;font-weight:bold;color:${RR.ink};margin:2px 0 6px">${escHtml(lvName(level, lang))}${lvCode(level) ? ` (${escHtml(lvCode(level))})` : ''}</div>${htmlParts.join('\n')}</div></div>`;
+  return { subject: fillTpl(tpl.subject || '', v), text: textParts.join('\n\n'), html, missing, ready, pr };
+}
+
+/* Summary at the top of the readiness check: stage reached, what is missing and where the coach would go. */
+function ReadinessOverview({ req, coach, level, pr, onSend }) {
+  const { data } = useApp();
+  const track = req.track || (pr.challenge.length ? 'challenge' : 'regular');
+  const missing = rrMissing(pr, track);
+  const centre = coachingCentre(data, coach.province);
+  const stage = pr.complete ? 'Ready for evaluation' : pr.trained ? 'Trained' : pr.inTraining ? 'In training' : 'Not yet in training';
+  return <div className="mb-3 grid gap-3 md:grid-cols-[1fr_1.4fr]">
+    <div className={cx('rounded-md border-2 p-3', missing.length ? 'border-warn bg-warnsoft' : 'border-ok bg-oksoft')}>
+      <div className="text-xs font-semibold text-muted">Where {coach.firstName} stands</div>
+      <div className={cx('font-display text-xl font-bold', missing.length ? 'text-warn' : 'text-ok')}>{missing.length ? `${missing.length} item${missing.length === 1 ? '' : 's'} to complete` : '✓ Ready for evaluation'}</div>
+      <div className="mt-1 flex flex-wrap gap-1.5 text-xs"><Badge tone={pr.inTraining ? 'ok' : 'warn'}>{pr.inTraining ? '✓' : '✗'} {lvName(level)} “In Training”</Badge><Badge tone={pr.trained ? 'ok' : 'warn'}>{pr.trained ? '✓' : '✗'} “Trained”</Badge><Badge tone="neutral">{pr.met} of {pr.total} required</Badge></div>
+      <p className="mt-2 text-xs text-muted">Stage: <b className="text-ink">{stage}</b>{track === 'challenge' ? ' · Challenge evaluation (boxing course not on record)' : ''}. {coach.province ? <>Courses in {(PROVINCE_INFO[coach.province] || {}).name || coach.province}: {centre ? <a className="font-semibold text-rope underline" href={centre.url} target="_blank" rel="noopener noreferrer">{centre.name}</a> : 'not set (Coaching pathway › Where coaches take courses)'}</> : 'No province on the coach’s account.'}</p>
+      <Btn className="mt-2" variant="primary" size="sm" onClick={onSend}>✉ Send readiness email</Btn>
+    </div>
+    <div className="rounded-md border border-line p-3">
+      <div className="mb-1 text-xs font-semibold text-muted">{missing.length ? 'Missing, and where the email will send them' : 'Nothing missing'}</div>
+      {missing.length ? <ul className="space-y-1.5 text-sm">{missing.map(i => { const w = whereToGo(data, i, coach, 'en', track); return <li key={i.id}><span className="mr-1 font-bold text-warn">✗</span><b>{tr(i, 'label')}</b><div className="ml-4 text-xs text-muted">{w.text}</div></li>; })}</ul> : <p className="text-sm text-muted">Every required item is on record. The readiness email will open the evaluation tasks and explain each one, with the criteria and tools.</p>}
+    </div>
+  </div>;
+}
+
+/* The evaluator's readiness overview and one-click email. */
+function ReadinessMailModal({ req, onClose }) {
+  const { data, update, viewer, notify } = useApp();
+  const coach = getUser(data, req.requesterId);
+  const level = levelOf(data, req.programId, req.levelId);
+  const prog = coachProgram(data);
+  const pr0 = levelProgress(data, coach, level, req);
+  const [lang, setLang] = useState(langOf(coach));
+  const [track, setTrack] = useState(req.track || (pr0.challenge.length ? 'challenge' : 'regular'));
+  const autoReady = t => !rrMissing(pr0, t).length;
+  const [ready, setReady] = useState(autoReady(req.track || (pr0.challenge.length ? 'challenge' : 'regular')));
+  const [asg, setAsg] = useState(() => Object.fromEntries((level.tasks || []).map(t => [t.id, ((req.tasks || []).find(x => x.id === t.id) || {}).assignment || ''])));
+  const [notes, setNotes] = useState({});
+  const [note, setNote] = useState('');
+  const [send, setSend] = useState(true);
+  const [view, setView] = useState('email');
+  const [tpl, setTpl] = useState(null);
+  const [err, setErr] = useState('');
+  const rep = readinessReport(data, req, lang, { ready, track, asg, notes, note, template: tpl || undefined });
+  const missing = rep.missing;
+  const lname = lvName(level);
+  const go = () => {
+    if (send && !coach.email) { setErr('There is no email address on this coach’s account. Untick “Email” or add one in Members & Approvals.'); return; }
+    update(d => {
+      const x = d.evalRequests.find(y => y.id === req.id); const at = nowIso();
+      x.history = [...(x.history || [])]; x.track = track;
+      x.readiness = { ...(x.readiness || {}), decision: ready ? 'ready' : 'outstanding', at, by: viewer.id, track, items: rep.pr.items.map(i => ({ id: i.id, met: i.st.met })), notes: { ...notes } };
+      if (ready) {
+        x.status = 'in_progress'; x.startedAt = x.startedAt || at;
+        if (!(x.tasks || []).length) x.tasks = startTasks(level, asg); else x.tasks = x.tasks.map(t => asg[t.id] !== undefined && !t.assignment ? { ...t, assignment: asg[t.id] } : t);
+        x.history.push({ id: uid('h'), at, by: viewer.id, text: `Readiness confirmed${track === 'challenge' ? ' (Challenge evaluation)' : ''}: tasks opened${send ? ' and readiness email sent' : ''}` });
+        notifyUsers(d, x.requesterId, `You’re ready for your ${lname} evaluation. Your tasks are open.`, 'EVALS', { evalId: x.id });
+      } else {
+        x.status = 'not_ready';
+        x.history.push({ id: uid('h'), at, by: viewer.id, text: `Readiness email sent: ${missing.map(i => i.label).join(', ') || '—'} to complete` });
+        notifyUsers(d, x.requesterId, `Your evaluator sent where you stand for your ${lname} evaluation, and what to complete first.`, 'EVALS', { evalId: x.id });
+      }
+      if (send) queueEvalMail(d, x, ready ? 'eval_ready' : 'eval_outstanding', rep.subject.trim(), rep.text, viewer.id, rep.html);
+    });
+    notify(ready ? `Tasks opened for ${coach.firstName}${send ? ' and the readiness email sent' : ''}.` : `Readiness email sent to ${coach.firstName}.`);
+    onClose(true);
+  };
+  const tplCur = tpl || (prog.emailTemplates || {}).readiness || (COACH_PATHWAY && COACH_PATHWAY.emailTemplates.readiness) || { en: { subject: '', body: '' }, fr: { subject: '', body: '' } };
+  const editTpl = (k, val) => setTpl({ ...tplCur, [lang]: { ...(tplCur[lang] || {}), [k]: val } });
+  return <Modal size="xl" title="Readiness email" subtitle={`${fullName(coach)} · ${lname} · ${coach.province ? (PROVINCE_INFO[coach.province] || {}).name || coach.province : 'province not set'}`} onClose={() => onClose(false)}
+    footer={<><label className="mr-auto flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={send} onChange={e => setSend(e.target.checked)} />Email {coach.firstName} ({coach.email || 'no email on file'})</label><Btn onClick={() => onClose(false)}>Cancel</Btn><Btn variant={ready ? 'ok' : 'primary'} onClick={go}>{ready ? (send ? '✓ Open the tasks and send' : '✓ Open the tasks') : (send ? 'Send readiness email' : 'Save without emailing')}</Btn></>}>
+    <div className="space-y-3">
+      {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+      <div className={cx('flex flex-wrap items-center gap-3 rounded-md border-2 px-3 py-2', ready ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft')}>
+        <div className="min-w-0 flex-1"><div className={cx('font-display text-lg font-bold', ready ? 'text-ok' : 'text-warn')}>{ready ? '✓ Ready: the email opens the evaluation tasks' : `${missing.length} item${missing.length === 1 ? '' : 's'} to complete first`}</div>
+          <div className="text-xs text-muted">{rep.pr.met} of {rep.pr.total} required items on record{!rep.pr.linked ? ' · no Locker record for this NCCP #' : ''}. Worked out from The Locker and Trackie; mark items as met in the readiness check if you’ve confirmed them another way.</div></div>
+        <div className="inline-flex rounded-md border border-line bg-surface p-0.5 text-sm">{[[false, 'Not yet'], [true, 'Ready']].map(([k, l]) => <button key={l} type="button" onClick={() => setReady(k)} className={cx('rounded px-3 py-1 font-semibold', ready === k ? (k ? 'bg-ok text-white' : 'bg-warn text-white') : 'text-muted')}>{l}</button>)}</div>
+      </div>
+      {ready && missing.length > 0 && <Banner tone="warn">You’ve marked {coach.firstName} ready although {missing.length} item{missing.length === 1 ? ' isn’t' : 's aren’t'} on record. The email will still list {missing.length === 1 ? 'it' : 'them'}, with where to go.</Banner>}
+      {pr0.challenge.length > 0 && <Field label="Evaluation type"><div className="flex flex-wrap gap-2">{[['regular', 'Regular evaluation'], ['challenge', 'Challenge evaluation (boxing course not taken)']].map(([k, l]) => <label key={k} className={cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold', track === k ? 'border-rope bg-ropesoft' : 'border-line')}><input type="radio" checked={track === k} onChange={() => { setTrack(k); setReady(autoReady(k)); }} />{l}</label>)}</div></Field>}
+      {missing.length > 0 && <div className="rounded-md border border-line">
+        <div className="border-b border-line bg-sunk px-3 py-1.5 text-xs font-semibold text-muted">Missing items: where the email sends {coach.firstName}. Add a note to point out anything specific.</div>
+        <ul className="divide-y divide-line">{missing.map(i => { const w = whereToGo(data, i, coach, lang, track); return <li key={i.id} className="px-3 py-2 text-sm">
+          <div className="flex flex-wrap items-baseline gap-2"><span className="font-bold text-warn">✗</span><b>{tr(i, 'label')}</b>{i.st.detail && <span className="text-xs text-muted">{i.st.detail}</span>}</div>
+          <p className="text-xs text-muted">{w.text} {w.links.map(l => <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="mr-2 font-semibold text-rope underline">{l.label}</a>)}</p>
+          <input className="field mt-1 py-1 text-xs" placeholder={`Note for ${coach.firstName} about this item (optional)`} value={notes[i.id] || ''} onChange={e => setNotes({ ...notes, [i.id]: e.target.value })} />
+        </li>; })}</ul>
+      </div>}
+      {ready && (level.tasks || []).some(t => t.assignable) && <div className="grid gap-2 sm:grid-cols-3">{level.tasks.filter(t => t.assignable).map(t => <Field key={t.id} label={`${t.step}: ${tr(t, 'title')}`} hint={t.assignHint}><input className="field" value={asg[t.id] || ''} onChange={e => setAsg({ ...asg, [t.id]: e.target.value })} /></Field>)}</div>}
+      <Field label="Personal note (optional)" hint="Appears near the top of the email."><textarea rows={2} className="field" value={note} onChange={e => setNote(e.target.value)} placeholder="For example: great to see you’ve finished Planning a Practice already!" /></Field>
+      <div className="rounded-md border border-line">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-sunk px-3 py-1.5">
+          <div className="inline-flex rounded-md border border-line bg-surface p-0.5">{[['email', 'Email preview'], ['text', 'Plain text'], ['wording', 'Edit wording']].map(([k, l]) => <button key={k} type="button" onClick={() => setView(k)} className={cx('rounded px-2 py-0.5 text-xs font-semibold', view === k ? 'bg-rope text-white' : 'text-muted')}>{l}</button>)}</div>
+          <span className="text-xs text-muted">Subject: <b className="text-ink">{rep.subject}</b></span>
+          <div className="ml-auto inline-flex rounded-md border border-line bg-surface p-0.5" data-i18n-skip="">{[['en', 'English'], ['fr', 'Français']].map(([k, l]) => <button key={k} type="button" onClick={() => setLang(k)} className={cx('rounded px-2 py-0.5 text-xs font-semibold', lang === k ? 'bg-rope text-white' : 'text-muted')}>{l}</button>)}</div>
+        </div>
+        {view === 'email' && <iframe title="Email preview" sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[28rem] w-full bg-white" srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"></head><body style="margin:0">${rep.html}</body></html>`} />}
+        {view === 'text' && <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap p-3 text-xs">{rep.text}</pre>}
+        {view === 'wording' && <div className="space-y-2 p-3">
+          <p className="text-xs text-muted">Change the wording of this email only. Keep the fill-ins on their own lines: {'{status} {note} {missing} {chart} {tasks} {resources}'} become the coloured sections. Also available: {'{coachFirst} {levelName} {evaluatorName} {evaluatorEmail} {portalUrl} {pathwayUrl} {statusShort}'}. To change it for every email, use Coaching pathway › Email templates.</p>
+          <input className="field font-semibold" value={(tplCur[lang] || {}).subject || ''} onChange={e => editTpl('subject', e.target.value)} aria-label="Subject" />
+          <textarea rows={14} className="field font-mono text-xs leading-relaxed" value={(tplCur[lang] || {}).body || ''} onChange={e => editTpl('body', e.target.value)} aria-label="Message" />
+          {tpl && <Btn size="xs" variant="ghost" onClick={() => setTpl(null)}>Reset to the template</Btn>}
+        </div>}
+      </div>
+    </div>
+  </Modal>;
+}
+
+/* Where coaches take NCCP multi-sport modules, by province: used in readiness emails. */
+function CoachingCentresModal({ prog, onClose }) {
+  const { update } = useApp();
+  const cc = prog.coachingCentres || {};
+  const mut = (k, f, v) => update(d => { const p = d.programs.find(x => x.id === prog.id); p.coachingCentres = { ...(p.coachingCentres || {}) }; p.coachingCentres[k] = { ...(p.coachingCentres[k] || {}), [f]: v }; });
+  return <Modal size="xl" title="Where Coaches Take NCCP Courses" subtitle="Provincial and territorial coaching representatives. Readiness emails send coaches here for missing multi-sport modules." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+    <Table head={['', 'Organization', 'Course calendar (web address)', 'Contact (email or phone)']}>
+      {Object.keys(PROVINCE_INFO).map(k => <tr key={k}><Td className="font-semibold">{k}</Td><Td><input className="field py-1 text-xs" value={(cc[k] || {}).name || ''} onChange={e => mut(k, 'name', e.target.value)} /></Td><Td><input className="field py-1 text-xs" inputMode="url" value={(cc[k] || {}).url || ''} onChange={e => mut(k, 'url', e.target.value)} /></Td><Td><input className="field py-1 text-xs" value={(cc[k] || {}).contact || ''} onChange={e => mut(k, 'contact', e.target.value)} /></Td></tr>)}
+    </Table>
+  </Modal>;
 }
 
 /* ---------- Emails from the evaluator: ready, outstanding items, outcome ---------- */
@@ -3711,7 +3992,7 @@ function EvalMailModal({ req, kind, onClose }) {
 function EvaluationWorkspace({ reqId, onBack }) {
   const { data, update, viewer, notify } = useApp();
   const req = (data.evalRequests || []).find(r => r.id === reqId);
-  const [mail, setMail] = useState(null);
+  const [mail, setMail] = useState(null); const [readyMail, setReadyMail] = useState(false);
   const [showHist, setShowHist] = useState(false);
   const [assign, setAssign] = useState(false);
   if (!req) return <div className="space-y-3"><Btn onClick={onBack}>← Back</Btn><Banner tone="warn">This evaluation isn’t available.</Banner></div>;
@@ -3761,8 +4042,9 @@ function EvaluationWorkspace({ reqId, onBack }) {
       {req.outcome.result === 'certified' && !isCoach && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">{req.lockerEntry ? <Badge tone="ok">✓ Entered in The Locker {fmtDate(req.lockerEntry.at.slice(0, 10))} by {nameOf(data, req.lockerEntry.by)}</Badge> : <><span>Enter the evaluation in The Locker (create an event for it), then confirm here.</span><Btn size="sm" variant="primary" onClick={lockerDone}>Entered in The Locker</Btn></>}</div>}
     </Section>}
 
-    {(readinessOpen || (!isCoach && req.readiness) || (isCoach && ['not_ready', 'in_progress', 'completed'].includes(req.status))) && <Section title="Pathway and readiness" sub={readinessOpen ? 'From The Locker and Trackie. Mark an item as met if you’ve confirmed it another way (for example a course not yet in The Locker).' : req.readiness ? `Checked by ${nameOf(data, req.readiness.by)} on ${fmtDate((req.readiness.at || '').slice(0, 10))}.` : ''}
-      actions={readinessOpen && <div className="flex flex-wrap gap-2"><Btn variant="primary" onClick={() => setMail('outstanding')}>Send outstanding items</Btn><Btn variant="ok" onClick={() => setMail('ready')}>Coach is ready</Btn></div>}>
+    {(readinessOpen || (!isCoach && req.readiness) || (isCoach && ['not_ready', 'in_progress', 'completed'].includes(req.status))) && <Section title={isCoach ? 'Pathway and readiness' : 'NCCP readiness overview'} sub={readinessOpen ? 'From The Locker and Trackie. Mark an item as met if you’ve confirmed it another way (for example a course not yet in The Locker), then send the readiness email.' : req.readiness ? `Checked by ${nameOf(data, req.readiness.by)} on ${fmtDate((req.readiness.at || '').slice(0, 10))}.` : ''}
+      actions={readinessOpen && <Btn variant="primary" onClick={() => setReadyMail(true)}>✉ Send readiness email</Btn>}>
+      {readinessOpen && <ReadinessOverview req={req} coach={coach} level={level} pr={pr} onSend={() => setReadyMail(true)} />}
       {readinessOpen && <div className="mb-3 flex flex-wrap gap-2 text-sm">{pr.blocking.length ? <Badge tone="warn">{pr.blocking.length} required item{pr.blocking.length === 1 ? '' : 's'} outstanding</Badge> : <Badge tone="ok">✓ All required items met</Badge>}{pr.challenge.length > 0 && <Badge tone="info">Boxing course not on record: Challenge evaluation</Badge>}{!pr.linked && <Badge tone="warn">No Locker record for NCCP {reqNccp(data, req) || '—'}</Badge>}{t['COACH LEVEL'] && <Badge tone="neutral">Trackie: {t['COACH LEVEL']}</Badge>}</div>}
       <EvalChart user={coach} level={level} request={req} tasks={tasks} onOverride={readinessOpen ? setOverride : null} />
       {!isCoach && reqNccp(data, req) && <div className="mt-3"><NccpSummaryBlock no={reqNccp(data, req)} /></div>}
@@ -3779,6 +4061,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
       {showHist && <div className="grid gap-3 border-t border-line p-4 md:grid-cols-2"><ul className="space-y-1 text-sm">{(req.history || []).map(h => <li key={h.id || h.at}><span className="text-xs text-muted">{fmtStamp(h.at)} · {h.by === 'square' ? 'Square store' : nameOf(data, h.by)}</span><br />{h.text}</li>)}</ul><ul className="space-y-1 text-sm">{(req.emails || []).map(m => <li key={m.id}><span className="text-xs text-muted">{fmtStamp(m.at)} · {nameOf(data, m.by)}</span><br />✉️ {m.subject}</li>)}{!(req.emails || []).length && <li className="text-muted">No emails sent from the portal yet.</li>}</ul></div>}
     </div>}
     {mail && <EvalMailModal req={req} kind={mail} onClose={() => setMail(null)} />}
+    {readyMail && <ReadinessMailModal req={req} onClose={() => setReadyMail(false)} />}
     {assign && <AssignModal req={req} onClose={() => setAssign(false)} />}
   </div>;
 }
@@ -3869,7 +4152,7 @@ function EvaluatorView() {
     </button>; };
   const Group = ({ title, list, cta, empty }) => <Section title={title} actions={<Badge tone={list.length ? 'warn' : 'ok'}>{list.length}</Badge>}>{list.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map(r => <Card key={r.id} r={r} cta={cta} />)}</div> : <p className="text-sm text-muted">{empty}</p>}</Section>;
   return <div className="space-y-4">
-    <Banner tone="info">Requests are assigned by Boxing Canada. Check each coach’s NCCP record within 1 business day, then send the “ready” or “outstanding items” email from the evaluation.</Banner>
+    <Banner tone="info">Requests are assigned by Boxing Canada. Check each coach’s NCCP record within 1 business day, then send the readiness email from the evaluation: one click tells the coach where they stand, what’s missing and where to take it, and how the evaluation works.</Banner>
     <Group title="Check readiness" list={check} cta="Check NCCP record" empty="No new assignments." />
     <Group title="Work to review" list={review} cta="Review submissions" empty="Nothing waiting for your review." />
     <Group title="In progress" list={progress} cta="Open" empty="No evaluations in progress." />
@@ -4212,19 +4495,19 @@ function LevelEditorModal({ prog, levelId, onClose }) {
 }
 function EmailTemplatesModal({ prog, onClose }) {
   const { update } = useApp();
-  const [k, setK] = useState('ready');
-  const T = { ready: 'Ready for evaluation', outstanding: 'Outstanding items', outcome: 'Outcome and feedback', assigned: 'Assignment (to the evaluator)' };
+  const [k, setK] = useState('readiness');
+  const T = { readiness: 'Readiness email (one click)', outcome: 'Outcome and feedback', assigned: 'Assignment (to the evaluator)', ready: 'Old: ready', outstanding: 'Old: outstanding items' };
   const mut = fn => update(d => { const p = d.programs.find(x => x.id === prog.id); p.emailTemplates = p.emailTemplates || {}; fn(p.emailTemplates); });
   const cur = (prog.emailTemplates || {})[k] || {};
   return <Modal size="xl" title="Evaluation Email Templates" subtitle="Evaluators can edit each email before sending." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
     <div className="mb-3 inline-flex flex-wrap rounded-md border border-line p-0.5">{Object.entries(T).map(([key, lab]) => <button key={key} type="button" onClick={() => setK(key)} className={cx('rounded px-3 py-1 text-sm font-semibold', k === key ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{lab}</button>)}</div>
-    <p className="mb-2 text-xs text-muted">Fill-ins: {'{coachFirst} {coachName} {levelName} {evaluatorName} {evaluatorEmail} {portalUrl} {pathwayUrl} {trackNote}'}{k === 'ready' ? ' {chart} {tasks}' : k === 'outstanding' ? ' {chart} {outstanding}' : k === 'outcome' ? ' {result} {resultShort} {taskResults} {feedback} {nextSteps}' : ' {nccp} {province} {orderNo}'}</p>
+    <p className="mb-2 text-xs text-muted">Fill-ins: {'{coachFirst} {coachName} {levelName} {evaluatorName} {evaluatorEmail} {portalUrl} {pathwayUrl} {trackNote}'}{k === 'readiness' ? ' {status} {statusShort} {note} {missing} {chart} {tasks} {resources} (put the section fill-ins on their own lines)' : k === 'ready' ? ' {chart} {tasks}' : k === 'outstanding' ? ' {chart} {outstanding}' : k === 'outcome' ? ' {result} {resultShort} {taskResults} {feedback} {nextSteps}' : ' {nccp} {province} {orderNo}'}</p>
     <div className="grid gap-3 lg:grid-cols-2" data-i18n-skip="">{['en', 'fr'].map(lg => <div key={lg} className="space-y-2"><div className="text-xs font-bold text-muted">{lg === 'en' ? 'English' : 'Français'}</div><input className="field font-semibold" value={(cur[lg] || {}).subject || ''} onChange={e => mut(t => { t[k] = t[k] || {}; t[k][lg] = { ...(t[k][lg] || {}), subject: e.target.value }; })} /><textarea rows={18} className="field font-mono text-xs" value={(cur[lg] || {}).body || ''} onChange={e => mut(t => { t[k] = t[k] || {}; t[k][lg] = { ...(t[k][lg] || {}), body: e.target.value }; })} /></div>)}</div>
   </Modal>;
 }
 function ProgramEditor({ prog }) {
   const { data, update, notify } = useApp();
-  const [edit, setEdit] = useState(null); const [tpl, setTpl] = useState(false);
+  const [edit, setEdit] = useState(null); const [tpl, setTpl] = useState(false); const [centres, setCentres] = useState(false);
   const used = id => (data.evalRequests || []).some(r => r.levelId === id) || data.users.some(u => Object.values(u.certs || {}).includes(id));
   const mut = fn => update(d => fn(d.programs.find(p => p.id === prog.id)));
   const move = (i, dir) => mut(p => { const j = i + dir; if (j < 0 || j >= p.levels.length) return; const t = p.levels[i]; p.levels[i] = p.levels[j]; p.levels[j] = t; });
@@ -4232,7 +4515,7 @@ function ProgramEditor({ prog }) {
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2">
       <input className="field max-w-sm flex-1 py-1.5 font-semibold" value={prog.name} onChange={e => mut(p => { p.name = e.target.value; })} aria-label="Program name" />
       <Badge>{prog.kind === 'coach' ? '📋 Coaches' : '⚖️ Officials'}</Badge>
-      {prog.kind === 'coach' && <><Field className="min-w-[260px] flex-1" label="Square store page for evaluation requests"><input className="field py-1 text-xs" value={prog.requestUrl || ''} onChange={e => mut(p => { p.requestUrl = e.target.value; })} /></Field><Btn size="sm" onClick={() => setTpl(true)}>Email templates</Btn></>}
+      {prog.kind === 'coach' && <><Field className="min-w-[260px] flex-1" label="Square store page for evaluation requests"><input className="field py-1 text-xs" value={prog.requestUrl || ''} onChange={e => mut(p => { p.requestUrl = e.target.value; })} /></Field><Btn size="sm" onClick={() => setTpl(true)}>Email templates</Btn><Btn size="sm" onClick={() => setCentres(true)}>Where coaches take courses</Btn></>}
       <label className="ml-auto flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={prog.evaluationsEnabled} onChange={e => { mut(p => { p.evaluationsEnabled = e.target.checked; }); notify(e.target.checked ? `Evaluation requests are now open for ${prog.name}.` : `Evaluation requests closed for ${prog.name}.`); }} />Evaluation requests open</label>
     </div>
     <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-2 py-1.5">#</th><th className="px-2 py-1.5">Level</th><th className="px-2 py-1.5">Fee</th><th className="px-2 py-1.5">Requirements & tasks</th><th /></tr></thead>
@@ -4246,6 +4529,7 @@ function ProgramEditor({ prog }) {
     <div className="px-3 py-2"><Btn size="sm" onClick={() => { const id = uid('lv'); mut(p => { p.levels.push({ id, code: '', name: 'New level', nameFr: '', fee: 0, description: '', renames: [], aliases: [], reqs: [], tasks: [], evaluated: true, offeredFrom: '' }); }); setEdit(id); }}>Add a level (new course)</Btn></div>
     {edit && <LevelEditorModal prog={(data.programs || []).find(p => p.id === prog.id)} levelId={edit} onClose={() => setEdit(null)} />}
     {tpl && <EmailTemplatesModal prog={(data.programs || []).find(p => p.id === prog.id)} onClose={() => setTpl(false)} />}
+    {centres && <CoachingCentresModal prog={(data.programs || []).find(p => p.id === prog.id)} onClose={() => setCentres(false)} />}
   </div>;
 }
 
@@ -5430,7 +5714,8 @@ function migrateData(d) {
   if (d.version === 22) upgradeTo23(d);
   if (d.version === 23) upgradeTo24(d);
   if (d.version === 24) upgradeTo25(d);
-  if (d.version !== 25) return null;
+  if (d.version === 25) upgradeTo26(d);
+  if (d.version !== 26) return null;
   (d.users || []).forEach(u => { if (u.role === 'super' + 'admin') u.role = 'nsoadmin'; });
   return d;
 }
