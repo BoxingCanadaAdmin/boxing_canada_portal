@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.4.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.4.0 =
+* Coach evaluations: the evaluator tools from the IB and CI Evaluation Packages as forms on each task, in English and French. Achievement rubrics with evidence (Appendix D), the performance-analysis checklist (Appendix E), and the competency checklist, intervention-frequency tally and time-management grid (Appendix F). Drafts are private to the evaluator; once completed and shared, the coach sees them read-only.
 
 = 0.3.1 =
 * Readiness emails show dates in the email's language (14 mars 2026 in French), in both the HTML and plain-text versions.

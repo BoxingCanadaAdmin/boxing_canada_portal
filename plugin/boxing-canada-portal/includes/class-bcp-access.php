@@ -365,7 +365,19 @@ class BCP_Access {
 				if ( 'nsoadmin' === $role || ( 'ptso' === $role && self::province_of( $d['requesterId'] ) === $c['province'] ) ) {
 					return $d;
 				}
-				return ( $authd && ( $d['requesterId'] === $me || ( isset( $d['assignedEvaluatorId'] ) && $d['assignedEvaluatorId'] === $me ) ) ) ? $d : null;
+				if ( $authd && isset( $d['assignedEvaluatorId'] ) && $d['assignedEvaluatorId'] === $me ) {
+					return $d;
+				}
+				if ( $authd && $d['requesterId'] === $me ) {
+					// The coach sees the evaluator's tools only once they're completed and shared.
+					foreach ( isset( $d['tasks'] ) ? (array) $d['tasks'] : array() as $i => $t ) {
+						if ( isset( $t['evalTools'] ) && ( ! is_array( $t['evalTools'] ) || ! isset( $t['evalTools']['status'] ) || 'shared' !== $t['evalTools']['status'] ) ) {
+							unset( $d['tasks'][ $i ]['evalTools'] );
+						}
+					}
+					return $d;
+				}
+				return null;
 
 			case 's_nccp':
 				if ( $admin ) {
@@ -762,7 +774,7 @@ class BCP_Access {
 		$old_tasks = self::by_id( isset( $old['tasks'] ) ? $old['tasks'] : array() );
 		$new_tasks = self::by_id( isset( $new['tasks'] ) ? $new['tasks'] : array() );
 		$coach_keys = array( 'submissions', 'answer', 'submittedAt', 'draftAt' );
-		$eval_keys  = array( 'assignment', 'review' );
+		$eval_keys  = array( 'assignment', 'review', 'evalTools' );
 
 		$out['messages'] = self::merge_thread( isset( $old['messages'] ) ? $old['messages'] : array(), isset( $new['messages'] ) ? $new['messages'] : array(), $me );
 		$out['history']  = self::merge_thread( isset( $old['history'] ) ? $old['history'] : array(), isset( $new['history'] ) ? $new['history'] : array(), $me );

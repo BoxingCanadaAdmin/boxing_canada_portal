@@ -3543,6 +3543,156 @@ function TableForm({ form, value, onChange, readOnly }) {
 const formFilled = (form, v) => !!(v && (v.entries || []).some(e => (e.rows || []).some(r => form.columns.some(c => String(r[c.key] || '').trim()))));
 
 /* ---------- One evaluation task: instructions, the coach's work, the evaluator's review ---------- */
+/* ---------- Evaluator tools: Appendices D, E and F of the Evaluation Packages as forms ----------
+   The evaluator fills them in on each task. Drafts are the evaluator's own; once completed and
+   shared, the coach sees them read-only (the server strips drafts from what the coach can read). */
+const EVAL_TOOLS = /*@EVAL_TOOLS@*/null;
+const toolDefs = task => ((EVAL_TOOLS && EVAL_TOOLS.tasks[task.id]) || []).map(id => EVAL_TOOLS.tools[id]).filter(Boolean);
+const evLevel = k => ((EVAL_TOOLS && EVAL_TOOLS.levels) || []).find(l => l.key === k) || { label: k, meets: false };
+const TIME_CELLS = m => m * 6;
+function toolFilled(def, v) {
+  if (!v) return false;
+  if (def.kind === 'rubric') return !!v.level;
+  if (def.kind === 'checklist') return Object.values(v.ans || {}).some(Boolean);
+  if (def.kind === 'tally') return Object.values(v.counts || {}).some(n => n > 0);
+  if (def.kind === 'timegrid') return /[MIA]/.test(v.cells || '');
+  return false;
+}
+function timeTotals(v, minutes) { const c = (v && v.cells) || ''; const n = { M: 0, I: 0, A: 0 }; for (const ch of c) if (n[ch] !== undefined) n[ch]++; const tot = n.M + n.I + n.A; return { ...n, tot, pct: k => tot ? Math.round(n[k] / tot * 100) : 0 }; }
+function toolSummary(def, v, lang) {
+  const fr = isFr(lang);
+  if (!toolFilled(def, v)) return fr ? 'Non rempli' : 'Not filled in';
+  if (def.kind === 'rubric') { const l = evLevel(v.level); return `${tr(l, 'label', lang)}${l.meets ? ' ✓' : ''}`; }
+  if (def.kind === 'checklist') { const a = Object.values(v.ans || {}); const y = a.filter(x => x === 'y').length, n = a.filter(x => x === 'n').length; return fr ? `${y} oui · ${n} non` : `${y} yes · ${n} no`; }
+  if (def.kind === 'tally') { const tot = Object.values(v.counts || {}).reduce((s, n) => s + (n || 0), 0); return fr ? `${tot} interventions` : `${tot} interventions`; }
+  if (def.kind === 'timegrid') { const t = timeTotals(v); return def.codes.map(c => `${tr(c, 'key', lang)} ${t.pct(c.key)}%`).join(' · '); }
+  return '';
+}
+const ItemText = ({ text }) => { const [head, ...rest] = String(text).split('\n'); return <>{head}{rest.length > 0 && <ul className="ml-4 mt-0.5 list-[circle] text-xs">{rest.map((r, i) => <li key={i}>{r.replace(/^– /, '')}</li>)}</ul>}</>; };
+
+function RubricTool({ def, value, onChange, readOnly, lang }) {
+  const v = value || {}; const ev = v.ev || {};
+  const [openLv, setOpenLv] = useState(readOnly ? null : 'standard');
+  const set = patch => onChange({ ...v, ...patch });
+  return <div className="space-y-2">
+    <div className="text-xs font-semibold text-muted">{isFr(lang) ? 'Niveau atteint' : 'Achievement'}</div>
+    <div className="grid gap-1.5 sm:grid-cols-4">{def.levels.map(l => { const L = evLevel(l.key); const on = v.level === l.key;
+      return <button key={l.key} type="button" disabled={readOnly} onClick={() => set({ level: on ? '' : l.key })} className={cx('rounded-md border px-2 py-1.5 text-left text-xs font-semibold', on ? (L.meets ? 'border-ok bg-oksoft text-ok' : 'border-maple bg-maplesoft text-maple') : 'border-line', readOnly && !on && 'opacity-50')} aria-pressed={on}>{on ? '● ' : '○ '}{tr(L, 'label', lang)}</button>; })}</div>
+    <div className="space-y-1">{def.levels.map(l => { const items = (isFr(lang) && l.itemsFr) || l.items; const nChecked = items.filter((_, i) => ev[`${l.key}:${i}`]).length; const open = openLv === l.key || (readOnly && nChecked > 0);
+      if (readOnly && !nChecked) return null;
+      return <div key={l.key} className="rounded border border-line">
+        <button type="button" onClick={() => setOpenLv(open && !readOnly ? null : l.key)} className="flex w-full items-center gap-2 px-2 py-1 text-left text-xs font-semibold" aria-expanded={open}>{open ? '▾' : '▸'} {isFr(lang) ? 'Preuves' : 'Evidence'}: {tr(evLevel(l.key), 'label', lang)}<span className="ml-auto text-muted">{nChecked}/{items.length}</span></button>
+        {open && <div className="border-t border-line px-2 py-1.5">{tr(l, 'note', lang) && <p className="mb-1 text-xs italic text-muted">{tr(l, 'note', lang)}</p>}
+          <ul className="space-y-1">{items.map((it, i) => { const k = `${l.key}:${i}`; if (readOnly && !ev[k]) return null; return <li key={i} className="flex gap-2 text-sm">{readOnly ? <span className="text-ok">✓</span> : <input type="checkbox" className="mt-1" checked={!!ev[k]} onChange={e => set({ ev: { ...ev, [k]: e.target.checked } })} aria-label={String(it).split('\n')[0]} />}<span><ItemText text={it} /></span></li>; })}</ul></div>}
+      </div>; })}</div>
+  </div>;
+}
+function ChecklistTool({ def, value, onChange, readOnly, lang }) {
+  const v = value || {}; const ans = v.ans || {};
+  const opts = [['y', isFr(lang) ? 'Oui' : 'Yes'], ['n', isFr(lang) ? 'Non' : 'No'], ['na', 'N/A']];
+  return <div className="space-y-2">{tr(def, 'intro', lang) && <p className="text-xs text-muted">{tr(def, 'intro', lang)}</p>}
+    {def.sections.map((s, si) => <div key={si}><div className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">{tr(s, 'title', lang)}</div>
+      <ul className="divide-y divide-line rounded border border-line">{s.items.map((it, ii) => { const k = `${si}:${ii}`; const a = ans[k];
+        return <li key={ii} className="flex flex-wrap items-center gap-2 px-2 py-1.5 text-sm"><span className="min-w-0 flex-1">{tr(it, 'q', lang)}{it.videoNa && <span className="ml-1 text-xs text-muted">({isFr(lang) ? 'sauf vidéo' : 'not for video'})</span>}</span>
+          {readOnly ? <Badge tone={a === 'y' ? 'ok' : a === 'n' ? 'bad' : 'neutral'}>{a ? opts.find(o => o[0] === a)[1] : '—'}</Badge>
+            : <span className="inline-flex rounded-md border border-line p-0.5">{opts.map(([o, l]) => <button key={o} type="button" onClick={() => onChange({ ...v, ans: { ...ans, [k]: a === o ? '' : o } })} className={cx('rounded px-2 py-0.5 text-xs font-semibold', a === o ? (o === 'y' ? 'bg-ok text-white' : o === 'n' ? 'bg-maple text-white' : 'bg-muted text-white') : 'text-muted')} aria-pressed={a === o}>{l}</button>)}</span>}
+        </li>; })}</ul></div>)}
+  </div>;
+}
+function TallyTool({ def, value, onChange, readOnly, lang }) {
+  const v = value || {}; const counts = v.counts || {};
+  const setN = (k, n) => onChange({ ...v, counts: { ...counts, [k]: Math.max(0, n) } });
+  const total = Object.values(counts).reduce((s, n) => s + (n || 0), 0);
+  return <div className="space-y-2">{!readOnly && <p className="text-xs text-muted">{tr(def, 'intro', lang)}</p>}
+    {readOnly ? (v.segment && <p className="text-xs text-muted">{isFr(lang) ? 'Partie observée' : 'Segment observed'}: {v.segment}</p>) : <Field label={isFr(lang) ? 'Partie de la séance observée' : 'Segment observed'}><input className="field py-1 text-sm" value={v.segment || ''} onChange={e => onChange({ ...v, segment: e.target.value })} placeholder={isFr(lang) ? 'p. ex. partie principale, 6:00 à 12:00 de la vidéo' : 'e.g. main part, 6:00 to 12:00 of the video'} /></Field>}
+    <div className="grid gap-2 md:grid-cols-3">{def.groups.map((g, gi) => { const gt = g.types.reduce((s, t) => s + (counts[t.key] || 0), 0);
+      return <div key={gi} className="rounded border border-line"><div className="flex justify-between border-b border-line bg-sunk px-2 py-1 text-xs font-bold"><span>{tr(g, 'title', lang)}</span><span>{gt}</span></div>
+        <ul className="divide-y divide-line">{g.types.map(t => <li key={t.key} className="px-2 py-1.5"><div className="flex items-center gap-2"><span className="flex-1 text-sm font-semibold">{tr(t, 'label', lang)}</span>
+          {readOnly ? <b className="text-lg">{counts[t.key] || 0}</b> : <span className="inline-flex items-center gap-1"><Btn size="xs" onClick={() => setN(t.key, (counts[t.key] || 0) - 1)} aria-label={`${tr(t, 'label', lang)} −1`}>−</Btn><b className="w-7 text-center text-lg">{counts[t.key] || 0}</b><Btn size="xs" variant="rope" onClick={() => setN(t.key, (counts[t.key] || 0) + 1)} aria-label={`${tr(t, 'label', lang)} +1`}>+</Btn></span>}</div>
+          {!readOnly && <p className="text-xs text-muted">{tr(t, 'desc', lang)}</p>}</li>)}</ul></div>; })}</div>
+    <p className="text-right text-sm font-semibold">{isFr(lang) ? 'Total' : 'Total'}: {total}</p>
+  </div>;
+}
+function TimeGridTool({ def, value, onChange, readOnly, lang }) {
+  const v = value || {}; const n = TIME_CELLS(def.minutes || 20);
+  const cells = ((v.cells || '') + '.'.repeat(n)).slice(0, n);
+  const [paint, setPaint] = useState('A'); const [down, setDown] = useState(false);
+  const setCell = i => { if (readOnly) return; const c = cells.split(''); c[i] = paint === '.' ? '.' : paint; onChange({ ...v, cells: c.join('').replace(/\.+$/, '') }); };
+  const color = k => k === 'M' ? 'bg-warn text-white' : k === 'I' ? 'bg-rope text-white' : k === 'A' ? 'bg-ok text-white' : 'bg-surface';
+  const t = timeTotals({ cells });
+  const code = k => { const c = def.codes.find(x => x.key === k); return c ? tr(c, 'key', lang) : ''; };
+  return <div className="space-y-2" onMouseUp={() => setDown(false)} onMouseLeave={() => setDown(false)}>
+    {!readOnly && <p className="text-xs text-muted">{tr(def, 'intro', lang)}</p>}
+    <div className="flex flex-wrap items-end gap-2">{readOnly ? (v.start || v.end) && <span className="text-xs text-muted">{v.start || '—'} → {v.end || '—'}</span> : <><Field className="w-36" label={isFr(lang) ? 'Début (vidéo)' : 'Start (video time)'}><input className="field py-1 text-sm" value={v.start || ''} onChange={e => onChange({ ...v, start: e.target.value })} placeholder="05:30" /></Field><Field className="w-36" label={isFr(lang) ? 'Fin' : 'End'}><input className="field py-1 text-sm" value={v.end || ''} onChange={e => onChange({ ...v, end: e.target.value })} placeholder="25:30" /></Field>
+      <div className="ml-auto inline-flex rounded-md border border-line p-0.5">{def.codes.map(c => <button key={c.key} type="button" onClick={() => setPaint(c.key)} className={cx('rounded px-2 py-1 text-xs font-semibold', paint === c.key ? color(c.key) : 'text-muted')} title={tr(c, 'desc', lang)} aria-pressed={paint === c.key}>{tr(c, 'key', lang)} · {tr(c, 'label', lang)}</button>)}<button type="button" onClick={() => setPaint('.')} className={cx('rounded px-2 py-1 text-xs font-semibold', paint === '.' ? 'bg-ink text-white' : 'text-muted')} aria-pressed={paint === '.'}>{isFr(lang) ? 'Effacer' : 'Erase'}</button></div></>}</div>
+    <div className="overflow-x-auto"><table className="text-[11px]"><tbody>{Array.from({ length: def.minutes || 20 }, (_, m) => <tr key={m}><td className="pr-1 text-right text-muted">{m}:00</td>{Array.from({ length: 6 }, (_, s) => { const i = m * 6 + s; const k = cells[i];
+      return <td key={s} className="p-0"><button type="button" disabled={readOnly} onMouseDown={() => { setDown(true); setCell(i); }} onMouseEnter={() => down && setCell(i)} className={cx('h-6 w-8 border border-line font-bold', color(k))} aria-label={`${m}:${String(s * 10).padStart(2, '0')}`}>{k !== '.' ? code(k) : ''}</button></td>; })}</tr>)}</tbody></table></div>
+    <div className="flex flex-wrap gap-2 text-sm">{def.codes.map(c => <span key={c.key} className="rounded border border-line px-2 py-0.5"><b>{tr(c, 'label', lang)}</b>: {t[c.key]} × 10 s = {Math.floor(t[c.key] * 10 / 60)}:{String(t[c.key] * 10 % 60).padStart(2, '0')} ({t.pct(c.key)}%)</span>)}<span className="rounded border border-line px-2 py-0.5">{isFr(lang) ? 'Temps total' : 'Total time'}: {Math.floor(t.tot * 10 / 60)}:{String(t.tot * 10 % 60).padStart(2, '0')}</span></div>
+  </div>;
+}
+const TOOL_EDITORS = { rubric: RubricTool, checklist: ChecklistTool, tally: TallyTool, timegrid: TimeGridTool };
+
+/* On each task: the evaluator's tools, or (for the coach) the completed and shared ones. */
+function EvalToolsPanel({ req, task, canEval, canCoach }) {
+  const { data, update, viewer, notify } = useApp();
+  const defs = toolDefs(task);
+  const saved = task.evalTools || null;
+  const [draft, setDraft] = useState(() => structuredClone((saved && saved.data) || {}));
+  const [summary, setSummary] = useState((saved && saved.summary) || '');
+  const [dirty, setDirty] = useState(false);
+  const [open, setOpen] = useState(null);
+  useEffect(() => { if (!dirty) { setDraft(structuredClone((saved && saved.data) || {})); setSummary((saved && saved.summary) || ''); } }, [saved && saved.updatedAt]);
+  if (!defs.length) return null;
+  const coach = getUser(data, req.requesterId);
+  const shared = saved && saved.status === 'shared';
+  const lang = UI_LANG;
+  const nFilled = defs.filter(dd => toolFilled(dd, (canEval ? draft : (saved && saved.data) || {})[dd.id])).length;
+  if (!canEval) {
+    if (!shared) return canCoach ? <div className="rounded-md border border-dashed border-line px-3 py-2 text-sm text-muted">{isFr(lang) ? 'Les outils d’évaluation remplis par votre évaluateur apparaîtront ici une fois terminés.' : 'Your evaluator’s completed evaluation tools will appear here once they’re finished.'}</div> : null;
+    const filled = defs.filter(dd => toolFilled(dd, saved.data[dd.id]));
+    return <div data-panel="eval-tools-shared" className="rounded-md border border-ok p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2"><h5 className="font-display text-base font-bold">{isFr(lang) ? 'Outils d’évaluation de votre évaluateur' : 'Your evaluator’s evaluation tools'}</h5><Badge tone="ok">{isFr(lang) ? 'Terminé' : 'Completed'} {fmtDate((saved.sharedAt || '').slice(0, 10))}</Badge><span className="text-xs text-muted">{nameOf(data, saved.by)}</span></div>
+      {saved.summary && <p className="mb-2 whitespace-pre-wrap rounded bg-sunk px-3 py-2 text-sm">{saved.summary}</p>}
+      <div className="space-y-2">{filled.map(dd => <ToolCard key={dd.id} def={dd} value={saved.data[dd.id]} readOnly lang={lang} open={open === dd.id} onToggle={() => setOpen(open === dd.id ? null : dd.id)} />)}</div>
+    </div>;
+  }
+  const setTool = (id, val) => { setDraft(d => ({ ...d, [id]: val })); setDirty(true); };
+  const save = status => {
+    const at = nowIso();
+    update(d => { const x = d.evalRequests.find(y => y.id === req.id); const t = x.tasks.find(y => y.id === task.id);
+      const prev = t.evalTools || {};
+      t.evalTools = { ...prev, data: structuredClone(draft), summary: summary.trim(), status: status || prev.status || 'draft', updatedAt: at, by: viewer.id, ...(status === 'shared' && prev.status !== 'shared' ? { sharedAt: at } : {}), ...(status === 'draft' ? { sharedAt: '' } : {}) };
+      if (status === 'shared' && prev.status !== 'shared') notifyUsers(d, x.requesterId, `Your evaluator completed the evaluation tools for task ${task.step}. You can read them on the task.`, 'EVALS', { evalId: x.id });
+    });
+    setDirty(false);
+    notify(status === 'shared' ? (shared ? 'Changes saved. The coach sees the updated tools.' : `Evaluation tools for ${task.step} completed and shared with ${coach.firstName}.`) : status === 'draft' ? 'Back to draft: the coach no longer sees these tools.' : 'Draft saved. Only you and Boxing Canada can see it.');
+  };
+  return <div data-panel="eval-tools" className={cx('rounded-md border p-3', shared ? 'border-ok' : 'border-rope')}>
+    <div className="mb-1 flex flex-wrap items-center gap-2"><h5 className="font-display text-base font-bold">Evaluation tools</h5>{shared ? <Badge tone="ok">✓ Shared with {coach.firstName} {fmtDate((saved.sharedAt || '').slice(0, 10))}</Badge> : <Badge tone="info">Draft: {coach.firstName} can’t see it yet</Badge>}<span className="text-xs text-muted">{nFilled} of {defs.length} filled in</span></div>
+    <p className="mb-2 text-xs text-muted">From the {lvName(levelOf(data, req.programId, req.levelId))} Evaluation Package (Appendices D, E and F). Fill in the tools you use for this task; only filled-in tools are shown to the coach.</p>
+    <div className="space-y-2">{defs.map(dd => <ToolCard key={dd.id} def={dd} value={draft[dd.id]} onChange={val => setTool(dd.id, val)} lang={lang} open={open === dd.id} onToggle={() => setOpen(open === dd.id ? null : dd.id)} />)}</div>
+    <Field className="mt-2" label="Overall comments for the coach (optional)"><textarea rows={2} className="field" value={summary} onChange={e => { setSummary(e.target.value); setDirty(true); }} /></Field>
+    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">{shared && <Btn size="sm" variant="ghost" onClick={() => save('draft')}>Make it a draft again</Btn>}<Btn size="sm" disabled={!dirty} onClick={() => save()}>{shared ? 'Save changes' : 'Save draft'}</Btn>{!shared && <Btn size="sm" variant="ok" disabled={!nFilled} onClick={() => save('shared')}>✓ Complete and share with {coach.firstName}</Btn>}{shared && dirty && <Btn size="sm" variant="ok" onClick={() => save('shared')}>Save and update for {coach.firstName}</Btn>}</div>
+  </div>;
+}
+function ToolCard({ def, value, onChange, readOnly, lang, open, onToggle }) {
+  const Ed = TOOL_EDITORS[def.kind];
+  const filled = toolFilled(def, value);
+  const meets = def.kind === 'rubric' && value && value.level ? evLevel(value.level).meets : null;
+  return <div className={cx('rounded border', filled ? (meets === false ? 'border-maple' : 'border-ok') : 'border-line')}>
+    <button type="button" onClick={onToggle} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
+      <span className="text-xs text-muted" aria-hidden="true">{open ? '▾' : '▸'}</span>
+      <span className="min-w-0 flex-1"><span className="block text-xs text-muted">{def.kind === 'rubric' ? tr(def, 'outcome', lang) : def.kind === 'checklist' ? (isFr(lang) ? 'Liste de vérification' : 'Checklist') : def.kind === 'tally' ? (isFr(lang) ? 'Relevé' : 'Tally') : (isFr(lang) ? 'Chronométrage' : 'Timing')}</span><span className="text-sm font-semibold">{tr(def, 'title', lang)}</span></span>
+      <Badge tone={!filled ? 'neutral' : meets === false ? 'bad' : 'ok'}>{toolSummary(def, value, lang)}</Badge>
+    </button>
+    {open && <div className="space-y-2 border-t border-line px-3 py-2">
+      <Ed def={def} value={value} onChange={onChange} readOnly={readOnly} lang={lang} />
+      {readOnly ? (value && value.comment && <p className="whitespace-pre-wrap rounded bg-sunk px-2 py-1 text-sm"><b>{isFr(lang) ? 'Commentaires' : 'Comments'}:</b> {value.comment}</p>) : <Field label="Comments"><textarea rows={2} className="field" value={(value && value.comment) || ''} onChange={e => onChange({ ...(value || {}), comment: e.target.value })} /></Field>}
+      <p className="text-[11px] text-muted">{def.source}</p>
+    </div>}
+  </div>;
+}
+
 function TaskCard({ req, task, canCoach, canEval }) {
   const { data, update, viewer, notify } = useApp();
   const st = taskState(task);
@@ -3636,6 +3786,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
         </div> : task.review && task.review.feedback ? <p className="whitespace-pre-wrap text-sm">{task.review.feedback}<span className="block text-xs text-muted">{nameOf(data, task.review.by)}, {fmtStamp(task.review.at)}</span></p> : <p className="text-sm text-muted">No feedback yet.</p>}
         {canEval && done && req.status === 'in_progress' && <div className="mt-2 text-right"><Btn size="xs" variant="ghost" onClick={() => mutTask(t => { t.review = { ...t.review, status: 'needs_work' }; })}>Reopen this task</Btn></div>}
       </div> : null}
+      <EvalToolsPanel req={req} task={task} canEval={canEval} canCoach={canCoach} />
       <div><div className="mb-1 text-xs font-semibold text-muted">Questions and comments on this task</div><Thread items={task.comments} onAdd={(canCoach || canEval) && req.status !== 'completed' ? addComment : null} emptyText="No comments yet." /></div>
     </div>}
   </article>;
