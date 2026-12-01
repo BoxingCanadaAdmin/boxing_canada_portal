@@ -1552,6 +1552,76 @@ function MembershipBreakdown() {
                         React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / list.length * 100}%`, background: color(t) } }))),
                         React.createElement(Bars, { rows: rows, max: Math.max(...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))));
 }
+/* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
+   administrator. It disappears for all of them as soon as one marks the card mailed. */
+const cardTasks = d => (d.evalRequests || []).filter(r => r.cardMail && r.cardMail.status === 'todo').sort((a, b) => (a.cardMail.createdAt || '').localeCompare(b.cardMail.createdAt || ''));
+function mailingAddress(u) {
+    const t = trackieOf(u || {});
+    const line2 = [t['CITY'], t['PROVINCE/TERRITORY/STATE'] || (PROVINCE_INFO[u && u.province] || {}).name, t['POSTAL CODE']].filter(Boolean).join(', ');
+    return [t['ADDRESS'], t['ADDRESS 2'], line2, t['COUNTRY'] && t['COUNTRY'] !== 'Canada' ? t['COUNTRY'] : ''].filter(x => x && String(x).trim());
+}
+function markCardMailed(update, viewer, rid, note) {
+    update(d => {
+        const x = d.evalRequests.find(y => y.id === rid);
+        if (!x || !x.cardMail)
+            return;
+        const at = nowIso();
+        x.cardMail = { ...x.cardMail, status: 'done', doneAt: at, doneBy: viewer.id, note: (note || '').trim() };
+        x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach membership card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
+        notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach membership card.', 'EVALS', { evalId: x.id });
+    });
+}
+function CardTasks({ compact }) {
+    const { data, update, viewer, notify } = useApp();
+    const tasks = cardTasks(data);
+    const [note, setNote] = useState({});
+    if (!tasks.length || viewer.role !== 'nsoadmin')
+        return null;
+    return React.createElement(Section, { title: "Membership cards to mail", sub: "Coaches certified by evaluation need an updated coach membership card sent by mail. When it\u2019s in the mail, mark it here: it disappears for every NSO administrator.", actions: React.createElement(Badge, { tone: "warn" },
+            tasks.length,
+            " to mail") },
+        React.createElement("ul", { className: "divide-y divide-line" }, tasks.map(r => {
+            const c = getUser(data, r.requesterId) || {};
+            const addr = mailingAddress(c);
+            const lv = levelOf(data, r.programId, r.levelId);
+            return React.createElement("li", { key: r.id, className: "flex flex-wrap items-start gap-3 py-3" },
+                React.createElement("span", { className: "text-2xl", "aria-hidden": "true" }, "\uD83E\uDEAA"),
+                React.createElement("div", { className: "min-w-[14rem] flex-1" },
+                    React.createElement("div", { className: "font-semibold" },
+                        fullName(c),
+                        " ",
+                        React.createElement("span", { className: "font-normal text-muted" },
+                            "\u00B7 ",
+                            c.membershipId || '—')),
+                    React.createElement("div", { className: "text-sm" },
+                        "New level: ",
+                        React.createElement("b", null, lvName(lv)),
+                        lvCode(lv) ? ` (${lvCode(lv)})` : '',
+                        " \u00B7 NCCP ",
+                        reqNccp(data, r) || '—'),
+                    React.createElement("div", { className: "text-xs text-muted" },
+                        "Certified ",
+                        fmtDate((r.outcome && r.outcome.date) || (r.cardMail.createdAt || '').slice(0, 10)),
+                        " by ",
+                        nameOf(data, r.outcome && r.outcome.by))),
+                React.createElement("div", { className: "min-w-[12rem] text-sm" },
+                    React.createElement("div", { className: "text-xs font-semibold text-muted" }, "Mail to"),
+                    addr.length ? React.createElement("address", { className: "not-italic" },
+                        fullName(c),
+                        React.createElement("br", null),
+                        addr.map((l, i) => React.createElement(React.Fragment, { key: i },
+                            l,
+                            React.createElement("br", null)))) : React.createElement("span", { className: "text-warn" }, "No mailing address on file. Check Trackie."),
+                    addr.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => { try {
+                            navigator.clipboard.writeText([fullName(c), ...addr].join('\n'));
+                            notify('Address copied.');
+                        }
+                        catch (e) { } } }, "Copy address")),
+                React.createElement("div", { className: "flex flex-col items-end gap-1" },
+                    !compact && React.createElement("input", { className: "field w-56 py-1 text-xs", placeholder: "Note (optional), e.g. tracking #", value: note[r.id] || '', onChange: e => setNote({ ...note, [r.id]: e.target.value }) }),
+                    React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => { markCardMailed(update, viewer, r.id, note[r.id]); notify(`${fullName(c)}: card marked as mailed.`); } }, "\u2713 Card mailed")));
+        })));
+}
 function NationalOverview({ onOpen }) {
     const { data, go } = useApp();
     const pending = data.users.filter(u => u.status === 'pending').length;
@@ -1568,6 +1638,7 @@ function NationalOverview({ onOpen }) {
     ];
     const rm = nccpReminder(data);
     return React.createElement("div", { className: "space-y-5" },
+        React.createElement(CardTasks, null),
         rm.overdue && React.createElement(Banner, { tone: "warn", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('COACHPROG') }, "Upload Locker reports") },
             "\u23F0 ",
             NCCP_REMINDER_TEXT,
@@ -6367,6 +6438,8 @@ function EvalMailModal({ req, kind, onClose }) {
                 notifyUsers(d, x.requesterId, result === 'certified' ? `Congratulations: you’re certified as ${lname}.` : `Your evaluator sent feedback on your ${lname} evaluation.`, 'EVALS', { evalId: x.id });
                 if (result === 'certified')
                     notifyUsers(d, 'role:nsoadmin', `${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
+                if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail)
+                    x.cardMail = { status: 'todo', createdAt: at }; // the server does this in WordPress
             }
             if (send)
                 queueEvalMail(d, x, 'eval_' + kind, mail.subject.trim(), mail.body.trim(), viewer.id);
@@ -6531,6 +6604,18 @@ function EvaluationWorkspace({ reqId, onBack }) {
             req.outcome.nextSteps && React.createElement(React.Fragment, null,
                 React.createElement("div", { className: "mt-2 text-xs font-semibold text-muted" }, "What happens next"),
                 React.createElement("p", { className: "whitespace-pre-wrap text-sm" }, req.outcome.nextSteps)),
+            req.outcome.result === 'certified' && req.cardMail && React.createElement("div", { className: "mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm" },
+                "\uD83E\uDEAA ",
+                req.cardMail.status === 'done' ? React.createElement(Badge, { tone: "ok" },
+                    "\u2713 ",
+                    isCoach ? 'Your updated coach membership card was mailed' : 'Membership card mailed',
+                    " ",
+                    fmtDate(req.cardMail.doneAt.slice(0, 10)),
+                    !isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : '') : isCoach ? React.createElement("span", null, "Boxing Canada will mail you an updated coach membership card.") : React.createElement(React.Fragment, null,
+                    React.createElement("span", null, "An updated coach membership card needs to be mailed."),
+                    isNso && React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => { markCardMailed(update, viewer, req.id); notify('Card marked as mailed.'); } }, "\u2713 Card mailed")),
+                !isCoach && isNso && req.cardMail.status === 'done' && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => update(d => { const x = d.evalRequests.find(y => y.id === req.id); x.cardMail = { status: 'todo', createdAt: x.cardMail.createdAt }; }) }, "Undo"),
+                req.cardMail.note && !isCoach && React.createElement("span", { className: "text-xs text-muted" }, req.cardMail.note)),
             req.outcome.result === 'certified' && !isCoach && React.createElement("div", { className: "mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm" }, req.lockerEntry ? React.createElement(Badge, { tone: "ok" },
                 "\u2713 Entered in The Locker ",
                 fmtDate(req.lockerEntry.at.slice(0, 10)),
@@ -7635,6 +7720,7 @@ function EvalAdminView({ kind = 'coach' }) {
     const locker = reqs.filter(r => r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
     return React.createElement("div", { className: "space-y-4" },
         kind === 'coach' && React.createElement(EvalStats, { reqs: reqs }),
+        kind === 'coach' && !ro && React.createElement(CardTasks, { compact: true }),
         kind === 'coach' && !ro && React.createElement(IntakeSection, null),
         React.createElement(Section, { logo: ro || kind !== 'coach', title: ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`, sub: ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`, actions: React.createElement(Badge, { tone: waiting.length ? 'warn' : 'ok' },
                 waiting.length,
@@ -7735,7 +7821,8 @@ function EvalAdminView({ kind = 'coach' }) {
 function NotificationBell() {
     const { data, update, viewer, go } = useApp();
     const [open, setOpen] = useState(false);
-    const due = viewer.role === 'nsoadmin' && nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'COACHPROG', at: nowIso(), readBy: [], sticky: true }] : [];
+    const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'COACHPROG', at: nowIso(), readBy: [], sticky: true }] : []),
+        ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach membership card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
     const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
     const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
     const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id))
