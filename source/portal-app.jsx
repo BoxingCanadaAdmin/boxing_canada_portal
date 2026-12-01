@@ -13,6 +13,8 @@ const daysBetween = (a, b) => Math.round((toUTC(b) - toUTC(a)) / DAY);
 let UI_LANG = 'en';
 const uiLocale = () => UI_LANG === 'fr' ? 'fr-CA' : 'en-CA';
 const fmtDate = d => d ? new Date(toUTC(d.slice(0, 10))).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+/* A date in the language of an email (not the screen's): 14 mars 2026 / Mar 14, 2026. */
+const fmtDateIn = (d, lang) => d ? new Date(toUTC(d.slice(0, 10))).toLocaleDateString(isFr(lang) ? 'fr-CA' : 'en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '';
 const fmtTime = t => t ? t.slice(0, 5) : '—';
 const fmtDT = dt => { if (!dt) return '—'; const [d, t] = dt.split('T'); return fmtDate(d) + ', ' + fmtTime(t); };
 const fmtMs = ms => new Date(ms).toLocaleString(uiLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -3732,8 +3734,8 @@ function readinessReport(d, req, lang, o) {
   CE_STAGES.forEach(s => {
     pr.items.filter(i => (i.stage || 'start') === s.key && (!i.optional || i.st.met)).forEach(i => {
       const met = i.st.met; const bg = met ? RR.okBg : RR.warnBg;
-      chartRows.push(`<tr style="background:${bg}"><td style="${rrFont}padding:6px 8px;width:22px;text-align:center;font-weight:bold;color:${met ? RR.ok : RR.warn};border-top:1px solid #fff">${met ? '✓' : '✗'}</td><td style="${rrFont}padding:6px 8px;font-size:14px;color:${RR.ink};border-top:1px solid #fff">${escHtml(tr(i, 'label', lang))}</td><td style="${rrFont}padding:6px 8px;font-size:12px;color:${RR.muted};border-top:1px solid #fff">${met ? escHtml([i.st.date ? fmtDate(i.st.date) : '', i.st.source === 'evaluator' ? (fr ? 'confirmé par l’évaluateur' : 'confirmed by your evaluator') : ''].filter(Boolean).join(', ') || (fr ? 'Fait' : 'Done')) : (tr(i, 'link', lang) ? rrLink(tr(i, 'link', lang), fr ? 'Comment ›' : 'How ›') : escHtml(fr ? 'À compléter' : 'To complete'))}</td></tr>`);
-      chartTxt.push(`${met ? '✓' : '✗'} ${tr(i, 'label', lang)}${met ? (i.st.date ? ` (${i.st.date})` : '') : tr(i, 'link', lang) ? ` → ${tr(i, 'link', lang)}` : ''}`);
+      chartRows.push(`<tr style="background:${bg}"><td style="${rrFont}padding:6px 8px;width:22px;text-align:center;font-weight:bold;color:${met ? RR.ok : RR.warn};border-top:1px solid #fff">${met ? '✓' : '✗'}</td><td style="${rrFont}padding:6px 8px;font-size:14px;color:${RR.ink};border-top:1px solid #fff">${escHtml(tr(i, 'label', lang))}</td><td style="${rrFont}padding:6px 8px;font-size:12px;color:${RR.muted};border-top:1px solid #fff">${met ? escHtml([i.st.date ? fmtDateIn(i.st.date, lang) : '', i.st.source === 'evaluator' ? (fr ? 'confirmé par l’évaluateur' : 'confirmed by your evaluator') : ''].filter(Boolean).join(', ') || (fr ? 'Fait' : 'Done')) : (tr(i, 'link', lang) ? rrLink(tr(i, 'link', lang), fr ? 'Comment ›' : 'How ›') : escHtml(fr ? 'À compléter' : 'To complete'))}</td></tr>`);
+      chartTxt.push(`${met ? '✓' : '✗'} ${tr(i, 'label', lang)}${met ? (i.st.date ? ` (${fmtDateIn(i.st.date, lang)})` : '') : tr(i, 'link', lang) ? ` → ${tr(i, 'link', lang)}` : ''}`);
     });
     if (s.key !== 'evaluation') { chartRows.push(stageRow(s.heading(level, lang))); chartTxt.push(`   —— ${s.heading(level, lang)} ——`); }
   });

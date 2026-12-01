@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.3.1 =
+* Readiness emails show dates in the email's language (14 mars 2026 in French), in both the HTML and plain-text versions.
 
 = 0.3.0 =
 * Coach evaluations: one-click readiness email from the evaluator. It shows where the coach stands in the NCCP, what is missing and where to take it in their province (provincial coaching centres for multi-sport modules, The Locker for eLearning, the provincial boxing association for the boxing course), the evaluation tasks with how each is judged, and the tools and reference documents. HTML email with a plain-text copy, in English or French; the evaluator can add notes and a personal message.
