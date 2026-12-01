@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.2.8
+Stable tag: 0.2.9
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.2.9 =
+* Square evaluation orders: drag order emails into the portal (Outlook .msg or .eml, several at once, forwarded attachments included), with a check-only mode for testing. A backup if the automatic forwarding stops; the same order is never added twice.
 
 = 0.2.8 =
 * Assigning an evaluator: evaluators from the coach's province come first and are pre-selected; the waiting list names them.

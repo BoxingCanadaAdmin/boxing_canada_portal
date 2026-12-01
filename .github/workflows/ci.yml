@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Read the test email files (.eml and Outlook .msg)
+        run: node tests/mail_read_test.js
       - name: Build the interface and check it matches what's committed
         working-directory: source
         run: |

@@ -3979,9 +3979,131 @@ function IntakeMatchModal({ item, onClose }) {
     </div>
   </Modal>;
 }
-function PasteOrderModal({ onClose }) {
+/* ---------- Reading dropped email files (.eml and Outlook .msg) in the browser ----------
+   The text is sent to the same reader as pasted orders; nothing else leaves the browser. */
+const MAIL_MAX_BYTES = 8 * 1024 * 1024;
+const bytesToLatin1 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return s; };
+const latin1ToBytes = s => { const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i) & 255; return u8; };
+const decodeBytes = (u8, charset) => { const cs = String(charset || 'utf-8').toLowerCase().replace(/^"|"$/g, ''); try { return new TextDecoder(cs === 'us-ascii' ? 'utf-8' : cs).decode(u8); } catch (e) { return new TextDecoder('utf-8').decode(u8); } };
+const b64Bytes = s => { try { return latin1ToBytes(atob(s.replace(/[^A-Za-z0-9+/=]/g, ''))); } catch (e) { return new Uint8Array(0); } };
+const qpBytes = s => latin1ToBytes(s.replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))));
+const decodeWords = s => String(s || '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (m, cs, enc, txt) => decodeBytes(enc.toUpperCase() === 'B' ? b64Bytes(txt) : latin1ToBytes(txt.replace(/_/g, ' ').replace(/=([0-9A-Fa-f]{2})/g, (x, h) => String.fromCharCode(parseInt(h, 16)))), cs));
+function mimeSplit(raw) {
+  const m = raw.match(/\r?\n\r?\n/); const head = m ? raw.slice(0, m.index) : raw; const body = m ? raw.slice(m.index + m[0].length) : '';
+  const headers = {}; head.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).forEach(l => { const i = l.indexOf(':'); if (i > 0) { const k = l.slice(0, i).trim().toLowerCase(); if (!(k in headers)) headers[k] = l.slice(i + 1).trim(); } });
+  return { headers, body };
+}
+const mimeParam = (h, name) => { const m = String(h || '').match(new RegExp(`(?:^|;)\\s*${name}\\*?=\\s*("([^"]*)"|[^;\\s]*)`, 'i')); return m ? (m[2] !== undefined ? m[2] : m[1]).replace(/^utf-8''/i, '') : ''; };
+/* Walks a MIME message and collects its text and HTML parts, including forwarded messages attached as .eml. */
+function mimeWalk(raw, out, depth) {
+  if (depth > 6) return;
+  const { headers, body } = mimeSplit(raw);
+  const ct = headers['content-type'] || 'text/plain'; const type = ct.split(';')[0].trim().toLowerCase();
+  if (type.startsWith('multipart/')) {
+    const b = mimeParam(ct, 'boundary'); if (!b) return;
+    body.split(new RegExp(`\\r?\\n?--${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?[ \\t]*\\r?\\n?`)).slice(1).forEach(p => { if (p.trim()) mimeWalk(p, out, depth + 1); });
+    return;
+  }
+  const enc = (headers['content-transfer-encoding'] || '').toLowerCase();
+  const bytes = enc === 'base64' ? b64Bytes(body) : enc === 'quoted-printable' ? qpBytes(body) : latin1ToBytes(body);
+  if (type === 'message/rfc822') { const inner = bytesToLatin1(bytes); const sub = mimeSplit(inner).headers.subject; if (sub) out.subjects.push(decodeWords(sub)); mimeWalk(inner, out, depth + 1); return; }
+  if (/attachment/i.test(headers['content-disposition'] || '') && !/^text\/(plain|html)$/.test(type)) return;
+  if (type === 'text/plain') out.text.push(decodeBytes(bytes, mimeParam(ct, 'charset')));
+  else if (type === 'text/html') out.html.push(decodeBytes(bytes, mimeParam(ct, 'charset')));
+}
+function readEml(buf) {
+  const raw = bytesToLatin1(new Uint8Array(buf));
+  const { headers } = mimeSplit(raw);
+  const out = { text: [], html: [], subjects: [] }; mimeWalk(raw, out, 0);
+  // Forwarded as an attachment: Square's own subject (with the buyer's name) is on the attached email.
+  return { subject: out.subjects[0] || decodeWords(headers.subject), from: decodeWords(headers.from), messageId: (headers['message-id'] || '').replace(/[<>]/g, ''), text: out.text.join('\n\n'), html: out.html.join('\n') };
+}
+/* Outlook .msg files are OLE compound files; the message properties are streams named __substg1.0_<tag>. */
+function readMsg(buf) {
+  const dv = new DataView(buf); const u8 = new Uint8Array(buf);
+  if (dv.getUint32(0, true) !== 0xE011CFD0 || dv.getUint32(4, true) !== 0xE11AB1A1) throw new Error('not an Outlook message');
+  const ss = 1 << dv.getUint16(30, true), mss = 1 << dv.getUint16(32, true), cutoff = dv.getUint32(56, true);
+  const off = s => (s + 1) * ss; const END = 0xFFFFFFFA;
+  const fatSecs = []; for (let i = 0; i < 109; i++) { const s = dv.getUint32(76 + i * 4, true); if (s < END) fatSecs.push(s); }
+  for (let d = dv.getUint32(68, true), n = 0; d < END && n < 1000; n++) { for (let i = 0; i < ss / 4 - 1; i++) { const s = dv.getUint32(off(d) + i * 4, true); if (s < END) fatSecs.push(s); } d = dv.getUint32(off(d) + ss - 4, true); }
+  const fat = []; fatSecs.forEach(s => { for (let i = 0; i < ss / 4; i++) fat.push(dv.getUint32(off(s) + i * 4, true)); });
+  const chain = (s, table) => { const r = []; while (s < END && r.length < 1e6) { r.push(s); s = table[s]; } return r; };
+  const readChain = (s, size) => { const parts = chain(s, fat); const o = new Uint8Array(parts.length * ss); parts.forEach((p, i) => o.set(u8.subarray(off(p), off(p) + ss), i * ss)); return size === undefined ? o : o.subarray(0, size); };
+  const dirBytes = readChain(dv.getUint32(48, true)); const dd = new DataView(dirBytes.buffer, dirBytes.byteOffset, dirBytes.byteLength);
+  const dirs = []; for (let i = 0; i * 128 < dirBytes.length; i++) { const b = i * 128; const nl = dd.getUint16(b + 64, true); let name = ''; for (let j = 0; j < Math.max(0, nl - 2); j += 2) name += String.fromCharCode(dd.getUint16(b + j, true)); dirs.push({ name, type: dd.getUint8(b + 66), left: dd.getUint32(b + 68, true), right: dd.getUint32(b + 72, true), child: dd.getUint32(b + 76, true), start: dd.getUint32(b + 116, true), size: dd.getUint32(b + 120, true) }); }
+  const miniFat = []; if (dv.getUint32(64, true)) { const mf = readChain(dv.getUint32(60, true)); const mv = new DataView(mf.buffer, mf.byteOffset, mf.byteLength); for (let i = 0; i < mf.length / 4; i++) miniFat.push(mv.getUint32(i * 4, true)); }
+  const mini = dirs[0] ? readChain(dirs[0].start, dirs[0].size) : new Uint8Array(0);
+  const stream = e => { if (e.size >= cutoff) return readChain(e.start, e.size); const parts = chain(e.start, miniFat); const o = new Uint8Array(parts.length * mss); parts.forEach((p, i) => o.set(mini.subarray(p * mss, p * mss + mss), i * mss)); return o.subarray(0, e.size); };
+  const children = id => { const r = []; const walk = i => { if (i >= END || !dirs[i] || r.length > 5000) return; walk(dirs[i].left); r.push(dirs[i]); walk(dirs[i].right); }; walk(dirs[id] ? dirs[id].child : END); return r; };
+  const props = id => { const kids = children(dirs.indexOf(id)); const get = tag => { const u = kids.find(k => k.name === `__substg1.0_${tag}001F`); if (u) return decodeBytes(stream(u), 'utf-16le').replace(/\0+$/, ''); const a = kids.find(k => k.name === `__substg1.0_${tag}001E`); return a ? decodeBytes(stream(a), 'windows-1252').replace(/\0+$/, '') : ''; }; const h = kids.find(k => k.name === '__substg1.0_10130102'); return { kids, subject: get('0037'), text: get('1000'), html: h ? decodeBytes(stream(h), 'utf-8') : '', from: get('0C1F') || get('5D01') || get('0065'), messageId: get('1035') }; };
+  const top = props(dirs[0]);
+  // Forwarded messages attached as Outlook items: add their text too.
+  const embedded = []; const visit = (entry, depth) => { if (depth > 4) return; children(dirs.indexOf(entry)).filter(k => k.type === 1 && /^__attach_version1\.0_/.test(k.name)).forEach(att => { const em = children(dirs.indexOf(att)).find(k => k.type === 1 && k.name === '__substg1.0_3701000D'); if (em) { const p = props(em); embedded.push(p); visit(em, depth + 1); } }); };
+  visit(dirs[0], 0);
+  return { subject: (embedded[0] || {}).subject || top.subject || '', from: [top.from].concat(embedded.map(e => e.from)).filter(Boolean).join(', '), messageId: (top.messageId || '').replace(/[<>]/g, ''), text: [top.text].concat(embedded.map(e => (e.subject ? `Subject: ${e.subject}\n` : '') + e.text)).filter(s => s && s.trim()).join('\n\n'), html: [top.html].concat(embedded.map(e => e.html)).filter(Boolean).join('\n') };
+}
+async function readMailFile(file) {
+  if (file.size > MAIL_MAX_BYTES) throw new Error('File is larger than 8 MB.');
+  const buf = await file.arrayBuffer();
+  if (/\.txt$/i.test(file.name)) return { subject: '', from: '', messageId: '', text: decodeBytes(new Uint8Array(buf)), html: '' };
+  const head = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
+  const isMsg = head[0] === 0xD0 && head[1] === 0xCF && head[2] === 0x11 && head[3] === 0xE0;
+  const m = isMsg ? readMsg(buf) : /\.(eml|mht)$/i.test(file.name) || file.type === 'message/rfc822' || /^[\x20-\x7e\r\n\t]*$/.test(bytesToLatin1(new Uint8Array(buf, 0, Math.min(512, buf.byteLength)))) ? readEml(buf) : null;
+  if (!m) throw new Error('Not an email file. Drop .eml or Outlook .msg files.');
+  if (!m.text.trim() && !m.html.trim()) throw new Error('No email text found in the file.');
+  return m;
+}
+
+const INTAKE_STATUS = { unmatched: ['warn', 'Needs a member'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'], notEval: ['neutral', 'Not an evaluation order'] };
+/* Drop order emails here: for testing, and as a backup if the automatic forwarding stops. */
+function OrderDropZone({ onPasteText }) {
   const { data, notify } = useApp();
-  const [text, setText] = useState(''); const [subject, setSubject] = useState('');
+  const [over, setOver] = useState(false); const [checkOnly, setCheckOnly] = useState(false);
+  const [results, setResults] = useState(null); const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  const run = async files => {
+    files = Array.from(files || []).slice(0, 25); if (!files.length) return;
+    if (!WP) { notify('Reading order emails happens on the WordPress server. Try this on the live portal.', 'info'); return; }
+    setBusy(true); const out = [];
+    for (const f of files) {
+      const row = { name: f.name };
+      try {
+        const m = await readMailFile(f);
+        const r = await wpApi('intake/paste', { text: m.text, html: m.text.trim() ? '' : m.html, subject: m.subject, from: m.from, messageId: m.messageId, file: f.name, preview: checkOnly });
+        Object.assign(row, { subject: m.subject, parsed: r.parsed || (r.intake && r.intake.parsed) || {}, status: checkOnly ? null : r.intake && r.intake.status, note: r.intake && (r.intake.notes || []).slice(-1)[0], member: r.member, requestId: r.requestId });
+      } catch (e) { row.error = e.message || 'Couldn’t read this file.'; }
+      out.push(row);
+    }
+    setBusy(false); setResults({ rows: out, checkOnly });
+    if (!checkOnly && WP_LISTENERS.resync) WP_LISTENERS.resync();
+  };
+  const onDrop = e => { e.preventDefault(); setOver(false); const dt = e.dataTransfer; if (dt.files && dt.files.length) run(dt.files); else { const t = dt.getData('text/plain'); if (t && t.trim()) onPasteText(t); else notify('Nothing to read. Drag the email file itself, or save it as .eml or .msg first.', 'warn'); } };
+  return <>
+    <div onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={onDrop}
+      className={cx('mb-3 flex flex-wrap items-center gap-3 rounded-md border-2 border-dashed px-4 py-3 text-sm', over ? 'border-rope bg-ropesoft' : 'border-line bg-sunk')}>
+      <span className="text-2xl" aria-hidden="true">📥</span>
+      <div className="min-w-0 flex-1"><div className="font-semibold">{busy ? 'Reading…' : over ? 'Drop to read the order emails' : 'Drag order emails here'}</div><div className="text-xs text-muted">Outlook .msg or .eml files, several at once. Use this to test, or if an order didn’t arrive automatically. The same order is never added twice.</div></div>
+      <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={checkOnly} onChange={e => setCheckOnly(e.target.checked)} />Only check how they read</label>
+      <Btn size="sm" disabled={busy} onClick={() => input.current && input.current.click()}>Choose files</Btn>
+      <input ref={input} type="file" multiple accept=".eml,.msg,.txt,message/rfc822,application/vnd.ms-outlook" className="hidden" onChange={e => { run(e.target.files); e.target.value = ''; }} />
+    </div>
+    {results && <Modal size="xl" title={results.checkOnly ? 'How the Emails Read' : 'Order Emails Added'} subtitle={results.checkOnly ? 'Nothing was added. Untick “Only check how they read” and drop them again to add them.' : 'Matched orders are now waiting for an evaluator. The rest are in the list to review.'} onClose={() => setResults(null)} footer={<Btn variant="primary" onClick={() => setResults(null)}>Done</Btn>}>
+      <Table head={['File', 'Coach', 'Level', 'Order', results.checkOnly ? 'Member found' : 'Result']}>
+        {results.rows.map((r, i) => { const p = r.parsed || {}; const [tone, label] = r.error ? ['bad', 'Couldn’t read'] : p.isEvaluation === false ? INTAKE_STATUS.notEval : results.checkOnly ? (r.member ? ['ok', nameOf(data, r.member)] : ['warn', 'No member found']) : (INTAKE_STATUS[r.status] || ['neutral', r.status || '—']); return <tr key={i}>
+          <Td className="max-w-[14rem] break-words text-xs">{r.name}{r.subject && <div className="text-muted">{r.subject}</div>}</Td>
+          <Td className="font-semibold">{p.fullName || '—'}<div className="text-xs font-normal text-muted">NCCP {p.nccp || '—'}{p.email ? ` · ${p.email}` : ''}</div></Td>
+          <Td>{p.levelId ? levelName(data, 'prog-coach', p.levelId) : r.error ? '—' : <span className="text-warn">Not read</span>}{p.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>
+          <Td className="text-xs">{p.orderNo || '—'}{p.amount ? <div className="text-muted">{money(p.amount)}</div> : null}</Td>
+          <Td><Badge tone={tone}>{label}</Badge>{(r.error || r.note) && <div className="mt-1 max-w-xs text-xs text-muted">{r.error || r.note}</div>}</Td>
+        </tr>; })}
+      </Table>
+    </Modal>}
+  </>;
+}
+
+function PasteOrderModal({ onClose, initial }) {
+  const { data, notify } = useApp();
+  const [text, setText] = useState(initial || ''); const [subject, setSubject] = useState('');
   const [prev, setPrev] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const call = async preview => { setBusy(true); setErr(''); try { const r = await wpApi('intake/paste', { text, subject, preview }); if (preview) setPrev(r); else { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(r.requestId ? 'Order added and matched: the request is waiting for an evaluator.' : 'Order added. It needs review below.', r.requestId ? 'ok' : 'warn'); onClose(); } } catch (e) { setErr(e.message); } setBusy(false); };
   return <Modal size="lg" title="Add a Square Order Email" subtitle="Paste the order email from coach@boxingcanada.org if it didn’t arrive automatically." onClose={onClose}
@@ -4002,11 +4124,12 @@ function IntakeSection() {
   const open = items.filter(i => ['unmatched', 'review'].includes(i.status));
   const list = showAll ? items : open;
   const dismiss = i => { update(d => { const x = d.evalIntake.find(y => y.id === i.id); x.status = 'dismissed'; x.notes = [...(x.notes || []), `Dismissed by ${fullName(viewer)} on ${fmtDate(REF_DATE)}.`]; }); notify('Order dismissed. Refund it in Square if needed.', 'info'); };
-  const SL = { unmatched: ['warn', 'Needs a member'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'] };
+  const SL = INTAKE_STATUS;
   return <Section logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
+    <OrderDropZone onPasteText={t => setPaste(t)} />
     <Table head={['Received', 'Coach (from the email)', 'Level', 'Order', 'Status', '']} isEmpty={!list.length} empty={showAll ? 'No orders received yet.' : 'Nothing to review. New orders that can’t be matched appear here.'}>
       {list.map(i => { const p = i.parsed || {}; const [tone, label] = SL[i.status] || ['neutral', i.status]; return <tr key={i.id} className={['unmatched', 'review'].includes(i.status) ? 'bg-warnsoft' : ''}>
-        <Td className="whitespace-nowrap text-xs">{fmtStamp(i.at)}<div className="text-muted">{i.source === 'paste' ? 'Pasted' : 'Email'}</div></Td>
+        <Td className="whitespace-nowrap text-xs">{fmtStamp(i.at)}<div className="text-muted">{i.source === 'paste' ? 'Pasted' : i.source === 'drop' ? 'Dropped file' : 'Email'}</div></Td>
         <Td className="font-semibold">{p.fullName || '—'}<div className="text-xs font-normal text-muted">NCCP {p.nccp || '—'}{p.email ? ` · ${p.email}` : ''}</div></Td>
         <Td>{p.levelId ? levelName(data, 'prog-coach', p.levelId) : <span className="text-warn">Not read</span>}{p.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>
         <Td className="text-xs">{p.orderNo || '—'}{p.amount ? <div className="text-muted">{money(p.amount)}</div> : null}</Td>
@@ -4015,7 +4138,7 @@ function IntakeSection() {
       </tr>; })}
     </Table>
     {match && <IntakeMatchModal item={match} onClose={() => setMatch(null)} />}
-    {paste && <PasteOrderModal onClose={() => setPaste(false)} />}
+    {paste && <PasteOrderModal initial={typeof paste === 'string' ? paste : ''} onClose={() => setPaste(false)} />}
   </Section>;
 }
 
