@@ -87,6 +87,35 @@ class BCP_Frontend {
 			'lostPassword' => wp_lostpassword_url( BCP_REST::portal_url() ),
 			'version'      => BCP_VERSION,
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
+			'links'        => self::member_links( $wpid, $doc ),
 		);
+	}
+
+	/**
+	 * Extra sections other plugins add to the signed-in member's menu, as links to their own pages
+	 * (for example the Tournament App's Judging practice, for judges). Filter: bcp_member_links, given
+	 * ( array $links, int $wp_user_id, array|null $portal_user ). Each link: key, label, labelFr (optional), url.
+	 */
+	private static function member_links( $wpid, $doc ) {
+		if ( ! $wpid || ! $doc || 'approved' !== $doc['status'] ) {
+			return array();
+		}
+		$out = array();
+		foreach ( (array) apply_filters( 'bcp_member_links', array(), $wpid, $doc ) as $l ) {
+			if ( ! is_array( $l ) || empty( $l['label'] ) || empty( $l['url'] ) ) {
+				continue;
+			}
+			$url = esc_url_raw( (string) $l['url'] );
+			if ( ! $url || ! wp_validate_redirect( $url, false ) ) {   // this website's own pages only
+				continue;
+			}
+			$out[] = array(
+				'key'     => sanitize_key( isset( $l['key'] ) ? $l['key'] : 'link' . count( $out ) ),
+				'label'   => sanitize_text_field( (string) $l['label'] ),
+				'labelFr' => isset( $l['labelFr'] ) ? sanitize_text_field( (string) $l['labelFr'] ) : '',
+				'url'     => $url,
+			);
+		}
+		return array_slice( $out, 0, 6 );
 	}
 }
