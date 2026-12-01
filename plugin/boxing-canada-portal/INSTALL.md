@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.2.8
+Version 0.2.9
 
 ## What this plugin does
 
@@ -113,7 +113,7 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
    - **Matched by NCCP #, then email:** the request appears under **Coach Programs › waiting for an evaluator**, and NSO administrators get a notification.
    - **No match, or the level can't be read:** the order waits under **Square evaluation orders** for an administrator to **Match to member** or **Dismiss**.
    - **Duplicates** (the same order or email twice) are recorded but don't create a second request.
-   - **Missing emails:** administrators can paste an order email with **Add an order email**.
+   - **Missing emails:** administrators can drag order emails onto **Drag order emails here** (Coach Programs › Square evaluation orders), or click **Choose files**. It takes Outlook .msg files (dragged from Outlook for Windows) and .eml files (dragged from Outlook for Mac, or downloaded from Outlook on the web or Gmail), several at once, including orders forwarded as attachments. Tick **Only check how they read** to test without adding anything. The same order is never added twice, so it is safe to drop an email the automatic route may already have delivered. **Add an order email** still takes pasted text.
 3. **Boxing Canada assigns an evaluator.** Evaluators from the coach's province are listed first, with the first one pre-selected, so they get the first opportunity; the waiting list names them too. The evaluator gets a portal notification and an email, and a daily reminder after one day.
 4. **The evaluator checks readiness.** The evaluation shows the pathway chart filled in from The Locker (NCCP #) and Trackie (membership).
    - An item confirmed another way (for example a course not yet in The Locker) can be marked as met, with a note.
@@ -137,7 +137,7 @@ The server checks every change: coaches can change only their own work, evaluato
    - Orders for other products are left alone. If one does arrive, the portal records it and ignores it (see **Evaluation product name** in the settings).
    - Microsoft 365 blocks automatic forwarding to outside addresses by default.
    - A Microsoft 365 administrator must allow it for this mailbox, in the outbound spam policy.
-4. Place a test order, or paste a real order email with **Add an order email**, then **Check how it reads**.
+4. Place a test order, or drag a real order email onto **Drag order emails here** with **Only check how they read** ticked.
    - If the name, NCCP # or level comes out wrong, send a sample of the email to whoever maintains the plugin, so the reading rules can be adjusted.
 5. Set **Evaluation emails sent from** (for example coach@boxingcanada.org). The SMTP or email-delivery plugin must be allowed to send from that address. Replies go to the evaluator, and **Copy evaluation emails to** receives a copy.
 

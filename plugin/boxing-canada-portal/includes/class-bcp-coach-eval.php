@@ -222,10 +222,24 @@ class BCP_Coach_Eval {
 			return self::err( 'bcp_forbidden', 'Only Boxing Canada administrators can add evaluation orders.', 403 );
 		}
 		$text = (string) $req->get_param( 'text' );
-		if ( '' === trim( $text ) || strlen( $text ) > self::MAX_EMAIL ) {
-			return self::err( 'bcp_text', 'Paste the full order email.' );
+		$html = (string) $req->get_param( 'html' );
+		$file = sanitize_file_name( (string) $req->get_param( 'file' ) );
+		if ( ( '' === trim( $text ) && '' === trim( $html ) ) || strlen( $text ) + strlen( $html ) > self::MAX_EMAIL ) {
+			return self::err( 'bcp_text', $file ? 'No email text found in the file.' : 'Paste the full order email.' );
 		}
-		$mail = array( 'subject' => (string) $req->get_param( 'subject' ), 'from' => 'pasted', 'text' => $text, 'html' => '', 'messageId' => '', 'source' => 'paste' );
+		if ( '' === trim( $text ) ) {
+			$text = self::html_to_text( $html );
+		}
+		// A dropped email file keeps its sender and Message-ID, so the same email is never added twice.
+		$mail = array(
+			'subject'   => (string) $req->get_param( 'subject' ),
+			'from'      => $file ? substr( (string) $req->get_param( 'from' ), 0, 300 ) : 'pasted',
+			'text'      => $text,
+			'html'      => '',
+			'messageId' => $file ? substr( (string) $req->get_param( 'messageId' ), 0, 300 ) : '',
+			'source'    => $file ? 'drop' : 'paste',
+			'file'      => $file,
+		);
 		if ( $req->get_param( 'preview' ) ) {
 			$parsed = self::parse( $mail['subject'], $text );
 			$match  = self::match_member( $parsed );
@@ -289,6 +303,7 @@ class BCP_Coach_Eval {
 			'id'        => $id,
 			'at'        => self::now(),
 			'source'    => $mail['source'],
+			'file'      => isset( $mail['file'] ) ? (string) $mail['file'] : '',
 			'by'        => $by,
 			'subject'   => sanitize_text_field( (string) $mail['subject'] ),
 			'from'      => sanitize_text_field( str_replace( array( '<', '>' ), array( '(', ')' ), (string) $mail['from'] ) ),
@@ -301,7 +316,7 @@ class BCP_Coach_Eval {
 		);
 
 		// The email should come from Square (directly, or forwarded by coach@).
-		if ( 'paste' !== $mail['source'] ) {
+		if ( ! in_array( $mail['source'], array( 'paste', 'drop' ), true ) ) {
 			$hay = strtolower( (string) $mail['from'] . "\n" . substr( $text, 0, 4000 ) );
 			$ok  = false;
 			foreach ( self::allowed_senders() as $dom ) {
@@ -333,7 +348,7 @@ class BCP_Coach_Eval {
 			if ( $same ) {
 				$intake['status']    = 'duplicate';
 				$intake['duplicateOf'] = $x['id'];
-				$intake['notes'][]   = 'Same order as an email received ' . $x['at'] . '. No new request created.';
+				$intake['notes'][]   = 'Same order as an email received ' . wp_date( 'M j, Y, H:i', strtotime( $x['at'] . ( preg_match( '/Z$/', $x['at'] ) ? '' : 'Z' ) ) ) . '. No new request created.';
 				BCP_Store::put( 's_evalIntake', $id, $intake );
 				return array( 'intake' => $intake, 'request' => null );
 			}
