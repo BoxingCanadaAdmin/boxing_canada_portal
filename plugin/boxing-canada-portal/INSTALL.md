@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.4.1
+Version 0.4.2
 
 ## What this plugin does
 
@@ -128,6 +128,7 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
    - Both can comment on each task and send messages.
    - **Evaluation tools:** each task has the evaluator tools from its Evaluation Package as forms, in English and French. They are the achievement rubrics (Appendix D, from "below standard" to "highly effective", with the evidence observed), the performance-analysis checklist (Appendix E), the competency checklist, intervention-frequency tally and 10-second time-management grid (Appendix F). The evaluator saves drafts, which only they and Boxing Canada can see. **Complete and share** makes the filled-in tools visible to the coach, read-only, with the evaluator's comments. The server never sends drafts to the coach.
 6. **The evaluator records the outcome** and sends the feedback email. A **certified** outcome updates the coach's level in the portal, and the evaluation appears under **Certified: enter in The Locker** until someone marks it entered.
+7. **Boxing Canada mails an updated coach membership card.** A certified coach evaluation creates a task for every NSO administrator: **Membership cards to mail** at the top of the National Overview (and in Coach Programs), plus a 🪪 item in the bell. Each shows the coach, the new level and NCCP #, and the mailing address from Trackie (with **Copy address**). When one administrator clicks **✓ Card mailed** (with an optional note, such as a tracking number), the task disappears for all of them, the coach is notified, and the evaluation records who mailed it and when. Only NSO administrators can mark a card mailed.
 
 The server checks every change: coaches can change only their own work, evaluators only readiness, assignments, feedback and the outcome, and neither can overwrite the other's work.
 

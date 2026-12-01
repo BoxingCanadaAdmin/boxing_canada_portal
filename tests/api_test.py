@@ -184,6 +184,17 @@ r['outcome'] = {'result': 'certified', 'date': '2026-11-24', 'notes': 'PASS for 
 check(evaluator.write('s_evalRequests', r)['status'] == 'ok', 'evaluator records certified outcome')
 after = wp('$u = BCP_Store::get("s_users","u-c4"); echo json_encode($u["certs"]), " ", count($u["certHistory"] ?? []);')
 check('"prog-coach":"lv-cc"' in after, 'coach certified at IB on the server (before %s, after %s)' % (before, after))
+card = admin.docs('s_evalRequests')[rid].get('cardMail', {})
+check(card.get('status') == 'todo', 'certification creates a membership-card task for Boxing Canada')
+for who, name in ((coach, 'coach'), (evaluator, 'evaluator')):
+    r = who.docs('s_evalRequests')[rid]
+    r['cardMail'] = {'status': 'done', 'doneAt': '2026-11-25T10:00:00Z', 'doneBy': 'x'}
+    who.write('s_evalRequests', r)
+    check(admin.docs('s_evalRequests')[rid]['cardMail']['status'] == 'todo', name + ' cannot mark the card mailed')
+r = admin.docs('s_evalRequests')[rid]
+r['cardMail'] = {**r['cardMail'], 'status': 'done', 'doneAt': '2026-11-25T10:00:00Z', 'doneBy': 'u-s1'}
+admin.write('s_evalRequests', r)
+check(admin.docs('s_evalRequests')[rid]['cardMail']['status'] == 'done', 'an NSO administrator marks the card mailed')
 r = evaluator.docs('s_evalRequests')[rid]
 r['status'] = 'in_progress'
 check(evaluator.write('s_evalRequests', r)['data']['status'] == 'completed', 'evaluator cannot reopen a completed evaluation')

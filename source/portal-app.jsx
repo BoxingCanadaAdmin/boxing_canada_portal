@@ -1192,6 +1192,41 @@ function MembershipBreakdown() {
   </Section>;
 }
 
+/* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
+   administrator. It disappears for all of them as soon as one marks the card mailed. */
+const cardTasks = d => (d.evalRequests || []).filter(r => r.cardMail && r.cardMail.status === 'todo').sort((a, b) => (a.cardMail.createdAt || '').localeCompare(b.cardMail.createdAt || ''));
+function mailingAddress(u) {
+  const t = trackieOf(u || {});
+  const line2 = [t['CITY'], t['PROVINCE/TERRITORY/STATE'] || (PROVINCE_INFO[u && u.province] || {}).name, t['POSTAL CODE']].filter(Boolean).join(', ');
+  return [t['ADDRESS'], t['ADDRESS 2'], line2, t['COUNTRY'] && t['COUNTRY'] !== 'Canada' ? t['COUNTRY'] : ''].filter(x => x && String(x).trim());
+}
+function markCardMailed(update, viewer, rid, note) {
+  update(d => { const x = d.evalRequests.find(y => y.id === rid); if (!x || !x.cardMail) return; const at = nowIso();
+    x.cardMail = { ...x.cardMail, status: 'done', doneAt: at, doneBy: viewer.id, note: (note || '').trim() };
+    x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach membership card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
+    notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach membership card.', 'EVALS', { evalId: x.id });
+  });
+}
+function CardTasks({ compact }) {
+  const { data, update, viewer, notify } = useApp();
+  const tasks = cardTasks(data);
+  const [note, setNote] = useState({});
+  if (!tasks.length || viewer.role !== 'nsoadmin') return null;
+  return <Section title="Membership cards to mail" sub="Coaches certified by evaluation need an updated coach membership card sent by mail. When it’s in the mail, mark it here: it disappears for every NSO administrator." actions={<Badge tone="warn">{tasks.length} to mail</Badge>}>
+    <ul className="divide-y divide-line">{tasks.map(r => { const c = getUser(data, r.requesterId) || {}; const addr = mailingAddress(c); const lv = levelOf(data, r.programId, r.levelId);
+      return <li key={r.id} className="flex flex-wrap items-start gap-3 py-3">
+        <span className="text-2xl" aria-hidden="true">🪪</span>
+        <div className="min-w-[14rem] flex-1"><div className="font-semibold">{fullName(c)} <span className="font-normal text-muted">· {c.membershipId || '—'}</span></div>
+          <div className="text-sm">New level: <b>{lvName(lv)}</b>{lvCode(lv) ? ` (${lvCode(lv)})` : ''} · NCCP {reqNccp(data, r) || '—'}</div>
+          <div className="text-xs text-muted">Certified {fmtDate((r.outcome && r.outcome.date) || (r.cardMail.createdAt || '').slice(0, 10))} by {nameOf(data, r.outcome && r.outcome.by)}</div></div>
+        <div className="min-w-[12rem] text-sm"><div className="text-xs font-semibold text-muted">Mail to</div>{addr.length ? <address className="not-italic">{fullName(c)}<br />{addr.map((l, i) => <React.Fragment key={i}>{l}<br /></React.Fragment>)}</address> : <span className="text-warn">No mailing address on file. Check Trackie.</span>}
+          {addr.length > 0 && <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { try { navigator.clipboard.writeText([fullName(c), ...addr].join('\n')); notify('Address copied.'); } catch (e) {} }}>Copy address</button>}</div>
+        <div className="flex flex-col items-end gap-1">{!compact && <input className="field w-56 py-1 text-xs" placeholder="Note (optional), e.g. tracking #" value={note[r.id] || ''} onChange={e => setNote({ ...note, [r.id]: e.target.value })} />}
+          <Btn size="sm" variant="ok" onClick={() => { markCardMailed(update, viewer, r.id, note[r.id]); notify(`${fullName(c)}: card marked as mailed.`); }}>✓ Card mailed</Btn></div>
+      </li>; })}</ul>
+  </Section>;
+}
+
 function NationalOverview({ onOpen }) {
   const { data, go } = useApp();
   const pending = data.users.filter(u => u.status === 'pending').length;
@@ -1208,6 +1243,7 @@ function NationalOverview({ onOpen }) {
   ];
   const rm = nccpReminder(data);
   return <div className="space-y-5">
+    <CardTasks />
     {rm.overdue && <Banner tone="warn" action={<Btn size="sm" variant="primary" onClick={() => go('COACHPROG')}>Upload Locker reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {rm.lastMulti && rm.lastEvents ? `Last upload ${fmtDate(((rm.lastMulti < rm.lastEvents) ? rm.lastMulti : rm.lastEvents).slice(0, 10))}.` : `Never imported: ${rm.missing.join(' and ')}.`}</Banner>}
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
       {stats.map(([l, n, fn]) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className="bg-surface p-4 text-left enabled:hover:bg-sunk disabled:cursor-default">
@@ -4175,6 +4211,7 @@ function EvalMailModal({ req, kind, onClose }) {
         x.history.push({ id: uid('h'), at, by: viewer.id, text: result === 'certified' ? `Certified at ${lname}` : `Feedback sent: not yet certified at ${lname}` });
         notifyUsers(d, x.requesterId, result === 'certified' ? `Congratulations: you’re certified as ${lname}.` : `Your evaluator sent feedback on your ${lname} evaluation.`, 'EVALS', { evalId: x.id });
         if (result === 'certified') notifyUsers(d, 'role:nsoadmin', `${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
+        if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail) x.cardMail = { status: 'todo', createdAt: at }; // the server does this in WordPress
       }
       if (send) queueEvalMail(d, x, 'eval_' + kind, mail.subject.trim(), mail.body.trim(), viewer.id);
     });
@@ -4257,6 +4294,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
     {isCoach && req.status === 'in_progress' && <Banner tone="info">Complete each task below. Add video links, upload photos of your templates or fill in the online forms, then submit each task for review. You’ll see your evaluator’s feedback here.</Banner>}
     {req.status === 'completed' && req.outcome && <Section title={req.outcome.result === 'certified' ? `✓ Certified: ${lvName(level)}` : 'Evaluation feedback'} sub={`${fmtDate(req.outcome.date)} · ${nameOf(data, req.outcome.by)}`}>
       <p className="whitespace-pre-wrap text-sm">{req.outcome.notes}</p>{req.outcome.nextSteps && <><div className="mt-2 text-xs font-semibold text-muted">What happens next</div><p className="whitespace-pre-wrap text-sm">{req.outcome.nextSteps}</p></>}
+      {req.outcome.result === 'certified' && req.cardMail && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">🪪 {req.cardMail.status === 'done' ? <Badge tone="ok">✓ {isCoach ? 'Your updated coach membership card was mailed' : 'Membership card mailed'} {fmtDate(req.cardMail.doneAt.slice(0, 10))}{!isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : ''}</Badge> : isCoach ? <span>Boxing Canada will mail you an updated coach membership card.</span> : <><span>An updated coach membership card needs to be mailed.</span>{isNso && <Btn size="sm" variant="ok" onClick={() => { markCardMailed(update, viewer, req.id); notify('Card marked as mailed.'); }}>✓ Card mailed</Btn>}</>}{!isCoach && isNso && req.cardMail.status === 'done' && <Btn size="xs" variant="ghost" onClick={() => update(d => { const x = d.evalRequests.find(y => y.id === req.id); x.cardMail = { status: 'todo', createdAt: x.cardMail.createdAt }; })}>Undo</Btn>}{req.cardMail.note && !isCoach && <span className="text-xs text-muted">{req.cardMail.note}</span>}</div>}
       {req.outcome.result === 'certified' && !isCoach && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">{req.lockerEntry ? <Badge tone="ok">✓ Entered in The Locker {fmtDate(req.lockerEntry.at.slice(0, 10))} by {nameOf(data, req.lockerEntry.by)}</Badge> : <><span>Enter the evaluation in The Locker (create an event for it), then confirm here.</span><Btn size="sm" variant="primary" onClick={lockerDone}>Entered in The Locker</Btn></>}</div>}
     </Section>}
 
@@ -4814,6 +4852,7 @@ function EvalAdminView({ kind = 'coach' }) {
   const locker = reqs.filter(r => r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
   return <div className="space-y-4">
     {kind === 'coach' && <EvalStats reqs={reqs} />}
+    {kind === 'coach' && !ro && <CardTasks compact />}
     {kind === 'coach' && !ro && <IntakeSection />}
     <Section logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
       <Table head={['Member', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
@@ -4852,7 +4891,8 @@ function EvalAdminView({ kind = 'coach' }) {
 function NotificationBell() {
   const { data, update, viewer, go } = useApp();
   const [open, setOpen] = useState(false);
-  const due = viewer.role === 'nsoadmin' && nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'COACHPROG', at: nowIso(), readBy: [], sticky: true }] : [];
+  const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'COACHPROG', at: nowIso(), readBy: [], sticky: true }] : []),
+    ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach membership card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
   const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
   const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id)) n.readBy = [...(n.readBy || []), viewer.id]; }); });

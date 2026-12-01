@@ -972,6 +972,15 @@ class BCP_Coach_Eval {
 					BCP_Store::put( 's_users', $sid, $u );
 				}
 			}
+			// A task for Boxing Canada: mail the coach an updated membership card. It stays on every
+			// NSO administrator's list until one of them marks it done (only administrators can).
+			if ( 'prog-coach' === $new['programId'] && empty( $new['cardMail'] ) ) {
+				$r = BCP_Store::get( 's_evalRequests', BCP_Store::safe_id( $new['id'] ) );
+				if ( $r && empty( $r['cardMail'] ) ) {
+					$r['cardMail'] = array( 'status' => 'todo', 'createdAt' => self::now() );
+					BCP_Store::put( 's_evalRequests', BCP_Store::safe_id( $new['id'] ), $r );
+				}
+			}
 		}
 	}
 
