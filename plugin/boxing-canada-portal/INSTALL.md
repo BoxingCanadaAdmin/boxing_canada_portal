@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.2.7
+Version 0.2.8
 
 ## What this plugin does
 
@@ -114,7 +114,7 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
    - **No match, or the level can't be read:** the order waits under **Square evaluation orders** for an administrator to **Match to member** or **Dismiss**.
    - **Duplicates** (the same order or email twice) are recorded but don't create a second request.
    - **Missing emails:** administrators can paste an order email with **Add an order email**.
-3. **Boxing Canada assigns an evaluator.** The evaluator gets a portal notification and an email, and a daily reminder after one day.
+3. **Boxing Canada assigns an evaluator.** Evaluators from the coach's province are listed first, with the first one pre-selected, so they get the first opportunity; the waiting list names them too. The evaluator gets a portal notification and an email, and a daily reminder after one day.
 4. **The evaluator checks readiness.** The evaluation shows the pathway chart filled in from The Locker (NCCP #) and Trackie (membership).
    - An item confirmed another way (for example a course not yet in The Locker) can be marked as met, with a note.
    - If the boxing course is missing, the evaluator can choose a **Challenge evaluation**.

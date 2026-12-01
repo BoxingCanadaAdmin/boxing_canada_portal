@@ -145,8 +145,20 @@ class BCP_Updater {
 	 *
 	 * @return array|null What happened, or null when there was nothing to do.
 	 */
+	/**
+	 * A developer copy (the plugin folder is a link to a git checkout, or BCP_NO_SELF_UPDATE is set)
+	 * is never updated automatically: installing a release over a link deletes the checkout's files.
+	 */
+	public static function is_dev_copy() {
+		$dir = WP_PLUGIN_DIR . '/' . dirname( self::basename() );
+		return ( defined( 'BCP_NO_SELF_UPDATE' ) && BCP_NO_SELF_UPDATE ) || is_link( $dir ) || file_exists( dirname( BCP_DIR, 2 ) . '/.git' );
+	}
+
 	public static function self_update( $manual = false ) {
 		$s = BCP_Plugin::settings();
+		if ( self::is_dev_copy() ) {
+			return null;
+		}
 		if ( ! $manual && ( empty( $s['auto_update'] ) || self::core_can_auto_update() ) ) {
 			return null;
 		}
@@ -333,6 +345,9 @@ class BCP_Updater {
 	/** Install updates of this plugin automatically when the setting is on. */
 	public static function auto( $update, $item ) {
 		if ( isset( $item->plugin ) && self::basename() === $item->plugin ) {
+			if ( self::is_dev_copy() ) {
+				return false;
+			}
 			$s = BCP_Plugin::settings();
 			return ! empty( $s['auto_update'] ) ? true : $update;
 		}

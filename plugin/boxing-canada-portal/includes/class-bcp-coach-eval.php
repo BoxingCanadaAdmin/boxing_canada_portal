@@ -53,7 +53,7 @@ class BCP_Coach_Eval {
 	}
 
 	private static function now() {
-		return gmdate( 'Y-m-d\TH:i:s' );
+		return gmdate( 'Y-m-d\TH:i:s\Z' );
 	}
 
 	private static function rid( $prefix ) {
