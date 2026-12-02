@@ -22,6 +22,10 @@ $bcp_cfg = BCP_Frontend::config();
 <link rel="icon" href="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>">
 </head>
 <body>
+<?php
+/** The website's own header (logo, Events, Home, Portal) when the site provides one (Boxing Canada Ring does). */
+do_action( 'bcp_site_header' );
+?>
 <div id="root"><div id="boot">Loading the Boxing Canada National Portal…</div></div>
 <noscript><p style="padding:24px;font-family:sans-serif">The Boxing Canada portal needs JavaScript turned on.</p></noscript>
 <script>window.BCP_WP = <?php echo wp_json_encode( $bcp_cfg ); ?>;</script>
