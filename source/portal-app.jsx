@@ -271,7 +271,9 @@ function makeSeed() {
   const sl = { user: users.find(u => u.id === 'u-c2') };
   sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
-  return upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+  const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+  out.cards = []; // membership cards: issued by the server (s_cards), read-only here
+  return out;
 }
 
 /* =========================================================
@@ -2106,6 +2108,7 @@ function UsersView() {
   return <div className="space-y-5">
     {viewer.role === 'nsoadmin' && <NationalTeamSection onOpen={setRecordId} />}
     <PublicAccessAdmin />
+    <CardsAdminSection />
     <AdminCoachRequestsSection />
     <AdminClubManagersSection />
     <OpenRequestsSection />
@@ -5976,6 +5979,7 @@ function migrateData(d) {
   if (d.version === 25) upgradeTo26(d);
   if (d.version !== 26) return null;
   (d.users || []).forEach(u => { if (u.role === 'super' + 'admin') u.role = 'nsoadmin'; });
+  if (!Array.isArray(d.cards)) d.cards = [];
   return d;
 }
 const SHARED_DOC_MAX = 240000;
@@ -6207,6 +6211,58 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"My card": "Ma carte",
+"Scan card": "Numériser une carte",
+"My membership card": "Ma carte de membre",
+"Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.": "Présentez-la aux événements, aux inscriptions et aux réunions. La numériser indique si votre adhésion est en règle.",
+"Save image": "Enregistrer l’image",
+"Print": "Imprimer",
+"Getting your card…": "Préparation de votre carte…",
+"The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.": "La carte ne porte pas de date d’expiration : chaque numérisation vérifie votre adhésion ce jour-là, donc la même carte reste valide quand vous renouvelez. Gardez le code QR pour vous, comme un mot de passe : quiconque le numérise peut voir que vous êtes membre.",
+"Lost your card or shared it by mistake?": "Carte perdue ou partagée par erreur?",
+"Who has checked my card": "Qui a vérifié ma carte",
+"Keep this card": "Garder cette carte",
+"Replace my card": "Remplacer ma carte",
+"Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.": "Votre carte actuelle cessera de fonctionner immédiatement, y compris les copies imprimées, et vous recevrez un nouveau code QR.",
+"Membership cards are issued by the portal server. Try this on the live portal.": "Les cartes de membre sont émises par le serveur du portail. Essayez sur le portail en ligne.",
+"Membership card check": "Vérification de la carte de membre",
+"Current member": "Membre en règle",
+"Membership expired": "Adhésion expirée",
+"Membership pending approval": "Adhésion en attente d’approbation",
+"Not an active member": "Membre inactif",
+"Valid card: sign in to see the membership": "Carte valide : connectez-vous pour voir l’adhésion",
+"Not a valid Boxing Canada card": "Carte de Boxe Canada non valide",
+"Scan another card": "Numériser une autre carte",
+"Membership record": "Dossier d’adhésion",
+"Trackie number": "Numéro Trackie",
+"Coaching level": "Niveau d’entraîneur",
+"Officiating level": "Niveau d’officiel",
+"Club manager": "Gestionnaire de club",
+"Your role doesn’t include member details, so only the membership status is shown.": "Votre rôle ne donne pas accès aux détails des membres : seul le statut de l’adhésion est affiché.",
+"Membership cards": "Cartes de membre",
+"Cards with a QR code that shows whether a member is current. The same card keeps working when they renew.": "Cartes avec un code QR qui indique si un membre est en règle. La même carte reste valide après le renouvellement.",
+"Manage cards": "Gérer les cartes",
+"Print layout": "Mise en page d’impression",
+"Download card links (CSV)": "Télécharger les liens des cartes (CSV)",
+"No card": "Aucune carte",
+"Issue": "Émettre",
+"Replace": "Remplacer",
+"Scans": "Numérisations",
+"No card yet": "Pas encore de carte",
+"Card not printed": "Carte non imprimée",
+"Card printed": "Carte imprimée",
+"Any card status": "Tout statut de carte",
+"This card hasn’t been scanned yet.": "Cette carte n’a pas encore été numérisée.",
+"When": "Quand",
+"How": "Comment",
+"By": "Par",
+"Phone camera": "Caméra du téléphone",
+"Portal scanner": "Lecteur du portail",
+"Connected app": "Application connectée",
+"Website plugin": "Extension du site",
+"Cancelled card": "Carte annulée",
+"Unknown card": "Carte inconnue",
+"Not a card": "Pas une carte",
 "Boxer": "Boxeur",
 "Coach": "Entraîneur",
 "Official": "Officiel",
@@ -6623,7 +6679,7 @@ const FR_DICT = {
 "Sanctioned event": "Événement sanctionné",
 "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -7453,6 +7509,251 @@ function SafeSportView() {
 }
 
 /* =========================================================
+   Membership cards
+   Each member has a card with a QR code holding a private link
+   (…/?mc=TOKEN). The token is random and tied to the member's
+   permanent portal record, so a printed card keeps working after
+   renewal: every scan checks the membership as it stands that day.
+   Cards are issued, replaced and looked up on the WordPress server
+   (class-bcp-cards.php); here they are shown, printed and scanned.
+   ========================================================= */
+const CARD_SCANNER_ROLES = ['nsoadmin', 'ptso', 'official', 'medical'];
+const CARD_STATUS = {
+  current: ['ok', '✓', 'Current member'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
+  inactive: ['bad', '✕', 'Not an active member'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
+};
+const cardAssets = () => (WP && WP.cardAssets) || null;
+const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
+const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
+const loadScanner = () => window.BCPCardScanner ? Promise.resolve() : loadScriptOnce(cardAssets().jsqr).then(() => loadScriptOnce(cardAssets().scanner));
+let cardLogoData = null;
+const cardLogoDataUrl = () => cardLogoData || (cardLogoData = fetch(cardAssets().logo, { credentials: 'same-origin' }).then(r => r.blob()).then(b => readFileAsDataUrl(b)).catch(() => ''));
+const xmlEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+function qrModules(text) {
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return { n, d };
+}
+/* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
+const cardFaceOf = (u, url) => ({ name: fullName(u), type: membershipTypeOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
+/* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
+function cardSvg(f, logoHref) {
+  const { n, d } = qrModules(f.url);
+  const qs = 270, qx = 560, qy = 138, sc = qs / (n + 2);
+  const fit = (s, max, base) => Math.max(18, Math.min(base, Math.floor(max / (Math.max(1, String(s).length) * 0.56))));
+  const clip = (s, k) => (s = String(s || '')).length > k ? s.slice(0, k - 1) + '…' : s;
+  const typeLine = f.type && f.role && f.type.toLowerCase() !== f.role.toLowerCase() ? `${f.type} · ${f.role}` : (f.type || f.role);
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card: ' + f.name)}">
+<defs><clipPath id="cc"><rect width="856" height="540" rx="30"/></clipPath></defs>
+<g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/><rect width="856" height="112" fill="#C8102E"/><rect y="112" width="856" height="6" fill="#1B1F27"/>
+<rect x="22" y="14" width="84" height="84" rx="12" fill="#fff"/>${logoHref ? `<image x="26" y="18" width="76" height="76" href="${xmlEsc(logoHref)}" xlink:href="${xmlEsc(logoHref)}" preserveAspectRatio="xMidYMid meet"/>` : ''}
+<text x="124" y="60" fill="#fff" font-size="40" font-weight="700" letter-spacing="2">BOXING CANADA</text>
+<text x="124" y="94" fill="#fff" font-size="21" letter-spacing="1.5">BOXE CANADA · MEMBER / MEMBRE</text>
+<text x="40" y="196" fill="#1B1F27" font-size="${fit(f.name, 500, 44)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
+<text x="40" y="242" fill="#C8102E" font-size="${fit(typeLine, 500, 27)}" font-weight="700">${xmlEsc(clip(typeLine, 40))}</text>
+<text x="40" y="300" fill="#5A5F6B" font-size="18" letter-spacing="1">MEMBERSHIP ID / N° DE MEMBRE</text>
+<text x="40" y="338" fill="#1B1F27" font-size="31" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
+<text x="40" y="386" fill="#5A5F6B" font-size="18" letter-spacing="1">PROVINCE / CLUB</text>
+<text x="40" y="420" fill="#1B1F27" font-size="25" font-weight="700">${xmlEsc(clip(f.province, 34))}</text>
+<text x="40" y="452" fill="#1B1F27" font-size="22">${xmlEsc(clip(f.club, 38))}</text>
+<g transform="translate(${qx} ${qy}) scale(${sc})"><rect width="${n + 2}" height="${n + 2}" fill="#fff"/><path transform="translate(1 1)" d="${d}" fill="#000" shape-rendering="crispEdges"/></g>
+<text x="${qx + qs / 2}" y="${qy + qs + 34}" fill="#1B1F27" font-size="19" font-weight="700" text-anchor="middle">Scan to check status</text>
+<text x="${qx + qs / 2}" y="${qy + qs + 58}" fill="#5A5F6B" font-size="17" text-anchor="middle">Numérisez pour vérifier</text>
+<rect x="0" y="518" width="856" height="22" fill="#C8102E"/></g>
+<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/></svg>`;
+}
+function MemberCardView({ face }) {
+  const [svg, setSvg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { let off = false; loadQrLib().then(() => { if (!off) setSvg(cardSvg(face, cardAssets().logo)); }).catch(e => { if (!off) setErr(e.message); }); return () => { off = true; }; }, [face.url, face.name, face.type, face.memberId, face.club]);
+  if (err) return <Banner tone="bad">{err}</Banner>;
+  return <div data-i18n-skip="" className="mx-auto w-full max-w-[430px] overflow-hidden rounded-[14px] shadow-lg" style={{ aspectRatio: '856 / 540' }} dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+const CARD_LAYOUTS = {
+  sheet8: { label: 'Letter paper, 8 cards per page, exact card size with cut marks', page: 'letter', w: 3.375, h: 2.125, cols: 2, rows: 4, gap: 0.25 },
+  avery10: { label: 'Letter business-card sheets, 10 per page (Avery 5371/8371 style, 3.5 × 2 in)', page: 'letter', w: 3.5, h: 2, cols: 2, rows: 5, gap: 0, top: 0.5 },
+  cr80: { label: 'One card per page, for a plastic card printer (CR80)', page: '3.375in 2.125in', w: 3.375, h: 2.125, cols: 1, rows: 1, gap: 0 }
+};
+/* Print cards through a hidden frame, so nothing else on the page prints. */
+async function printCards(faces, layoutKey) {
+  await loadQrLib();
+  const L = CARD_LAYOUTS[layoutKey] || CARD_LAYOUTS.sheet8, per = L.cols * L.rows, logo = cardAssets().logo;
+  const pages = [];
+  for (let i = 0; i < faces.length; i += per) pages.push(faces.slice(i, i + per));
+  const cell = f => `<div class="cell">${cardSvg(f, logo).replace('<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/>', layoutKey === 'cr80' ? '' : '<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/>')}</div>`;
+  const W = L.cols * L.w + (L.cols - 1) * L.gap, H = L.rows * L.h + (L.rows - 1) * L.gap;
+  const sheet = layoutKey === 'cr80'
+    ? `@page{size:3.375in 2.125in;margin:0} .page{width:3.375in;height:2.125in} .grid{display:block} .cell{width:3.375in;height:2.125in}`
+    : `@page{size:letter;margin:0} .page{width:8.5in;height:11in;position:relative} .grid{position:absolute;left:${((8.5 - W) / 2).toFixed(3)}in;top:${(L.top != null ? L.top : (11 - H) / 2).toFixed(3)}in;display:grid;grid-template-columns:repeat(${L.cols},${L.w}in);grid-auto-rows:${L.h}in;gap:${L.gap}in} .cell{display:flex;align-items:center;justify-content:center;outline:${L.gap ? '0.5pt dashed #bbb' : '0'};outline-offset:${L.gap / 2}in} .cell svg{width:${L.gap ? '100%' : '3.3in'}}`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boxing Canada membership cards</title><style>*{margin:0;padding:0;box-sizing:border-box} body{-webkit-print-color-adjust:exact;print-color-adjust:exact} ${sheet} .page{page-break-after:always;break-after:page} .page:last-child{page-break-after:auto;break-after:auto}</style></head><body>${pages.map(p => `<div class="page"><div class="grid">${p.map(cell).join('')}</div></div>`).join('')}</body></html>`;
+  const fr = document.createElement('iframe');
+  fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+  document.body.appendChild(fr);
+  const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
+  await new Promise(res => { const imgs = [...doc.querySelectorAll('image')]; let t = setTimeout(res, 1500); if (!imgs.length) { clearTimeout(t); res(); } const img = new Image(); img.onload = img.onerror = () => { clearTimeout(t); setTimeout(res, 150); }; img.src = logo; });
+  fr.contentWindow.focus(); fr.contentWindow.print();
+  setTimeout(() => fr.remove(), 60000);
+}
+/* A picture of the card (PNG) to keep on a phone. */
+async function cardPng(face) {
+  await loadQrLib();
+  const logo = await cardLogoDataUrl();
+  const svg = cardSvg(face, logo).replace('width="100%"', 'width="1712" height="1080"');
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Couldn’t draw the card.')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  const c = document.createElement('canvas'); c.width = 1712; c.height = 1080;
+  c.getContext('2d').drawImage(img, 0, 0, 1712, 1080);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+const csvCell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const SCAN_RESULT_LABEL = { current: 'Current', expired: 'Expired', pending: 'Pending', inactive: 'Inactive', revoked: 'Cancelled card', unknown: 'Unknown card', bad_code: 'Not a card' };
+const SCAN_VIA_LABEL = { page: 'Phone camera', portal: 'Portal scanner', app: 'Connected app', plugin: 'Website plugin' };
+function CardScansList({ userId }) {
+  const [rows, setRows] = useState(null); const [err, setErr] = useState('');
+  useEffect(() => { wpApi('cards/scans?userId=' + encodeURIComponent(userId)).then(r => setRows(r.scans || [])).catch(e => setErr(e.message)); }, [userId]);
+  if (err) return <Banner tone="bad">{err}</Banner>;
+  if (!rows) return <p className="text-sm text-muted">Loading…</p>;
+  return <Table head={['When', 'Result', 'How', 'By']} isEmpty={!rows.length} empty="This card hasn’t been scanned yet.">
+    {rows.map((r, i) => <tr key={i}><Td className="whitespace-nowrap">{new Date(r.at.replace(' ', 'T') + 'Z').toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}</Td><Td>{SCAN_RESULT_LABEL[r.result] || r.result}</Td><Td>{SCAN_VIA_LABEL[r.via] || r.via}</Td><Td>{r.who}</Td></tr>)}
+  </Table>;
+}
+function MyCardModal({ onClose }) {
+  const { data, viewer, notify } = useApp();
+  const [card, setCard] = useState(null); const [url, setUrl] = useState(''); const [err, setErr] = useState('');
+  const [replacing, setReplacing] = useState(false); const [showScans, setShowScans] = useState(false); const [busy, setBusy] = useState(false);
+  const u = getUser(data, viewer.id) || viewer;
+  useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); }).catch(e => setErr(e.message)); }, []);
+  const face = url ? cardFaceOf(u, url) : null;
+  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
+  return <Modal size="md" title="My membership card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
+    {!WP ? <Banner tone="info">Membership cards are issued by the portal server. Try this on the live portal.</Banner>
+      : err ? <Banner tone="bad">{err}</Banner>
+      : !face ? <p className="text-sm text-muted">Getting your card…</p>
+      : <div className="space-y-4">
+        <MemberCardView face={face} />
+        <p className="text-sm text-muted">The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.</p>
+        {!replacing ? <div className="flex flex-wrap gap-2"><Btn size="sm" variant="ghost" onClick={() => setReplacing(true)}>Lost your card or shared it by mistake?</Btn><Btn size="sm" variant="ghost" onClick={() => setShowScans(s => !s)}>{showScans ? 'Hide' : 'Who has checked my card'}</Btn></div>
+          : <Banner tone="warn" action={<><Btn size="sm" onClick={() => setReplacing(false)}>Keep this card</Btn><Btn size="sm" variant="danger" disabled={busy} onClick={replace}>Replace my card</Btn></>}>Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.</Banner>}
+        {showScans && <CardScansList userId={viewer.id} />}
+      </div>}
+  </Modal>;
+}
+/* What a scan returned: the membership status first, then the details this person may see. */
+function CardScanResultModal({ res, error, onAgain, onClose }) {
+  const { data, viewer } = useApp();
+  const [profile, setProfile] = useState(false);
+  const m = res && res.member;
+  const st = m ? CARD_STATUS[m.status] || CARD_STATUS.inactive : ['bad', '✕', error || 'Not a valid Boxing Canada card'];
+  const tone = { ok: 'border-ok bg-oksoft text-ok', warn: 'border-warn bg-warnsoft text-warn', bad: 'border-maple bg-maplesoft text-maple', info: 'border-rope bg-ropesoft text-rope' }[st[0]];
+  const row = (k, v) => v ? <div className="grid grid-cols-[40%_60%] gap-2 border-b border-line py-1.5 text-sm last:border-0"><dt className="text-muted">{k}</dt><dd className="font-semibold" data-i18n-skip="">{v}</dd></div> : null;
+  const known = m && m.id && getUser(data, m.id) && ['nsoadmin', 'ptso'].includes(viewer.role);
+  return <Modal size="md" title="Membership card check" subtitle={res ? `Checked ${new Date(res.checkedAt || Date.now()).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}` : ''} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Close</Btn>{known && <Btn onClick={() => setProfile(true)}>Membership record</Btn>}<Btn variant="primary" onClick={onAgain}>Scan another card</Btn></>}>
+    <div className={cx('rounded-lg border-2 px-4 py-4 text-center', tone)} role="status">
+      <div className="text-4xl font-extrabold leading-none" aria-hidden="true">{st[1]}</div>
+      <div className="mt-2 text-xl font-extrabold">{st[2]}</div>
+      {m && m.membershipType && <div className="mt-1 text-sm font-semibold">{m.membershipType}{m.expiresOn ? (m.current ? ' · valid until ' : ' · expired ') + fmtDate(m.expiresOn) : ''}</div>}
+    </div>
+    {m && m.firstName && <div className="mt-4">
+      <div className="font-display text-2xl font-bold" data-i18n-skip="">{m.firstName} {m.lastName}</div>
+      <dl className="mt-2">
+        {row('Membership ID', m.membershipId)}{row('Trackie number', m.trackieNumber)}{row('Role', m.roleLabel)}
+        {row('Category', m.category && m.category !== m.membershipType ? m.category : '')}{row('Province', m.provinceName)}{row('Club', m.club)}
+        {row('Email', m.email)}{row('Phone', m.phone)}
+        {'gender' in m && row('Gender', m.gender === 'F' ? 'Female' : m.gender === 'M' ? 'Male' : m.gender)}
+        {'dob' in m && row('Date of birth', m.dob ? fmtDate(m.dob) + (m.age != null ? ` (age ${m.age})` : '') : '')}
+        {m.classification && row('Classification', m.classification === 'open' ? 'Open' : 'Novice')}
+        {m.nationalTeamLevel && row('National Team', ntLabel(m.nationalTeamLevel))}
+        {m.coaches && m.coaches.length > 0 && row('Coaches', m.coaches.map(c => c.name).join(', '))}
+        {m.nccp && row('NCCP #', m.nccp)}
+        {(m.certifications || []).map(c => <React.Fragment key={c.program}>{row(c.program === 'prog-official' ? 'Officiating level' : 'Coaching level', c.level)}</React.Fragment>)}
+        {m.clubManagerOf && row('Club manager', m.clubManagerOf)}
+      </dl>
+      {m.eligibility && <div className="mt-3"><Badge tone={m.eligibility.eligible ? 'ok' : 'bad'}>{m.eligibility.label}</Badge>{m.eligibility.annualMedicalValidUntil && <span className="ml-2 text-xs text-muted">Annual Medical valid until {fmtDate(m.eligibility.annualMedicalValidUntil)}</span>}</div>}
+      {m.scatFollowUpNeeded && <div className="mt-2"><Badge tone="bad">SCAT6: practitioner follow-up needed</Badge></div>}
+    </div>}
+    {m && m.displayName && <p className="mt-4 text-center text-lg font-bold" data-i18n-skip="">{m.displayName}</p>}
+    {res && res.public && <p className="mt-3 text-xs text-muted">Your role doesn’t include member details, so only the membership status is shown.</p>}
+    {profile && <MembershipProfileModal userId={m.id} onClose={() => setProfile(false)} />}
+  </Modal>;
+}
+/* "Scan card" for officials, medical staff and administrators. */
+function useCardScanner() {
+  const { notify } = useApp();
+  const [result, setResult] = useState(null);
+  const start = useCallback(() => {
+    if (!WP) { notify('Scanning membership cards works on the live portal.', 'info'); return; }
+    setResult(null);
+    loadScanner().then(() => window.BCPCardScanner.open({
+      onCode: code => wpApi('cards/verify', { code }).then(res => setResult({ res })).catch(e => setResult({ error: e.message }))
+    })).catch(e => notify(e.message, 'bad'));
+  }, [notify]);
+  const modal = result && <CardScanResultModal res={result.res} error={result.error} onAgain={start} onClose={() => setResult(null)} />;
+  return [start, modal];
+}
+function ScanCardButton() {
+  const [start, modal] = useCardScanner();
+  return <><Btn size="sm" variant="ghost" onClick={start}>Scan card</Btn>{modal}</>;
+}
+/* Administrators: issue, print and replace cards (Members & Approvals). */
+function CardsAdminSection() {
+  const { data, viewer, notify } = useApp();
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState(''); const [prov, setProv] = useState(''); const [club, setClub] = useState(''); const [cs, setCs] = useState('');
+  const [layout, setLayout] = useState('sheet8'); const [busy, setBusy] = useState(false); const [limit, setLimit] = useState(50);
+  const [replace, setReplace] = useState(null); const [reason, setReason] = useState('Lost'); const [history, setHistory] = useState(null);
+  const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+  const active = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt) m.set(c.userId, c); }); return m; }, [data.cards]);
+  const members = data.users.filter(u => ['approved', 'invited'].includes(u.status) && (!scopeProv || u.province === scopeProv));
+  const term = club.trim().toLowerCase();
+  const list = members.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term))
+    && (!cs || (cs === 'none' ? !active.has(u.id) : cs === 'unprinted' ? active.has(u.id) && !active.get(u.id).printedAt : active.has(u.id) && active.get(u.id).printedAt))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+  const withCard = list.filter(u => active.has(u.id)), without = list.filter(u => !active.has(u.id));
+  const resync = () => { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); };
+  const issue = async ids => { setBusy(true); try { let n = 0; for (let i = 0; i < ids.length; i += 1000) { const r = await wpApi('cards/issue', { userIds: ids.slice(i, i + 1000) }); n += r.issued; } notify(`${n} card${n === 1 ? '' : 's'} issued.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const print = async us => { setBusy(true); try { const fs = us.map(u => cardFaceOf(u, active.get(u.id).url || (WP.home + '?mc=' + active.get(u.id).token))); await printCards(fs, layout); const ids = us.map(u => active.get(u.id).id); for (let i = 0; i < ids.length; i += 1000) await wpApi('cards/printed', { cardIds: ids.slice(i, i + 1000) }); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const csv = async () => { const head = ['Name', 'Membership ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
+  const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  return <Section title="Membership cards" sub="Cards with a QR code that shows whether a member is current. The same card keeps working when they renew." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Manage cards'}</Btn>}>
+    <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><b className="tabular-nums">{members.filter(u => active.has(u.id)).length}</b> <span className="text-muted">of {members.length} members have a card</span></span><span><b className="tabular-nums">{members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length}</b> <span className="text-muted">printed</span></span></div>
+    {!WP && <Banner tone="info" className="mt-3">Membership cards are issued by the portal server. Try this on the live portal.</Banner>}
+    {open && WP && <div className="mt-4 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <input className="field max-w-xs" placeholder="Name, club or membership ID" value={club} onChange={e => { setClub(e.target.value); setLimit(50); }} aria-label="Search members for cards" />
+        <select className="field max-w-[200px]" value={role} onChange={e => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}</select>
+        {!scopeProv && <select className="field max-w-[200px]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select>}
+        <select className="field max-w-[200px]" value={cs} onChange={e => setCs(e.target.value)} aria-label="Card status"><option value="">Any card status</option><option value="none">No card yet</option><option value="unprinted">Card not printed</option><option value="printed">Card printed</option></select>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <Btn variant="primary" disabled={busy || !without.length} onClick={() => issue(without.map(u => u.id))}>Issue cards ({without.length} without one)</Btn>
+        <Field label="Print layout" className="min-w-[260px]"><select className="field" value={layout} onChange={e => setLayout(e.target.value)}>{Object.entries(CARD_LAYOUTS).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}</select></Field>
+        <Btn disabled={busy || !withCard.length} onClick={() => print(withCard)}>Print cards ({withCard.length})</Btn>
+        <Btn variant="ghost" disabled={!withCard.length} onClick={csv}>Download card links (CSV)</Btn>
+      </div>
+      <p className="text-xs text-muted">Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.</p>
+      <Table head={['Member', 'Role', 'Province', 'Card', '']} isEmpty={!list.length} empty="No members match.">
+        {list.slice(0, limit).map(u => { const c = active.get(u.id); return <tr key={u.id}>
+          <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}{u.club ? ', ' + u.club : ''}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
+          <Td>{!c ? <Badge tone="neutral">No card</Badge> : c.printedAt ? <Badge tone="ok">Printed {fmtDate(c.printedAt)}</Badge> : <Badge tone="info">Issued {fmtDate(c.issuedAt)}</Badge>}</Td>
+          <Td className="text-right">{!c ? <Btn size="sm" disabled={busy} onClick={() => issue([u.id])}>Issue</Btn> : <><Btn size="sm" variant="ghost" disabled={busy} onClick={() => print([u])}>Print</Btn><Btn size="sm" variant="ghost" onClick={() => { setReplace({ u, card: c }); setReason('Lost'); }}>Replace</Btn><Btn size="sm" variant="ghost" onClick={() => setHistory(u)}>Scans</Btn></>}</Td>
+        </tr>; })}
+      </Table>
+      {list.length > limit && <div className="text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
+    </div>}
+    {replace && <Modal size="md" title={`Replace ${fullName(replace.u)}’s card`} subtitle="The current card, including printed copies, stops working immediately." onClose={() => setReplace(null)}
+      footer={<><Btn onClick={() => setReplace(null)}>Cancel</Btn><Btn variant="danger" disabled={busy || !reason.trim()} onClick={doReplace}>Cancel old card and issue a new one</Btn></>}>
+      <Field label="Reason" required><select className="field" value={['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) ? reason : 'Other'} onChange={e => setReason(e.target.value === 'Other' ? '' : e.target.value)}>{['Lost', 'Stolen', 'Damaged', 'Details changed', 'Other'].map(x => <option key={x}>{x}</option>)}</select></Field>
+      {!['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) && <Field label="Describe the reason" className="mt-3"><input className="field" value={reason} onChange={e => setReason(e.target.value)} /></Field>}
+      <p className="mt-3 text-sm text-muted">The member is told their card was replaced and sees the new one under My card.</p>
+    </Modal>}
+    {history && <Modal size="lg" title={`Card scans: ${fullName(history)}`} subtitle="The last 50 times this member’s cards were checked." onClose={() => setHistory(null)} footer={<Btn onClick={() => setHistory(null)}>Close</Btn>}><CardScansList userId={history.id} /></Modal>}
+  </Section>;
+}
+
+/* =========================================================
    WordPress mode
    When the portal is served by the Boxing Canada Portal plugin,
    window.BCP_WP is set. Data then lives on the WordPress server:
@@ -7616,6 +7917,7 @@ function App() {
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
   const tab = role ? (tabsFor(viewer).includes(activeTab) ? activeTab : role.defaultTab) : null;
   const [profileOpen, setProfileOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
   const signOut = () => { if (WP) { if (userId) { setUserId(null); wpLogout(); } return; } setUserId(null); LS.del('bc-session'); setActiveTab(null); setNav({}); };
   const [publicTab, setPublicTab] = useState('signin');
@@ -7686,6 +7988,7 @@ function App() {
     {(shared.phase === 'connecting' || shared.phase === 'seeding') && <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30" role="status"><div className="rounded-lg border border-line bg-surface px-5 py-4 text-sm font-semibold shadow-xl">{shared.phase === 'seeding' ? 'Setting up the shared test data…' : 'Connecting to the shared test data…'}</div></div>}
     <SharedStatusBar shared={shared} />
     {profileOpen && <MembershipProfileModal userId={viewer.id} onClose={() => setProfileOpen(false)} />}
+    {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
     <div className="flex min-h-screen flex-col">
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
         <div className="rope-rule" />
@@ -7700,7 +8003,7 @@ function App() {
             <select id="user-switch" className="field w-auto max-w-[260px] py-1.5" value={viewer.id} onChange={e => switchUser(e.target.value)}>
               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
             </select></>}
-            <NotificationBell /><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn><LangToggle /><Btn size="sm" onClick={signOut}>Sign Out</Btn>
+            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn><LangToggle /><Btn size="sm" onClick={signOut}>Sign Out</Btn>
           </div>
         </div>
         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />

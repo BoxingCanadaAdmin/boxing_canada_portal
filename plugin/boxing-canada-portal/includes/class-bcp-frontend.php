@@ -88,6 +88,13 @@ class BCP_Frontend {
 			'version'      => BCP_VERSION,
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => self::member_links( $wpid, $doc ),
+			'home'         => home_url( '/' ),
+			'cardAssets'   => array(
+				'qrcode'  => BCP_URL . 'assets/js/vendor/qrcode.js?ver=1.4.4',
+				'jsqr'    => BCP_URL . 'assets/js/vendor/jsQR.js?ver=1.4.0',
+				'scanner' => BCP_URL . 'assets/js/card-scanner.js?ver=' . BCP_VERSION,
+				'logo'    => BCP_URL . 'assets/img/icon.png',
+			),
 		);
 	}
 

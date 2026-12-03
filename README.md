@@ -9,6 +9,7 @@ Membership tools for Boxing Canada: the Boxing Canada National Portal, delivered
 | `plugin/boxing-canada-portal/` | The WordPress plugin, ready to zip and install, including the compiled interface. `INSTALL.md` inside is the installation and operation guide. |
 | `source/` | The interface source (`portal-app.jsx`, React) and `coach-pathway.json`, the starting coaching pathway. `npm run build` compiles them into the plugin. |
 | `tests/` | Server-rule tests and a browser walkthrough of the coach evaluation flow, run against a throwaway WordPress site. |
+| `docs/` | Guides for developers of other apps, such as `membership-cards-api.md` for reading membership cards. |
 | `scripts/` | `build-zip.sh` makes the installable zip; `bump-version.sh` sets the plugin version for a release. |
 | `.github/workflows/` | `release.yml` publishes a release when a version tag is pushed; `ci.yml` checks pull requests. |
 
@@ -34,6 +35,8 @@ tests/setup-wordpress.sh
 php -S localhost:8080 -t tests/.wordpress/site tests/router.php    # leave running
 python3 tests/api_test.py    # access rules for Square intake, shared evaluations and files
 python3 tests/ui_test.py     # needs Playwright: walks the evaluation flow as admin, evaluator and coach
+python3 tests/cards_test.py  # membership cards: issuing, who sees what, app keys, replacing, scan log, rate limit
+python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera scanning, printing
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
 

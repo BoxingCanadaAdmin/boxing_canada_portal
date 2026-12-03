@@ -455,6 +455,13 @@ class BCP_Access {
 			case 's_files':
 				// File records stay on the server; downloads are checked one by one.
 				return null;
+
+			case 's_cards':
+				// Membership cards: administrators (PTSOs for their province) and the member, for their own active card.
+				if ( 'nsoadmin' === $role || ( 'ptso' === $role && self::province_of( $d['userId'] ) === $c['province'] ) ) {
+					return $d;
+				}
+				return ( $authd && $d['userId'] === $me && empty( $d['revokedAt'] ) ) ? $d : null;
 		}
 		// Unknown collections: administrators only.
 		return $admin ? $d : null;
@@ -491,6 +498,9 @@ class BCP_Access {
 		$is_delete = null === $new;
 		$d         = $is_delete ? $old : $new;
 
+		if ( 's_cards' === $coll ) {
+			return $deny( 'Membership cards are issued and cancelled through their own screens.' );
+		}
 		if ( ! $is_delete && strlen( wp_json_encode( $new ) ) > 2 * MB_IN_BYTES ) {
 			return $deny( 'That record is too large to save.' );
 		}

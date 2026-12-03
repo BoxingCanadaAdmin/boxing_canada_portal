@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.4.3
+Version 0.5.0
 
 ## What this plugin does
 
@@ -75,6 +75,7 @@ Each tester can use a different demo account at the same time. Everyone sees the
 | Admin screen | `includes/class-bcp-admin.php` |
 | Portal interface (compiled) | `assets/js/portal-app.js`, `assets/css/portal.css` |
 | Coach evaluations: Square intake, private files, outcomes | `includes/class-bcp-coach-eval.php` |
+| Membership cards: tokens, scan page, lookups, connected apps | `includes/class-bcp-cards.php`, `templates/card-scan.php`, `assets/js/card-scanner.js` |
 | Starting coaching pathway (levels, renames, requirements, tasks) | `data/coach-pathway.json` |
 | Demo data | `data/demo-seed.json` |
 
@@ -210,3 +211,76 @@ Changes merged without a version change don't create a release. If the workflow 
 - **By hand (optional):** a release published in GitHub's interface also gets its zip attached, but only if its tag matches the plugin version of the commit it points at. Otherwise it stays without a zip, and sites ignore it.
 
 **Rolling back:** download the previous release's zip from GitHub and upload it under **Plugins › Add New › Upload Plugin**, choosing **Replace current with uploaded**. Turn off automatic updates until the fix is released.
+
+## 8. Membership cards (new in 0.5)
+
+Every member can have a card with a QR code. Scanning it shows whether they are a **current member**, their **membership type** and, for people allowed to see more, their details. Other plugins and apps use the same scan to fill in their forms.
+
+### What is on the card, and in the QR code
+
+- **Printed:** name, membership type and role, portal membership ID, province and club, and "Scan to check status / Numérisez pour vérifier". No expiry date: each scan checks the membership on that day.
+- **In the QR code:** only a link such as `https://portal.boxingcanada.org/?mc=K7QX2…`. The 26-character code is random (130 bits), so it can't be guessed and reveals nothing about the member.
+- **Linked to the member's permanent portal record,** not to the yearly Trackie membership number. When a member renews and the Trackie import updates their expiry, the same card shows them current again. No reprinting each season.
+- **Lost or shared cards:** replacing a card cancels the old code immediately, including printed copies.
+
+### What each person sees when they scan
+
+| Who scans | What they see |
+|---|---|
+| Anyone not signed in (a phone camera at a door) | Current or not, membership type and expiry, and the first name and last initial to match against the card. Changeable under **Tools › Boxing Canada Portal › Membership cards**: also "without the name", or "nothing until they sign in". |
+| The member themselves | Their own card details |
+| Officials | Identity, competition details (gender, date of birth, Novice/Open, National Team, eligibility to compete) and credentials |
+| Medical officials | Identity and competition details, including Annual Medical validity and SCAT6 follow-up |
+| PTSO and NSO administrators | Everything, including email and phone |
+| Coaches, boxers | The public view |
+
+"Current" means the account is approved and the Trackie **NSO EXPIRY** date hasn't passed. A member with no expiry on file counts as current.
+
+### Day to day
+
+- **Members:** **My card** at the top of the portal. They can print it, save it as an image on their phone, see who has checked it, and replace it if lost.
+- **Administrators:** **Members & Approvals › Membership cards › Manage cards.**
+  - Filter by role, province, club or card status.
+  - **Issue cards** to everyone in the list who doesn't have one.
+  - **Print cards** in one of three layouts: Letter paper with 8 exact-size cards and cut marks; Letter business-card sheets (10 per page, Avery 5371/8371 style); or one card per page for a plastic card printer (CR80). Printed cards are marked printed.
+  - **Download card links (CSV)** for a printing company. The links work like passwords: keep the file private and delete it afterwards.
+  - **Replace** a lost, stolen or damaged card. The member is notified.
+  - **Scans:** the last 50 checks of a member's card.
+- **Scanning in the portal:** officials, medical officials and administrators have **Scan card** at the top. It uses the phone or laptop camera, and also accepts a pasted link or a USB QR scanner that types what it reads.
+
+### Privacy and abuse protection
+
+- Every scan is logged: when, the result, how (phone camera, portal, connected app, website plugin) and who. IP addresses are kept only as a one-way hash. Logs are deleted after 13 months.
+- Anonymous checks are limited to 30 per 10 minutes from one device, to stop guessing. Signed-in scanners and connected apps have higher limits.
+- Cards can't be created or changed through the portal's sync. Only the card screens above, which check who is asking, can.
+- The scan page is never indexed by search engines and isn't cached.
+
+### Using cards in other apps
+
+**Plugins on the same website** (for example Boxing Canada Committees) call:
+
+```php
+$r = bcp_card_lookup( $scanned_text, array( 'identity', 'contact' ), 'Committees' );
+if ( ! is_wp_error( $r ) && $r['member']['current'] ) {
+    $name  = $r['fields']['full_name'];
+    $email = $r['fields']['email'];
+}
+```
+
+They can show a camera scanner with `wp_enqueue_script( 'bcp-card-scanner' )` and `BCPCardScanner.open({ onCode: … })`. WordPress users who aren't portal members, such as check-in volunteers, can be given the `bcp_scan_cards` capability to see competition details when they scan.
+
+**Apps on other websites** (for example a tournament system):
+
+1. Add the app under **Tools › Boxing Canada Portal › Membership cards › Connected apps**.
+2. Tick the details it may receive, and copy its key (shown once).
+3. The app sends `POST https://portal.boxingcanada.org/wp-json/bcp/v1/cards/verify` with the header `Authorization: Bearer <key>` and the body `{"code": "<what the QR code holds>"}`.
+
+**The answer** has:
+- `member.current` (true or false), `member.status` (current, expired, pending, inactive) and `member.membershipType`;
+- the details for the allowed scopes;
+- `fields`: a flat list ready for forms (`first_name`, `last_name`, `email`, `membership_id`, `province`, `club`, `gender`, `dob`, `eligible_to_compete`…).
+
+Errors are 404 for an unknown card, 410 for a cancelled card, 401 for a bad key and 429 when the rate limit is reached.
+
+[`docs/membership-cards-api.md`](https://github.com/BoxingCanadaAdmin/boxing_canada_portal/blob/main/docs/membership-cards-api.md) in the repository lists every field.
+

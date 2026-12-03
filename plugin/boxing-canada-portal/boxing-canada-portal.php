@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Update URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Description:       The Boxing Canada National Portal: Digital Record Books, medical forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport. Add the [boxing_canada_portal] shortcode to a page, or use the page the plugin creates on activation.
- * Version:           0.4.3
+ * Version:           0.5.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCP_VERSION', '0.4.3' );
-define( 'BCP_DB_VERSION', '3' );
+define( 'BCP_VERSION', '0.5.0' );
+define( 'BCP_DB_VERSION', '4' );
 define( 'BCP_FILE', __FILE__ );
 define( 'BCP_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCP_URL', plugin_dir_url( __FILE__ ) );
@@ -29,6 +29,7 @@ require_once BCP_DIR . 'includes/class-bcp-access.php';
 require_once BCP_DIR . 'includes/class-bcp-accounts.php';
 require_once BCP_DIR . 'includes/class-bcp-rest.php';
 require_once BCP_DIR . 'includes/class-bcp-coach-eval.php';
+require_once BCP_DIR . 'includes/class-bcp-cards.php';
 require_once BCP_DIR . 'includes/class-bcp-updater.php';
 require_once BCP_DIR . 'includes/class-bcp-frontend.php';
 require_once BCP_DIR . 'includes/class-bcp-admin.php';
@@ -57,6 +58,9 @@ class BCP_Plugin {
 			// Updates from the GitHub repository's releases.
 			'auto_update'        => 1, // Install new releases automatically (WordPress checks twice a day).
 			'update_prereleases' => 0, // Also follow pre-releases (for a test site).
+			// Membership cards: what someone who isn't signed in sees when they scan a card.
+			// status_name: current or not, type, first name and last initial; status: without the name; login: nothing until they sign in.
+			'card_public_view'   => 'status_name',
 		);
 	}
 
@@ -109,6 +113,7 @@ class BCP_Plugin {
 		}
 		BCP_REST::init();
 		BCP_Coach_Eval::init();
+		BCP_Cards::init();
 		BCP_Updater::init();
 		BCP_Frontend::init();
 		BCP_Admin::init();

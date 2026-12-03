@@ -54,6 +54,9 @@ class BCP_Store {
 				PRIMARY KEY  (id)
 			) $charset;"
 		);
+		if ( class_exists( 'BCP_Cards' ) ) {
+			BCP_Cards::install();
+		}
 		update_option( 'bcp_db_version', BCP_DB_VERSION );
 	}
 
