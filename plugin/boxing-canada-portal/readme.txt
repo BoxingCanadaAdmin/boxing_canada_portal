@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.4.3
+Stable tag: 0.5.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,14 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.0 =
+* Membership cards with a QR code. Members get theirs under My card (print, or save as an image). Scanning shows whether the card belongs to a current member and their membership type. Signed-in officials, medical officials and administrators also see the details their role allows.
+* The same card keeps working after renewal. Lost cards are replaced, and the old code stops working immediately.
+* Administrators issue and print cards (Letter sheets or a CR80 card printer) under Members & Approvals › Membership cards, and see each card's scan history.
+* Officials, medical officials and administrators have Scan card, using the camera or a pasted link.
+* Other plugins fill in their forms from a scanned card with bcp_card_lookup(). Apps on other websites use /wp-json/bcp/v1/cards/verify with a key from Tools › Boxing Canada Portal › Connected apps.
+* Every scan is logged, and anonymous checks are rate-limited.
 
 = 0.4.3 =
 * The portal page shows the website's own header (logo, Events, Home, Portal) when the site provides one through the `bcp_site_header` action (Boxing Canada Ring 1.233.0 and later), so members can always get back to Home.

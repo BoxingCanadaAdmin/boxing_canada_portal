@@ -103,6 +103,29 @@ class BCP_Admin {
 				$msg = 'Settings saved.';
 				break;
 
+			case 'cards':
+				$view = isset( $_POST['card_public_view'] ) ? sanitize_key( $_POST['card_public_view'] ) : 'status_name';
+				BCP_Plugin::update_settings( array( 'card_public_view' => in_array( $view, array( 'status_name', 'status', 'login' ), true ) ? $view : 'status_name' ) );
+				$msg = 'Membership card settings saved.';
+				break;
+
+			case 'card_app_add':
+				$name   = sanitize_text_field( wp_unslash( isset( $_POST['app_name'] ) ? $_POST['app_name'] : '' ) );
+				$scopes = array_map( 'sanitize_key', (array) ( isset( $_POST['app_scopes'] ) ? $_POST['app_scopes'] : array() ) );
+				if ( '' === $name ) {
+					$msg = 'Give the app a name.';
+					break;
+				}
+				list( , $key ) = BCP_Cards::create_app( $name, $scopes );
+				set_transient( 'bcp_new_app_key_' . get_current_user_id(), array( $name, $key ), 10 * MINUTE_IN_SECONDS );
+				$msg = 'App added. Copy its key now: it won’t be shown again.';
+				break;
+
+			case 'card_app_delete':
+				BCP_Cards::delete_app( sanitize_key( wp_unslash( isset( $_POST['app_id'] ) ? $_POST['app_id'] : '' ) ) );
+				$msg = 'App removed. Its key stops working immediately.';
+				break;
+
 			case 'demo':
 				if ( empty( $_POST['confirm'] ) ) {
 					$msg = 'Tick the confirmation box to replace all portal data.';
@@ -246,7 +269,7 @@ class BCP_Admin {
 		<div class="wrap">
 			<h1><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="" style="width:32px;height:32px;vertical-align:middle;margin-right:8px">Boxing Canada Portal</h1>
 			<p style="margin-top:0">
-				<?php foreach ( array( 'settings' => 'Settings', 'evaluations' => 'Coach evaluations', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
+				<?php foreach ( array( 'settings' => 'Settings', 'evaluations' => 'Coach evaluations', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
 					<a href="#bcp-<?php echo esc_attr( $bcp_k ); ?>" class="button button-small"><?php echo esc_html( $bcp_l ); ?></a>
 				<?php endforeach; ?>
 			</p>
@@ -286,6 +309,48 @@ class BCP_Admin {
 				. '<tr><th>Copy evaluation emails to</th><td><input type="email" class="regular-text" name="eval_cc" value="' . esc_attr( $s['eval_cc'] ) . '"></td></tr></table>',
 				'Save coach evaluation settings'
 			);
+			?>
+
+			<h2 id="bcp-cards">Membership cards</h2>
+			<p>Each member’s card has a QR code with a private link. Scanning it with a phone camera shows whether the card belongs to a current member. Signed-in officials, medical staff and administrators see the membership details. Members see their card under <strong>My card</strong> in the portal; administrators issue and print cards under <strong>Members &amp; Approvals › Membership cards</strong>.</p>
+			<?php
+			$pv = $s['card_public_view'];
+			$form(
+				'cards',
+				'<table class="form-table"><tr><th>When someone who isn’t signed in scans a card</th><td>'
+				. '<label><input type="radio" name="card_public_view" value="status_name"' . checked( $pv, 'status_name', false ) . '> Show current or not, membership type and expiry, and the first name and last initial (so they can match it to the printed name)</label><br>'
+				. '<label><input type="radio" name="card_public_view" value="status"' . checked( $pv, 'status', false ) . '> Show current or not, membership type and expiry, without the name</label><br>'
+				. '<label><input type="radio" name="card_public_view" value="login"' . checked( $pv, 'login', false ) . '> Show only that the card is valid, and ask them to sign in</label></td></tr>'
+				. '<tr><th>Scanning for other plugins’ staff</th><td><p class="description" style="margin-top:0">WordPress users who aren’t portal members (for example tournament check-in volunteers) see competition details when they scan if they have the <code>bcp_scan_cards</code> capability. Plugins on this website can also call <code>bcp_card_lookup()</code>: see INSTALL.md, section 8.</p></td></tr></table>',
+				'Save card settings'
+			);
+			$new_key = get_transient( 'bcp_new_app_key_' . get_current_user_id() );
+			if ( $new_key ) {
+				delete_transient( 'bcp_new_app_key_' . get_current_user_id() );
+				echo '<div class="notice notice-warning inline"><p><strong>Key for ' . esc_html( $new_key[0] ) . '</strong> (copy it now, it won’t be shown again):</p><p><input type="text" readonly class="large-text code" value="' . esc_attr( $new_key[1] ) . '" onclick="this.select()"></p></div>';
+			}
+			?>
+			<h3>Connected apps</h3>
+			<p>Apps on <em>other</em> websites (for example a tournament system) look up scanned cards with their own key, at <code><?php echo esc_html( rest_url( BCP_REST::NS . '/cards/verify' ) ); ?></code>. Each app receives only the details you tick. Every lookup is logged on the member’s card history.</p>
+			<table class="widefat striped" style="max-width:900px"><thead><tr><th>App</th><th>Details it receives</th><th>Key starts with</th><th>Last used</th><th></th></tr></thead><tbody>
+			<?php
+			$apps = BCP_Cards::apps();
+			if ( ! $apps ) {
+				echo '<tr><td colspan="5">No connected apps yet.</td></tr>';
+			}
+			foreach ( $apps as $a ) {
+				echo '<tr><td>' . esc_html( $a['name'] ) . '</td><td>' . esc_html( implode( ', ', array_merge( array( 'membership' ), $a['scopes'] ) ) ) . '</td><td><code>' . esc_html( $a['prefix'] ) . '…</code></td><td>' . esc_html( $a['lastUsedAt'] ? human_time_diff( strtotime( $a['lastUsedAt'] ) ) . ' ago' : 'Never' ) . '</td><td>';
+				$form( 'card_app_delete', '<input type="hidden" name="app_id" value="' . esc_attr( $a['id'] ) . '">', 'Remove', 'button button-link-delete' );
+				echo '</td></tr>';
+			}
+			?>
+			</tbody></table>
+			<?php
+			$boxes = '';
+			foreach ( BCP_Cards::SCOPES as $k => $label ) {
+				$boxes .= '<label style="display:block"><input type="checkbox" name="app_scopes[]" value="' . esc_attr( $k ) . '"' . ( 'membership' === $k ? ' checked disabled' : checked( 'identity' === $k, true, false ) ) . '> <strong>' . esc_html( $k ) . '</strong>: ' . esc_html( $label ) . '</label>';
+			}
+			$form( 'card_app_add', '<h4>Add an app</h4><p><input type="text" name="app_name" class="regular-text" placeholder="App name, for example Tournament Manager"></p>' . $boxes, 'Create key', 'button' );
 			?>
 
 			<h2 id="bcp-updates">Updates</h2>
