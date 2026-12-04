@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Update URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Description:       The Boxing Canada National Portal: Digital Record Books, medical forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport. Add the [boxing_canada_portal] shortcode to a page, or use the page the plugin creates on activation.
- * Version:           0.5.1
+ * Version:           0.5.2
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCP_VERSION', '0.5.1' );
+define( 'BCP_VERSION', '0.5.2' );
 define( 'BCP_DB_VERSION', '4' );
 define( 'BCP_FILE', __FILE__ );
 define( 'BCP_DIR', plugin_dir_path( __FILE__ ) );
@@ -30,6 +30,7 @@ require_once BCP_DIR . 'includes/class-bcp-accounts.php';
 require_once BCP_DIR . 'includes/class-bcp-rest.php';
 require_once BCP_DIR . 'includes/class-bcp-coach-eval.php';
 require_once BCP_DIR . 'includes/class-bcp-cards.php';
+require_once BCP_DIR . 'includes/class-bcp-mail-guard.php';
 require_once BCP_DIR . 'includes/class-bcp-updater.php';
 require_once BCP_DIR . 'includes/class-bcp-frontend.php';
 require_once BCP_DIR . 'includes/class-bcp-admin.php';
@@ -46,7 +47,11 @@ class BCP_Plugin {
 	public static function defaults() {
 		return array(
 			'test_mode'   => 1,   // Demo sign-in cards, quick role switching, fixed demo date.
-			'send_emails' => 0,   // Send outgoing portal emails with wp_mail().
+			'send_emails' => 0,   // Old on/off switch, replaced by email_mode (kept so older settings still read).
+			// Email safety: hold (nothing sent, kept in the email log), redirect (sent to email_test_to instead) or live.
+			'email_mode'    => 'hold',
+			'email_test_to' => '',
+			'email_scope'   => 'site', // site: every email from this website; portal: only the portal's own emails.
 			'page_id'     => 0,   // Page that shows the portal.
 			'from_name'   => 'Boxing Canada',
 			// Coach evaluations.
@@ -111,6 +116,8 @@ class BCP_Plugin {
 			BCP_Store::install();
 			BCP_Coach_Eval::migrate();
 		}
+		self::migrate_email_settings();
+		BCP_Mail_Guard::init();
 		BCP_REST::init();
 		BCP_Coach_Eval::init();
 		BCP_Cards::init();
@@ -118,6 +125,27 @@ class BCP_Plugin {
 		BCP_Frontend::init();
 		BCP_Admin::init();
 		add_action( 'bcp_daily', array( 'BCP_Store', 'daily_maintenance' ) );
+	}
+
+	/**
+	 * 0.5.2 replaced the email on/off switch with hold / redirect / live. A site that was sending keeps sending;
+	 * otherwise emails are held. A site that also runs the Tournament App keeps that plugin's emails flowing
+	 * (portal emails only) until an administrator chooses otherwise.
+	 */
+	private static function migrate_email_settings() {
+		$stored = get_option( 'bcp_settings', array() );
+		if ( ! is_array( $stored ) || isset( $stored['email_mode'] ) ) {
+			return;
+		}
+		if ( ! $stored ) {   // new installation: the defaults (hold, whole website) apply
+			return;
+		}
+		self::update_settings(
+			array(
+				'email_mode'  => empty( $stored['send_emails'] ) ? 'hold' : 'live',
+				'email_scope' => defined( 'BTM_VERSION' ) ? 'portal' : 'site',
+			)
+		);
 	}
 
 	/** Today's date for the portal: the fixed demo date in test mode, otherwise today in the site's time zone. */

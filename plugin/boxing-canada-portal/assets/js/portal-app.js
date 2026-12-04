@@ -4778,6 +4778,7 @@ function TrackieImportModal({ onClose }) {
                 " member",
                 scoped.length === 1 ? '' : 's')) },
         React.createElement("div", { className: "space-y-3" },
+            emailHeldNote() && React.createElement(Banner, { tone: "info" }, emailHeldNote()),
             err && React.createElement(Banner, { tone: "bad" }, err),
             React.createElement(Field, { label: "Trackie export file (.csv)" },
                 React.createElement("input", { type: "file", accept: ".csv,text/csv", className: "text-sm", onChange: onFile })),
@@ -4804,7 +4805,7 @@ function TrackieImportModal({ onClose }) {
                     React.createElement("span", null,
                         React.createElement("b", null, "Testing only:"),
                         " activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.")),
-                React.createElement(Banner, { tone: "warn" }, "This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.")),
+                React.createElement(Banner, { tone: "warn" }, WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.')),
             !rows && !err && React.createElement("p", { className: "text-sm text-muted" }, fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.')));
 }
 function MembershipProfileModal({ userId, onClose }) {
@@ -8756,6 +8757,7 @@ function PublicAccessAdmin() {
                         React.createElement(Td, { className: "text-right" },
                             React.createElement(Btn, { size: "xs", onClick: () => { update(d => { const x = d.users.find(y => y.id === u.id); x.status = 'invited'; queueActivation(d, x); }); notify(`${fullName(u)} re-invited. A new activation email is queued.`); } }, "Re-invite"))))),
                     lapsed.length > 100 && React.createElement("p", { className: "px-1 pt-1 text-xs text-muted" }, "Showing the first 100. Search the member directory for others."))),
+            emailHeldNote() && React.createElement(Banner, { tone: "warn" }, emailHeldNote()),
             React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                 React.createElement("h4", { className: "font-display text-base font-bold" }, "Email outbox"),
                 outbox.length > 0 && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => { const before = (data.outbox || []).length; update(d => { d.outbox = (d.outbox || []).filter(m => { const u = d.users.find(x => x.id === m.userId); return u && u.status === 'invited' && u.activation && u.activation.code === m.code; }); }); notify('Old and superseded emails cleared from the outbox.', 'info'); } }, "Clear emails that are no longer active")),
@@ -9849,7 +9851,7 @@ function SharedStatusBar({ shared, onRetryLocal }) {
         return null;
     if (WP) {
         if (shared.phase === 'live' && !shared.offline && !WP.testMode)
-            return shared.saving > 0 ? React.createElement("div", { className: "fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow" }, "Saving\u2026") : null;
+            return shared.saving > 0 ? React.createElement("div", { className: "fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow", role: "status" }, shared.saving > 20 ? `Saving ${shared.saving.toLocaleString()} changes… keep this page open` : 'Saving…') : null;
         return React.createElement("div", { className: cx('border-b border-line text-xs', shared.offline ? 'bg-maplesoft text-maple' : 'bg-ropesoft text-rope') },
             React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5" },
                 React.createElement("span", { className: "font-semibold" }, shared.offline ? 'Can’t reach the portal server. Check your connection; changes will be saved when it’s back.' : shared.phase === 'live' ? '🧪 Test site: fictional data only' : 'Connecting to the portal…'),
@@ -12044,6 +12046,10 @@ const CARD_STATUS = {
     current: ['ok', '✓', 'Current member'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
     inactive: ['bad', '✕', 'Not an active member'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
 };
+/* The website's email safety switch (Tools › Boxing Canada Portal › Email). */
+const emailHeldNote = () => !WP || WP.emailMode === 'live' ? null : WP.emailMode === 'redirect'
+    ? 'Emails are going to the test addresses only, not to members (Tools › Boxing Canada Portal › Email).'
+    : 'Emails are held: nothing is sent to members. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
 const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
@@ -12615,6 +12621,14 @@ function App() {
     dataRef.current = data;
     const syncRef = useRef(null);
     const [shared, setShared] = useState({ phase: 'local', saving: 0, readOnly: false });
+    // Large changes (a Trackie import) are sent in steps: warn before the tab is closed or reloaded mid-way.
+    useEffect(() => {
+        if (!(shared.saving > 0))
+            return;
+        const stop = e => { e.preventDefault(); e.returnValue = ''; return ''; };
+        window.addEventListener('beforeunload', stop);
+        return () => window.removeEventListener('beforeunload', stop);
+    }, [shared.saving > 0]);
     const commit = useCallback(next => { const prev = dataRef.current; dataRef.current = next; setData(next); if (syncRef.current && syncRef.current.isReady())
         syncRef.current.push(prev, next); }, []);
     const update = useCallback(fn => { const next = structuredClone(dataRef.current); fn(next); commit(next); }, [commit]);
