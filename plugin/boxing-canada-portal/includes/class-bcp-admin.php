@@ -91,7 +91,9 @@ class BCP_Admin {
 				BCP_Plugin::update_settings(
 					array(
 						'test_mode'   => empty( $_POST['test_mode'] ) ? 0 : 1,
-						'send_emails' => empty( $_POST['send_emails'] ) ? 0 : 1,
+						'email_mode'    => in_array( isset( $_POST['email_mode'] ) ? $_POST['email_mode'] : '', array( 'hold', 'redirect', 'live' ), true ) ? sanitize_key( $_POST['email_mode'] ) : 'hold',
+						'email_test_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_test_to'] ) ? $_POST['email_test_to'] : '' ) ),
+						'email_scope'   => empty( $_POST['email_scope_site'] ) ? 'portal' : 'site',
 						'from_name'   => sanitize_text_field( wp_unslash( isset( $_POST['from_name'] ) ? $_POST['from_name'] : 'Boxing Canada' ) ),
 						'page_id'     => $page_id,
 					)
@@ -189,6 +191,11 @@ class BCP_Admin {
 				$msg = ! empty( $_POST['new_key'] ) ? 'Saved. The inbound email address changed: update it in your inbound-email service.' : 'Coach evaluation settings saved.';
 				break;
 
+			case 'mail_log_clear':
+				BCP_Mail_Guard::clear();
+				$msg = 'Email log cleared.';
+				break;
+
 			case 'update_now':
 				$log = BCP_Updater::self_update( true );
 				$msg = ! $log ? 'Nothing to install: you have the latest version (' . BCP_VERSION . '), or updates are blocked (see Updates below).' : ( $log['ok'] ? "Updated to {$log['to']}." : "The update failed: {$log['message']}" );
@@ -269,7 +276,7 @@ class BCP_Admin {
 		<div class="wrap">
 			<h1><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="" style="width:32px;height:32px;vertical-align:middle;margin-right:8px">Boxing Canada Portal</h1>
 			<p style="margin-top:0">
-				<?php foreach ( array( 'settings' => 'Settings', 'evaluations' => 'Coach evaluations', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
+				<?php foreach ( array( 'settings' => 'Settings', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
 					<a href="#bcp-<?php echo esc_attr( $bcp_k ); ?>" class="button button-small"><?php echo esc_html( $bcp_l ); ?></a>
 				<?php endforeach; ?>
 			</p>
@@ -278,6 +285,8 @@ class BCP_Admin {
 				<a class="button button-primary" href="<?php echo esc_url( $url ); ?>" target="_blank">Open the portal</a>
 				&nbsp; <?php echo esc_html( number_format_i18n( $count ) ); ?> records stored.
 				<?php if ( $s['test_mode'] ) : ?><strong style="color:#b32d2e">&nbsp; Test mode is on: fictional data only.</strong><?php endif; ?>
+				<?php $bcp_mm = BCP_Mail_Guard::mode(); ?>
+				<strong style="color:<?php echo 'live' === $bcp_mm ? '#007017' : '#996800'; ?>">&nbsp; Email: <?php echo esc_html( 'live' === $bcp_mm ? 'live, sent to members' : ( 'redirect' === $bcp_mm ? 'sent to test addresses only' : 'held, nothing is sent to members' ) ); ?>.</strong>
 			</p>
 
 			<h2 id="bcp-settings">Settings</h2>
@@ -291,7 +300,13 @@ class BCP_Admin {
 				'settings',
 				'<table class="form-table"><tr><th>Portal page</th><td><select name="page_id">' . $opts . '</select><p><label><input type="checkbox" name="front_page" value="1"' . checked( (int) get_option( 'page_on_front' ), (int) $s['page_id'], false ) . '> Make it this site’s home page (recommended for portal.boxingcanada.org)</label></p></td></tr>'
 				. '<tr><th>Test mode</th><td><label><input type="checkbox" name="test_mode" value="1"' . checked( $s['test_mode'], 1, false ) . '> Show demo sign-in cards and quick role switching, and use the demo date (' . esc_html( BCP_DEMO_DATE ) . ')</label><p class="description">Turn off before real members use the portal. With test mode off, the portal uses today’s date.</p></td></tr>'
-				. '<tr><th>Email</th><td><label><input type="checkbox" name="send_emails" value="1"' . checked( $s['send_emails'], 1, false ) . '> Send portal emails (account activation, parent/guardian links)</label><p class="description">Emails go only to the member concerned or their parent/guardian. Use an email-delivery plugin (SMTP) for reliable delivery. Leave off while testing with fictional people.</p>'
+				. '<tr><th>Email</th><td>'
+				. '<label><input type="radio" name="email_mode" value="hold"' . checked( $s['email_mode'], 'hold', false ) . '> <strong>Hold all emails.</strong> Nothing is sent to members; each email is kept in the email log below so you can read it.</label><br>'
+				. '<label><input type="radio" name="email_mode" value="redirect"' . checked( $s['email_mode'], 'redirect', false ) . '> <strong>Send to test addresses instead.</strong> Each email goes to the addresses below, with the real recipient noted at the top.</label><br>'
+				. '<label><input type="radio" name="email_mode" value="live"' . checked( $s['email_mode'], 'live', false ) . '> <strong>Live:</strong> send emails to the members they are for (account activation, parent/guardian links, coach evaluations).</label>'
+				. '<p>Test addresses <input type="text" class="regular-text" name="email_test_to" placeholder="you@boxingcanada.org, colleague@boxingcanada.org" value="' . esc_attr( $s['email_test_to'] ) . '"></p>'
+				. '<p><label><input type="checkbox" name="email_scope_site" value="1"' . checked( $s['email_scope'], 'site', false ) . '> Apply to every email this website sends (WordPress password resets, other plugins), not only the portal’s</label></p>'
+				. '<p class="description">Emails addressed only to this website’s administrators or to the test addresses always go through. Keep “Hold” while real member data is loaded and checked. Use an email-delivery plugin (SMTP) for reliable delivery when you go live.</p>'
 				. '<p>Sender name <input type="text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '"></p></td></tr></table>',
 				'Save settings'
 			);
@@ -309,6 +324,22 @@ class BCP_Admin {
 				. '<tr><th>Copy evaluation emails to</th><td><input type="email" class="regular-text" name="eval_cc" value="' . esc_attr( $s['eval_cc'] ) . '"></td></tr></table>',
 				'Save coach evaluation settings'
 			);
+			?>
+
+			<h2 id="bcp-email-log">Email log</h2>
+			<p>Emails held or redirected by the setting above, newest first (the last <?php echo (int) BCP_Mail_Guard::LOG_MAX; ?>).</p>
+			<?php
+			$bcp_log = BCP_Mail_Guard::entries();
+			if ( ! $bcp_log ) {
+				echo '<p><em>No emails held or redirected yet.</em></p>';
+			} else {
+				echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th style="width:150px">When (UTC)</th><th style="width:100px">What happened</th><th>Would have gone to</th><th>Subject</th></tr></thead><tbody>';
+				foreach ( array_slice( $bcp_log, 0, 50 ) as $e ) {
+					echo '<tr><td>' . esc_html( $e['at'] ) . '</td><td>' . esc_html( ucfirst( $e['result'] ) ) . '</td><td>' . esc_html( $e['to'] ) . '</td><td><details><summary>' . esc_html( $e['subject'] ) . ' <span style="color:#646970">(' . esc_html( $e['source'] ) . ')</span></summary><pre style="white-space:pre-wrap;max-width:700px">' . esc_html( $e['body'] ) . '</pre></details></td></tr>';
+				}
+				echo '</tbody></table>';
+				$form( 'mail_log_clear', '', 'Clear the email log', 'button' );
+			}
 			?>
 
 			<h2 id="bcp-cards">Membership cards</h2>

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.1
+Stable tag: 0.5.2
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.2 =
+* Email safety switch (Settings › Email): Hold all emails (the default), Send to test addresses instead, or Live. Hold and Test can cover every email this website sends, including WordPress and other plugins. Held and redirected emails are kept in a new Email log.
+* Sites upgrading from 0.5.1: if portal emails were off, they are now held. If they were on, they stay live.
+* The Trackie import and the email outbox show whether emails are being held.
+* While a large change such as a Trackie import is still saving, the portal shows how many changes are left and warns before the page is closed.
 
 = 0.5.1 =
 * When the website shows its own header above the portal (the `bcp_site_header` action, Boxing Canada Ring 1.265.0 and later), the portal leaves out its own Boxing Canada brand bar and EN / FR buttons: the website's logo, menu and English / Français link are on top of every portal page, including the membership card check.

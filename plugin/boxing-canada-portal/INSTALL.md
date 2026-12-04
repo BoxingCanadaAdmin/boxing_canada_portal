@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.1
+Version 0.5.2
 
 ## What this plugin does
 
@@ -44,8 +44,25 @@ Each tester can use a different demo account at the same time. Everyone sees the
    - organization pages, Trackie links and Safe Sport contacts;
    - documents;
    - club managers.
-5. Bring members in with **Members & Approvals › Import from Trackie**. Invited members get an activation code and set their own password.
-6. Turn on **Send portal emails** once real members are in, and test with your own address first.
+5. **Before importing real members, check that Email is set to Hold all emails** (Boxing Canada › Settings › Email). Hold is the default from 0.5.2. The top of the settings page shows the current email state.
+6. Bring members in with **Members & Approvals › Import from Trackie**.
+   - Keep the portal page open until the "Saving… keep this page open" message disappears: a large file is sent in steps, about 1,000 members a minute. The browser warns if you try to close the page early.
+   - Each new member gets an activation email. With Hold on, these are not sent. You can read them in **Email log**, and invited members are listed under Public access › Account activation.
+7. **Test the emails:** choose **Send to test addresses instead**, enter your own address, and resend one activation from Public access › Account activation. It arrives at your address, marked with the member it was meant for.
+8. **Go live:** choose **Live** only when you're ready for members to receive emails.
+
+### Email: hold, test addresses, or live
+
+| Setting | What happens |
+|---|---|
+| **Hold all emails** (default) | Nothing is sent to members. Each email is kept in the **Email log** (the last 200) so you can read it. |
+| **Send to test addresses instead** | Each email goes to the test addresses, with "[TEST for member@…]" in the subject and the real recipients at the top. Copies (Cc) to other people are removed. |
+| **Live** | Emails go to the member concerned or their parent/guardian. |
+
+- **Apply to every email this website sends:** with this ticked, Hold and Test also cover WordPress itself (password resets, new-user notices) and other plugins on the site, such as the Tournament App or Committees.
+  - It's ticked by default.
+  - A site upgraded from 0.5.1 that also runs the Tournament App starts unticked, so that app's emails keep flowing.
+- **Administrators' own emails:** emails addressed only to this website's administrators or to the test addresses always go through, so administrators can still reset their passwords.
 
 ### Creating other administrators
 

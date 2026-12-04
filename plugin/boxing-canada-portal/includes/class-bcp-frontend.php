@@ -95,6 +95,7 @@ class BCP_Frontend {
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => self::member_links( $wpid, $doc ),
 			'home'         => home_url( '/' ),
+			'emailMode'    => BCP_Mail_Guard::mode(),
 			// the website shows its own header (logo, menu, English / Français) above the portal: the portal leaves out its brand bar
 			'siteHeader'   => (bool) has_action( 'bcp_site_header' ),
 			'siteLang'     => self::site_lang(),

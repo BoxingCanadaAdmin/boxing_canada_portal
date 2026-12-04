@@ -185,7 +185,7 @@ class BCP_REST {
 	/** Send an outbox email, only to the member it concerns or their parent/guardian. */
 	public static function send_mail( $mail ) {
 		$s = BCP_Plugin::settings();
-		if ( ! $s['send_emails'] || empty( $mail['to'] ) ) {
+		if ( empty( $mail['to'] ) ) {
 			return false;
 		}
 		$all = BCP_Store::all( 's_users' );
@@ -206,8 +206,12 @@ class BCP_REST {
 		}
 		$subject = wp_strip_all_tags( isset( $mail['subject'] ) ? $mail['subject'] : 'Boxing Canada' );
 		$text    = isset( $mail['body'] ) ? $mail['body'] : '';
+		// Hold, redirect or send: decided by BCP_Mail_Guard (Tools › Boxing Canada Portal › Email).
+		BCP_Mail_Guard::$portal = true;
 		if ( empty( $mail['html'] ) ) {
-			return wp_mail( $mail['to'], $subject, $text, $headers );
+			$ok = wp_mail( $mail['to'], $subject, $text, $headers );
+			BCP_Mail_Guard::$portal = false;
+			return $ok;
 		}
 		// HTML email with the plain-text version alongside, for mail apps that prefer it.
 		$headers[] = 'Content-Type: text/html; charset=UTF-8';
@@ -217,6 +221,7 @@ class BCP_REST {
 		add_action( 'phpmailer_init', $alt );
 		$html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:0;background:#f4f4f5">' . $mail['html'] . '</body></html>';
 		$ok   = wp_mail( $mail['to'], $subject, $html, $headers );
+		BCP_Mail_Guard::$portal = false;
 		remove_action( 'phpmailer_init', $alt );
 		return $ok;
 	}

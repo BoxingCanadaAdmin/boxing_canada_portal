@@ -3197,6 +3197,7 @@ function TrackieImportModal({ onClose }) {
   return <Modal size="lg" title="Import Members from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!scoped.length} onClick={run}>Import {scoped.length ? (createNew ? scoped.length : matched.length) : ''} member{scoped.length === 1 ? '' : 's'}</Btn></>}>
     <div className="space-y-3">
+      {emailHeldNote() && <Banner tone="info">{emailHeldNote()}</Banner>}
       {err && <Banner tone="bad">{err}</Banner>}
       <Field label="Trackie export file (.csv)"><input type="file" accept=".csv,text/csv" className="text-sm" onChange={onFile} /></Field>
       {rows && <>
@@ -3207,7 +3208,7 @@ function TrackieImportModal({ onClose }) {
         <p className="text-sm text-muted">Members are matched by Trackie MEMBER #, then by email. Matched members get their Trackie record refreshed; nothing else on their portal account changes.</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={createNew} onChange={e => setCreateNew(e.target.checked)} /><span>Create portal accounts for the {fresh.length} new member{fresh.length === 1 ? '' : 's'}. Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new member is emailed an activation code to set their own password.</span></label>
         {createNew && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={testMode} onChange={e => setTestMode(e.target.checked)} /><span><b>Testing only:</b> activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.</span></label>}
-        <Banner tone="warn">This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.</Banner>
+        <Banner tone="warn">{WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.'}</Banner>
       </>}
       {!rows && !err && <p className="text-sm text-muted">{fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.'}</p>}
     </div>
@@ -5453,6 +5454,7 @@ function PublicAccessAdmin() {
         <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Lapsed invitations ({lapsed.length})</summary>
         <div className="border-t border-line p-2"><Table head={['Member', 'Email', 'Lapsed', '']}>{lapsed.slice(0, 100).map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}, {u.province}</div></Td><Td className="text-xs">{u.email}</Td><Td className="text-xs">{u.activation && u.activation.lapsedAt ? fmtDate(u.activation.lapsedAt.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); x.status = 'invited'; queueActivation(d, x); }); notify(`${fullName(u)} re-invited. A new activation email is queued.`); }}>Re-invite</Btn></Td></tr>)}</Table>{lapsed.length > 100 && <p className="px-1 pt-1 text-xs text-muted">Showing the first 100. Search the member directory for others.</p>}</div>
       </details>}
+      {emailHeldNote() && <Banner tone="warn">{emailHeldNote()}</Banner>}
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-display text-base font-bold">Email outbox</h4>{outbox.length > 0 && <Btn size="xs" variant="ghost" onClick={() => { const before = (data.outbox || []).length; update(d => { d.outbox = (d.outbox || []).filter(m => { const u = d.users.find(x => x.id === m.userId); return u && u.status === 'invited' && u.activation && u.activation.code === m.code; }); }); notify('Old and superseded emails cleared from the outbox.', 'info'); }}>Clear emails that are no longer active</Btn>}</div>
       <div className="space-y-2">{outbox.slice(0, 8).map(m => { const u = getUser(data, m.userId); const isG = m.kind === 'guardian'; const live = isG ? (data.guardianCodes || []).some(g => g.code === m.code && Date.parse(g.expiresAt) > Date.now()) : u && u.status === 'invited' && u.activation && u.activation.code === m.code; return <details key={m.id} className="rounded-md border border-line">
         <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{m.subject}</span><span className="text-xs text-muted">to {m.to}, {fmtStamp(m.at)}</span><Badge tone={live ? 'info' : 'neutral'} className="ml-auto">{live ? 'Code active' : u && u.status === 'approved' ? 'Activated' : 'Superseded'}</Badge></summary>
@@ -6118,7 +6120,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
 function SharedStatusBar({ shared, onRetryLocal }) {
   if (!shared || shared.phase === 'local') return null;
   if (WP) {
-    if (shared.phase === 'live' && !shared.offline && !WP.testMode) return shared.saving > 0 ? <div className="fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow">Saving…</div> : null;
+    if (shared.phase === 'live' && !shared.offline && !WP.testMode) return shared.saving > 0 ? <div className="fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow" role="status">{shared.saving > 20 ? `Saving ${shared.saving.toLocaleString()} changes… keep this page open` : 'Saving…'}</div> : null;
     return <div className={cx('border-b border-line text-xs', shared.offline ? 'bg-maplesoft text-maple' : 'bg-ropesoft text-rope')}><div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
       <span className="font-semibold">{shared.offline ? 'Can’t reach the portal server. Check your connection; changes will be saved when it’s back.' : shared.phase === 'live' ? '🧪 Test site: fictional data only' : 'Connecting to the portal…'}</span>
       {shared.phase === 'live' && !shared.offline && (shared.saving > 0 ? <span>Saving {shared.saving} change{shared.saving === 1 ? '' : 's'}…</span> : <span>All changes saved</span>)}
@@ -7522,6 +7524,10 @@ const CARD_STATUS = {
   current: ['ok', '✓', 'Current member'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
   inactive: ['bad', '✕', 'Not an active member'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
 };
+/* The website's email safety switch (Tools › Boxing Canada Portal › Email). */
+const emailHeldNote = () => !WP || WP.emailMode === 'live' ? null : WP.emailMode === 'redirect'
+  ? 'Emails are going to the test addresses only, not to members (Tools › Boxing Canada Portal › Email).'
+  : 'Emails are held: nothing is sent to members. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
 const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
@@ -7872,6 +7878,13 @@ function App() {
   const dataRef = useRef(data); dataRef.current = data;
   const syncRef = useRef(null);
   const [shared, setShared] = useState({ phase: 'local', saving: 0, readOnly: false });
+  // Large changes (a Trackie import) are sent in steps: warn before the tab is closed or reloaded mid-way.
+  useEffect(() => {
+    if (!(shared.saving > 0)) return;
+    const stop = e => { e.preventDefault(); e.returnValue = ''; return ''; };
+    window.addEventListener('beforeunload', stop);
+    return () => window.removeEventListener('beforeunload', stop);
+  }, [shared.saving > 0]);
   const commit = useCallback(next => { const prev = dataRef.current; dataRef.current = next; setData(next); if (syncRef.current && syncRef.current.isReady()) syncRef.current.push(prev, next); }, []);
   const update = useCallback(fn => { const next = structuredClone(dataRef.current); fn(next); commit(next); }, [commit]);
   useEffect(() => {
