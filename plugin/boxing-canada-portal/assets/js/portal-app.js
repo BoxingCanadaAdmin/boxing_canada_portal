@@ -3225,17 +3225,18 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
     const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
     return React.createElement("div", { className: "min-h-screen" },
-        React.createElement("div", { className: "rope-rule" }),
-        React.createElement("header", { className: "border-b border-line bg-surface" },
-            React.createElement("div", { className: "mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6" },
-                React.createElement(BoxingCanadaLogo, { size: "xl" }),
-                React.createElement("div", { className: "min-w-0" },
-                    React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
-                        React.createElement("h1", { className: "font-display text-5xl font-extrabold leading-none tracking-tight sm:text-6xl" }, "BOXING CANADA"),
-                        React.createElement(Badge, { tone: "bad", className: "text-sm" }, "National Portal")),
-                    React.createElement("p", { className: "mt-2 max-w-2xl text-base text-muted" }, "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.")),
-                React.createElement("div", { className: "ml-auto self-start" },
-                    React.createElement(LangToggle, null)))),
+        !SITE_HEADER && React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "rope-rule" }),
+            React.createElement("header", { className: "border-b border-line bg-surface" },
+                React.createElement("div", { className: "mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6" },
+                    React.createElement(BoxingCanadaLogo, { size: "xl" }),
+                    React.createElement("div", { className: "min-w-0" },
+                        React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
+                            React.createElement("h1", { className: "font-display text-5xl font-extrabold leading-none tracking-tight sm:text-6xl" }, "BOXING CANADA"),
+                            React.createElement(Badge, { tone: "bad", className: "text-sm" }, "National Portal")),
+                        React.createElement("p", { className: "mt-2 max-w-2xl text-base text-muted" }, "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.")),
+                    React.createElement("div", { className: "ml-auto self-start" },
+                        React.createElement(LangToggle, null))))),
         nav,
         children ? children : React.createElement("main", { className: "mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]" },
             React.createElement("div", { className: "rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start" },
@@ -12433,6 +12434,8 @@ function CardsAdminSection() {
    sign-in uses WordPress accounts.
    ========================================================= */
 const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
+// the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
+const SITE_HEADER = !!(WP && WP.siteHeader);
 const WP_GUARDIAN = { code: '' };
 function wpApi(path, body, method) {
     const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
@@ -12582,7 +12585,7 @@ function App() {
     const [activeTab, setActiveTab] = useState(null);
     const [nav, setNav] = useState({});
     const [notes, setNotes] = useState([]);
-    const [lang, setLangState] = useState(() => LS.get('bc-lang') === 'fr' ? 'fr' : 'en');
+    const [lang, setLangState] = useState(() => (WP && WP.siteLang) || (LS.get('bc-lang') === 'fr' ? 'fr' : 'en')); // the website's choice first
     UI_LANG = lang;
     const translatorRef = useRef(null);
     useEffect(() => {
@@ -12809,11 +12812,11 @@ function App() {
                 cardOpen && React.createElement(MyCardModal, { onClose: () => setCardOpen(false) }),
                 React.createElement("div", { className: "flex min-h-screen flex-col" },
                     React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
-                        React.createElement("div", { className: "rope-rule" }),
+                        !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
                         React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5" },
-                            React.createElement(BoxingCanadaLogo, { size: "lg" }),
+                            !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "lg" }),
                             React.createElement("div", { className: "min-w-0 flex-1" },
-                                React.createElement("div", { className: "font-display text-sm font-bold text-maple" }, "BOXING CANADA"),
+                                !SITE_HEADER && React.createElement("div", { className: "font-display text-sm font-bold text-maple" }, "BOXING CANADA"),
                                 React.createElement("h1", { className: "font-display text-lg font-bold leading-tight sm:text-xl" }, role.title)),
                             React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                                 !WP && React.createElement(React.Fragment, null,
@@ -12826,7 +12829,7 @@ function App() {
                                 CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
-                                React.createElement(LangToggle, null),
+                                !SITE_HEADER && React.createElement(LangToggle, null),
                                 React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out"))),
                         React.createElement(MobileSectionMenu, { items: navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) })), current: tab, onPick: pickTab }),
                         React.createElement("nav", { className: "mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex", "aria-label": "Sections" }, navTabs.map(t => React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": tab === t ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },

@@ -89,11 +89,16 @@ dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
+<?php
+/** The website's own header (logo, menu, English / Français) when the site provides one. */
+do_action( 'bcp_site_header' );
+$bcp_site_head = (bool) has_action( 'bcp_site_header' );
+?>
 <div class="wrap">
 	<header>
-		<img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="Boxing Canada">
-		<div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Membership card check', 'Vérification de la carte' ) ); ?></div></div>
-		<a href="<?php echo esc_url( $other_lang ); ?>"><?php echo $fr ? 'English' : 'Français'; ?></a>
+		<?php if ( ! $bcp_site_head ) : ?><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="Boxing Canada"><?php endif; ?>
+		<div><?php if ( ! $bcp_site_head ) : ?><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><?php endif; ?><div class="t2"><?php $e( $t( 'Membership card check', 'Vérification de la carte' ) ); ?></div></div>
+		<?php if ( ! $bcp_site_head ) : ?><a href="<?php echo esc_url( $other_lang ); ?>"><?php echo $fr ? 'English' : 'Français'; ?></a><?php endif; ?>
 	</header>
 
 	<section class="status" style="border-color:<?php echo esc_attr( $tn[0] ); ?>;background:<?php echo esc_attr( $tn[1] ); ?>;color:<?php echo esc_attr( $tn[0] ); ?>" role="status">

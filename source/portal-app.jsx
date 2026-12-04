@@ -2191,7 +2191,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
   const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
   return <div className="min-h-screen">
-    <div className="rope-rule" />
+    {!SITE_HEADER && <><div className="rope-rule" />
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6">
         <BoxingCanadaLogo size="xl" />
@@ -2201,7 +2201,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
         </div>
         <div className="ml-auto self-start"><LangToggle /></div>
       </div>
-    </header>
+    </header></>}
     {nav}
     {children ? children : <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]">
       <div className="rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start">
@@ -7761,6 +7761,8 @@ function CardsAdminSection() {
    sign-in uses WordPress accounts.
    ========================================================= */
 const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
+// the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
+const SITE_HEADER = !!(WP && WP.siteHeader);
 const WP_GUARDIAN = { code: '' };
 function wpApi(path, body, method) {
   const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
@@ -7848,7 +7850,7 @@ function App() {
   const [activeTab, setActiveTab] = useState(null);
   const [nav, setNav] = useState({});
   const [notes, setNotes] = useState([]);
-  const [lang, setLangState] = useState(() => LS.get('bc-lang') === 'fr' ? 'fr' : 'en');
+  const [lang, setLangState] = useState(() => (WP && WP.siteLang) || (LS.get('bc-lang') === 'fr' ? 'fr' : 'en'));   // the website's choice first
   UI_LANG = lang;
   const translatorRef = useRef(null);
   useEffect(() => {
@@ -7991,11 +7993,11 @@ function App() {
     {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
     <div className="flex min-h-screen flex-col">
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
-        <div className="rope-rule" />
+        {!SITE_HEADER && <div className="rope-rule" />}
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
-          <BoxingCanadaLogo size="lg" />
+          {!SITE_HEADER && <BoxingCanadaLogo size="lg" />}
           <div className="min-w-0 flex-1">
-            <div className="font-display text-sm font-bold text-maple">BOXING CANADA</div>
+            {!SITE_HEADER && <div className="font-display text-sm font-bold text-maple">BOXING CANADA</div>}
             <h1 className="font-display text-lg font-bold leading-tight sm:text-xl">{role.title}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -8003,7 +8005,7 @@ function App() {
             <select id="user-switch" className="field w-auto max-w-[260px] py-1.5" value={viewer.id} onChange={e => switchUser(e.target.value)}>
               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
             </select></>}
-            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn><LangToggle /><Btn size="sm" onClick={signOut}>Sign Out</Btn>
+            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
           </div>
         </div>
         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />

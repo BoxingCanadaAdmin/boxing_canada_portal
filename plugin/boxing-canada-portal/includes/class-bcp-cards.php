@@ -771,7 +771,8 @@ class BCP_Cards {
 		nocache_headers();
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		header( 'Referrer-Policy: no-referrer' );
-		$fr      = isset( $_GET['lang'] ) ? 'fr' === $_GET['lang'] : ( isset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'], 'fr' ) );
+		$site    = BCP_Frontend::site_lang();
+		$fr      = isset( $_GET['lang'] ) ? 'fr' === $_GET['lang'] : ( $site ? 'fr' === $site : ( isset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'], 'fr' ) ) );
 		$code    = sanitize_text_field( wp_unslash( $_GET['mc'] ) );
 		$scopes  = self::scanner_scopes();
 		$c       = BCP_Access::context();

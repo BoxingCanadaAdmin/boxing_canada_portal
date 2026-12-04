@@ -23,7 +23,7 @@ $bcp_cfg = BCP_Frontend::config();
 </head>
 <body>
 <?php
-/** The website's own header (logo, Events, Home, Portal) when the site provides one (Boxing Canada Ring does). */
+/** The website's own header (logo, menu, English / Français) when the site provides one (Boxing Canada Ring does). The app then leaves out its own brand bar. */
 do_action( 'bcp_site_header' );
 ?>
 <div id="root"><div id="boot">Loading the Boxing Canada National Portal…</div></div>

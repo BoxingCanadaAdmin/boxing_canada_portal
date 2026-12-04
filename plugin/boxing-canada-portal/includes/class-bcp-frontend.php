@@ -68,6 +68,12 @@ class BCP_Frontend {
 	}
 
 	/** Configuration handed to the portal's browser code. */
+	/** The language chosen on the website (?lang=, or the site's cookie), when the site tells: 'en', 'fr' or ''. */
+	public static function site_lang() {
+		$l = (string) apply_filters( 'bcp_site_lang', '' );
+		return in_array( $l, array( 'en', 'fr' ), true ) ? $l : '';
+	}
+
 	public static function config() {
 		$s    = BCP_Plugin::settings();
 		$wpid = get_current_user_id();
@@ -89,6 +95,9 @@ class BCP_Frontend {
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => self::member_links( $wpid, $doc ),
 			'home'         => home_url( '/' ),
+			// the website shows its own header (logo, menu, English / Français) above the portal: the portal leaves out its brand bar
+			'siteHeader'   => (bool) has_action( 'bcp_site_header' ),
+			'siteLang'     => self::site_lang(),
 			'cardAssets'   => array(
 				'qrcode'  => BCP_URL . 'assets/js/vendor/qrcode.js?ver=1.4.4',
 				'jsqr'    => BCP_URL . 'assets/js/vendor/jsQR.js?ver=1.4.0',
