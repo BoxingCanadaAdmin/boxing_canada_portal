@@ -1,0 +1,303 @@
+From b341ef8a02f3732a597add25be97f9a92190232b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 23:00:14 -0500
+Subject: [PATCH] Website header on every portal page; portal brand bar left
+ out (0.5.1)
+
+When the site provides its header through bcp_site_header, the portal app leaves
+out its own brand bar, logo and EN/FR buttons (signed out and signed in), and the
+membership card check page shows the site header too. The portal starts in the
+language chosen on the website (bcp_site_lang filter) when there is one.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MYsGTKJZWZLYsvarEVHi42
+---
+ plugin/boxing-canada-portal/INSTALL.md        |  2 +-
+ .../assets/js/portal-app.js                   | 35 ++++++++++---------
+ .../boxing-canada-portal.php                  |  4 +--
+ .../includes/class-bcp-cards.php              |  3 +-
+ .../includes/class-bcp-frontend.php           |  9 +++++
+ plugin/boxing-canada-portal/readme.txt        |  6 +++-
+ .../templates/card-scan.php                   | 11 ++++--
+ .../boxing-canada-portal/templates/portal.php |  2 +-
+ source/portal-app.jsx                         | 16 +++++----
+ 9 files changed, 56 insertions(+), 32 deletions(-)
+
+diff --git a/plugin/boxing-canada-portal/INSTALL.md b/plugin/boxing-canada-portal/INSTALL.md
+index 4beface..858e278 100644
+--- a/plugin/boxing-canada-portal/INSTALL.md
++++ b/plugin/boxing-canada-portal/INSTALL.md
+@@ -1,6 +1,6 @@
+ # Boxing Canada Portal: installation and operation
+ 
+-Version 0.5.0
++Version 0.5.1
+ 
+ ## What this plugin does
+ 
+diff --git a/plugin/boxing-canada-portal/assets/js/portal-app.js b/plugin/boxing-canada-portal/assets/js/portal-app.js
+index 15e73f0..a7a1471 100644
+--- a/plugin/boxing-canada-portal/assets/js/portal-app.js
++++ b/plugin/boxing-canada-portal/assets/js/portal-app.js
+@@ -3225,17 +3225,18 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
+     const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
+     const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
+     return React.createElement("div", { className: "min-h-screen" },
+-        React.createElement("div", { className: "rope-rule" }),
+-        React.createElement("header", { className: "border-b border-line bg-surface" },
+-            React.createElement("div", { className: "mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6" },
+-                React.createElement(BoxingCanadaLogo, { size: "xl" }),
+-                React.createElement("div", { className: "min-w-0" },
+-                    React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
+-                        React.createElement("h1", { className: "font-display text-5xl font-extrabold leading-none tracking-tight sm:text-6xl" }, "BOXING CANADA"),
+-                        React.createElement(Badge, { tone: "bad", className: "text-sm" }, "National Portal")),
+-                    React.createElement("p", { className: "mt-2 max-w-2xl text-base text-muted" }, "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.")),
+-                React.createElement("div", { className: "ml-auto self-start" },
+-                    React.createElement(LangToggle, null)))),
++        !SITE_HEADER && React.createElement(React.Fragment, null,
++            React.createElement("div", { className: "rope-rule" }),
++            React.createElement("header", { className: "border-b border-line bg-surface" },
++                React.createElement("div", { className: "mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6" },
++                    React.createElement(BoxingCanadaLogo, { size: "xl" }),
++                    React.createElement("div", { className: "min-w-0" },
++                        React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
++                            React.createElement("h1", { className: "font-display text-5xl font-extrabold leading-none tracking-tight sm:text-6xl" }, "BOXING CANADA"),
++                            React.createElement(Badge, { tone: "bad", className: "text-sm" }, "National Portal")),
++                        React.createElement("p", { className: "mt-2 max-w-2xl text-base text-muted" }, "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.")),
++                    React.createElement("div", { className: "ml-auto self-start" },
++                        React.createElement(LangToggle, null))))),
+         nav,
+         children ? children : React.createElement("main", { className: "mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]" },
+             React.createElement("div", { className: "rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start" },
+@@ -12433,6 +12434,8 @@ function CardsAdminSection() {
+    sign-in uses WordPress accounts.
+    ========================================================= */
+ const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
++// the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
++const SITE_HEADER = !!(WP && WP.siteHeader);
+ const WP_GUARDIAN = { code: '' };
+ function wpApi(path, body, method) {
+     const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
+@@ -12582,7 +12585,7 @@ function App() {
+     const [activeTab, setActiveTab] = useState(null);
+     const [nav, setNav] = useState({});
+     const [notes, setNotes] = useState([]);
+-    const [lang, setLangState] = useState(() => LS.get('bc-lang') === 'fr' ? 'fr' : 'en');
++    const [lang, setLangState] = useState(() => (WP && WP.siteLang) || (LS.get('bc-lang') === 'fr' ? 'fr' : 'en')); // the website's choice first
+     UI_LANG = lang;
+     const translatorRef = useRef(null);
+     useEffect(() => {
+@@ -12809,11 +12812,11 @@ function App() {
+                 cardOpen && React.createElement(MyCardModal, { onClose: () => setCardOpen(false) }),
+                 React.createElement("div", { className: "flex min-h-screen flex-col" },
+                     React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
+-                        React.createElement("div", { className: "rope-rule" }),
++                        !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
+                         React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5" },
+-                            React.createElement(BoxingCanadaLogo, { size: "lg" }),
++                            !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "lg" }),
+                             React.createElement("div", { className: "min-w-0 flex-1" },
+-                                React.createElement("div", { className: "font-display text-sm font-bold text-maple" }, "BOXING CANADA"),
++                                !SITE_HEADER && React.createElement("div", { className: "font-display text-sm font-bold text-maple" }, "BOXING CANADA"),
+                                 React.createElement("h1", { className: "font-display text-lg font-bold leading-tight sm:text-xl" }, role.title)),
+                             React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                                 !WP && React.createElement(React.Fragment, null,
+@@ -12826,7 +12829,7 @@ function App() {
+                                 CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
+                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
+                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
+-                                React.createElement(LangToggle, null),
++                                !SITE_HEADER && React.createElement(LangToggle, null),
+                                 React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out"))),
+                         React.createElement(MobileSectionMenu, { items: navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) })), current: tab, onPick: pickTab }),
+                         React.createElement("nav", { className: "mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex", "aria-label": "Sections" }, navTabs.map(t => React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": tab === t ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
+diff --git a/plugin/boxing-canada-portal/boxing-canada-portal.php b/plugin/boxing-canada-portal/boxing-canada-portal.php
+index d7ae9eb..289fcb5 100644
+--- a/plugin/boxing-canada-portal/boxing-canada-portal.php
++++ b/plugin/boxing-canada-portal/boxing-canada-portal.php
+@@ -4,7 +4,7 @@
+  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
+  * Update URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
+  * Description:       The Boxing Canada National Portal: Digital Record Books, medical forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport. Add the [boxing_canada_portal] shortcode to a page, or use the page the plugin creates on activation.
+- * Version:           0.5.0
++ * Version:           0.5.1
+  * Requires at least: 6.4
+  * Requires PHP:      7.4
+  * Author:            Boxing Canada
+@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 	exit;
+ }
+ 
+-define( 'BCP_VERSION', '0.5.0' );
++define( 'BCP_VERSION', '0.5.1' );
+ define( 'BCP_DB_VERSION', '4' );
+ define( 'BCP_FILE', __FILE__ );
+ define( 'BCP_DIR', plugin_dir_path( __FILE__ ) );
+diff --git a/plugin/boxing-canada-portal/includes/class-bcp-cards.php b/plugin/boxing-canada-portal/includes/class-bcp-cards.php
+index f35494a..3b38dec 100644
+--- a/plugin/boxing-canada-portal/includes/class-bcp-cards.php
++++ b/plugin/boxing-canada-portal/includes/class-bcp-cards.php
+@@ -771,7 +771,8 @@ class BCP_Cards {
+ 		nocache_headers();
+ 		header( 'X-Robots-Tag: noindex, nofollow' );
+ 		header( 'Referrer-Policy: no-referrer' );
+-		$fr      = isset( $_GET['lang'] ) ? 'fr' === $_GET['lang'] : ( isset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'], 'fr' ) );
++		$site    = BCP_Frontend::site_lang();
++		$fr      = isset( $_GET['lang'] ) ? 'fr' === $_GET['lang'] : ( $site ? 'fr' === $site : ( isset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'], 'fr' ) ) );
+ 		$code    = sanitize_text_field( wp_unslash( $_GET['mc'] ) );
+ 		$scopes  = self::scanner_scopes();
+ 		$c       = BCP_Access::context();
+diff --git a/plugin/boxing-canada-portal/includes/class-bcp-frontend.php b/plugin/boxing-canada-portal/includes/class-bcp-frontend.php
+index aff6883..990a97b 100644
+--- a/plugin/boxing-canada-portal/includes/class-bcp-frontend.php
++++ b/plugin/boxing-canada-portal/includes/class-bcp-frontend.php
+@@ -68,6 +68,12 @@ class BCP_Frontend {
+ 	}
+ 
+ 	/** Configuration handed to the portal's browser code. */
++	/** The language chosen on the website (?lang=, or the site's cookie), when the site tells: 'en', 'fr' or ''. */
++	public static function site_lang() {
++		$l = (string) apply_filters( 'bcp_site_lang', '' );
++		return in_array( $l, array( 'en', 'fr' ), true ) ? $l : '';
++	}
++
+ 	public static function config() {
+ 		$s    = BCP_Plugin::settings();
+ 		$wpid = get_current_user_id();
+@@ -89,6 +95,9 @@ class BCP_Frontend {
+ 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
+ 			'links'        => self::member_links( $wpid, $doc ),
+ 			'home'         => home_url( '/' ),
++			// the website shows its own header (logo, menu, English / Français) above the portal: the portal leaves out its brand bar
++			'siteHeader'   => (bool) has_action( 'bcp_site_header' ),
++			'siteLang'     => self::site_lang(),
+ 			'cardAssets'   => array(
+ 				'qrcode'  => BCP_URL . 'assets/js/vendor/qrcode.js?ver=1.4.4',
+ 				'jsqr'    => BCP_URL . 'assets/js/vendor/jsQR.js?ver=1.4.0',
+diff --git a/plugin/boxing-canada-portal/readme.txt b/plugin/boxing-canada-portal/readme.txt
+index 43d9701..480997f 100644
+--- a/plugin/boxing-canada-portal/readme.txt
++++ b/plugin/boxing-canada-portal/readme.txt
+@@ -2,7 +2,7 @@
+ Requires at least: 6.4
+ Tested up to: 6.8
+ Requires PHP: 7.4
+-Stable tag: 0.5.0
++Stable tag: 0.5.1
+ License: GPLv2 or later
+ 
+ The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
+@@ -21,6 +21,10 @@ Full instructions are in INSTALL.md inside the plugin folder.
+ 
+ == Changelog ==
+ 
++= 0.5.1 =
++* When the website shows its own header above the portal (the `bcp_site_header` action, Boxing Canada Ring 1.265.0 and later), the portal leaves out its own Boxing Canada brand bar and EN / FR buttons: the website's logo, menu and English / Français link are on top of every portal page, including the membership card check.
++* The portal follows the language chosen on the website (the `bcp_site_lang` filter) when there is one.
++
+ = 0.5.0 =
+ * Membership cards with a QR code. Members get theirs under My card (print, or save as an image). Scanning shows whether the card belongs to a current member and their membership type. Signed-in officials, medical officials and administrators also see the details their role allows.
+ * The same card keeps working after renewal. Lost cards are replaced, and the old code stops working immediately.
+diff --git a/plugin/boxing-canada-portal/templates/card-scan.php b/plugin/boxing-canada-portal/templates/card-scan.php
+index 58e3549..7718f8e 100644
+--- a/plugin/boxing-canada-portal/templates/card-scan.php
++++ b/plugin/boxing-canada-portal/templates/card-scan.php
+@@ -89,11 +89,16 @@ dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+ </style>
+ </head>
+ <body>
++<?php
++/** The website's own header (logo, menu, English / Français) when the site provides one. */
++do_action( 'bcp_site_header' );
++$bcp_site_head = (bool) has_action( 'bcp_site_header' );
++?>
+ <div class="wrap">
+ 	<header>
+-		<img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="Boxing Canada">
+-		<div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Membership card check', 'Vérification de la carte' ) ); ?></div></div>
+-		<a href="<?php echo esc_url( $other_lang ); ?>"><?php echo $fr ? 'English' : 'Français'; ?></a>
++		<?php if ( ! $bcp_site_head ) : ?><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="Boxing Canada"><?php endif; ?>
++		<div><?php if ( ! $bcp_site_head ) : ?><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><?php endif; ?><div class="t2"><?php $e( $t( 'Membership card check', 'Vérification de la carte' ) ); ?></div></div>
++		<?php if ( ! $bcp_site_head ) : ?><a href="<?php echo esc_url( $other_lang ); ?>"><?php echo $fr ? 'English' : 'Français'; ?></a><?php endif; ?>
+ 	</header>
+ 
+ 	<section class="status" style="border-color:<?php echo esc_attr( $tn[0] ); ?>;background:<?php echo esc_attr( $tn[1] ); ?>;color:<?php echo esc_attr( $tn[0] ); ?>" role="status">
+diff --git a/plugin/boxing-canada-portal/templates/portal.php b/plugin/boxing-canada-portal/templates/portal.php
+index 3a341a1..06b083f 100644
+--- a/plugin/boxing-canada-portal/templates/portal.php
++++ b/plugin/boxing-canada-portal/templates/portal.php
+@@ -23,7 +23,7 @@ $bcp_cfg = BCP_Frontend::config();
+ </head>
+ <body>
+ <?php
+-/** The website's own header (logo, Events, Home, Portal) when the site provides one (Boxing Canada Ring does). */
++/** The website's own header (logo, menu, English / Français) when the site provides one (Boxing Canada Ring does). The app then leaves out its own brand bar. */
+ do_action( 'bcp_site_header' );
+ ?>
+ <div id="root"><div id="boot">Loading the Boxing Canada National Portal…</div></div>
+diff --git a/source/portal-app.jsx b/source/portal-app.jsx
+index 8ab5437..f67926c 100644
+--- a/source/portal-app.jsx
++++ b/source/portal-app.jsx
+@@ -2191,7 +2191,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
+   const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
+   const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
+   return <div className="min-h-screen">
+-    <div className="rope-rule" />
++    {!SITE_HEADER && <><div className="rope-rule" />
+     <header className="border-b border-line bg-surface">
+       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6">
+         <BoxingCanadaLogo size="xl" />
+@@ -2201,7 +2201,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
+         </div>
+         <div className="ml-auto self-start"><LangToggle /></div>
+       </div>
+-    </header>
++    </header></>}
+     {nav}
+     {children ? children : <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]">
+       <div className="rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start">
+@@ -7761,6 +7761,8 @@ function CardsAdminSection() {
+    sign-in uses WordPress accounts.
+    ========================================================= */
+ const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
++// the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
++const SITE_HEADER = !!(WP && WP.siteHeader);
+ const WP_GUARDIAN = { code: '' };
+ function wpApi(path, body, method) {
+   const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
+@@ -7848,7 +7850,7 @@ function App() {
+   const [activeTab, setActiveTab] = useState(null);
+   const [nav, setNav] = useState({});
+   const [notes, setNotes] = useState([]);
+-  const [lang, setLangState] = useState(() => LS.get('bc-lang') === 'fr' ? 'fr' : 'en');
++  const [lang, setLangState] = useState(() => (WP && WP.siteLang) || (LS.get('bc-lang') === 'fr' ? 'fr' : 'en'));   // the website's choice first
+   UI_LANG = lang;
+   const translatorRef = useRef(null);
+   useEffect(() => {
+@@ -7991,11 +7993,11 @@ function App() {
+     {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
+     <div className="flex min-h-screen flex-col">
+       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
+-        <div className="rope-rule" />
++        {!SITE_HEADER && <div className="rope-rule" />}
+         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
+-          <BoxingCanadaLogo size="lg" />
++          {!SITE_HEADER && <BoxingCanadaLogo size="lg" />}
+           <div className="min-w-0 flex-1">
+-            <div className="font-display text-sm font-bold text-maple">BOXING CANADA</div>
++            {!SITE_HEADER && <div className="font-display text-sm font-bold text-maple">BOXING CANADA</div>}
+             <h1 className="font-display text-lg font-bold leading-tight sm:text-xl">{role.title}</h1>
+           </div>
+           <div className="flex flex-wrap items-center gap-2">
+@@ -8003,7 +8005,7 @@ function App() {
+             <select id="user-switch" className="field w-auto max-w-[260px] py-1.5" value={viewer.id} onChange={e => switchUser(e.target.value)}>
+               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
+             </select></>}
+-            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn><LangToggle /><Btn size="sm" onClick={signOut}>Sign Out</Btn>
++            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
+           </div>
+         </div>
+         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />
+-- 
+2.43.0
