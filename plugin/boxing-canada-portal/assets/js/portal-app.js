@@ -7796,10 +7796,12 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
     const [q, setQ] = useState('');
     const [prov, setProv] = useState('');
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => u.status === 'approved' && (u.role === prog.kind || u.role === 'nsoadmin') && !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).toLowerCase().includes(term)));
+    // Any member can be made an evaluator: no activation or membership role needed.
+    const pool = data.users.filter(u => !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).toLowerCase().includes(term)));
     const rank = u => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
-    const list = pool.sort((a, b) => rank(b) - rank(a) || a.lastName.localeCompare(b.lastName));
-    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator", subtitle: `${prog.name}: choose a ${prog.kind === 'coach' ? 'coach' : 'official'} or a Boxing Canada administrator. Highest certified levels are listed first.`, onClose: onClose },
+    const holds = u => (u.role === prog.kind || (u.roles || []).includes(prog.kind) || u.role === 'nsoadmin') ? 1 : 0;
+    const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
+    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator", subtitle: `${prog.name}: choose any member. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`, onClose: onClose },
         React.createElement("div", { className: "space-y-3" },
             React.createElement("div", { className: "flex flex-wrap gap-2" },
                 React.createElement("input", { className: "field max-w-xs", autoFocus: true, placeholder: `Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`, value: q, onChange: e => setQ(e.target.value), "aria-label": "Search" }),
@@ -7813,7 +7815,9 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
                         React.createElement("span", { className: "min-w-0 flex-1" },
                             React.createElement("span", { className: "font-semibold" }, fullName(u)),
                             React.createElement("span", { className: "block text-xs text-muted" },
-                                u.role === 'nsoadmin' ? 'NSO Administrator · ' : '',
+                                [...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + '),
+                                u.status !== 'approved' ? ' (not activated)' : '',
+                                " \u00B7 ",
                                 u.province,
                                 u.club ? `, ${u.club}` : '',
                                 prog.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : '')),

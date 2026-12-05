@@ -4903,15 +4903,17 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
   const { data } = useApp();
   const [q, setQ] = useState(''); const [prov, setProv] = useState('');
   const term = q.trim().toLowerCase();
-  const pool = data.users.filter(u => u.status === 'approved' && (u.role === prog.kind || u.role === 'nsoadmin') && !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).toLowerCase().includes(term)));
+  // Any member can be made an evaluator: no activation or membership role needed.
+  const pool = data.users.filter(u => !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).toLowerCase().includes(term)));
   const rank = u => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
-  const list = pool.sort((a, b) => rank(b) - rank(a) || a.lastName.localeCompare(b.lastName));
-  return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose a ${prog.kind === 'coach' ? 'coach' : 'official'} or a Boxing Canada administrator. Highest certified levels are listed first.`} onClose={onClose}>
+  const holds = u => (u.role === prog.kind || (u.roles || []).includes(prog.kind) || u.role === 'nsoadmin') ? 1 : 0;
+  const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
+  return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose any member. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`} onClose={onClose}>
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2"><input className="field max-w-xs" autoFocus placeholder={`Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
       <div className="max-h-[55vh] overflow-y-auto rounded-md border border-line">
         {list.length ? <ul className="divide-y divide-line">{list.slice(0, 100).map(u => { const lv = (u.certs || {})[prog.id]; return <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{u.role === 'nsoadmin' ? 'NSO Administrator · ' : ''}{u.province}{u.club ? `, ${u.club}` : ''}{prog.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</span></span>
+          <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{[...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + ')}{u.status !== 'approved' ? ' (not activated)' : ''} · {u.province}{u.club ? `, ${u.club}` : ''}{prog.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</span></span>
           <Badge tone={lv ? 'ok' : 'neutral'}>{lv ? levelName(data, prog.id, lv) : 'Level not recorded'}</Badge>
           <Btn size="sm" variant="primary" onClick={() => { onAdd(u); onClose(); }}>Add</Btn>
         </li>; })}</ul> : <p className="px-3 py-6 text-center text-sm text-muted">No members match{term || prov ? ' these filters' : ''}.</p>}
