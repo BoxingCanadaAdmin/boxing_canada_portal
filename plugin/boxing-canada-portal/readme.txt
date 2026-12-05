@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.7
+Stable tag: 0.5.8
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.8 =
+* National Overview › Membership by Type: every province lists the membership types in the same order. A type a province has no members in is shown as a blank line, not left out, so provinces line up for comparison.
 
 = 0.5.7 =
 * Fixes "Can't reach the portal server" and "There has been a critical error on this website" once real member data is loaded. An administrator's data load needed about 460 MB of memory at the live site's size, so PHP stopped at its 256 MB limit. It now needs under 50 MB.
