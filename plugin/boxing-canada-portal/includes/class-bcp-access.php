@@ -54,7 +54,13 @@ class BCP_Access {
 	}
 
 	public static function has_role( $u, $role ) {
-		return in_array( $role, self::roles_of( $u ), true );
+		if ( ! is_array( $u ) ) {
+			return false;
+		}
+		if ( isset( $u['role'] ) && $u['role'] === $role ) {
+			return true;
+		}
+		return ! empty( $u['roles'] ) && in_array( $role, self::MULTI_ROLES, true ) && in_array( $role, (array) $u['roles'], true );
 	}
 
 	/** The role a member with several roles has chosen to use the portal as (their main role otherwise). */
@@ -78,6 +84,7 @@ class BCP_Access {
 			'events'    => array(),
 			'evalFor'   => array(),
 			'evalNccp'  => array(),
+			'clubNccp'  => array(),
 			'child'     => null,
 			'code'      => null,
 			'wp'        => get_current_user_id(),
@@ -99,8 +106,13 @@ class BCP_Access {
 			if ( ! empty( $doc['clubManagerOf'] ) && ( self::has_role( $doc, 'coach' ) || self::has_role( $doc, 'official' ) ) ) {
 				$c['club'] = $doc['clubManagerOf'];
 				foreach ( BCP_Store::all( 's_users' ) as $u ) {
-					if ( is_array( $u ) && self::has_role( $u, 'boxer' ) && isset( $u['club'] ) && $u['club'] === $c['club'] ) {
-						$c['clubBoxers'][] = $u['id'];
+					if ( is_array( $u ) && isset( $u['club'] ) && $u['club'] === $c['club'] ) {
+						if ( self::has_role( $u, 'boxer' ) ) {
+							$c['clubBoxers'][] = $u['id'];
+						}
+						if ( self::has_role( $u, 'coach' ) && ! empty( $u['nccp'] ) ) {
+							$c['clubNccp'][ (string) $u['nccp'] ] = true;   // the club's coaches' NCCP numbers, looked up per Locker record
+						}
 					}
 				}
 			}
@@ -426,12 +438,8 @@ class BCP_Access {
 						return $d;
 					}
 				}
-				if ( $c['club'] ) {
-					foreach ( BCP_Store::all( 's_users' ) as $u ) {
-						if ( self::has_role( $u, 'coach' ) && isset( $u['club'] ) && $u['club'] === $c['club'] && isset( $u['nccp'] ) && (string) $u['nccp'] === $no ) {
-							return $d;
-						}
-					}
+				if ( $c['club'] && isset( $c['clubNccp'][ $no ] ) ) {
+					return $d;
 				}
 				return null;
 

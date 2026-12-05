@@ -139,7 +139,15 @@ class BCP_Store {
 		} elseif ( null !== $data ) {
 			$wpdb->insert( $t, array_merge( array( 'coll' => $coll, 'doc_id' => $doc_id ), $row ) );
 		}
-		unset( self::$cache[ $coll ] );
+		// Keep the in-memory copy of this collection current instead of discarding it: reloading and
+		// decoding every member record after each save made large imports take minutes.
+		if ( isset( self::$cache[ $coll ] ) ) {
+			if ( null === $data ) {
+				unset( self::$cache[ $coll ][ $doc_id ] );
+			} else {
+				self::$cache[ $coll ][ $doc_id ] = json_decode( $json, true );
+			}
+		}
 		return $rev;
 	}
 

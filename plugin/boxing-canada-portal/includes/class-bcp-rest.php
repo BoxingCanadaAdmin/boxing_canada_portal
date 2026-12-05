@@ -89,7 +89,9 @@ class BCP_REST {
 		if ( count( $ops ) > 500 ) {
 			return self::err( 'bcp_too_many', 'Too many changes at once.' );
 		}
-		$out = array();
+		$out   = array();
+		$fresh = true;
+		BCP_Access::reset_context();
 		foreach ( $ops as $op ) {
 			$coll = isset( $op['c'] ) ? (string) $op['c'] : '';
 			$id   = isset( $op['id'] ) ? (string) $op['id'] : '';
@@ -97,7 +99,12 @@ class BCP_REST {
 				$out[] = array( 'status' => 'denied', 'message' => 'Invalid record.' );
 				continue;
 			}
-			BCP_Access::reset_context();
+			// Who you are and what you may change only needs working out again after a change that can
+			// alter it (a member, event or evaluation record). Administrators' rights never depend on those.
+			if ( ! $fresh ) {
+				BCP_Access::reset_context();
+				$fresh = true;
+			}
 			$c   = BCP_Access::context( self::guardian_header( $req ) );
 			$old = BCP_Store::get( $coll, $id );
 			$new = isset( $op['data'] ) && is_array( $op['data'] ) ? $op['data'] : null;
@@ -118,6 +125,9 @@ class BCP_REST {
 				self::send_mail( $data );
 			}
 			do_action( 'bcp_after_write', $coll, $id, $old, $data, $c );
+			if ( in_array( $coll, array( 's_users', 's_events', 's_evalRequests' ), true ) && ! in_array( $c['role'], array( 'nsoadmin', 'ptso', 'medical' ), true ) ) {
+				$fresh = false;
+			}
 			$out[] = array( 'status' => 'ok', 'data' => BCP_Access::read( $coll, $id, $data, BCP_Access::context( self::guardian_header( $req ) ) ) );
 		}
 		BCP_Access::reset_context();
