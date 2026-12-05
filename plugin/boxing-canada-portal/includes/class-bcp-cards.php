@@ -202,6 +202,45 @@ class BCP_Cards {
 		return isset( $u['trackie'] ) && is_array( $u['trackie'] ) ? $u['trackie'] : array();
 	}
 
+	/**
+	 * Trackie lists every membership a person bought in one field ("Senior  Coach"). Same rules as the portal app.
+	 *
+	 * @return string[] e.g. array( 'Senior', 'Coach' ).
+	 */
+	public static function split_types( $raw ) {
+		$known = array(
+			'Non-Competitive Sparring' => '/non[\s-]*competitive(?:[\s-]*sparring)?/i',
+			'Junior A'                 => '/junior[\s-]*a\b/i',
+			'Junior B'                 => '/junior[\s-]*b\b/i',
+			'Junior C'                 => '/junior[\s-]*c\b/i',
+			'Recreational'             => '/recreational/i',
+			'Masters'                  => '/masters?\b/i',
+			'Lifetime'                 => '/lifetime/i',
+			'Senior'                   => '/senior/i',
+			'Youth'                    => '/youth/i',
+			'Coach'                    => '/coach(?:es)?\b/i',
+			'Official'                 => '/officials?\b/i',
+		);
+		$out = array();
+		foreach ( preg_split( '/\s{2,}|[,;|\n\r\/]+|\s+[+&]\s+|\s+and\s+/i', (string) $raw ) as $piece ) {
+			$rest = trim( $piece );
+			if ( '' === $rest ) {
+				continue;
+			}
+			foreach ( $known as $name => $re ) {
+				if ( preg_match( $re, $rest ) ) {
+					$out[] = $name;
+					$rest  = preg_replace( $re, ' ', $rest );
+				}
+			}
+			$rest = trim( preg_replace( '/^[\s\-–:()]+|[\s\-–:()]+$/u', '', preg_replace( '/\s+/', ' ', $rest ) ) );
+			if ( '' !== $rest && preg_match( '/[a-z]/i', $rest ) ) {
+				$out[] = $rest;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
 	/** current | expired | pending | inactive */
 	public static function membership_status( $u ) {
 		$st = isset( $u['status'] ) ? $u['status'] : '';
@@ -294,11 +333,16 @@ class BCP_Cards {
 		$t      = self::trackie( $u );
 		$status = self::membership_status( $u );
 		$prov   = isset( $u['province'] ) ? $u['province'] : '';
+		$types  = self::split_types( isset( $t['MEMBERSHIP TYPE'] ) ? $t['MEMBERSHIP TYPE'] : '' );
+		if ( ! $types ) {
+			$types = array( isset( self::ROLE_LABELS[ $u['role'] ] ) ? self::ROLE_LABELS[ $u['role'] ] : 'Member' );
+		}
 		$m      = array(
 			'id'             => $u['id'],
 			'current'        => 'current' === $status,
 			'status'         => $status,
-			'membershipType' => isset( $t['MEMBERSHIP TYPE'] ) && $t['MEMBERSHIP TYPE'] ? $t['MEMBERSHIP TYPE'] : ( isset( self::ROLE_LABELS[ $u['role'] ] ) ? self::ROLE_LABELS[ $u['role'] ] : 'Member' ),
+			'membershipType' => implode( ' + ', $types ),
+			'membershipTypes' => $types,
 			'category'       => isset( $t['CATEGORY'] ) ? $t['CATEGORY'] : '',
 			'expiresOn'      => isset( $t['NSO EXPIRY'] ) ? substr( (string) $t['NSO EXPIRY'], 0, 10 ) : null,
 			'season'         => isset( $t['SEASON YEAR'] ) ? (string) $t['SEASON YEAR'] : '',

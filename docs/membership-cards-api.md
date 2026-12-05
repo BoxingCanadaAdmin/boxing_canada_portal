@@ -81,7 +81,7 @@ A signed-in member's browser can call the same `cards/verify` with the WordPress
 
 | Scope | `member` keys | `fields` keys |
 |---|---|---|
-| membership | `id`, `current`, `status` (`current`, `expired`, `pending`, `inactive`), `membershipType`, `category`, `expiresOn`, `season`, `role`, `roleLabel` | `member_id`, `current` (yes/no), `membership_status`, `membership_type`, `category`, `expires_on`, `role` |
+| membership | `id`, `current`, `status` (`current`, `expired`, `pending`, `inactive`), `membershipType` (several joined with " + ", e.g. "Senior + Coach"), `membershipTypes` (the list), `category`, `expiresOn`, `season`, `role`, `roleLabel` | `member_id`, `current` (yes/no), `membership_status`, `membership_type`, `category`, `expires_on`, `role` |
 | identity | `firstName`, `lastName`, `membershipId`, `trackieNumber`, `province`, `provinceName`, `ptso`, `club` | `first_name`, `last_name`, `full_name`, `membership_id`, `trackie_number`, `province`, `province_name`, `ptso`, `club` |
 | contact | `email`, `phone` | `email`, `phone` |
 | competition | `gender`, `dob`, `age`, `ageOnDec31`, `adult`; for boxers also `classification` (novice/open), `nationalTeamLevel`, `eligibility` {`status`, `eligible`, `label`, `annualMedicalValidUntil`}, `scatFollowUpNeeded`, `coaches` [{`id`, `name`, `club`}] | `gender`, `dob`, `age`, `age_on_dec_31`, `classification`, `eligible_to_compete`, `eligibility`, `coaches` |
