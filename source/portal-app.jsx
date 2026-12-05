@@ -1214,7 +1214,7 @@ function MembershipBreakdown() {
     {n ? <span className="block h-3.5 overflow-hidden rounded-sm bg-sunk"><span className="block h-full rounded-sm" style={{ width: `${n / max * 100}%`, background: color(t) }} /></span> : <span aria-hidden="true" />}
     <span className="text-right tabular-nums">{n ? <><b>{n}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</> : null}</span>
   </li>)}</ul>;
-  return <Section logo title="Membership by Type" sub="Counted from each member’s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
+  return <><Section logo title="Membership by Type" sub="Counted from each member’s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
       <div>
         <div className="mb-2 flex items-baseline justify-between"><h4 className="font-display text-lg font-bold">Canada</h4><span className="font-display text-3xl font-extrabold tabular-nums">{members.length}<span className="ml-1 text-sm font-semibold text-muted">members</span></span></div>
@@ -1228,6 +1228,57 @@ function MembershipBreakdown() {
           <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="tabular-nums"><b>{list.length}</b> <span className="text-xs text-muted">members</span></span></div>
           {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
         </div>)}</div>
+      </div>
+    </div>
+  </Section>
+  <GenderBalance members={members} types={types} /></>;
+}
+/* ---------- Gender balance by membership type, nationally and for each province ---------- */
+const GENDERS = [['F', 'Female', '#C8102E'], ['M', 'Male', '#1D4E89'], ['X', 'Non-binary', '#B7791F'], ['?', 'Not recorded', '#94A3B8']];
+// Trackie's GENDER is what the member gave when they registered (it includes Non-binary); the portal profile is the fallback.
+function genderOf(u) {
+  const g = String(trackieOf(u)['GENDER'] || u.gender || '').trim().toUpperCase();
+  if (g === 'F' || g.startsWith('FEMALE') || g === 'WOMAN' || g === 'W') return 'F';
+  if (g === 'M' || g.startsWith('MALE') || g === 'MAN') return 'M';
+  if (!g) return '?';
+  return 'X';
+}
+function GenderBalance({ members, types }) {
+  const [scope, setScope] = useState('');
+  const tally = list => { const n = { F: 0, M: 0, X: 0, '?': 0 }; list.forEach(u => { n[genderOf(u)]++; }); return n; };
+  const used = GENDERS.filter(([k]) => k === 'F' || k === 'M' || members.some(u => genderOf(u) === k));
+  const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
+  const provs = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, n: tally(list) }; }).filter(p => p.list.length).sort((a, b) => b.list.length - a.list.length);
+  const list = scope ? members.filter(u => u.province === scope) : members;
+  const all = tally(list);
+  const rows = types.map(t => { const l = list.filter(u => membershipTypesOf(u).includes(t)); return [t, l.length, tally(l)]; });
+  const Stack = ({ n, total, tall }) => <span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span>;
+  const Legend = () => <div className="flex flex-wrap gap-3 text-xs">{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
+  const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
+  return <Section title="Gender Balance by Membership Type" sub="The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one." actions={<select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name}{scope && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
+          <span className="text-sm tabular-nums">{used.map(([k, l]) => <span key={k} className="ml-3"><b>{all[k].toLocaleString()}</b> <span className="text-xs text-muted">{l.toLowerCase()} ({pct(all[k], list.length)}%)</span></span>)}</span></div>
+        <div className="mb-2"><Stack n={all} total={Math.max(1, list.length)} tall /></div>
+        <div className="mb-3"><Legend /></div>
+        <ul className="space-y-1">
+          <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] gap-2 text-xs font-semibold text-muted" aria-hidden="true"><span>Membership type</span><span /><span className="text-right">Women · Men{used.some(([k]) => k === 'X') ? ' · NB' : ''}</span></li>
+          {rows.map(([t, total, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] items-center gap-2 text-sm', !total && 'text-muted')} aria-label={total ? undefined : `${t}: none`}>
+            <span className="truncate" title={t}>{t}</span>
+            {total ? <Stack n={n} total={total} /> : <span aria-hidden="true" />}
+            <span className="whitespace-nowrap text-right tabular-nums">{total ? <><b>{pct(n.F, total)}%</b><span className="text-xs text-muted"> · {pct(n.M, total)}%{used.some(([k]) => k === 'X') ? ` · ${pct(n.X, total)}%` : ''} <span className="whitespace-nowrap">({n.F}/{n.M}{used.some(([k]) => k === 'X') ? `/${n.X}` : ''})</span></span></> : null}</span>
+          </li>)}
+        </ul>
+      </div>
+      <div>
+        <h4 className="mb-1 font-display text-lg font-bold">Women’s share by province and territory</h4>
+        <p className="mb-2 text-xs text-muted">Select one to see its gender balance in each membership type.</p>
+        <ul className="space-y-1">{provs.map(p => <li key={p.c}><button type="button" onClick={() => setScope(scope === p.c ? '' : p.c)} aria-pressed={scope === p.c} className={cx('grid w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-sunk', scope === p.c && 'bg-sunk ring-1 ring-rope')}>
+          <span className="truncate font-semibold">{PROVINCE_INFO[p.c].name}</span>
+          <Stack n={p.n} total={p.list.length} />
+          <span className="text-right tabular-nums"><b>{pct(p.n.F, p.list.length)}%</b> <span className="text-xs text-muted">of {p.list.length}</span></span>
+        </button></li>)}</ul>
       </div>
     </div>
   </Section>;
