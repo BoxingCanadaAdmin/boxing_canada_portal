@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.5
+Stable tag: 0.5.6
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.6 =
+* Fixes server timeouts with real-size data, especially during Trackie and Locker imports. Saving a batch of 200 member records took about 10 seconds with 10,000 members and now takes under a second. Every save used to reload and decode all member records, and permissions were worked out again for each record in a batch.
+* Club managers' data loading and regular checks for changes took about 10 seconds with 4,400 Locker records and now take under half a second.
+* New speed test at real size (tests/scale_test.py).
 
 = 0.5.5 =
 * The Locker's "Certification – Detail" report can be imported alongside Multi-Sport – Detail and Events – Detail (Coach Programs › NCCP coaching summary). It is treated as the official NCCP status.

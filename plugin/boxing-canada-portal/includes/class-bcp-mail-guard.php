@@ -55,11 +55,15 @@ class BCP_Mail_Guard {
 
 	/** Addresses that are always allowed: the test addresses and this website's administrators. */
 	private static function allowed() {
-		$a = self::test_addresses();
-		foreach ( get_users( array( 'role' => 'administrator', 'fields' => array( 'user_email' ) ) ) as $u ) {
-			$a[] = strtolower( $u->user_email );
+		static $admins = null;   // looked up once per request (an import can queue thousands of emails)
+		if ( null === $admins ) {
+			$admins = array();
+			foreach ( get_users( array( 'role' => 'administrator', 'fields' => array( 'user_email' ) ) ) as $u ) {
+				$admins[] = strtolower( $u->user_email );
+			}
+			$admins[] = strtolower( (string) get_option( 'admin_email' ) );
 		}
-		$a[] = strtolower( (string) get_option( 'admin_email' ) );
+		$a = array_merge( self::test_addresses(), $admins );
 		return array_unique( array_filter( $a ) );
 	}
 
