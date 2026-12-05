@@ -1571,43 +1571,136 @@ function MembershipBreakdown() {
                 " ",
                 Math.round(n / total * 100),
                 "%") : null) : null))));
-    return React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
-            React.createElement("label", { className: "flex items-center gap-1.5" },
-                React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
-                "Include members who haven\u2019t activated their portal account"),
-            React.createElement("label", { className: "flex items-center gap-1.5" },
-                React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: staffToo, onChange: e => setStaffToo(e.target.checked) }),
-                "Include administrators")) },
-        React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]" },
+    return React.createElement(React.Fragment, null,
+        React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
+                React.createElement("label", { className: "flex items-center gap-1.5" },
+                    React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
+                    "Include members who haven\u2019t activated their portal account"),
+                React.createElement("label", { className: "flex items-center gap-1.5" },
+                    React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: staffToo, onChange: e => setStaffToo(e.target.checked) }),
+                    "Include administrators")) },
+            React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]" },
+                React.createElement("div", null,
+                    React.createElement("div", { className: "mb-2 flex items-baseline justify-between" },
+                        React.createElement("h4", { className: "font-display text-lg font-bold" }, "Canada"),
+                        React.createElement("span", { className: "font-display text-3xl font-extrabold tabular-nums" },
+                            members.length,
+                            React.createElement("span", { className: "ml-1 text-sm font-semibold text-muted" }, "members"))),
+                    React.createElement("p", { className: "mb-2 text-xs text-muted" },
+                        React.createElement("b", { className: "tabular-nums" }, held.toLocaleString()),
+                        " memberships held",
+                        multi.length ? React.createElement(React.Fragment, null,
+                            " \u00B7 ",
+                            React.createElement("b", { className: "tabular-nums" }, multi.length.toLocaleString()),
+                            " member",
+                            multi.length === 1 ? ' holds' : 's hold',
+                            " more than one type, counted under each. Percentages are of members.") : '.'),
+                    React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of memberships by type" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, held) * 100}%`, background: color(t) } }))),
+                    React.createElement(Bars, { rows: national, max: natMax, total: members.length })),
+                React.createElement("div", null,
+                    React.createElement("h4", { className: "mb-2 font-display text-lg font-bold" }, "By province and territory"),
+                    React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, byProv.map(({ c, list, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
+                        React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-2" },
+                            React.createElement("span", { className: "font-semibold" }, PROVINCE_INFO[c].name),
+                            React.createElement("span", { className: "tabular-nums" },
+                                React.createElement("b", null, list.length),
+                                " ",
+                                React.createElement("span", { className: "text-xs text-muted" }, "members"))),
+                        list.length ? React.createElement(React.Fragment, null,
+                            React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) } }))),
+                            React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded."))))))),
+        React.createElement(GenderBalance, { members: members, types: types }));
+}
+/* ---------- Gender balance by membership type, nationally and for each province ---------- */
+const GENDERS = [['F', 'Female', '#C8102E'], ['M', 'Male', '#1D4E89'], ['X', 'Non-binary', '#B7791F'], ['?', 'Not recorded', '#94A3B8']];
+// Trackie's GENDER is what the member gave when they registered (it includes Non-binary); the portal profile is the fallback.
+function genderOf(u) {
+    const g = String(trackieOf(u)['GENDER'] || u.gender || '').trim().toUpperCase();
+    if (g === 'F' || g.startsWith('FEMALE') || g === 'WOMAN' || g === 'W')
+        return 'F';
+    if (g === 'M' || g.startsWith('MALE') || g === 'MAN')
+        return 'M';
+    if (!g)
+        return '?';
+    return 'X';
+}
+function GenderBalance({ members, types }) {
+    const [scope, setScope] = useState('');
+    const tally = list => { const n = { F: 0, M: 0, X: 0, '?': 0 }; list.forEach(u => { n[genderOf(u)]++; }); return n; };
+    const used = GENDERS.filter(([k]) => k === 'F' || k === 'M' || members.some(u => genderOf(u) === k));
+    const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
+    const provs = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, n: tally(list) }; }).filter(p => p.list.length).sort((a, b) => b.list.length - a.list.length);
+    const list = scope ? members.filter(u => u.province === scope) : members;
+    const all = tally(list);
+    const rows = types.map(t => { const l = list.filter(u => membershipTypesOf(u).includes(t)); return [t, l.length, tally(l)]; });
+    const Stack = ({ n, total, tall }) => React.createElement("span", { className: cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5'), role: "img", "aria-label": used.map(([k, l]) => `${l} ${n[k]}`).join(', ') }, used.map(([k, l, col]) => n[k] ? React.createElement("span", { key: k, title: `${l}: ${n[k]} (${pct(n[k], total)}%)`, style: { width: `${n[k] / total * 100}%`, background: col } }) : null));
+    const Legend = () => React.createElement("div", { className: "flex flex-wrap gap-3 text-xs" }, used.map(([k, l, col]) => React.createElement("span", { key: k, className: "flex items-center gap-1.5" },
+        React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: col } }),
+        l)));
+    const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
+    return React.createElement(Section, { title: "Gender Balance by Membership Type", sub: "The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there\u2019s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one.", actions: React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
+            React.createElement("option", { value: "" }, "Canada (all provinces)"),
+            provs.map(p => React.createElement("option", { key: p.c, value: p.c }, PROVINCE_INFO[p.c].name))) },
+        React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" },
             React.createElement("div", null,
-                React.createElement("div", { className: "mb-2 flex items-baseline justify-between" },
-                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Canada"),
-                    React.createElement("span", { className: "font-display text-3xl font-extrabold tabular-nums" },
-                        members.length,
-                        React.createElement("span", { className: "ml-1 text-sm font-semibold text-muted" }, "members"))),
-                React.createElement("p", { className: "mb-2 text-xs text-muted" },
-                    React.createElement("b", { className: "tabular-nums" }, held.toLocaleString()),
-                    " memberships held",
-                    multi.length ? React.createElement(React.Fragment, null,
-                        " \u00B7 ",
-                        React.createElement("b", { className: "tabular-nums" }, multi.length.toLocaleString()),
-                        " member",
-                        multi.length === 1 ? ' holds' : 's hold',
-                        " more than one type, counted under each. Percentages are of members.") : '.'),
-                React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of memberships by type" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, held) * 100}%`, background: color(t) } }))),
-                React.createElement(Bars, { rows: national, max: natMax, total: members.length })),
+                React.createElement("div", { className: "mb-2 flex flex-wrap items-baseline justify-between gap-2" },
+                    React.createElement("h4", { className: "font-display text-lg font-bold" },
+                        name,
+                        scope && React.createElement("button", { type: "button", className: "ml-2 align-middle text-xs font-semibold text-rope underline", onClick: () => setScope('') }, "Back to Canada")),
+                    React.createElement("span", { className: "text-sm tabular-nums" }, used.map(([k, l]) => React.createElement("span", { key: k, className: "ml-3" },
+                        React.createElement("b", null, all[k].toLocaleString()),
+                        " ",
+                        React.createElement("span", { className: "text-xs text-muted" },
+                            l.toLowerCase(),
+                            " (",
+                            pct(all[k], list.length),
+                            "%)"))))),
+                React.createElement("div", { className: "mb-2" },
+                    React.createElement(Stack, { n: all, total: Math.max(1, list.length), tall: true })),
+                React.createElement("div", { className: "mb-3" },
+                    React.createElement(Legend, null)),
+                React.createElement("ul", { className: "space-y-1" },
+                    React.createElement("li", { className: "grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] gap-2 text-xs font-semibold text-muted", "aria-hidden": "true" },
+                        React.createElement("span", null, "Membership type"),
+                        React.createElement("span", null),
+                        React.createElement("span", { className: "text-right" },
+                            "Women \u00B7 Men",
+                            used.some(([k]) => k === 'X') ? ' · NB' : '')),
+                    rows.map(([t, total, n]) => React.createElement("li", { key: t, className: cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] items-center gap-2 text-sm', !total && 'text-muted'), "aria-label": total ? undefined : `${t}: none` },
+                        React.createElement("span", { className: "truncate", title: t }, t),
+                        total ? React.createElement(Stack, { n: n, total: total }) : React.createElement("span", { "aria-hidden": "true" }),
+                        React.createElement("span", { className: "whitespace-nowrap text-right tabular-nums" }, total ? React.createElement(React.Fragment, null,
+                            React.createElement("b", null,
+                                pct(n.F, total),
+                                "%"),
+                            React.createElement("span", { className: "text-xs text-muted" },
+                                " \u00B7 ",
+                                pct(n.M, total),
+                                "%",
+                                used.some(([k]) => k === 'X') ? ` · ${pct(n.X, total)}%` : '',
+                                " ",
+                                React.createElement("span", { className: "whitespace-nowrap" },
+                                    "(",
+                                    n.F,
+                                    "/",
+                                    n.M,
+                                    used.some(([k]) => k === 'X') ? `/${n.X}` : '',
+                                    ")"))) : null))))),
             React.createElement("div", null,
-                React.createElement("h4", { className: "mb-2 font-display text-lg font-bold" }, "By province and territory"),
-                React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, byProv.map(({ c, list, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
-                    React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-2" },
-                        React.createElement("span", { className: "font-semibold" }, PROVINCE_INFO[c].name),
-                        React.createElement("span", { className: "tabular-nums" },
-                            React.createElement("b", null, list.length),
+                React.createElement("h4", { className: "mb-1 font-display text-lg font-bold" }, "Women\u2019s share by province and territory"),
+                React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Select one to see its gender balance in each membership type."),
+                React.createElement("ul", { className: "space-y-1" }, provs.map(p => React.createElement("li", { key: p.c },
+                    React.createElement("button", { type: "button", onClick: () => setScope(scope === p.c ? '' : p.c), "aria-pressed": scope === p.c, className: cx('grid w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-sunk', scope === p.c && 'bg-sunk ring-1 ring-rope') },
+                        React.createElement("span", { className: "truncate font-semibold" }, PROVINCE_INFO[p.c].name),
+                        React.createElement(Stack, { n: p.n, total: p.list.length }),
+                        React.createElement("span", { className: "text-right tabular-nums" },
+                            React.createElement("b", null,
+                                pct(p.n.F, p.list.length),
+                                "%"),
                             " ",
-                            React.createElement("span", { className: "text-xs text-muted" }, "members"))),
-                    list.length ? React.createElement(React.Fragment, null,
-                        React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) } }))),
-                        React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))));
+                            React.createElement("span", { className: "text-xs text-muted" },
+                                "of ",
+                                p.list.length)))))))));
 }
 /* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
    administrator. It disappears for all of them as soon as one marks the card mailed. */
