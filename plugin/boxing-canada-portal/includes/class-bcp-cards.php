@@ -210,14 +210,14 @@ class BCP_Cards {
 	public static function split_types( $raw ) {
 		$known = array(
 			'Non-Competitive Sparring' => '/non[\s-]*competitive(?:[\s-]*sparring)?/i',
-			'Junior A'                 => '/junior[\s-]*a\b/i',
-			'Junior B'                 => '/junior[\s-]*b\b/i',
-			'Junior C'                 => '/junior[\s-]*c\b/i',
+			'U13 (Junior A)'           => '/(?:\bu-?13\b[\s(]*)?junior[\s-]*a\b\)?|\bu-?13\b/i',
+			'U15 (Junior B)'           => '/(?:\bu-?15\b[\s(]*)?junior[\s-]*b\b\)?|\bu-?15\b/i',
+			'U17 (Junior C)'           => '/(?:\bu-?17\b[\s(]*)?junior[\s-]*c\b\)?|\bu-?17\b/i',
 			'Recreational'             => '/recreational/i',
 			'Masters'                  => '/masters?\b/i',
 			'Lifetime'                 => '/lifetime/i',
 			'Senior'                   => '/senior/i',
-			'Youth'                    => '/youth/i',
+			'U19 (Youth)'              => '/(?:\bu-?19\b[\s(]*)?youth\)?|\bu-?19\b/i',
 			'Coach'                    => '/coach(?:es)?\b/i',
 			'Official'                 => '/officials?\b/i',
 		);

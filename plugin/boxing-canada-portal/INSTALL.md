@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.9
+Version 0.5.10
 
 ## What this plugin does
 
@@ -58,7 +58,7 @@ A member can hold several roles, for example a Senior boxer who is also a coach.
 - **From the import:** Trackie lists all of a member's memberships in one field. The import gives every role those memberships carry:
   - Coach gives the coach role;
   - Official gives the official role;
-  - Senior, Youth, Junior, Masters, Non-Competitive Sparring or Recreational give the boxer role.
+  - Senior, U19 (Youth), U17 (Junior C), U15 (Junior B), U13 (Junior A), Masters, Non-Competitive Sparring or Recreational give the boxer role.
 - **Main role:** coach first, then official, then boxer. Re-importing adds roles and never removes them.
 - **Switching:** members with several roles see a switch at the top of the portal (for example **Coach | Boxer**). Each view has that role's pages and permissions. The portal remembers their choice.
 - **Changing roles:** administrators add or remove roles under **Edit account › Also holds**. Members can't change their own roles.
