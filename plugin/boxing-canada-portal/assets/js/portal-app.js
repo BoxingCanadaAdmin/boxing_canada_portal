@@ -1628,7 +1628,9 @@ function GenderBalance({ members, types }) {
     const [scope, setScope] = useState('');
     const tally = list => { const n = { F: 0, M: 0, X: 0, '?': 0 }; list.forEach(u => { n[genderOf(u)]++; }); return n; };
     const used = GENDERS.filter(([k]) => k === 'F' || k === 'M' || members.some(u => genderOf(u) === k));
-    const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
+    // a small group that rounds to 0% shows as <1%, so it doesn't look like nobody
+    const pct = (n, t) => { if (!t || !n)
+        return 0; const v = Math.round(n / t * 100); return v ? v : '<1'; };
     const provs = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, n: tally(list) }; }).filter(p => p.list.length).sort((a, b) => b.list.length - a.list.length);
     const list = scope ? members.filter(u => u.province === scope) : members;
     const all = tally(list);

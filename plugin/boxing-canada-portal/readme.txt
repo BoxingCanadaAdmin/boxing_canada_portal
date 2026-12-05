@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.11
+Stable tag: 0.5.12
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.12 =
+* Gender Balance graph: a small group that rounds to 0% now shows as <1%.
 
 = 0.5.11 =
 * National Overview: new Gender Balance by Membership Type graph. It shows the share of women, men and non-binary members in each membership type for Canada, and you can pick any province or territory (from the list or the women's-share bars) to see its own balance. It uses the gender from Trackie, which includes Non-binary, and falls back to the portal profile.
