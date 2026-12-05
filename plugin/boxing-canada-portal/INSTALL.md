@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.4
+Version 0.5.5
 
 ## What this plugin does
 
@@ -187,6 +187,16 @@ Use **Coach Programs › Coaching pathway › Edit**. For each level you can set
 Club Instructor and International-Level Coach are already set up, offered from January 1, 2027. For any other new course, use **Add a level**. Evaluations already under way keep the tasks they started with.
 
 The starting pathway ships in `data/coach-pathway.json`. The Locker match phrases are starting points: check them against a real Locker export, using the "coaches match" count beside each one.
+
+### Locker reports and official NCCP status
+
+Import Locker reports under **Coach Programs › NCCP coaching summary**:
+
+- **Multi-Sport – Detail** and **Events – Detail**: the modules and boxing workshops each coach has done. The portal works out each level's status from these and the pathway's requirements.
+- **Certification – Detail**: the coach's official NCCP status for each context. When it lists a coach for a level, its status (In training, Trained or Certified) is used instead of the worked-out status.
+  - A coach listed as **Certified** is recorded as certified at that level on their membership, with a note in their certification history. A level is never lowered.
+  - The report lists every stage a coach reached; the portal keeps the highest.
+  - Re-import it whenever you download a new copy. Only the NCCP #, name, region and status are kept: postal codes, gender and municipality are not.
 
 ### Hosting notes for evaluations
 
