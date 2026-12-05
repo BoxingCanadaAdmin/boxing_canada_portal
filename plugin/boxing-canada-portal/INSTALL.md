@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.3
+Version 0.5.4
 
 ## What this plugin does
 
@@ -50,6 +50,18 @@ Each tester can use a different demo account at the same time. Everyone sees the
    - Each new member gets an activation email. With Hold on, these are not sent. You can read them in **Email log**, and invited members are listed under Public access › Account activation.
 7. **Test the emails:** choose **Send to test addresses instead**, enter your own address, and resend one activation from Public access › Account activation. It arrives at your address, marked with the member it was meant for.
 8. **Go live:** choose **Live** only when you're ready for members to receive emails.
+
+### Members with more than one membership
+
+A member can hold several roles, for example a Senior boxer who is also a coach.
+
+- **From the import:** Trackie lists all of a member's memberships in one field. The import gives every role those memberships carry:
+  - Coach gives the coach role;
+  - Official gives the official role;
+  - Senior, Youth, Junior, Masters, Non-Competitive Sparring or Recreational give the boxer role.
+- **Main role:** coach first, then official, then boxer. Re-importing adds roles and never removes them.
+- **Switching:** members with several roles see a switch at the top of the portal (for example **Coach | Boxer**). Each view has that role's pages and permissions. The portal remembers their choice.
+- **Changing roles:** administrators add or remove roles under **Edit account › Also holds**. Members can't change their own roles.
 
 ### Email: hold, test addresses, or live
 

@@ -285,8 +285,13 @@ function makeSeed() {
 const getUser = (d, id) => d.users.find(u => u.id === id);
 const nameOf = (d, id) => { const u = getUser(d, id); if (!u)
     return '—'; return (u.honorific ? u.honorific + ' ' : '') + fullName(u); };
-const boxersOf = (d, coachId) => d.users.filter(u => u.role === 'boxer' && u.status === 'approved' && (u.selectedCoachIds || []).includes(coachId));
-const allBoxers = d => d.users.filter(u => u.role === 'boxer' && u.status === 'approved');
+/* A member can hold several roles at once (for example a Senior boxer who is also a coach):
+   u.role is their main role and u.roles lists every role they hold. hasRole() checks either. */
+const MULTI_ROLES = ['boxer', 'coach', 'official'];
+const rolesOf = u => !u ? [] : [...new Set([u.role, ...(Array.isArray(u.roles) ? u.roles : [])].filter(Boolean))];
+const hasRole = (u, r) => !!u && (u.role === r || (Array.isArray(u.roles) && u.roles.includes(r)));
+const boxersOf = (d, coachId) => d.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved' && (u.selectedCoachIds || []).includes(coachId));
+const allBoxers = d => d.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved');
 const medicalsOf = (d, bid) => d.annualMedicals.filter(m => m.boxerId === bid).sort((a, b) => b.examDate.localeCompare(a.examDate));
 const latestMedical = (d, bid) => medicalsOf(d, bid)[0];
 const medExpiry = m => addDays(m.examDate, 365);
@@ -1526,6 +1531,17 @@ function splitMembershipTypes(raw) {
     });
     return [...new Set(out)];
 }
+const ATHLETE_MEMBERSHIP_TYPES = ['Senior', 'Youth', 'Junior A', 'Junior B', 'Junior C', 'Masters', 'Non-Competitive Sparring', 'Recreational'];
+function rolesForMembershipTypes(types) {
+    const r = [];
+    if (types.includes('Coach'))
+        r.push('coach');
+    if (types.includes('Official'))
+        r.push('official');
+    if (!r.length || types.some(t => ATHLETE_MEMBERSHIP_TYPES.includes(t)))
+        r.push('boxer');
+    return r;
+}
 const membershipTypesOf = u => { const t = splitMembershipTypes(trackieOf(u)['MEMBERSHIP TYPE']); return t.length ? t : [ROLE_TYPE_FALLBACK[u.role] || 'Other']; };
 const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
 function MembershipBreakdown() {
@@ -2049,7 +2065,7 @@ function EventCard({ ev, expanded, onToggle, highlight, setModal, onRingside, on
                     (admin || isTD) && React.createElement("div", { className: "mt-2 flex gap-2" },
                         React.createElement("select", { className: "field", value: addOff, onChange: e => setAddOff(e.target.value), "aria-label": "Official to assign" },
                             React.createElement("option", { value: "" }, "Assign an official\u2026"),
-                            data.users.filter(u => u.role === 'official' && u.status === 'approved' && !ev.officials.some(o => o.userId === u.id)).map(u => React.createElement("option", { key: u.id, value: u.id }, fullName(u)))),
+                            data.users.filter(u => hasRole(u, 'official') && u.status === 'approved' && !ev.officials.some(o => o.userId === u.id)).map(u => React.createElement("option", { key: u.id, value: u.id }, fullName(u)))),
                         React.createElement(Btn, { size: "sm", disabled: !addOff, onClick: () => { mut(x => x.officials.push({ userId: addOff, checkedIn: false, roles: [] })); setAddOff(''); } }, "Assign"))),
                 React.createElement("div", null,
                     React.createElement("div", { className: "mb-2 flex flex-wrap items-center justify-between gap-2" },
@@ -3171,7 +3187,7 @@ function UsersView() {
                     React.createElement(Td, { className: "text-right" },
                         viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setEditUser(u.id) }, "Edit account"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileId(u.id) }, "Membership record"),
-                        u.role === 'boxer' && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
+                        hasRole(u, 'boxer') && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
                 list.length > limit && React.createElement("div", { className: "mt-2 text-center" },
                     React.createElement(Btn, { size: "sm", onClick: () => setLimit(l => l + 100) },
                         "Show more (",
@@ -3202,7 +3218,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     const [err, setErr] = useState('');
     const [info, setInfo] = useState('');
     const [r, setR] = useState({ firstName: '', lastName: '', role: 'boxer', province: 'ON', dob: '', gender: 'M', email: '', password: '', coachId: '' });
-    const coaches = (WP ? (WP.coaches || []) : users).filter(u => u.role === 'coach' && u.status === 'approved');
+    const coaches = (WP ? (WP.coaches || []) : users).filter(u => hasRole(u, 'coach') && u.status === 'approved');
     const [busy, setBusy] = useState(false);
     const signIn = (identifier, password) => {
         if (WP) {
@@ -3426,7 +3442,7 @@ function itpMemberFlags(d, m, x) {
         return out;
     if (u.status !== 'approved')
         out.push({ tone: 'bad', text: 'Membership not approved' });
-    if (u.role === 'boxer') {
+    if (hasRole(u, 'boxer')) {
         const el = eligibility(d, u);
         if (el.tone !== 'ok')
             out.push({ tone: el.tone, text: el.label });
@@ -4779,7 +4795,9 @@ function TrackieImportModal({ onClose }) {
     const skipped = rows ? rows.length - scoped.length : 0;
     const findUser = r => data.users.find(u => (r['MEMBER #'] && trackieOf(u)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && u.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
     const matched = scoped.filter(findUser), fresh = scoped.filter(r => !findUser(r));
-    const roleFrom = t => /coach/i.test(t || '') ? 'coach' : /official/i.test(t || '') ? 'official' : 'boxer';
+    // Every role the Trackie memberships give (Senior + Coach → boxer and coach); the main role is coach, then official, then boxer.
+    const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
+    const roleFrom = t => rolesFrom(t)[0];
     const run = () => {
         let created = 0;
         update(d => {
@@ -4790,14 +4808,21 @@ function TrackieImportModal({ onClose }) {
                     u.trackieSyncedAt = nowIso();
                     if (r['NCCP #'])
                         u.nccp = r['NCCP #'];
+                    if (MULTI_ROLES.includes(u.role)) {
+                        const all = [...new Set([...rolesOf(u), ...rolesFrom(r['MEMBERSHIP TYPE'])])];
+                        if (all.length > 1)
+                            u.roles = all;
+                    }
                     return;
                 }
                 if (!createNew)
                     return;
-                const role = roleFrom(r['MEMBERSHIP TYPE']);
+                const roles = rolesFrom(r['MEMBERSHIP TYPE']), role = roles[0];
                 const prov = provOf(r) || viewer.province || 'ON';
                 d.users.push({ id: uid('u'), firstName: r['FIRST NAME'] || (r['FULL NAME'] || '').split(' ')[0] || 'Member', lastName: r['LAST NAME'] || '', role, gender: r['GENDER'] === 'F' ? 'F' : 'M', dob: (r['DATE OF BIRTH'] || '2000-01-01').slice(0, 10), province: prov, email: r['INDIVIDUAL EMAIL'] || '', membershipId: ID_PREFIX[role] + String(1000 + Math.floor(Math.random() * 9000)), password: testMode ? 'Password123!' : '', status: testMode ? 'approved' : 'invited', selectedCoachIds: [], club: r['CLUB NAME'] || '', nccp: r['NCCP #'] || '', trackie: r, trackieSyncedAt: nowIso(), certs: {}, evaluatorPrograms: [] });
                 const nu = d.users[d.users.length - 1];
+                if (roles.length > 1)
+                    nu.roles = roles;
                 if (nu.email && !testMode)
                     queueActivation(d, nu);
                 markInterestJoined(d, nu.email);
@@ -4862,7 +4887,7 @@ function MembershipProfileModal({ userId, onClose }) {
     const adminHere = viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && viewer.province === u.province);
     const groups = TRACKIE_GROUPS.filter(g => g.adminOnly ? adminHere : g.sensitive ? (adminHere || self) : true);
     const extra = Object.keys(t).filter(k => !TRACKIE_GROUPED.has(k) && !['LAST NAME, FIRST NAME', 'YEAR OF BIRTH', 'MONTH OF BIRTH', 'DAY OF BIRTH', 'MEMBER QR CODE', 'PROFILE PHOTO', 'QR CODE IMAGE URL', 'QR CODE DESTINATION URL'].includes(k));
-    const prog = (data.programs || []).find(p => p.kind === (u.role === 'official' ? 'official' : 'coach'));
+    const prog = (data.programs || []).find(p => p.kind === (hasRole(u, 'official') ? 'official' : 'coach'));
     const lvl = prog && (u.certs || {})[prog.id] ? prog.levels.find(l => l.id === u.certs[prog.id]) : null;
     const show = v => /^https?:\/\//.test(v) ? React.createElement("span", { className: "break-all text-rope" }, "File on Trackie") : v;
     return React.createElement(Modal, { size: "xl", title: self ? 'My Membership Profile' : 'Membership Record', subtitle: `${fullName(u)}, ${u.membershipId}. Source: Trackie membership database${u.trackieSyncedAt ? `, last imported ${fmtStamp(u.trackieSyncedAt)}` : ''}.`, onClose: onClose },
@@ -5002,7 +5027,7 @@ const EVAL_STATUS = {
 const EVAL_OPEN = ['paid', 'assigned', 'not_ready', 'in_progress'];
 const TASK_STATUS = { pending: { tone: 'neutral', label: 'Not submitted' }, submitted: { tone: 'warn', label: 'Submitted for review' }, needs_work: { tone: 'bad', label: 'Needs more work' }, complete: { tone: 'ok', label: '✓ Complete' } };
 const taskState = t => (t.review && t.review.status === 'complete') ? 'complete' : (t.review && t.review.status === 'needs_work' && !(t.submittedAt && t.review.at && t.submittedAt > t.review.at)) ? 'needs_work' : t.submittedAt ? 'submitted' : 'pending';
-const progFor = (d, u) => (d.programs || []).find(p => p.kind === (u.role === 'official' ? 'official' : 'coach'));
+const progFor = (d, u) => (d.programs || []).find(p => p.kind === (hasRole(u, 'official') ? 'official' : 'coach'));
 const levelOf = (d, pid, lid) => { const p = (d.programs || []).find(x => x.id === pid); return p ? p.levels.find(x => x.id === lid) : null; };
 const levelName = (d, pid, lid) => lvName(levelOf(d, pid, lid));
 const money = n => '$' + Number(n || 0).toFixed(2);
@@ -7012,7 +7037,7 @@ function IntakeMatchModal({ item, onClose }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (b.role === 'coach') - (a.role === 'coach')).slice(0, 30);
+    const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (hasRole(b, 'coach')) - (a.role === 'coach')).slice(0, 30);
     const create = async () => {
         if (!uid2 || !lv) {
             setErr('Choose the member and the level.');
@@ -8050,7 +8075,7 @@ function NccpAdminSection({ province }) {
     const current = data.users.filter(isCurrent);
     const byNccp = new Map(data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE) && nccpOf(u)).map(u => [String(nccpOf(u)).trim(), u]));
     const lockerMembers = recs.filter(r => byNccp.has(r.no)), lockerOnly = recs.filter(r => !byNccp.has(r.no));
-    const isCoachMember = u => u.role === 'coach' || /coach/i.test(trackieOf(u)['MEMBERSHIP TYPE'] || '');
+    const isCoachMember = u => hasRole(u, 'coach') || /coach/i.test(trackieOf(u)['MEMBERSHIP TYPE'] || '');
     const coaches = current.filter(isCoachMember);
     const noNumber = coaches.filter(u => !nccpOf(u));
     const noSafeSport = coaches.filter(u => nccpOf(u) && !lockerSafeSport(data, nccpOf(u)));
@@ -8247,7 +8272,7 @@ const ntInfo = k => NT_LEVELS.find(l => l.key === k);
 const ntLabel = k => (ntInfo(k) || {}).label || k;
 const audEmoji = a => a === 'nationalteam' ? '🍁' : a === 'public' ? '🌐' : ROLES[a].emoji;
 function NationalTeamBadge({ user, large }) {
-    if (!user || user.role !== 'boxer' || !user.nationalTeam)
+    if (!user || !hasRole(user, 'boxer') || !user.nationalTeam)
         return null;
     const l = ntInfo(user.nationalTeam.level);
     if (!l)
@@ -8269,7 +8294,7 @@ function setNationalTeam(d, boxerId, level, by, note) {
 function upgradeTo11(d) {
     const seed = { 'u-b1': ['world_class', '2025-09-01T10:00:00'], 'u-b4': ['podium_potential', '2026-01-15T10:00:00'], 'u-b2': ['emerging', '2026-06-20T10:00:00'] };
     d.users.forEach(u => {
-        if (u.role !== 'boxer' || u.nationalTeam !== undefined)
+        if (!hasRole(u, 'boxer') || u.nationalTeam !== undefined)
             return;
         const s = seed[u.id];
         u.nationalTeam = s ? { level: s[0], since: s[1], updatedAt: s[1], updatedBy: 'u-s1' } : null;
@@ -9018,7 +9043,7 @@ function EditUserModal({ userId, onClose }) {
     const [err, setErr] = useState('');
     const set = (k, v) => setF(p => ({ ...p, [k]: v }));
     const self = orig.id === viewer.id;
-    const coaches = data.users.filter(u => u.role === 'coach' && u.status === 'approved');
+    const coaches = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved');
     const save = () => {
         if (!f.firstName.trim() || !f.lastName.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) {
             setErr('Name and a valid email are required.');
@@ -9043,12 +9068,17 @@ function EditUserModal({ userId, onClose }) {
         update(d => {
             const u = d.users.find(x => x.id === orig.id);
             ['firstName', 'lastName', 'email', 'membershipId', 'role', 'province', 'club', 'dob', 'gender', 'status', 'nccp', 'license', 'phone'].forEach(k => { u[k] = typeof f[k] === 'string' ? f[k].trim() : f[k]; });
-            if (f.role === 'boxer') {
+            const allRoles = [...new Set([f.role, ...(f.roles || []).filter(r => MULTI_ROLES.includes(r) && r !== f.role)])];
+            if (allRoles.length > 1)
+                u.roles = allRoles;
+            else
+                delete u.roles;
+            if (hasRole(f, 'boxer')) {
                 const before = u.selectedCoachIds || [], after = f.selectedCoachIds || [];
                 after.filter(id => !before.includes(id)).forEach(id => logCoach(d, u.id, id, 'added', 'Administrator change (Edit account)', viewer.id, fullName(viewer)));
                 before.filter(id => !after.includes(id)).forEach(id => logCoach(d, u.id, id, 'removed', 'Administrator change (Edit account)', viewer.id, fullName(viewer)));
             }
-            u.selectedCoachIds = f.role === 'boxer' ? f.selectedCoachIds : (u.selectedCoachIds || []);
+            u.selectedCoachIds = hasRole(f, 'boxer') ? f.selectedCoachIds : (u.selectedCoachIds || []);
             const newCerts = Object.fromEntries(Object.entries(f.certs || {}).filter(([, v]) => v));
             Object.keys({ ...(u.certs || {}), ...newCerts }).forEach(pid => { if ((u.certs || {})[pid] !== newCerts[pid])
                 u.certHistory = [...(u.certHistory || []), { programId: pid, levelId: newCerts[pid] || null, at: nowIso(), by: viewer.id, note: 'Set by NSO Administrator' }]; });
@@ -9086,6 +9116,13 @@ function EditUserModal({ userId, onClose }) {
                         r.emoji,
                         " ",
                         r.label)))),
+                React.createElement(Field, { label: "Also holds", hint: "For a member with more than one membership, for example a Senior boxer who is also a coach. They can switch between their roles at the top of the portal." },
+                    React.createElement("div", { className: "flex flex-wrap gap-3 pt-1" }, MULTI_ROLES.filter(r => r !== f.role).map(r => React.createElement("label", { key: r, className: "flex items-center gap-1.5 text-sm" },
+                        React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: (f.roles || []).includes(r), onChange: e => set('roles', e.target.checked ? [...new Set([...(f.roles || []), r])] : (f.roles || []).filter(x => x !== r)) }),
+                        " ",
+                        ROLES[r].emoji,
+                        " ",
+                        ROLES[r].label)))),
                 React.createElement(Field, { label: "Province or territory" },
                     React.createElement("select", { className: "field", value: f.province, onChange: e => set('province', e.target.value) }, PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
                 React.createElement(Field, { label: "Account status" },
@@ -9103,17 +9140,17 @@ function EditUserModal({ userId, onClose }) {
                         React.createElement("option", { value: "F" }, "Female"))),
                 React.createElement(Field, { label: "Club" },
                     React.createElement("input", { className: "field", value: f.club || '', onChange: e => set('club', e.target.value) })),
-                (f.role === 'coach' || f.nccp) && React.createElement(Field, { label: "NCCP #" },
+                (hasRole(f, 'coach') || f.nccp) && React.createElement(Field, { label: "NCCP #" },
                     React.createElement("input", { className: "field", value: f.nccp || '', onChange: e => set('nccp', e.target.value) })),
                 f.role === 'medical' && React.createElement(Field, { label: "Medical license #" },
                     React.createElement("input", { className: "field", value: f.license || '', onChange: e => set('license', e.target.value) })),
                 React.createElement(Field, { label: "Set a new password (optional)", hint: "Leave blank to keep the current password." },
                     React.createElement("input", { type: "password", className: "field", autoComplete: "new-password", value: f.newPassword, onChange: e => set('newPassword', e.target.value) }))),
-            (data.programs || []).filter(p => p.kind === f.role).map(p => React.createElement(Field, { key: p.id, label: `${p.name}: certified level`, hint: "Normally set by an evaluation outcome. Changes are logged." },
+            (data.programs || []).filter(p => rolesOf(f).includes(p.kind)).map(p => React.createElement(Field, { key: p.id, label: `${p.name}: certified level`, hint: "Normally set by an evaluation outcome. Changes are logged." },
                 React.createElement("select", { className: "field max-w-sm", value: (f.certs || {})[p.id] || '', onChange: e => set('certs', { ...(f.certs || {}), [p.id]: e.target.value }) },
                     React.createElement("option", { value: "" }, "Not certified"),
                     p.levels.map(l => React.createElement("option", { key: l.id, value: l.id }, lvName(l)))))),
-            f.role === 'boxer' && React.createElement(Field, { label: "Assigned coaches" },
+            hasRole(f, 'boxer') && React.createElement(Field, { label: "Assigned coaches" },
                 React.createElement("div", { className: "flex flex-wrap gap-2" }, coaches.map(c => React.createElement("label", { key: c.id, className: "flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: f.selectedCoachIds.includes(c.id), onChange: () => set('selectedCoachIds', f.selectedCoachIds.includes(c.id) ? f.selectedCoachIds.filter(x => x !== c.id) : [...f.selectedCoachIds, c.id]) }),
                     fullName(c),
@@ -9252,7 +9289,7 @@ function setClassification(d, boxerId, cls, by, note) {
     u.classHistory = [...(u.classHistory || []), { from, to: cls, at: nowIso(), by, note: note || '' }];
 }
 function upgradeTo15(d) {
-    d.users.forEach(u => { if (u.role === 'boxer' && !u.classification)
+    d.users.forEach(u => { if (hasRole(u, 'boxer') && !u.classification)
         u.classification = ['u-b1', 'u-b4'].includes(u.id) ? 'open' : 'novice'; });
     if (!d.openRequests)
         d.openRequests = [{ id: 'or-1', boxerId: 'u-b3', requestedBy: 'u-c1', boutCount: 1, declared: null, reason: 'Ethan has 25 amateur kickboxing bouts and has sparred with Open boxers at our club for two years. Novice opponents at 75 kg are rarely available in Eastern Ontario, so he has had one bout in twelve months. Moving to Open would let him compete regularly and safely against boxers of similar ability.', at: '2026-10-21T19:40:00', status: 'pending' }];
@@ -10707,7 +10744,7 @@ function CoachPickerBody({ boxerId }) {
     const [prov, setProv] = useState(b.province);
     const mine = (b.selectedCoachIds || []).map(id => getUser(data, id)).filter(Boolean);
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => u.role === 'coach' && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
+    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
     const self = viewer.id === b.id;
     const add = c => { update(d => { const x = d.users.find(u => u.id === b.id); x.selectedCoachIds = [...new Set([...(x.selectedCoachIds || []), c.id])]; logCoach(d, b.id, c.id, 'added', 'Administrator change', viewer.id, fullName(viewer)); notifyUsers(d, c.id, `${fullName(b)} added you as their coach. You can now see their Record Book and co-sign their pre-bout forms.`, 'DASHBOARD'); }); notify(`${fullName(c)} is now ${self ? 'your' : `${b.firstName}’s`} coach.`); };
     const remove = c => { update(d => { const x = d.users.find(u => u.id === b.id); x.selectedCoachIds = (x.selectedCoachIds || []).filter(id => id !== c.id); logCoach(d, b.id, c.id, 'removed', 'Administrator change', viewer.id, fullName(viewer)); notifyUsers(d, c.id, `${fullName(b)} removed you as their coach.`, 'DASHBOARD'); }); notify(`${fullName(c)} removed.`, 'info'); };
@@ -10923,7 +10960,7 @@ function BoxerCoachesView({ boxerId }) {
     const open = reqs.filter(crOpen);
     const coaches = (b.selectedCoachIds || []).map(id => getUser(data, id)).filter(Boolean);
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => u.role === 'coach' && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && !open.some(r => r.coachId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
+    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && !open.some(r => r.coachId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
     const send = () => {
         if (compose.type === 'end-urgent' && note.trim().length < 10) {
             setErr('Briefly explain why the relationship needs to end right away.');
@@ -11195,7 +11232,7 @@ function GuardianView({ initialCode }) {
             wpApi('guardian/request', { membershipId: m, email: e }).then(r => setSent(r.message)).catch(x => setSent(x.message));
             return;
         }
-        update(d => { const kid = d.users.find(u => u.role === 'boxer' && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e)
+        update(d => { const kid = d.users.find(u => hasRole(u, 'boxer') && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e)
             queueGuardianAccess(d, kid, 'You asked for access to your child’s coach relationships.'); });
         setSent('If that membership ID and email match our records, a secure link is on its way to that email.');
     };
@@ -11361,11 +11398,11 @@ function CoachBoxersView() {
     const [prov, setProv] = useState(viewer.province);
     const [compose, setCompose] = useState(null);
     const [note, setNote] = useState('');
-    const mine = data.users.filter(u => u.role === 'boxer' && (u.selectedCoachIds || []).includes(viewer.id)).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const mine = data.users.filter(u => hasRole(u, 'boxer') && (u.selectedCoachIds || []).includes(viewer.id)).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const reqs = (data.coachRequests || []).filter(r => r.coachId === viewer.id);
     const sent = reqs.filter(r => crOpen(r) && r.requestedBy === viewer.id);
     const term = q.trim().toLowerCase();
-    const pool = term.length < 2 && !prov ? [] : data.users.filter(u => u.role === 'boxer' && u.status === 'approved' && !(u.selectedCoachIds || []).includes(viewer.id) && !reqs.some(r => crOpen(r) && r.boxerId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const pool = term.length < 2 && !prov ? [] : data.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved' && !(u.selectedCoachIds || []).includes(viewer.id) && !reqs.some(r => crOpen(r) && r.boxerId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to My Boxers" });
     const send = () => { update(d => crCreate(d, { boxerId: compose.id, coachId: viewer.id, type: 'start', by: viewer.id, note: note.trim() })); notify(isMinorBoxer(compose) && guardianEmailOf(compose) ? `Request sent. ${compose.firstName}’s parent or guardian approves first, then ${compose.firstName} accepts.` : `Request sent to ${fullName(compose)}.`); setCompose(null); setNote(''); };
@@ -11483,7 +11520,7 @@ function crVia(d, r, accepted, by) {
 }
 function upgradeTo22(d) {
     d.users.forEach(u => {
-        if (u.role === 'boxer' && !u.coachLog)
+        if (hasRole(u, 'boxer') && !u.coachLog)
             u.coachLog = (u.selectedCoachIds || []).map(id => { const c = coachSnap(d, id); return { at: (u.createdAt || '2026-01-01T00:00:00'), action: 'on-record', coachId: id, coachName: c.name, coachClub: c.club, coachProvince: c.province, via: 'Relationship on record when history began', by: null, byName: '', note: '' }; });
     });
     (d.coachRequests || []).forEach(r => { if (!r.otherCoaches) {
@@ -11564,7 +11601,7 @@ function CoachHistorySection({ b }) {
    requests, events and travel passes, and can propose or end
    boxer–coach relationships for the club.
    ========================================================= */
-const isClubManager = u => !!(u && u.clubManagerOf && (u.role === 'coach' || u.role === 'official'));
+const isClubManager = u => !!(u && u.clubManagerOf && (hasRole(u, 'coach') || hasRole(u, 'official')));
 function clubsInProvince(d, prov) {
     const set = new Set((PROVINCE_INFO[prov] && PROVINCE_INFO[prov].clubs || []).map(c => c[1]));
     d.users.forEach(u => { if (u.province === prov && u.club)
@@ -11620,10 +11657,10 @@ function ClubManagerView() {
             React.createElement("p", { className: "text-sm text-muted" }, "You aren\u2019t a club manager."));
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: `Back to ${club}` });
-    const boxers = data.users.filter(u => u.role === 'boxer' && u.status === 'approved' && u.club === club).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const boxers = data.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved' && u.club === club).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const bIds = new Set(boxers.map(b => b.id));
     const memberIds = new Set(data.users.filter(u => u.club === club).map(u => u.id));
-    const coachIds = new Set([...data.users.filter(u => u.role === 'coach' && u.club === club).map(u => u.id), ...boxers.flatMap(b => b.selectedCoachIds || [])]);
+    const coachIds = new Set([...data.users.filter(u => hasRole(u, 'coach') && u.club === club).map(u => u.id), ...boxers.flatMap(b => b.selectedCoachIds || [])]);
     const coaches = [...coachIds].map(id => getUser(data, id)).filter(Boolean).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const sanctions = (data.sanctions || []).filter(s => (s.info && s.info.club === club) || memberIds.has(s.requestedByUserId)).sort((a, b) => ((b.info && b.info.date) || '').localeCompare((a.info && a.info.date) || ''));
     const events = data.events.filter(ev => ev.registeredBoxerIds.some(id => bIds.has(id)) || (ev.sanctionId && sanctions.some(s => s.id === ev.sanctionId))).sort((a, b) => b.date.localeCompare(a.date));
@@ -11652,7 +11689,7 @@ function ClubManagerView() {
         return;
     } update(d => clubEndNow(d, viewer, b.id, c.id, why.trim())); notify(`${fullName(c)} is no longer ${b.firstName}’s coach.`, 'info'); setEnding(null); setWhy(''); setErr(''); };
     const proposeEnd = (b, c) => { update(d => crCreate(d, { boxerId: b.id, coachId: c.id, type: 'end', by: viewer.id, note: '', viaClub: true, clubName: club })); notify(`Proposal to end sent. ${b.firstName} and ${c.firstName} both need to accept.`); };
-    const coachPool = data.users.filter(u => u.role === 'coach' && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
+    const coachPool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: club, sub: `Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.` },
             React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-4" }, tiles.map(([l, v, k]) => React.createElement("button", { key: l, type: "button", onClick: () => setSub(k), className: "rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft" },
@@ -11855,7 +11892,7 @@ function AdminClubManagersSection() {
     const scope = u => viewer.role === 'nsoadmin' || u.province === viewer.province;
     const managers = data.users.filter(u => isClubManager(u) && scope(u)).sort((a, b) => a.clubManagerOf.localeCompare(b.clubManagerOf));
     const term = q.trim().toLowerCase();
-    const pool = term.length < 2 ? [] : data.users.filter(u => (u.role === 'coach' || u.role === 'official') && u.status === 'approved' && scope(u) && (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term)).slice(0, 20);
+    const pool = term.length < 2 ? [] : data.users.filter(u => (hasRole(u, 'coach') || hasRole(u, 'official')) && u.status === 'approved' && scope(u) && (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term)).slice(0, 20);
     const assign = () => {
         if (!pick || !club) {
             setErr('Choose a member and a club.');
@@ -12724,7 +12761,20 @@ function App() {
             stop(); };
     }, []);
     const notify = useCallback((msg, tone = 'ok', action) => { const id = uid('n'); setNotes(n => [...n.slice(-2), { id, msg, tone, action }]); setTimeout(() => setNotes(n => n.filter(x => x.id !== id)), 7000); }, []);
-    const viewer = userId ? getUser(data, userId) : null;
+    // A member with several roles uses the portal as one of them at a time (switched at the top).
+    const [actingAs, setActingAs] = useState(() => WP ? (WP.activeRole || null) : (LS.get('bc-acting-as') || null));
+    const member = userId ? getUser(data, userId) : null;
+    const viewer = member && actingAs && actingAs !== member.role && rolesOf(member).includes(actingAs) ? { ...member, role: actingAs } : member;
+    const switchRole = r => {
+        if (WP) {
+            wpApi('me/role', { role: r }).then(() => window.location.reload()).catch(e => notify(e.message, 'bad'));
+            return;
+        }
+        setActingAs(r);
+        LS.set('bc-acting-as', r);
+        setActiveTab(ROLES[r].defaultTab);
+        setNav({});
+    };
     const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
     const tab = role ? (tabsFor(viewer).includes(activeTab) ? activeTab : role.defaultTab) : null;
     const [profileOpen, setProfileOpen] = useState(false);
@@ -12743,7 +12793,7 @@ function App() {
             wpLogout();
         }
         return;
-    } setUserId(null); LS.del('bc-session'); setActiveTab(null); setNav({}); };
+    } setUserId(null); LS.del('bc-session'); LS.del('bc-acting-as'); setActingAs(null); setActiveTab(null); setNav({}); };
     const [publicTab, setPublicTab] = useState('signin');
     const [activationCode, setActivationCode] = useState('');
     useEffect(() => {
@@ -12876,6 +12926,10 @@ function App() {
                                         ROLES[u.role].emoji,
                                         " ",
                                         nameOf(data, u.id))))))),
+                                rolesOf(member).length > 1 && React.createElement("div", { className: "flex items-center gap-1 rounded-full border border-line bg-sunk p-0.5", role: "group", "aria-label": "Use the portal as" }, rolesOf(member).filter(r => ROLES[r]).map(r => React.createElement("button", { key: r, type: "button", "aria-pressed": viewer.role === r, onClick: () => viewer.role !== r && switchRole(r), className: cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink'), title: viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view` },
+                                    ROLES[r].emoji,
+                                    " ",
+                                    ROLES[r].label))),
                                 React.createElement(NotificationBell, null),
                                 CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),

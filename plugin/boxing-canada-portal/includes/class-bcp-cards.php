@@ -271,7 +271,7 @@ class BCP_Cards {
 
 	/** Same rules as the portal's Record Book. */
 	public static function eligibility( $u ) {
-		if ( 'boxer' !== $u['role'] ) {
+		if ( ! BCP_Access::has_role( $u, 'boxer' ) ) {
 			return null;
 		}
 		$today = BCP_Plugin::ref_date();
@@ -391,7 +391,7 @@ class BCP_Cards {
 			$m['age']        = self::age_on( $dob, BCP_Plugin::ref_date() );
 			$m['ageOnDec31'] = $dob ? (int) substr( BCP_Plugin::ref_date(), 0, 4 ) - (int) substr( $dob, 0, 4 ) : null;
 			$m['adult']      = null === $m['age'] ? null : $m['age'] >= 18;
-			if ( 'boxer' === $u['role'] ) {
+			if ( BCP_Access::has_role( $u, 'boxer' ) ) {
 				$m['classification']    = isset( $u['classification'] ) ? $u['classification'] : 'novice';
 				$m['nationalTeamLevel'] = ! empty( $u['nationalTeam']['level'] ) ? $u['nationalTeam']['level'] : null;
 				$m['eligibility']       = self::eligibility( $u );

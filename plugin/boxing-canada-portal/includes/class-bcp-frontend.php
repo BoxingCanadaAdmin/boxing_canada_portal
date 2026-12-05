@@ -83,6 +83,7 @@ class BCP_Frontend {
 			'rest'         => esc_url_raw( rest_url( BCP_REST::NS . '/' ) ),
 			'nonce'        => wp_create_nonce( 'wp_rest' ),
 			'portalUserId' => $doc && 'approved' === $doc['status'] ? $doc['id'] : null,
+			'activeRole'   => $doc && 'approved' === $doc['status'] ? BCP_Access::active_role( $doc, get_current_user_id() ) : null,
 			'wpUser'       => $wpu && ! $doc ? $wpu->display_name : null,
 			'testMode'     => (bool) $s['test_mode'],
 			'refDate'      => BCP_Plugin::ref_date(),

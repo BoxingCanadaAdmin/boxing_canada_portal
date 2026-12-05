@@ -191,7 +191,7 @@ class BCP_Accounts {
 	public static function public_coaches() {
 		$out = array();
 		foreach ( BCP_Store::all( 's_users' ) as $u ) {
-			if ( is_array( $u ) && 'coach' === $u['role'] && 'approved' === $u['status'] && empty( $u['testData'] ) ) {
+			if ( is_array( $u ) && BCP_Access::has_role( $u, 'coach' ) && 'approved' === $u['status'] && empty( $u['testData'] ) ) {
 				$out[] = array(
 					'id'        => $u['id'],
 					'firstName' => $u['firstName'],

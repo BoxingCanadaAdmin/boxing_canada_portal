@@ -747,8 +747,8 @@ class BCP_Coach_Eval {
 		};
 		$rank  = function ( $list ) {
 			usort( $list, function ( $a, $b ) {
-				$sa = ( 'coach' === $a['role'] ? 2 : 0 ) + ( 'approved' === $a['status'] ? 1 : 0 );
-				$sb = ( 'coach' === $b['role'] ? 2 : 0 ) + ( 'approved' === $b['status'] ? 1 : 0 );
+				$sa = ( BCP_Access::has_role( $a, 'coach' ) ? 2 : 0 ) + ( 'approved' === $a['status'] ? 1 : 0 );
+				$sb = ( BCP_Access::has_role( $b, 'coach' ) ? 2 : 0 ) + ( 'approved' === $b['status'] ? 1 : 0 );
 				return $sb - $sa;
 			} );
 			return $list ? $list[0] : null;
