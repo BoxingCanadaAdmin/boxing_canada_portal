@@ -25,6 +25,7 @@ class BCP_REST {
 		$r( '/lock', 'POST', 'lock' );
 		$r( '/login', 'POST', 'login' );
 		$r( '/logout', 'POST', 'logout' );
+		$r( '/me/role', 'POST', 'switch_role' );
 		$r( '/register', 'POST', 'register' );
 		$r( '/activate/check', 'POST', 'activate_check' );
 		$r( '/activate', 'POST', 'activate' );
@@ -289,6 +290,25 @@ class BCP_REST {
 		return array( 'ok' => true );
 	}
 
+	/** A member with several roles (e.g. boxer and coach) chooses which one to use the portal as. */
+	public static function switch_role( WP_REST_Request $req ) {
+		$wp  = get_current_user_id();
+		$doc = $wp ? BCP_Accounts::portal_user_for_wp( $wp ) : null;
+		if ( ! $doc || 'approved' !== ( isset( $doc['status'] ) ? $doc['status'] : '' ) ) {
+			return self::err( 'bcp_signin', 'Sign in first.', 401 );
+		}
+		$role = sanitize_key( (string) $req->get_param( 'role' ) );
+		if ( ! in_array( $role, BCP_Access::roles_of( $doc ), true ) ) {
+			return self::err( 'bcp_role', 'You don’t hold that role. Ask your PTSO or Boxing Canada to add it to your account.', 403 );
+		}
+		if ( $role === $doc['role'] ) {
+			delete_user_meta( $wp, 'bcp_active_role' );
+		} else {
+			update_user_meta( $wp, 'bcp_active_role', $role );
+		}
+		return array( 'ok' => true, 'role' => $role );
+	}
+
 	/* ------------------------------------------------------------------ Registration */
 
 	public static function register( WP_REST_Request $req ) {
@@ -319,7 +339,7 @@ class BCP_REST {
 		if ( ! empty( $p['coachId'] ) ) {
 			$all   = BCP_Store::all( 's_users' );
 			$sid   = BCP_Store::safe_id( $p['coachId'] );
-			$coach = isset( $all[ $sid ] ) && 'coach' === $all[ $sid ]['role'] ? $all[ $sid ] : null;
+			$coach = isset( $all[ $sid ] ) && BCP_Access::has_role( $all[ $sid ], 'coach' ) ? $all[ $sid ] : null;
 		}
 		$id  = 'u-' . strtolower( wp_generate_password( 8, false ) );
 		$doc = array(
@@ -444,7 +464,7 @@ class BCP_REST {
 		if ( ! $mid || ! $email || self::too_many_attempts( 'guardian' . $mid ) ) {
 			return array( 'ok' => true, 'message' => $msg );
 		}
-		$b = BCP_Store::find( 's_users', function ( $u ) use ( $mid ) { return 'boxer' === $u['role'] && strtoupper( (string) $u['membershipId'] ) === $mid; } );
+		$b = BCP_Store::find( 's_users', function ( $u ) use ( $mid ) { return BCP_Access::has_role( $u, 'boxer' ) && strtoupper( (string) $u['membershipId'] ) === $mid; } );
 		if ( $b && strtolower( self::guardian_email( $b ) ) === $email ) {
 			$code = self::issue_guardian_code( $b );
 			$link = self::portal_url() . '#guardian-' . $code;

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.3
+Stable tag: 0.5.4
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.4 =
+* Members can hold more than one role, for example a Senior boxer who is also a coach. The Trackie import gives each member every role their memberships carry: Coach gives coach, Official gives official, and Senior, Youth, Junior, Masters, Non-Competitive Sparring or Recreational give boxer. Their main role is coach, then official, then boxer. Re-importing adds roles and never removes them.
+* A member with several roles switches between them at the top of the portal (for example Coach | Boxer). Each view has that role's pages and permissions.
+* Such members appear wherever their roles count: in their coach's My Boxers and club lists as a boxer, and in coach pickers as a coach. Their membership card shows eligibility to compete.
+* Administrators set extra roles under Edit account › Also holds. Members can't change their own roles.
 
 = 0.5.3 =
 * Membership by Type now counts each membership separately. Trackie lists all of a person's memberships in one field (for example "Senior  Coach" or "Non-Competitive Sparring  Recreational"). These are now split, so each is counted under Senior, Coach, Non-Competitive Sparring and so on, instead of appearing as extra combined categories. The panel shows how many members hold more than one type.

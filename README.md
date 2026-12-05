@@ -35,6 +35,7 @@ tests/setup-wordpress.sh
 php -S localhost:8080 -t tests/.wordpress/site tests/router.php    # leave running
 python3 tests/api_test.py    # access rules for Square intake, shared evaluations and files
 python3 tests/ui_test.py     # needs Playwright: walks the evaluation flow as admin, evaluator and coach
+python3 tests/multi_role_test.py  # members with several roles: switching, coach lists, who may change roles
 python3 tests/cards_test.py  # membership cards: issuing, who sees what, app keys, replacing, scan log, rate limit
 python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera scanning, printing
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures

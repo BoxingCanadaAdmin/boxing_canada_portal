@@ -21,10 +21,10 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles' );
 
 	/** Fields of a member visible to other members. */
-	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', '_o' );
+	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
 
 	/* ------------------------------------------------------------------
 	 * Who is asking
@@ -36,6 +36,33 @@ class BCP_Access {
 	 * The access context for this request.
 	 * Roles: public, guardian, boxer, coach, official, medical, ptso, nsoadmin.
 	 */
+	/** Roles a member can hold together (a Senior boxer who is also a coach); u.roles lists them all. */
+	const MULTI_ROLES = array( 'boxer', 'coach', 'official' );
+
+	/** Every role the member holds: their main role plus any in u.roles. */
+	public static function roles_of( $u ) {
+		if ( ! is_array( $u ) || empty( $u['role'] ) ) {
+			return array();
+		}
+		$r = array( $u['role'] );
+		foreach ( (array) ( isset( $u['roles'] ) ? $u['roles'] : array() ) as $x ) {
+			if ( in_array( $x, self::MULTI_ROLES, true ) ) {
+				$r[] = $x;
+			}
+		}
+		return array_values( array_unique( $r ) );
+	}
+
+	public static function has_role( $u, $role ) {
+		return in_array( $role, self::roles_of( $u ), true );
+	}
+
+	/** The role a member with several roles has chosen to use the portal as (their main role otherwise). */
+	public static function active_role( $doc, $wp_user_id ) {
+		$want = $wp_user_id ? (string) get_user_meta( $wp_user_id, 'bcp_active_role', true ) : '';
+		return ( $want && in_array( $want, self::roles_of( $doc ), true ) ) ? $want : $doc['role'];
+	}
+
 	public static function context( $guardian_code = '' ) {
 		if ( null !== self::$ctx ) {
 			return self::$ctx;
@@ -57,7 +84,7 @@ class BCP_Access {
 		);
 		$doc = BCP_Accounts::portal_user_for_wp( $c['wp'] );
 		if ( $doc && 'approved' === ( isset( $doc['status'] ) ? $doc['status'] : '' ) ) {
-			$c['role']     = $doc['role'];
+			$c['role']     = self::active_role( $doc, $c['wp'] );
 			$c['id']       = $doc['id'];
 			$c['doc']      = $doc;
 			$c['province'] = isset( $doc['province'] ) ? $doc['province'] : null;
@@ -65,14 +92,14 @@ class BCP_Access {
 				if ( ! is_array( $u ) ) {
 					continue;
 				}
-				if ( 'boxer' === $u['role'] && in_array( $doc['id'], (array) ( isset( $u['selectedCoachIds'] ) ? $u['selectedCoachIds'] : array() ), true ) ) {
+				if ( self::has_role( $u, 'boxer' ) && in_array( $doc['id'], (array) ( isset( $u['selectedCoachIds'] ) ? $u['selectedCoachIds'] : array() ), true ) ) {
 					$c['coached'][] = $u['id'];
 				}
 			}
-			if ( ! empty( $doc['clubManagerOf'] ) && in_array( $doc['role'], array( 'coach', 'official' ), true ) ) {
+			if ( ! empty( $doc['clubManagerOf'] ) && ( self::has_role( $doc, 'coach' ) || self::has_role( $doc, 'official' ) ) ) {
 				$c['club'] = $doc['clubManagerOf'];
 				foreach ( BCP_Store::all( 's_users' ) as $u ) {
-					if ( is_array( $u ) && 'boxer' === $u['role'] && isset( $u['club'] ) && $u['club'] === $c['club'] ) {
+					if ( is_array( $u ) && self::has_role( $u, 'boxer' ) && isset( $u['club'] ) && $u['club'] === $c['club'] ) {
 						$c['clubBoxers'][] = $u['id'];
 					}
 				}
@@ -183,14 +210,14 @@ class BCP_Access {
 			$p['nationalTeam'] = self::pick( $u['nationalTeam'], array( 'level' ) );
 		}
 		// Coaches' NCCP level is shown to boxers choosing a coach.
-		if ( 'coach' === $u['role'] && isset( $u['trackie'] ) && is_array( $u['trackie'] ) ) {
+		if ( self::has_role( $u, 'coach' ) && isset( $u['trackie'] ) && is_array( $u['trackie'] ) ) {
 			$p['trackie'] = self::pick( $u['trackie'], array( 'COACH LEVEL', 'CLUB NAME' ) );
 		}
 		if ( isset( $u['trackieCoachLevel'] ) ) {
 			$p['trackieCoachLevel'] = $u['trackieCoachLevel'];
 		}
 		// Coaches, officials and medical staff see boxers' dates of birth (age categories); other boxers don't.
-		if ( 'boxer' === $u['role'] && in_array( $c['role'], array( 'coach', 'official', 'medical' ), true ) && isset( $u['dob'] ) ) {
+		if ( self::has_role( $u, 'boxer' ) && in_array( $c['role'], array( 'coach', 'official', 'medical' ), true ) && isset( $u['dob'] ) ) {
 			$p['dob'] = $u['dob'];
 		}
 		$p['selectedCoachIds'] = in_array( $c['role'], array( 'coach', 'official', 'medical' ), true ) && isset( $u['selectedCoachIds'] ) ? $u['selectedCoachIds'] : array();
@@ -238,7 +265,7 @@ class BCP_Access {
 					return $d;
 				}
 				if ( 'guardian' === $role ) {
-					return $d['id'] === $c['child'] ? $d : ( 'coach' === $d['role'] ? self::profile( $d, $c ) : null );
+					return $d['id'] === $c['child'] ? $d : ( self::has_role( $d, 'coach' ) ? self::profile( $d, $c ) : null );
 				}
 				if ( 'public' === $role ) {
 					return null;
@@ -401,7 +428,7 @@ class BCP_Access {
 				}
 				if ( $c['club'] ) {
 					foreach ( BCP_Store::all( 's_users' ) as $u ) {
-						if ( 'coach' === $u['role'] && isset( $u['club'] ) && $u['club'] === $c['club'] && isset( $u['nccp'] ) && (string) $u['nccp'] === $no ) {
+						if ( self::has_role( $u, 'coach' ) && isset( $u['club'] ) && $u['club'] === $c['club'] && isset( $u['nccp'] ) && (string) $u['nccp'] === $no ) {
 							return $d;
 						}
 					}
@@ -904,7 +931,7 @@ class BCP_Access {
 
 		// A coach accepting or ending their own coaching relationship, or a club manager for their club's boxers.
 		$club_ok = $c['club'] && isset( $old['club'] ) && $old['club'] === $c['club'];
-		if ( 'boxer' === $old['role'] && ( $club_ok || ( $coach_diff && array( $me ) === array_values( array_unique( $coach_diff ) ) ) || ( ! $coach_diff && in_array( $old['id'], $c['coached'], true ) ) ) ) {
+		if ( self::has_role( $old, 'boxer' ) && ( $club_ok || ( $coach_diff && array( $me ) === array_values( array_unique( $coach_diff ) ) ) || ( ! $coach_diff && in_array( $old['id'], $c['coached'], true ) ) ) ) {
 			$out = $keep_all_but( array( 'selectedCoachIds', 'coachLog' ) );
 			$out = self::maybe_allow_open( $old, $new, $out, $c );
 			return array( 'ok', $out, '' );
