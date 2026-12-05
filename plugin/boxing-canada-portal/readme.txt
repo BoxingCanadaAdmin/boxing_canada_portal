@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.2
+Stable tag: 0.5.3
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.3 =
+* Membership by Type now counts each membership separately. Trackie lists all of a person's memberships in one field (for example "Senior  Coach" or "Non-Competitive Sparring  Recreational"). These are now split, so each is counted under Senior, Coach, Non-Competitive Sparring and so on, instead of appearing as extra combined categories. The panel shows how many members hold more than one type.
+* Membership cards and the card API show combined memberships as "Senior + Coach", and the API also lists them separately (membershipTypes).
 
 = 0.5.2 =
 * Email safety switch (Settings › Email): Hold all emails (the default), Send to test addresses instead, or Live. Hold and Test can cover every email this website sends, including WordPress and other plugins. Held and redirected emails are kept in a new Email log.

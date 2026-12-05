@@ -1499,23 +1499,51 @@ function AthleteDirectory({ onOpen, title = 'Athlete Record Books' }) {
         })));
 }
 /* ---------- Membership by type, nationally and by province ---------- */
-const MEMBERSHIP_TYPE_ORDER = ['Senior', 'Youth', 'Junior B', 'Junior C', 'Masters', 'Non-Competitive Sparring', 'Recreational', 'Coach', 'Official', 'Lifetime'];
+const MEMBERSHIP_TYPE_ORDER = ['Senior', 'Youth', 'Junior A', 'Junior B', 'Junior C', 'Masters', 'Non-Competitive Sparring', 'Recreational', 'Coach', 'Official', 'Lifetime'];
 const MEMBERSHIP_COLORS = ['#C8102E', '#1D4E89', '#2E86AB', '#5FA8D3', '#7C3AED', '#B7791F', '#64748B', '#1C7548', '#0E7490', '#8A6D1F', '#9D174D', '#475569'];
 const ROLE_TYPE_FALLBACK = { boxer: 'Athlete (type not recorded)', coach: 'Coach', official: 'Official', medical: 'Medical Official', ptso: 'PTSO Administrator', nsoadmin: 'NSO Administrator' };
-const membershipTypeOf = u => trackieOf(u)['MEMBERSHIP TYPE'] || ROLE_TYPE_FALLBACK[u.role] || 'Other';
+/* Trackie puts every membership a person bought in one field, e.g. "Senior  Coach" or
+   "Non-Competitive Sparring  Recreational". Split it into the separate membership types, so each is
+   counted under its own type. Known types are recognised wherever they appear (any order, any
+   separator, any capitals); anything else is kept as its own type. */
+const MEMBERSHIP_TYPE_PATTERNS = [
+    ['Non-Competitive Sparring', /non[\s-]*competitive(?:[\s-]*sparring)?/i], ['Junior A', /junior[\s-]*a\b/i], ['Junior B', /junior[\s-]*b\b/i], ['Junior C', /junior[\s-]*c\b/i],
+    ['Recreational', /recreational/i], ['Masters', /masters?\b/i], ['Lifetime', /lifetime/i], ['Senior', /senior/i], ['Youth', /youth/i], ['Coach', /coach(?:es)?\b/i], ['Official', /officials?\b/i]
+];
+function splitMembershipTypes(raw) {
+    const out = [];
+    String(raw || '').split(/\s{2,}|[,;|\n\r\/]+|\s+[+&]\s+|\s+and\s+/i).forEach(piece => {
+        let rest = piece.trim();
+        if (!rest)
+            return;
+        MEMBERSHIP_TYPE_PATTERNS.forEach(([name, re]) => { const g = new RegExp(re.source, 'gi'); if (g.test(rest)) {
+            out.push(name);
+            rest = rest.replace(new RegExp(re.source, 'gi'), ' ');
+        } });
+        rest = rest.replace(/\s+/g, ' ').replace(/^[\s\-–:()]+|[\s\-–:()]+$/g, '').trim();
+        if (rest && /[a-z]/i.test(rest))
+            out.push(rest);
+    });
+    return [...new Set(out)];
+}
+const membershipTypesOf = u => { const t = splitMembershipTypes(trackieOf(u)['MEMBERSHIP TYPE']); return t.length ? t : [ROLE_TYPE_FALLBACK[u.role] || 'Other']; };
+const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
 function MembershipBreakdown() {
     const { data } = useApp();
     const [includeInvited, setIncludeInvited] = useState(true);
     const [staffToo, setStaffToo] = useState(false);
     const members = data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)));
-    const typeSet = new Set(members.map(membershipTypeOf));
+    const typeSet = new Set(members.flatMap(membershipTypesOf));
     const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
     const color = t => MEMBERSHIP_COLORS[types.indexOf(t) % MEMBERSHIP_COLORS.length];
-    const count = (list, t) => list.filter(u => membershipTypeOf(u) === t).length;
+    // a member with two memberships (e.g. Senior and Coach) counts once under each
+    const count = (list, t) => list.filter(u => membershipTypesOf(u).includes(t)).length;
+    const multi = members.filter(u => membershipTypesOf(u).length > 1);
+    const held = members.reduce((n, u) => n + membershipTypesOf(u).length, 0);
     const national = types.map(t => [t, count(members, t)]);
     const natMax = Math.max(1, ...national.map(x => x[1]));
     const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]).filter(r => r[1] > 0) }; }).sort((a, b) => b.list.length - a.list.length);
-    const Bars = ({ rows, max, total }) => React.createElement("ul", { className: "space-y-1" }, rows.map(([t, n]) => React.createElement("li", { key: t, className: "grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm" },
+    const Bars = ({ rows, max, total }) => React.createElement("ul", { className: "space-y-1" }, rows.map(([t, n]) => React.createElement("li", { key: t, className: "grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm" },
         React.createElement("span", { className: "truncate", title: t }, t),
         React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
             React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })),
@@ -1525,7 +1553,7 @@ function MembershipBreakdown() {
                 " ",
                 Math.round(n / total * 100),
                 "%") : null))));
-    return React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
+    return React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
             React.createElement("label", { className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
                 "Include members who haven\u2019t activated their portal account"),
@@ -1539,7 +1567,16 @@ function MembershipBreakdown() {
                     React.createElement("span", { className: "font-display text-3xl font-extrabold tabular-nums" },
                         members.length,
                         React.createElement("span", { className: "ml-1 text-sm font-semibold text-muted" }, "members"))),
-                React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of members by type" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, members.length) * 100}%`, background: color(t) } }))),
+                React.createElement("p", { className: "mb-2 text-xs text-muted" },
+                    React.createElement("b", { className: "tabular-nums" }, held.toLocaleString()),
+                    " memberships held",
+                    multi.length ? React.createElement(React.Fragment, null,
+                        " \u00B7 ",
+                        React.createElement("b", { className: "tabular-nums" }, multi.length.toLocaleString()),
+                        " member",
+                        multi.length === 1 ? ' holds' : 's hold',
+                        " more than one type, counted under each. Percentages are of members.") : '.'),
+                React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of memberships by type" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, held) * 100}%`, background: color(t) } }))),
                 React.createElement(Bars, { rows: national, max: natMax, total: members.length })),
             React.createElement("div", null,
                 React.createElement("h4", { className: "mb-2 font-display text-lg font-bold" }, "By province and territory"),
@@ -1551,7 +1588,7 @@ function MembershipBreakdown() {
                             " ",
                             React.createElement("span", { className: "text-xs text-muted" }, "members"))),
                     list.length ? React.createElement(React.Fragment, null,
-                        React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / list.length * 100}%`, background: color(t) } }))),
+                        React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) } }))),
                         React.createElement(Bars, { rows: rows, max: Math.max(...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))));
 }
 /* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
