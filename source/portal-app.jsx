@@ -3434,6 +3434,29 @@ const EVAL_STATUS = {
   cancelled: { tone: 'neutral', label: 'Cancelled' }
 };
 const EVAL_OPEN = ['paid', 'assigned', 'not_ready', 'in_progress'];
+// a request no evaluator has been given yet can be removed by Boxing Canada
+const evalRemovable = r => ['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId;
+function RemoveEvalModal({ req, onClose }) {
+  const { data, update, notify } = useApp();
+  const c = getUser(data, req.requesterId) || {};
+  const [reopen, setReopen] = useState(false);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    if (WP) { try { await wpApi('evals/remove', { requestId: req.id, reopenOrder: reopen }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(reopen ? 'Request removed. The Square order is back on the list to match.' : 'Evaluation request removed.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
+    update(d => { d.evalRequests = d.evalRequests.filter(x => x.id !== req.id); const i = (d.evalIntake || []).find(x => x.id === req.intakeId); if (i) { i.requestId = null; i.status = reopen ? 'review' : 'ignored'; } });
+    notify(reopen ? 'Request removed. The Square order is back on the list to match.' : 'Evaluation request removed.'); onClose();
+  };
+  return <Modal size="md" title="Remove Evaluation Request" subtitle={`${fullName(c)}, ${levelName(data, req.programId, req.levelId)}`} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={go}>{busy ? 'Removing…' : 'Remove request'}</Btn></>}>
+    <div className="space-y-3 text-sm">
+      {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+      <p>This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.</p>
+      {req.payment && <Banner tone="warn">Removing it doesn’t refund the Square order{req.payment.transactionId ? ` (${req.payment.transactionId})` : ''}. To turn the coach down and refund them, use Assign evaluator, then Decline.</Banner>}
+      {req.intakeId && <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reopen} onChange={e => setReopen(e.target.checked)} /><span>Put the Square order back under “Square orders that need a person” so it can be matched to the right member</span></label>}
+    </div>
+  </Modal>;
+}
 const TASK_STATUS = { pending: { tone: 'neutral', label: 'Not submitted' }, submitted: { tone: 'warn', label: 'Submitted for review' }, needs_work: { tone: 'bad', label: 'Needs more work' }, complete: { tone: 'ok', label: '✓ Complete' } };
 const taskState = t => (t.review && t.review.status === 'complete') ? 'complete' : (t.review && t.review.status === 'needs_work' && !(t.submittedAt && t.review.at && t.submittedAt > t.review.at)) ? 'needs_work' : t.submittedAt ? 'submitted' : 'pending';
 const progFor = (d, u) => (d.programs || []).find(p => p.kind === (hasRole(u, 'official') ? 'official' : 'coach'));
@@ -4433,7 +4456,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
 }
 
 /* A one-line summary of an evaluation, for lists. */
-function EvalRow({ r, onOpen, who }) {
+function EvalRow({ r, onOpen, who, onRemove }) {
   const { data } = useApp();
   const c = getUser(data, r.requesterId) || {}; const lv = levelOf(data, r.programId, r.levelId); const st = EVAL_STATUS[r.status] || EVAL_STATUS.paid;
   const tasks = r.tasks || []; const toReview = tasks.filter(t => taskState(t) === 'submitted').length;
@@ -4444,7 +4467,7 @@ function EvalRow({ r, onOpen, who }) {
     <Td className="tabular-nums text-xs">{tasks.length ? `${tasks.filter(t => taskState(t) === 'complete').length} / ${tasks.length}` : '—'}</Td>
     {who === 'admin' && <Td>{r.assignedEvaluatorId ? nameOf(data, r.assignedEvaluatorId) : '—'}</Td>}
     <Td className="whitespace-nowrap text-xs">{fmtDate(r.createdAt.slice(0, 10))}</Td>
-    <Td className="text-right"><Btn size="xs" variant={who === 'coach' && r.status === 'in_progress' ? 'primary' : 'secondary'}>Open</Btn></Td>
+    <Td className="whitespace-nowrap text-right">{onRemove && evalRemovable(r) && <Btn size="xs" variant="ghost" onClick={e => { e.stopPropagation(); onRemove(r); }}>Remove</Btn>}<Btn size="xs" variant={who === 'coach' && r.status === 'in_progress' ? 'primary' : 'secondary'}>Open</Btn></Td>
   </tr>;
 }
 
@@ -4944,6 +4967,7 @@ function EvalStats({ reqs }) {
 function EvalAdminView({ kind = 'coach' }) {
   const { data, update, notify, viewer, nav } = useApp();
   const [review, setReview] = useState(null);
+  const [removeReq, setRemoveReq] = useState(null);
   const [stat, setStat] = useState('');
   const [lvf, setLvf] = useState('');
   const [profile, setProfile] = useState(null);
@@ -4967,14 +4991,14 @@ function EvalAdminView({ kind = 'coach' }) {
     {kind === 'coach' && !ro && <IntakeSection />}
     <Section logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
       <Table head={['Member', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
-        {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
+        {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <><Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn><Btn size="sm" variant="ghost" onClick={() => setRemoveReq(r)}>Remove</Btn></>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
       </Table>
     </Section>
     {!ro && locker.length > 0 && <Section title="Certified: enter in The Locker" sub="Evaluations certified in the portal that aren’t marked as entered in The Locker yet. Create the evaluation event in The Locker, then mark it here." actions={<Badge tone="warn">{locker.length}</Badge>}>
       <Table head={['Coach', 'NCCP #', 'Level', 'Certified', 'Evaluator', '']}>{locker.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id}><Td className="font-semibold">{fullName(c)}</Td><Td>{reqNccp(data, r)}</Td><Td>{levelName(data, r.programId, r.levelId)}</Td><Td>{fmtDate(r.outcome.date)}</Td><Td>{nameOf(data, r.outcome.by)}</Td><Td className="text-right"><Btn size="xs" variant="primary" onClick={() => { update(d => { const x = d.evalRequests.find(y => y.id === r.id); x.lockerEntry = { by: viewer.id, at: nowIso() }; x.history = [...(x.history || []), { id: uid('h'), at: nowIso(), by: viewer.id, text: 'Evaluation entered in The Locker' }]; }); notify(`${fullName(c)}: marked as entered in The Locker.`); }}>Entered in The Locker</Btn></Td></tr>; })}</Table>
     </Section>}
     <Section title={`All ${who} evaluations`} actions={<div className="flex flex-wrap gap-2">{kind === 'coach' && <select className="field w-auto" value={lvf} onChange={e => setLvf(e.target.value)} aria-label="Level"><option value="">All levels</option>{(progs[0] || { levels: [] }).levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select>}<select className="field w-auto" value={stat} onChange={e => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(EVAL_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>}>
-      <Table head={['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" />)}</Table>
+      <Table head={['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" onRemove={ro ? null : setRemoveReq} />)}</Table>
     </Section>
     <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Members who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
       <div className="grid gap-4">{progs.map(p => { const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName)); return <div key={p.id}>
@@ -4994,6 +5018,7 @@ function EvalAdminView({ kind = 'coach' }) {
       <div className="space-y-4">{progs.map(p => ro ? <ProgramReadOnly key={p.id} prog={p} /> : <ProgramEditor key={p.id} prog={p} />)}</div>
     </Section>
     {review && <AssignModal req={review} onClose={() => setReview(null)} />}
+    {removeReq && <RemoveEvalModal req={removeReq} onClose={() => setRemoveReq(null)} />}
     {profile && <MembershipProfileModal userId={profile} onClose={() => setProfile(null)} />}
     {addFor && <AddEvaluatorModal prog={addFor} onAdd={u => toggleEval(u, addFor.id, true)} onClose={() => setAddFor(null)} />}
   </div>;

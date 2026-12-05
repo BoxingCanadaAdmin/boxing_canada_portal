@@ -5122,6 +5122,52 @@ const EVAL_STATUS = {
     cancelled: { tone: 'neutral', label: 'Cancelled' }
 };
 const EVAL_OPEN = ['paid', 'assigned', 'not_ready', 'in_progress'];
+// a request no evaluator has been given yet can be removed by Boxing Canada
+const evalRemovable = r => ['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId;
+function RemoveEvalModal({ req, onClose }) {
+    const { data, update, notify } = useApp();
+    const c = getUser(data, req.requesterId) || {};
+    const [reopen, setReopen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    const go = async () => {
+        setBusy(true);
+        setErr('');
+        if (WP) {
+            try {
+                await wpApi('evals/remove', { requestId: req.id, reopenOrder: reopen });
+                if (WP_LISTENERS.resync)
+                    WP_LISTENERS.resync();
+                notify(reopen ? 'Request removed. The Square order is back on the list to match.' : 'Evaluation request removed.');
+                onClose();
+            }
+            catch (e) {
+                setErr(e.message);
+            }
+            setBusy(false);
+            return;
+        }
+        update(d => { d.evalRequests = d.evalRequests.filter(x => x.id !== req.id); const i = (d.evalIntake || []).find(x => x.id === req.intakeId); if (i) {
+            i.requestId = null;
+            i.status = reopen ? 'review' : 'ignored';
+        } });
+        notify(reopen ? 'Request removed. The Square order is back on the list to match.' : 'Evaluation request removed.');
+        onClose();
+    };
+    return React.createElement(Modal, { size: "md", title: "Remove Evaluation Request", subtitle: `${fullName(c)}, ${levelName(data, req.programId, req.levelId)}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "danger", disabled: busy, onClick: go }, busy ? 'Removing…' : 'Remove request')) },
+        React.createElement("div", { className: "space-y-3 text-sm" },
+            err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
+            React.createElement("p", null, "This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn\u2019t notified."),
+            req.payment && React.createElement(Banner, { tone: "warn" },
+                "Removing it doesn\u2019t refund the Square order",
+                req.payment.transactionId ? ` (${req.payment.transactionId})` : '',
+                ". To turn the coach down and refund them, use Assign evaluator, then Decline."),
+            req.intakeId && React.createElement("label", { className: "flex items-start gap-2" },
+                React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: reopen, onChange: e => setReopen(e.target.checked) }),
+                React.createElement("span", null, "Put the Square order back under \u201CSquare orders that need a person\u201D so it can be matched to the right member"))));
+}
 const TASK_STATUS = { pending: { tone: 'neutral', label: 'Not submitted' }, submitted: { tone: 'warn', label: 'Submitted for review' }, needs_work: { tone: 'bad', label: 'Needs more work' }, complete: { tone: 'ok', label: '✓ Complete' } };
 const taskState = t => (t.review && t.review.status === 'complete') ? 'complete' : (t.review && t.review.status === 'needs_work' && !(t.submittedAt && t.review.at && t.submittedAt > t.review.at)) ? 'needs_work' : t.submittedAt ? 'submitted' : 'pending';
 const progFor = (d, u) => (d.programs || []).find(p => p.kind === (hasRole(u, 'official') ? 'official' : 'coach'));
@@ -6854,7 +6900,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
         assign && React.createElement(AssignModal, { req: req, onClose: () => setAssign(false) }));
 }
 /* A one-line summary of an evaluation, for lists. */
-function EvalRow({ r, onOpen, who }) {
+function EvalRow({ r, onOpen, who, onRemove }) {
     const { data } = useApp();
     const c = getUser(data, r.requesterId) || {};
     const lv = levelOf(data, r.programId, r.levelId);
@@ -6877,7 +6923,8 @@ function EvalRow({ r, onOpen, who }) {
         React.createElement(Td, { className: "tabular-nums text-xs" }, tasks.length ? `${tasks.filter(t => taskState(t) === 'complete').length} / ${tasks.length}` : '—'),
         who === 'admin' && React.createElement(Td, null, r.assignedEvaluatorId ? nameOf(data, r.assignedEvaluatorId) : '—'),
         React.createElement(Td, { className: "whitespace-nowrap text-xs" }, fmtDate(r.createdAt.slice(0, 10))),
-        React.createElement(Td, { className: "text-right" },
+        React.createElement(Td, { className: "whitespace-nowrap text-right" },
+            onRemove && evalRemovable(r) && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: e => { e.stopPropagation(); onRemove(r); } }, "Remove"),
             React.createElement(Btn, { size: "xs", variant: who === 'coach' && r.status === 'in_progress' ? 'primary' : 'secondary' }, "Open")));
 }
 function MyEvaluationsView() {
@@ -7879,6 +7926,7 @@ function EvalStats({ reqs }) {
 function EvalAdminView({ kind = 'coach' }) {
     const { data, update, notify, viewer, nav } = useApp();
     const [review, setReview] = useState(null);
+    const [removeReq, setRemoveReq] = useState(null);
     const [stat, setStat] = useState('');
     const [lvf, setLvf] = useState('');
     const [profile, setProfile] = useState(null);
@@ -7921,7 +7969,9 @@ function EvalAdminView({ kind = 'coach' }) {
                     React.createElement("div", { className: "text-muted" }, r.payment && r.payment.transactionId)),
                 React.createElement(Td, { className: "whitespace-nowrap" }, fmtStamp(r.createdAt)),
                 React.createElement(Td, { className: "text-right" },
-                    ro ? React.createElement(Badge, { tone: "warn" }, "Awaiting Boxing Canada") : React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setReview(r) }, "Assign evaluator"),
+                    ro ? React.createElement(Badge, { tone: "warn" }, "Awaiting Boxing Canada") : React.createElement(React.Fragment, null,
+                        React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setReview(r) }, "Assign evaluator"),
+                        React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setRemoveReq(r) }, "Remove")),
                     !ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return React.createElement("div", { className: "mt-1 text-xs text-muted" }, loc.length ? React.createElement(React.Fragment, null,
                         "Same province: ",
                         React.createElement("span", { className: "font-semibold text-ink" }, loc.map(x => fullName(x.u)).join(', '))) : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`); })())); }))),
@@ -7941,7 +7991,7 @@ function EvalAdminView({ kind = 'coach' }) {
                 React.createElement("select", { className: "field w-auto", value: stat, onChange: e => setStat(e.target.value), "aria-label": "Status" },
                     React.createElement("option", { value: "" }, "All statuses"),
                     Object.entries(EVAL_STATUS).map(([k, s]) => React.createElement("option", { key: k, value: k }, s.label)))) },
-            React.createElement(Table, { head: ['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', ''], isEmpty: !list.length, empty: "No requests." }, list.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "admin" })))),
+            React.createElement(Table, { head: ['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', ''], isEmpty: !list.length, empty: "No requests." }, list.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "admin", onRemove: ro ? null : setRemoveReq })))),
         React.createElement(Section, { title: "Evaluators", sub: ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Members who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.' },
             React.createElement("div", { className: "grid gap-4" }, progs.map(p => {
                 const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName));
@@ -7995,6 +8045,7 @@ function EvalAdminView({ kind = 'coach' }) {
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
             React.createElement("div", { className: "space-y-4" }, progs.map(p => ro ? React.createElement(ProgramReadOnly, { key: p.id, prog: p }) : React.createElement(ProgramEditor, { key: p.id, prog: p })))),
         review && React.createElement(AssignModal, { req: review, onClose: () => setReview(null) }),
+        removeReq && React.createElement(RemoveEvalModal, { req: removeReq, onClose: () => setRemoveReq(null) }),
         profile && React.createElement(MembershipProfileModal, { userId: profile, onClose: () => setProfile(null) }),
         addFor && React.createElement(AddEvaluatorModal, { prog: addFor, onAdd: u => toggleEval(u, addFor.id, true), onClose: () => setAddFor(null) }));
 }
