@@ -1178,7 +1178,8 @@ function splitMembershipTypes(raw) {
     if (!rest) return;
     MEMBERSHIP_TYPE_PATTERNS.forEach(([name, re]) => { const g = new RegExp(re.source, 'gi'); if (g.test(rest)) { out.push(name); rest = rest.replace(new RegExp(re.source, 'gi'), ' '); } });
     rest = rest.replace(/\s+/g, ' ').replace(/^[\s\-–:()]+|[\s\-–:()]+$/g, '').trim();
-    if (rest && /[a-z]/i.test(rest)) out.push(rest);
+    // what's left after a known type ("Lifetime member" → "member") is not a type of its own
+    if (rest && /[a-z]/i.test(rest) && !/^(members?|membership|type|and|&)(\s+(members?|membership|type))*$/i.test(rest)) out.push(rest);
   });
   return [...new Set(out)];
 }

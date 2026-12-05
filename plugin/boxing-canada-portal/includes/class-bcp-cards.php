@@ -234,7 +234,7 @@ class BCP_Cards {
 				}
 			}
 			$rest = trim( preg_replace( '/^[\s\-–:()]+|[\s\-–:()]+$/u', '', preg_replace( '/\s+/', ' ', $rest ) ) );
-			if ( '' !== $rest && preg_match( '/[a-z]/i', $rest ) ) {
+			if ( '' !== $rest && preg_match( '/[a-z]/i', $rest ) && ! preg_match( '/^(members?|membership|type|and|&)(\s+(members?|membership|type))*$/i', $rest ) ) {
 				$out[] = $rest;
 			}
 		}
