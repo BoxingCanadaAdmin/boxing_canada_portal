@@ -1558,17 +1558,18 @@ function MembershipBreakdown() {
     const held = members.reduce((n, u) => n + membershipTypesOf(u).length, 0);
     const national = types.map(t => [t, count(members, t)]);
     const natMax = Math.max(1, ...national.map(x => x[1]));
-    const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]).filter(r => r[1] > 0) }; }).sort((a, b) => b.list.length - a.list.length);
-    const Bars = ({ rows, max, total }) => React.createElement("ul", { className: "space-y-1" }, rows.map(([t, n]) => React.createElement("li", { key: t, className: "grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm" },
+    // Every province lists the same types in the same order (a blank line where it has none), so they compare at a glance.
+    const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
+    const Bars = ({ rows, max, total }) => React.createElement("ul", { className: "space-y-1" }, rows.map(([t, n]) => React.createElement("li", { key: t, className: cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted'), "aria-label": n ? undefined : `${t}: none` },
         React.createElement("span", { className: "truncate", title: t }, t),
-        React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
-            React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })),
-        React.createElement("span", { className: "text-right tabular-nums" },
+        n ? React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
+            React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })) : React.createElement("span", { "aria-hidden": "true" }),
+        React.createElement("span", { className: "text-right tabular-nums" }, n ? React.createElement(React.Fragment, null,
             React.createElement("b", null, n),
             total ? React.createElement("span", { className: "text-xs text-muted" },
                 " ",
                 Math.round(n / total * 100),
-                "%") : null))));
+                "%") : null) : null))));
     return React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
             React.createElement("label", { className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
@@ -1605,7 +1606,7 @@ function MembershipBreakdown() {
                             React.createElement("span", { className: "text-xs text-muted" }, "members"))),
                     list.length ? React.createElement(React.Fragment, null,
                         React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) } }))),
-                        React.createElement(Bars, { rows: rows, max: Math.max(...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))));
+                        React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))));
 }
 /* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
    administrator. It disappears for all of them as soon as one marks the card mailed. */

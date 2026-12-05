@@ -1206,11 +1206,12 @@ function MembershipBreakdown() {
   const held = members.reduce((n, u) => n + membershipTypesOf(u).length, 0);
   const national = types.map(t => [t, count(members, t)]);
   const natMax = Math.max(1, ...national.map(x => x[1]));
-  const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]).filter(r => r[1] > 0) }; }).sort((a, b) => b.list.length - a.list.length);
-  const Bars = ({ rows, max, total }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm">
+  // Every province lists the same types in the same order (a blank line where it has none), so they compare at a glance.
+  const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
+  const Bars = ({ rows, max, total }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted')} aria-label={n ? undefined : `${t}: none`}>
     <span className="truncate" title={t}>{t}</span>
-    <span className="block h-3.5 overflow-hidden rounded-sm bg-sunk"><span className="block h-full rounded-sm" style={{ width: `${n / max * 100}%`, background: color(t) }} /></span>
-    <span className="text-right tabular-nums"><b>{n}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</span>
+    {n ? <span className="block h-3.5 overflow-hidden rounded-sm bg-sunk"><span className="block h-full rounded-sm" style={{ width: `${n / max * 100}%`, background: color(t) }} /></span> : <span aria-hidden="true" />}
+    <span className="text-right tabular-nums">{n ? <><b>{n}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</> : null}</span>
   </li>)}</ul>;
   return <Section logo title="Membership by Type" sub="Counted from each member’s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label><label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
@@ -1224,7 +1225,7 @@ function MembershipBreakdown() {
         <h4 className="mb-2 font-display text-lg font-bold">By province and territory</h4>
         <div className="grid gap-3 sm:grid-cols-2">{byProv.map(({ c, list, rows }) => <div key={c} className="rounded-md border border-line p-3">
           <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="tabular-nums"><b>{list.length}</b> <span className="text-xs text-muted">members</span></span></div>
-          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
+          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
         </div>)}</div>
       </div>
     </div>
