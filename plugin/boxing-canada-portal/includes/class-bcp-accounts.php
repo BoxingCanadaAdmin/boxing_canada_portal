@@ -41,9 +41,7 @@ class BCP_Accounts {
 		if ( ! $pid ) {
 			return null;
 		}
-		$all = BCP_Store::all( 's_users' );
-		$sid = BCP_Store::safe_id( $pid );
-		return isset( $all[ $sid ] ) ? $all[ $sid ] : null;
+		return BCP_Store::get( 's_users', BCP_Store::safe_id( $pid ) );   // one record, not the whole membership
 	}
 
 	/** Find a member by email address or membership ID. */
@@ -167,9 +165,8 @@ class BCP_Accounts {
 	public static function demo_cards() {
 		$out = array();
 		foreach ( self::DEMO_IDS as $id ) {
-			$all = BCP_Store::all( 's_users' );
-			if ( isset( $all[ $id ] ) && self::wp_user_for( $all[ $id ] ) ) {
-				$u     = $all[ $id ];
+			$u = BCP_Store::get( 's_users', $id );
+			if ( $u && self::wp_user_for( $u ) ) {
 				$out[] = array(
 					'id'           => $u['id'],
 					'firstName'    => $u['firstName'],
@@ -190,21 +187,26 @@ class BCP_Accounts {
 	/** Coaches a new boxer can pick when registering (name, club, province only). */
 	public static function public_coaches() {
 		$out = array();
-		foreach ( BCP_Store::all( 's_users' ) as $u ) {
-			if ( is_array( $u ) && BCP_Access::has_role( $u, 'coach' ) && 'approved' === $u['status'] && empty( $u['testData'] ) ) {
+		// scanned in chunks: the page needs only the coaches' names, not every member in memory
+		BCP_Store::each(
+			's_users',
+			function ( $id, $u ) use ( &$out ) {
+				if ( ! is_array( $u ) || ! BCP_Access::has_role( $u, 'coach' ) || 'approved' !== $u['status'] || ! empty( $u['testData'] ) ) {
+					return;
+				}
 				$out[] = array(
-					'id'        => $u['id'],
-					'firstName' => $u['firstName'],
-					'lastName'  => $u['lastName'],
-					'role'      => 'coach',
-					'status'    => 'approved',
-					'club'      => isset( $u['club'] ) ? $u['club'] : '',
-					'province'  => $u['province'],
-					'email'     => '',
+					'id'           => $u['id'],
+					'firstName'    => $u['firstName'],
+					'lastName'     => $u['lastName'],
+					'role'         => 'coach',
+					'status'       => 'approved',
+					'club'         => isset( $u['club'] ) ? $u['club'] : '',
+					'province'     => $u['province'],
+					'email'        => '',
 					'membershipId' => '',
 				);
 			}
-		}
+		);
 		return $out;
 	}
 }

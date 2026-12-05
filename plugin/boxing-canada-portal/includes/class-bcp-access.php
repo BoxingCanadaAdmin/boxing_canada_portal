@@ -95,27 +95,30 @@ class BCP_Access {
 			$c['id']       = $doc['id'];
 			$c['doc']      = $doc;
 			$c['province'] = isset( $doc['province'] ) ? $doc['province'] : null;
-			foreach ( BCP_Store::all( 's_users' ) as $u ) {
-				if ( ! is_array( $u ) ) {
-					continue;
-				}
-				if ( self::has_role( $u, 'boxer' ) && in_array( $doc['id'], (array) ( isset( $u['selectedCoachIds'] ) ? $u['selectedCoachIds'] : array() ), true ) ) {
-					$c['coached'][] = $u['id'];
-				}
-			}
-			if ( ! empty( $doc['clubManagerOf'] ) && ( self::has_role( $doc, 'coach' ) || self::has_role( $doc, 'official' ) ) ) {
-				$c['club'] = $doc['clubManagerOf'];
-				foreach ( BCP_Store::all( 's_users' ) as $u ) {
-					if ( is_array( $u ) && isset( $u['club'] ) && $u['club'] === $c['club'] ) {
-						if ( self::has_role( $u, 'boxer' ) ) {
+			// One pass over the members (read a few hundred at a time, not all kept in memory): the boxers this
+			// person coaches and, for a club manager, the club's boxers and coaches.
+			$club = ! empty( $doc['clubManagerOf'] ) && ( self::has_role( $doc, 'coach' ) || self::has_role( $doc, 'official' ) ) ? $doc['clubManagerOf'] : null;
+			$c['club'] = $club;
+			BCP_Store::each(
+				's_users',
+				function ( $id, $u ) use ( &$c, $doc, $club ) {
+					if ( ! is_array( $u ) || empty( $u['id'] ) ) {
+						return;
+					}
+					$boxer = self::has_role( $u, 'boxer' );
+					if ( $boxer && ! empty( $u['selectedCoachIds'] ) && in_array( $doc['id'], (array) $u['selectedCoachIds'], true ) ) {
+						$c['coached'][] = $u['id'];
+					}
+					if ( $club && isset( $u['club'] ) && $u['club'] === $club ) {
+						if ( $boxer ) {
 							$c['clubBoxers'][] = $u['id'];
 						}
-						if ( self::has_role( $u, 'coach' ) && ! empty( $u['nccp'] ) ) {
+						if ( ! empty( $u['nccp'] ) && self::has_role( $u, 'coach' ) ) {
 							$c['clubNccp'][ (string) $u['nccp'] ] = true;   // the club's coaches' NCCP numbers, looked up per Locker record
 						}
 					}
 				}
-			}
+			);
 			foreach ( BCP_Store::all( 's_events' ) as $ev ) {
 				$staff = array_merge( array_column( (array) ( isset( $ev['officials'] ) ? $ev['officials'] : array() ), 'userId' ), (array) ( isset( $ev['physicianIds'] ) ? $ev['physicianIds'] : array() ) );
 				if ( in_array( $doc['id'], $staff, true ) ) {
@@ -173,9 +176,16 @@ class BCP_Access {
 	}
 
 	private static function user( $id ) {
-		$all = BCP_Store::all( 's_users' );
+		static $one = array();
 		$sid = BCP_Store::safe_id( $id );
-		return isset( $all[ $sid ] ) ? $all[ $sid ] : null;
+		if ( BCP_Store::cached( 's_users' ) ) {
+			$all = BCP_Store::all( 's_users' );
+			return isset( $all[ $sid ] ) ? $all[ $sid ] : null;
+		}
+		if ( ! array_key_exists( $sid, $one ) ) {   // one record at a time, not the whole membership
+			$one[ $sid ] = BCP_Store::get( 's_users', $sid );
+		}
+		return $one[ $sid ];
 	}
 
 	private static function province_of( $user_id ) {

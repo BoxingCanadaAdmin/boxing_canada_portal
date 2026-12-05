@@ -13,6 +13,7 @@ class BCP_REST {
 
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_raw' ), 10, 4 );
 	}
 
 	public static function routes() {
@@ -50,33 +51,66 @@ class BCP_REST {
 		$since = max( 0, (int) $req->get_param( 'since' ) );
 		$full  = 0 === $since || (string) $req->get_param( 'scope' ) !== $key;
 		// Overlap slightly so a change saved while another request was in progress isn't missed.
-		$rows = BCP_Store::changed_since( $full ? 0 : max( 0, $since - 25 ) );
-		$docs = array();
-		foreach ( $rows as $row ) {
-			if ( (int) $row['deleted'] ) {
-				if ( ! $full ) {
-					$docs[] = array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 0 );
+		$rev = BCP_Store::current_rev();
+		// The answer is written record by record to a temporary stream (on disk once it grows) and sent from
+		// there: building it in memory took over 450 MB for an administrator once the real data was in, and
+		// PHP stopped with a fatal error ("critical error on this website").
+		$out = fopen( 'php://temp/maxmemory:4194304', 'w+' );
+		fwrite( $out, '{"rev":' . (int) $rev . ',"scope":' . wp_json_encode( $key ) . ',"full":' . ( $full ? 'true' : 'false' ) . ',"role":' . wp_json_encode( $c['role'] ) . ',"docs":[' );
+		$first = true;
+		$emit  = function ( $doc ) use ( $out, &$first ) {
+			fwrite( $out, ( $first ? '' : ',' ) . wp_json_encode( $doc ) );
+			$first = false;
+		};
+		BCP_Store::each_changed_since(
+			$full ? 0 : max( 0, $since - 25 ),
+			function ( $row ) use ( $full, $c, $emit ) {
+				if ( (int) $row['deleted'] ) {
+					if ( ! $full ) {
+						$emit( array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 0 ) );
+					}
+					return;
 				}
-				continue;
+				$data = BCP_Access::read( $row['coll'], $row['doc_id'], json_decode( $row['data'], true ), $c );
+				if ( null !== $data ) {
+					$emit( array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 1, 'data' => $data ) );
+				} elseif ( ! $full ) {
+					$emit( array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 0 ) );
+				}
 			}
-			$data = BCP_Access::read( $row['coll'], $row['doc_id'], json_decode( $row['data'], true ), $c );
-			if ( null !== $data ) {
-				$docs[] = array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 1, 'data' => $data );
-			} elseif ( ! $full ) {
-				$docs[] = array( 'c' => $row['coll'], 'id' => $row['doc_id'], 'd' => 0 );
-			}
-		}
-		$res = new WP_REST_Response(
-			array(
-				'rev'   => BCP_Store::current_rev(),
-				'scope' => $key,
-				'full'  => $full,
-				'role'  => $c['role'],
-				'docs'  => $docs,
-			)
 		);
+		fwrite( $out, ']}' );
+		self::$raw = $out;
+		$res = new WP_REST_Response( null );
 		$res->header( 'Cache-Control', 'no-store' );
+		$res->header( 'Content-Type', 'application/json; charset=' . get_option( 'blog_charset' ) );
 		return $res;
+	}
+
+	/** A prepared JSON answer (see sync()) to send as it is, instead of WordPress encoding the response. */
+	private static $raw = null;
+
+	public static function serve_raw( $served, $result, $request, $server ) {
+		if ( $served || null === self::$raw ) {
+			return $served;
+		}
+		$out       = self::$raw;
+		self::$raw = null;
+		rewind( $out );
+		fpassthru( $out );
+		fclose( $out );
+		return true;
+	}
+
+	/** The sync answer as an array (for tests and other PHP code): reads back the prepared JSON. */
+	public static function sync_data( WP_REST_Request $req ) {
+		self::sync( $req );
+		$out       = self::$raw;
+		self::$raw = null;
+		rewind( $out );
+		$json = stream_get_contents( $out );
+		fclose( $out );
+		return json_decode( $json, true );
 	}
 
 	public static function lock() {
