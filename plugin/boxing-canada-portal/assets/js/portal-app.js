@@ -1526,7 +1526,8 @@ function splitMembershipTypes(raw) {
             rest = rest.replace(new RegExp(re.source, 'gi'), ' ');
         } });
         rest = rest.replace(/\s+/g, ' ').replace(/^[\s\-–:()]+|[\s\-–:()]+$/g, '').trim();
-        if (rest && /[a-z]/i.test(rest))
+        // what's left after a known type ("Lifetime member" → "member") is not a type of its own
+        if (rest && /[a-z]/i.test(rest) && !/^(members?|membership|type|and|&)(\s+(members?|membership|type))*$/i.test(rest))
             out.push(rest);
     });
     return [...new Set(out)];
