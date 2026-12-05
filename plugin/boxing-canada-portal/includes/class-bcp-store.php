@@ -82,6 +82,27 @@ class BCP_Store {
 		return $wpdb->get_results( "SELECT coll, doc_id, data, rev, deleted FROM $t WHERE deleted = 0 ORDER BY rev", ARRAY_A );
 	}
 
+	/**
+	 * Call $fn( $row ) for each record changed since $since (all live records when 0), a few hundred
+	 * at a time, so a large portal never has every record in memory at once.
+	 */
+	public static function each_changed_since( $since, $fn, $chunk = 400 ) {
+		global $wpdb;
+		$t    = self::table();
+		$last = 0;
+		do {
+			$rows = $since > 0
+				? $wpdb->get_results( $wpdb->prepare( "SELECT id, coll, doc_id, data, rev, deleted FROM $t WHERE rev > %d AND id > %d ORDER BY id LIMIT %d", $since, $last, $chunk ), ARRAY_A )
+				: $wpdb->get_results( $wpdb->prepare( "SELECT id, coll, doc_id, data, rev, deleted FROM $t WHERE deleted = 0 AND id > %d ORDER BY id LIMIT %d", $last, $chunk ), ARRAY_A );
+			foreach ( $rows as $row ) {
+				$last = (int) $row['id'];
+				$fn( $row );
+			}
+			$n = count( $rows );
+			unset( $rows );
+		} while ( $n === $chunk );
+	}
+
 	public static function get( $coll, $doc_id ) {
 		global $wpdb;
 		$t   = self::table();
@@ -91,18 +112,80 @@ class BCP_Store {
 
 	/** All live documents in a collection, keyed by id (cached for the request). */
 	public static function all( $coll ) {
-		global $wpdb;
 		if ( isset( self::$cache[ $coll ] ) ) {
 			return self::$cache[ $coll ];
 		}
-		$t    = self::table();
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT doc_id, data FROM $t WHERE coll = %s AND deleted = 0", $coll ), ARRAY_A );
-		$out  = array();
-		foreach ( $rows as $r ) {
-			$out[ $r['doc_id'] ] = json_decode( $r['data'], true );
-		}
+		$out = array();
+		self::each(
+			$coll,
+			function ( $id, $doc ) use ( &$out ) {
+				$out[ $id ] = self::intern( $doc );
+			}
+		);
 		self::$cache[ $coll ] = $out;
 		return $out;
+	}
+
+	/** True when all( $coll ) is already in memory (so reading it costs nothing more). */
+	public static function cached( $coll ) {
+		return isset( self::$cache[ $coll ] );
+	}
+
+	/**
+	 * Call $fn( $doc_id, $doc ) for every live record in a collection, a few hundred at a time, without keeping
+	 * them: for scans that need only a few fields of each member.
+	 */
+	public static function each( $coll, $fn, $chunk = 500 ) {
+		global $wpdb;
+		if ( isset( self::$cache[ $coll ] ) ) {
+			foreach ( self::$cache[ $coll ] as $id => $doc ) {
+				$fn( $id, $doc );
+			}
+			return;
+		}
+		$t    = self::table();
+		$last = 0;
+		do {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, doc_id, data FROM $t WHERE coll = %s AND deleted = 0 AND id > %d ORDER BY id LIMIT %d", $coll, $last, $chunk ), ARRAY_A );
+			foreach ( $rows as $r ) {
+				$last = (int) $r['id'];
+				$fn( $r['doc_id'], json_decode( $r['data'], true ) );
+			}
+			$n = count( $rows );
+			unset( $rows );
+		} while ( $n === $chunk );
+	}
+
+	/**
+	 * Share identical keys and short values between records in memory. Every member's Trackie record has the
+	 * same hundred or so field names and many repeated values; sharing them roughly halves the memory a
+	 * large membership takes.
+	 */
+	private static $strings = array();
+	private static function intern( $v ) {
+		if ( is_string( $v ) ) {
+			if ( strlen( $v ) > 40 ) {
+				return $v;
+			}
+			if ( ! isset( self::$strings[ $v ] ) ) {
+				self::$strings[ $v ] = $v;
+			}
+			return self::$strings[ $v ];
+		}
+		if ( ! is_array( $v ) ) {
+			return $v;
+		}
+		$o = array();
+		foreach ( $v as $k => $x ) {
+			if ( is_string( $k ) ) {
+				if ( ! isset( self::$strings[ $k ] ) ) {
+					self::$strings[ $k ] = $k;
+				}
+				$k = self::$strings[ $k ];
+			}
+			$o[ $k ] = self::intern( $x );
+		}
+		return $o;
 	}
 
 	/** Find the first document in a collection matching a callback. */

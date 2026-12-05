@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.6
+Stable tag: 0.5.7
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,14 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.7 =
+* Fixes "Can't reach the portal server" and "There has been a critical error on this website" once real member data is loaded. An administrator's data load needed about 460 MB of memory at the live site's size, so PHP stopped at its 256 MB limit. It now needs under 50 MB.
+* The data load is written record by record to a temporary stream instead of being built in memory.
+* Member records are scanned a few hundred at a time where only a few fields are needed (who a coach coaches, club lists, the coach list on the sign-up page).
+* Single members are looked up directly instead of loading the whole membership.
+* Field names and short values shared by every Trackie record are stored once in memory.
+* New memory test at the live site's size (tests/memory_test.py).
 
 = 0.5.6 =
 * Fixes server timeouts with real-size data, especially during Trackie and Locker imports. Saving a batch of 200 member records took about 10 seconds with 10,000 members and now takes under a second. Every save used to reload and decode all member records, and permissions were worked out again for each record in a batch.
