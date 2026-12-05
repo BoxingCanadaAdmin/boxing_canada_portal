@@ -5,3 +5,4 @@ tests/.wordpress/
 tests/screenshots/
 *.log
 .DS_Store
+__pycache__/

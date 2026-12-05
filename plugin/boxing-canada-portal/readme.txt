@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.4
+Stable tag: 0.5.5
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.5 =
+* The Locker's "Certification – Detail" report can be imported alongside Multi-Sport – Detail and Events – Detail (Coach Programs › NCCP coaching summary). It is treated as the official NCCP status.
+* Where it lists a coach for a context (Instruction – Beginners, Competition – Introduction, Competition – Development), its status decides whether they show as in training, trained or certified, instead of the status worked out from courses and modules.
+* A coach the report lists as Certified is recorded as certified at that level on their membership, with a note in their certification history. A level is never lowered.
+* The report lists each stage a coach reached (In Training, Trained, Certified); the highest is used. "(Transferred)" statuses are recognised. Postal codes, gender and municipality from the report are not kept.
 
 = 0.5.4 =
 * Members can hold more than one role, for example a Senior boxer who is also a coach. The Trackie import gives each member every role their memberships carry: Coach gives coach, Official gives official, and Senior, Youth, Junior, Masters, Non-Competitive Sparring or Recreational give boxer. Their main role is coach, then official, then boxer. Re-importing adds roles and never removes them.

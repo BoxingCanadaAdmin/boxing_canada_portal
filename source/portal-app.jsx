@@ -3496,6 +3496,8 @@ function reqStatus(d, user, r, request, prog) {
     const cur = p && (user.certs || {})[p.id]; const rank = id => p ? p.levels.findIndex(l => l.id === id) : -1;
     if (cur && rank(cur) >= rank(r.levelId)) return { met: true, detail: `Certified ${levelName(d, p.id, cur)} in the portal`, source: 'portal' };
     const lv = p && p.levels.find(l => l.id === r.levelId); const rec = nccpRecord(d, no);
+    const off = rec && rec.certs && lv && lv.lockerContext && rec.certs[lv.lockerContext];
+    if (off && off.status === 'certified') return { met: true, date: off.date, detail: 'Certified in The Locker', source: 'locker' };
     const ev = rec && lv && lv.lockerContext && rec.events.filter(e => e.context === lv.lockerContext && isEvalEvent(e.event)).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (ev) return { met: true, date: ev.date, detail: ev.event, source: 'locker' };
     return { met: false, pending: !!r.allowManual, source: 'portal', detail: r.allowManual ? 'Evaluator to confirm' : '' };
@@ -3509,9 +3511,14 @@ function levelProgress(d, user, level, request) {
   const req = items.filter(i => !i.optional);
   const unmet = req.filter(i => !i.st.met);
   const course = req.filter(i => i.stage === 'start' && (i.kind === 'event' || i.kind === 'module'));
-  const inTraining = course.length ? course.every(i => i.st.met) : req.filter(i => i.stage === 'start').every(i => i.st.met);
-  const trained = inTraining && req.filter(i => i.stage === 'training').every(i => i.st.met);
+  let inTraining = course.length ? course.every(i => i.st.met) : req.filter(i => i.stage === 'start').every(i => i.st.met);
+  let trained = inTraining && req.filter(i => i.stage === 'training').every(i => i.st.met);
+  // The Locker's Certification report is the official record: when it has this level, it decides the status,
+  // whatever the courses pieced together from the other reports suggest.
+  const official = lockerLevelStatus(d, user, level);
+  if (official) { const rk = LOCKER_STATUS_RANK[official.status]; inTraining = rk >= 1; trained = rk >= 2; }
   return {
+    official, certifiedInLocker: !!official && official.status === 'certified',
     items, met: req.length - unmet.length, total: req.length, complete: req.length > 0 && !unmet.length, linked: !!nccpRecord(d, request ? reqNccp(d, request) : nccpOf(user)),
     blocking: unmet.filter(i => i.onMissing !== 'challenge'), challenge: unmet.filter(i => i.onMissing === 'challenge'), inTraining, trained
   };
@@ -4978,6 +4985,8 @@ function nccpContexts(r) {
     const evs = r ? r.events.filter(e => e.context === key) : [];
     const evals = evs.filter(e => isEvalEvent(e.event));
     const last = evs.map(e => e.date).sort().pop() || '';
+    const off = r && r.certs && r.certs[key];
+    if (off) return { key, label, count: evs.length, evaluated: evals.length > 0, last: off.date || last, official: off, status: LOCKER_STATUS_LABEL[off.status] + (off.date ? ` (${fmtDate(off.date)})` : ''), tone: off.status === 'certified' ? 'ok' : 'info' };
     return { key, label, count: evs.length, evaluated: evals.length > 0, last, status: evals.length ? 'Evaluation attended' : evs.length ? 'In training' : 'Not started', tone: evals.length ? 'ok' : evs.length ? 'info' : 'neutral' };
   });
 }
@@ -4998,14 +5007,58 @@ function makeNccpDemo() {
   return { records: Object.fromEntries(recs.map(r => [r.no, r])), imports: [{ fileName: 'Demo Locker data', kind: 'demo', rows: 0, people: recs.length, at: '2026-11-02T07:30:00', by: 'u-s1' }] };
 }
 function upgradeTo9(d) { if (!d.nccp) d.nccp = makeNccpDemo(); d.version = 9; return d; }
+/* The Locker's "Certification - Detail" status, normalised: certified, trained or in_training. */
+const LOCKER_STATUS_RANK = { in_training: 1, trained: 2, certified: 3 };
+const LOCKER_STATUS_LABEL = { in_training: 'In training', trained: 'Trained', certified: 'Certified' };
+function lockerStatusOf(s) {
+  const t = String(s || '').toLowerCase();
+  if (/certified/.test(t)) return 'certified';
+  if (/in training/.test(t)) return 'in_training';
+  if (/trained/.test(t)) return 'trained';
+  return null;
+}
+/* A coach's official status for a level from the Certification report, if that report has it. */
+function lockerLevelStatus(d, user, level) {
+  const rec = nccpRecord(d, nccpOf(user));
+  return rec && rec.certs && level && level.lockerContext ? rec.certs[level.lockerContext] || null : null;
+}
+/* Members whose Certification report says "Certified" get that level in the portal (never lowered). */
+function applyLockerCertifications(d, by) {
+  const p = (d.programs || []).find(x => x.kind === 'coach'); if (!p) return 0;
+  const rank = id => p.levels.findIndex(l => l.id === id);
+  let n = 0;
+  d.users.forEach(u => {
+    const rec = nccpRecord(d, nccpOf(u)); if (!rec || !rec.certs) return;
+    let best = null;
+    p.levels.forEach(l => { if (l.lockerContext && !l.offeredFrom && rec.certs[l.lockerContext] && rec.certs[l.lockerContext].status === 'certified' && (!best || rank(l.id) > rank(best.id))) best = l; });
+    if (!best) return;
+    const cur = (u.certs || {})[p.id];
+    if (cur && rank(cur) >= rank(best.id)) return;
+    u.certs = { ...(u.certs || {}), [p.id]: best.id };
+    u.certHistory = [...(u.certHistory || []), { programId: p.id, levelId: best.id, at: nowIso(), by, note: `Certified in The Locker (Certification – Detail report, ${rec.certs[best.lockerContext].date || 'no date'})` }];
+    n++;
+  });
+  return n;
+}
 function mergeNccp(store, rows, kind) {
-  const people = new Set(); let added = 0;
+  const people = new Set(), seen = new Set(); let added = 0;
   rows.forEach(r => {
     const no = String(r['Nccp#'] || '').trim(); if (!no) return;
     people.add(no);
     const rec = store.records[no] = store.records[no] || { no, firstName: '', lastName: '', region: '', modules: [], events: [] };
     rec.firstName = String(r['First Name'] || rec.firstName).trim(); rec.lastName = String(r['Last Name'] || rec.lastName).trim(); rec.region = String(r['Region'] || rec.region).trim();
-    if (kind === 'multi') {
+    if (kind === 'cert') {
+      // "Certification - Detail": the coach's official NCCP status per context. A full snapshot, so it replaces
+      // what an earlier certification report said for that context.
+      const ctx = String(r['Context'] || '').trim(), st = lockerStatusOf(r['Status']);
+      if (!ctx || !st) return;
+      rec.certs = rec.certs || {};
+      const item = { status: st, label: String(r['Status'] || '').trim(), level: String(r['Level'] || '').trim(), date: String(r['Latest Qualified Date'] || r['Original Qualified Date'] || '').trim().slice(0, 10), firstDate: String(r['Original Qualified Date'] || '').trim().slice(0, 10) };
+      // The report lists each stage a coach reached (In Training, then Trained, then Certified): keep the highest.
+      const key = no + '|' + ctx, ex = rec.certs[ctx], first = !seen.has(key); seen.add(key);
+      const better = !ex || first || LOCKER_STATUS_RANK[item.status] > LOCKER_STATUS_RANK[ex.status] || (item.status === ex.status && item.date > ex.date);
+      if (better && (!ex || JSON.stringify(ex) !== JSON.stringify(item))) { rec.certs[ctx] = item; added++; }
+    } else if (kind === 'multi') {
       const item = { moduleId: String(r['Moduleid'] || '').trim(), module: String(r['Module'] || '').trim(), context: String(r['Context'] || 'General').trim(), date: String(r['Last Achieved'] || '').trim() };
       const ex = rec.modules.find(m => m.moduleId === item.moduleId);
       if (ex) { if (item.date > ex.date) Object.assign(ex, item); } else { rec.modules.push(item); added++; }
@@ -5069,9 +5122,9 @@ function NccpAdminSection({ province }) {
   const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '—';
   const levelIdx = (u) => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
   const matrix = prog ? prog.levels.map((l, i) => ({ l, i })).filter(x => lvOffered(x.l)).map(({ l, i }) => {
-    const certified = coaches.filter(u => levelIdx(u) >= i);
-    const rest = coaches.filter(u => levelIdx(u) < i);
-    const prog2 = rest.map(u => ({ u, p: levelProgress(data, u, l) }));
+    const prog1 = coaches.map(u => ({ u, p: levelProgress(data, u, l) }));
+    const certified = prog1.filter(x => levelIdx(x.u) >= i || x.p.certifiedInLocker).map(x => x.u);
+    const prog2 = prog1.filter(x => !(levelIdx(x.u) >= i || x.p.certifiedInLocker));
     return { l, certified, trained: prog2.filter(x => x.p.trained).map(x => x.u), training: prog2.filter(x => x.p.inTraining && !x.p.trained).map(x => x.u) };
   }) : [];
   const onFiles = async e => {
@@ -5080,11 +5133,12 @@ function NccpAdminSection({ province }) {
       const all = parseCsv((await f.text()).replace(/^\uFEFF/, ''));
       if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); continue; }
       const head = all[0].map(h => h.trim());
-      const kind = head.includes('Moduleid') ? 'multi' : head.includes('Eventid') ? 'events' : null;
-      if (!kind || !head.includes('Nccp#')) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail” or “Events - Detail” report.`, 'bad'); continue; }
+      const kind = head.includes('Moduleid') ? 'multi' : head.includes('Eventid') ? 'events' : (head.includes('Statusid') || (head.includes('Status') && head.includes('Context') && head.includes('Level'))) ? 'cert' : null;
+      if (!kind || !head.includes('Nccp#')) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report.`, 'bad'); continue; }
       const rows = all.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
-      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const res = mergeNccp(d.nccp, rows, kind); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, at: nowIso(), by: viewer.id }); });
-      notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.`);
+      let promoted = 0;
+      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const res = mergeNccp(d.nccp, rows, kind); if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
+      notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
     }
   };
   const open = (title, sub, people) => setDrill({ title, sub, people });
@@ -5110,7 +5164,7 @@ function NccpAdminSection({ province }) {
           <Td className="p-1"><Cell list={m.trained} title={`Trained for ${lvName(m.l)} (course and Multi-Sport modules done, not yet certified)`} /></Td>
           <Td className="p-1"><Cell list={m.certified} title={`Certified at ${lvName(m.l)} or higher`} /></Td></tr>)}</tbody>
       </table></div>
-      <p className="mt-1 text-xs text-muted">In training: the level’s boxing course is in The Locker. Trained: the course and every required NCCP Multi-Sport module, not yet certified. Certified: the coach holds this level or higher in the portal, from an evaluation. Requirements are set under Coaching pathway below.</p>
+      <p className="mt-1 text-xs text-muted">In training: the level’s boxing course is in The Locker. Trained: the course and every required NCCP Multi-Sport module, not yet certified. Certified: the coach holds this level or higher in the portal, from an evaluation or The Locker. Where the Locker “Certification – Detail” report lists a coach for a level, its status (In training, Trained or Certified) is used instead of the courses. Requirements are set under Coaching pathway below.</p>
     </>}
     {(store.imports || []).length > 0 && <p className="mt-2 text-xs text-muted">{recs.length} coaches in the Locker data. Last import: {store.imports[0].fileName}, {fmtStamp(store.imports[0].at)}.</p>}
     {drill && <Modal size="xl" title={drill.title} subtitle={drill.sub} onClose={() => setDrill(null)} footer={<><Btn onClick={async () => { const head = ['Name', 'NCCP #', 'Province', 'Club', 'Email', 'Membership type', 'Portal level']; const rows = drill.people.map(({ u, r }) => [u ? fullName(u) : `${r.firstName} ${r.lastName}`, u ? nccpOf(u) : r.no, u ? u.province : r.region, u ? (u.club || '') : '', u ? u.email : '', u ? (trackieOf(u)['MEMBERSHIP TYPE'] || '') : '', u && (u.certs || {})[prog.id] ? levelName(data, prog.id, u.certs[prog.id]) : '']); const q = v => { const s2 = String(v == null ? '' : v); return /[",\r\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }; const r2 = await saveFile(drill.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) + '.csv', '\uFEFF' + [head, ...rows].map(x => x.map(q).join(',')).join('\r\n')); notify(r2.msg, r2.ok ? 'ok' : 'warn'); }}>Download list (CSV)</Btn><Btn onClick={() => setDrill(null)}>Close</Btn></>}>
@@ -5176,9 +5230,10 @@ function NccpUploadStatus() {
       <span className={cx('font-semibold', rm.isOver ? 'text-warn' : 'text-ok')}>{rm.isOver ? '⏰ Weekly upload due now' : `✓ Next weekly upload due ${new Date(rm.dueAt).toLocaleDateString(uiLocale(), { weekday: 'long', month: 'short', day: 'numeric' })}`}</span>
       <span><span className="text-muted">Multi-Sport – Detail: </span>{rm.lastMulti ? `${fmtStamp(rm.lastMulti)} (${ago(rm.lastMulti)})` : 'never imported'}</span>
       <span><span className="text-muted">Events – Detail: </span>{rm.lastEvents ? `${fmtStamp(rm.lastEvents)} (${ago(rm.lastEvents)})` : 'never imported'}</span>
+      {(() => { const lc = ((data.nccp || {}).imports || []).find(i => i.kind === 'cert'); return <span><span className="text-muted">Certification – Detail: </span>{lc ? `${fmtStamp(lc.at)} (${ago(lc.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
-    <p className="mt-1 text-xs text-muted">Export both reports from The Locker for the last 12 months each week and import them here. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
+    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
   </div>;
 }
 
