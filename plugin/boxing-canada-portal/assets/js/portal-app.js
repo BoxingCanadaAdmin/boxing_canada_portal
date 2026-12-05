@@ -1504,7 +1504,7 @@ function AthleteDirectory({ onOpen, title = 'Athlete Record Books' }) {
         })));
 }
 /* ---------- Membership by type, nationally and by province ---------- */
-const MEMBERSHIP_TYPE_ORDER = ['Senior', 'Youth', 'Junior A', 'Junior B', 'Junior C', 'Masters', 'Non-Competitive Sparring', 'Recreational', 'Coach', 'Official', 'Lifetime'];
+const MEMBERSHIP_TYPE_ORDER = ['Senior', 'U19 (Youth)', 'U17 (Junior C)', 'U15 (Junior B)', 'U13 (Junior A)', 'Masters', 'Non-Competitive Sparring', 'Recreational', 'Coach', 'Official', 'Lifetime'];
 const MEMBERSHIP_COLORS = ['#C8102E', '#1D4E89', '#2E86AB', '#5FA8D3', '#7C3AED', '#B7791F', '#64748B', '#1C7548', '#0E7490', '#8A6D1F', '#9D174D', '#475569'];
 const ROLE_TYPE_FALLBACK = { boxer: 'Athlete (type not recorded)', coach: 'Coach', official: 'Official', medical: 'Medical Official', ptso: 'PTSO Administrator', nsoadmin: 'NSO Administrator' };
 /* Trackie puts every membership a person bought in one field, e.g. "Senior  Coach" or
@@ -1512,8 +1512,8 @@ const ROLE_TYPE_FALLBACK = { boxer: 'Athlete (type not recorded)', coach: 'Coach
    counted under its own type. Known types are recognised wherever they appear (any order, any
    separator, any capitals); anything else is kept as its own type. */
 const MEMBERSHIP_TYPE_PATTERNS = [
-    ['Non-Competitive Sparring', /non[\s-]*competitive(?:[\s-]*sparring)?/i], ['Junior A', /junior[\s-]*a\b/i], ['Junior B', /junior[\s-]*b\b/i], ['Junior C', /junior[\s-]*c\b/i],
-    ['Recreational', /recreational/i], ['Masters', /masters?\b/i], ['Lifetime', /lifetime/i], ['Senior', /senior/i], ['Youth', /youth/i], ['Coach', /coach(?:es)?\b/i], ['Official', /officials?\b/i]
+    ['Non-Competitive Sparring', /non[\s-]*competitive(?:[\s-]*sparring)?/i], ['U13 (Junior A)', /(?:\bu-?13\b[\s(]*)?junior[\s-]*a\b\)?|\bu-?13\b/i], ['U15 (Junior B)', /(?:\bu-?15\b[\s(]*)?junior[\s-]*b\b\)?|\bu-?15\b/i], ['U17 (Junior C)', /(?:\bu-?17\b[\s(]*)?junior[\s-]*c\b\)?|\bu-?17\b/i],
+    ['Recreational', /recreational/i], ['Masters', /masters?\b/i], ['Lifetime', /lifetime/i], ['Senior', /senior/i], ['U19 (Youth)', /(?:\bu-?19\b[\s(]*)?youth\)?|\bu-?19\b/i], ['Coach', /coach(?:es)?\b/i], ['Official', /officials?\b/i]
 ];
 function splitMembershipTypes(raw) {
     const out = [];
@@ -1532,7 +1532,7 @@ function splitMembershipTypes(raw) {
     });
     return [...new Set(out)];
 }
-const ATHLETE_MEMBERSHIP_TYPES = ['Senior', 'Youth', 'Junior A', 'Junior B', 'Junior C', 'Masters', 'Non-Competitive Sparring', 'Recreational'];
+const ATHLETE_MEMBERSHIP_TYPES = ['Senior', 'U19 (Youth)', 'U17 (Junior C)', 'U15 (Junior B)', 'U13 (Junior A)', 'Masters', 'Non-Competitive Sparring', 'Recreational'];
 function rolesForMembershipTypes(types) {
     const r = [];
     if (types.includes('Coach'))
