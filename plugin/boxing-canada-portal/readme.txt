@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.13
+Stable tag: 0.5.14
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.14 =
+* Boxing Canada administrators can remove an evaluation request that has no evaluator yet (a duplicate, a test, or an order matched to the wrong member), from the waiting list or All evaluations. A request from a Square order can put the order back on the list to be matched again. Removing doesn't refund Square; Decline still does that.
 
 = 0.5.13 =
 * Add an Evaluator now lists every member, whether or not they've activated their portal account and whatever their membership role. Certified members come first (highest level first), then coaches or officials and administrators, then everyone else. Each row shows the member's roles and whether they haven't activated yet.

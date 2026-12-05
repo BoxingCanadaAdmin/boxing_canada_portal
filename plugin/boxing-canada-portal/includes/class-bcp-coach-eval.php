@@ -41,6 +41,7 @@ class BCP_Coach_Eval {
 		register_rest_route( $ns, '/intake/email', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_email' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/paste', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_paste' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/resolve', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_resolve' ), 'permission_callback' => '__return_true' ) );
+		register_rest_route( $ns, '/evals/remove', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'remove_request' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/files', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'upload' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/files/(?P<id>[a-z0-9]{8,40})', array(
 			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'download' ), 'permission_callback' => '__return_true' ),
@@ -331,6 +332,45 @@ class BCP_Coach_Eval {
 	}
 
 	/** An NSO administrator matches an unmatched order to a member and creates the request. */
+	/**
+	 * Remove an evaluation request that no evaluator has been assigned to yet (a duplicate, a test,
+	 * or an order matched to the wrong member). Boxing Canada administrators only. If it came from a
+	 * Square order, the order can go back on the list to be matched again.
+	 */
+	public static function remove_request( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only Boxing Canada administrators can do this.', 403 );
+		}
+		$rid = BCP_Store::safe_id( (string) $req->get_param( 'requestId' ) );
+		$r   = BCP_Store::get( 's_evalRequests', $rid );
+		if ( ! $r ) {
+			return self::err( 'bcp_missing', 'Evaluation request not found.', 404 );
+		}
+		if ( ! empty( $r['assignedEvaluatorId'] ) || ! in_array( isset( $r['status'] ) ? $r['status'] : '', array( 'paid', 'awaiting_payment' ), true ) ) {
+			return self::err( 'bcp_assigned', 'This request already has an evaluator, so it can’t be removed. Decline it instead.' );
+		}
+		BCP_Store::put( 's_evalRequests', $rid, null, get_current_user_id() );
+		$reopened = false;
+		if ( ! empty( $r['intakeId'] ) ) {
+			$iid    = BCP_Store::safe_id( (string) $r['intakeId'] );
+			$intake = BCP_Store::get( 's_evalIntake', $iid );
+			if ( $intake && isset( $intake['requestId'] ) && $intake['requestId'] === $rid ) {
+				$intake['requestId'] = null;
+				$intake['removedRequest'] = array( 'by' => $c['id'], 'at' => self::now() );
+				if ( $req->get_param( 'reopenOrder' ) ) {
+					$intake['status'] = 'review';
+					$intake['notes']  = array_merge( isset( $intake['notes'] ) ? (array) $intake['notes'] : array(), array( 'Its evaluation request was removed. Match it to the right member, or dismiss it.' ) );
+					$reopened         = true;
+				} else {
+					$intake['status'] = 'ignored';
+				}
+				BCP_Store::put( 's_evalIntake', $iid, $intake );
+			}
+		}
+		return array( 'ok' => true, 'reopened' => $reopened );
+	}
+
 	public static function intake_resolve( WP_REST_Request $req ) {
 		$c = BCP_Access::context();
 		if ( 'nsoadmin' !== $c['role'] ) {
