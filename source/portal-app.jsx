@@ -5229,8 +5229,10 @@ function mergePd(d, all, col, fileName) {
     }
     if (!no) { out.unmatched.push({ name: nm || get(col.email) || '—', email: get(col.email), course, date: pdDate(get(col.date)), why }); return; }
     const rec = store.records[no] = store.records[no] || { no, firstName: get(col.first), lastName: get(col.last), region: '', modules: [], events: [] };
+    if (col.region >= 0 && !rec.region) rec.region = get(col.region);
     rec.pd = rec.pd || [];
-    const item = { course, provider: get(col.provider), date: pdDate(get(col.date)), file: fileName };
+    const item = { course, provider: get(col.provider).replace(/\s*external\s*pd\s*$/i, ''), date: pdDate(get(col.date)), file: fileName };
+    if (col.moduleId >= 0 && get(col.moduleId)) item.moduleId = get(col.moduleId);
     out.people.add(no);
     if (!rec.pd.some(p => p.course.toLowerCase() === course.toLowerCase() && p.date === item.date)) { rec.pd.push(item); out.added++; }
   });
@@ -5334,6 +5336,20 @@ function NccpAdminSection({ province }) {
       if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); continue; }
       const head = all[0].map(h => h.trim());
       const kind = head.includes('Moduleid') ? 'multi' : head.includes('Eventid') ? 'events' : (head.includes('Statusid') || (head.includes('Status') && head.includes('Context') && head.includes('Level'))) ? 'cert' : null;
+      // The Locker's "Non-NCCP External PD - Detail" report looks like Multi-Sport (Moduleid, Module) but its
+      // Context is "Non-NCCP". Those rows are professional development courses, never NCCP modules.
+      const ctxI = head.indexOf('Context');
+      if (kind === 'multi' && ctxI >= 0 && all.slice(1).some(r => /^non-?nccp$/i.test(String(r[ctxI] || '').trim()))) {
+        const isPd = r => /^non-?nccp$/i.test(String(r[ctxI] || '').trim());
+        const pdRows = all.slice(1).filter(isPd), rest = all.slice(1).filter(r => !isPd(r) && r.some(v => String(v || '').trim()));
+        const ix = h => head.indexOf(h);
+        const col = { nccp: ix('Nccp#'), email: -1, first: ix('First Name'), last: ix('Last Name'), full: -1, date: ix('Last Achieved'), course: ix('Module'), provider: ix('Sport'), moduleId: ix('Moduleid'), region: ix('Region'), ok: true };
+        let res = null;
+        update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, pdRows, col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
+        setPdResult({ fileName: f.name, head, col, locker: true, ...res });
+        if (!rest.length) continue;
+        all.splice(1, all.length - 1, ...rest); // any NCCP Multi-Sport rows in the same file import as usual below
+      }
       if (!kind || !head.includes('Nccp#')) {
         const col = pdColumns(head);
         if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); continue; }
@@ -5390,7 +5406,8 @@ function NccpAdminSection({ province }) {
     {prof && <MembershipProfileModal userId={prof} onClose={() => setProf(null)} />}
     {pdResult && <Modal size="xl" title="Professional Development Courses Imported" subtitle={pdResult.fileName} onClose={() => setPdResult(null)} footer={<Btn variant="primary" onClick={() => setPdResult(null)}>Done</Btn>}>
       <div className="space-y-3 text-sm">
-        <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).</p>
+        <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).{pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''}</p>
+        {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
         <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
         {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again.</Banner>
           <Table head={['Name', 'Email', 'Course', 'Date', 'Why']}>{pdResult.unmatched.slice(0, 200).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td>{u.course}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
@@ -5449,7 +5466,7 @@ function NccpUploadStatus() {
       {(() => { const lp = ((data.nccp || {}).imports || []).find(i => i.kind === 'pd'); return <span><span className="text-muted">Professional development (non-NCCP): </span>{lp ? `${fmtStamp(lp.at)} (${ago(lp.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
-    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
+    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
   </div>;
 }
 
