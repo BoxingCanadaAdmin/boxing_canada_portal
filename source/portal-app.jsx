@@ -3549,12 +3549,25 @@ function upgradeTo25(d) {
 function reqHit(rec, r) {
   if (!rec) return null;
   const alts = String(r.match || '').split('|').map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (r.kind === 'pd') return alts.length ? (rec.pd || []).map(p => ({ name: p.course + (p.provider ? ` (${p.provider})` : ''), date: p.date })).filter(p => alts.some(a => p.name.toLowerCase().includes(a))).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null : null;
   if (r.kind === 'module') return alts.length ? rec.modules.map(m => ({ name: m.module, date: m.date })).filter(p => alts.some(a => p.name.toLowerCase().includes(a))).sort((a, b) => b.date.localeCompare(a.date))[0] || null : null;
   const pool = rec.events.filter(e => !r.noEval || !isEvalEvent(e.event));
   return pool.filter(e => (r.anyInContext && r.context && e.context === r.context) || alts.some(a => e.event.toLowerCase().includes(a))).map(e => ({ name: e.event, date: e.date })).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
 }
-/* One requirement for one coach: met (true/false), pending (an evaluator must confirm), when and where from. */
+/* One requirement for one coach: met (true/false), pending (an evaluator must confirm), when and where from.
+   A requirement can list alternatives ("or"): it's met when the requirement itself or any alternative is met. */
 function reqStatus(d, user, r, request, prog) {
+  const main = reqStatus1(d, user, r, request, prog);
+  const ors = (r.or || []).filter(a => a && a.kind);
+  if (main.met || !ors.length) return main;
+  for (let i = 0; i < ors.length; i++) {
+    const st = reqStatus1(d, user, { ...ors[i], id: `${r.id}-or${i}` }, request, prog);
+    if (st.met) return { ...st, detail: [ors[i].label || reqKindShort(ors[i].kind), st.detail].filter(Boolean).join(': '), viaOr: i };
+  }
+  const pend = ors.some((a, i) => reqStatus1(d, user, { ...a, id: `${r.id}-or${i}` }, request, prog).pending);
+  return { ...main, pending: main.pending || pend };
+}
+function reqStatus1(d, user, r, request, prog) {
   const ov = request && request.readiness && request.readiness.overrides && request.readiness.overrides[r.id];
   if (ov && ov.met) return { met: true, date: (ov.at || '').slice(0, 10), detail: ov.note || 'Confirmed by the evaluator', source: 'evaluator' };
   const no = request ? reqNccp(d, request) : nccpOf(user);
@@ -3562,7 +3575,7 @@ function reqStatus(d, user, r, request, prog) {
   if (r.kind === 'membership') { const exp = t['NSO EXPIRY']; if (exp) return exp >= REF_DATE ? { met: true, detail: `Valid until ${fmtDate(exp)}`, source: 'trackie' } : { met: false, detail: `Expired ${fmtDate(exp)}`, source: 'trackie' }; return user.status === 'approved' ? { met: true, detail: 'Portal member (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' }; }
   if (r.kind === 'nccp') return no ? { met: true, detail: `NCCP # ${no}`, source: 'locker' } : { met: false, detail: 'No NCCP # on file', source: 'trackie' };
   if (r.kind === 'trackie') { const v = t[r.field]; return v ? { met: true, date: /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '', detail: /^\d{4}-/.test(v) ? '' : v, source: 'trackie' } : { met: false, source: 'trackie' }; }
-  if (r.kind === 'event' || r.kind === 'module') { const rec = nccpRecord(d, no); const hit = reqHit(rec, r);
+  if (r.kind === 'event' || r.kind === 'module' || r.kind === 'pd') { const rec = nccpRecord(d, no); const hit = reqHit(rec, r);
     if (!hit && r.alsoMetBy && rec) { // e.g. the 2026 Make Ethical Decisions eLearning includes its evaluation
       const other = (d.programs || []).flatMap(p => p.levels || []).flatMap(l => l.reqs || []).find(x => x.id === r.alsoMetBy.req);
       const h2 = other && reqHit(rec, other);
@@ -3611,7 +3624,7 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
   const row = i => { const st = i.st; const tone = st.met ? 'ok' : i.optional ? 'neutral' : st.pending ? 'info' : 'warn';
     return <tr key={i.id} className={st.met ? '' : i.optional ? '' : 'bg-warnsoft'}>
       <td className="w-7 px-2 py-1.5 text-center align-top" aria-hidden="true"><span className={cx('font-bold', tone === 'ok' ? 'text-ok' : tone === 'warn' ? 'text-warn' : tone === 'info' ? 'text-rope' : 'text-muted')}>{st.met ? '✓' : i.optional ? '–' : st.pending ? '?' : '✗'}</span></td>
-      <td className="px-2 py-1.5 align-top"><span className={cx('font-semibold', !st.met && !i.optional && 'text-ink')}>{tr(i, 'label', lang)}</span>{i.onMissing === 'challenge' && !st.met && <Badge tone="info" className="ml-1">Challenge evaluation if missing</Badge>}
+      <td className="px-2 py-1.5 align-top"><span className={cx('font-semibold', !st.met && !i.optional && 'text-ink')}>{tr(i, 'label', lang)}</span>{(i.or || []).length > 0 && <span className="block text-xs text-muted">{isFr(lang) ? 'Ou : ' : 'Or: '}{i.or.map(o => tr(o, 'label', lang) || `${reqKindShort(o.kind)}${o.match ? ` (${o.match.split('|')[0]})` : ''}`).join(isFr(lang) ? ' ou ' : ' or ')}</span>}{i.onMissing === 'challenge' && !st.met && <Badge tone="info" className="ml-1">Challenge evaluation if missing</Badge>}
         {!compact && tr(i, 'link', lang) && !st.met && <a className="ml-1 text-xs font-semibold text-rope underline" href={tr(i, 'link', lang)} target="_blank" rel="noopener noreferrer">How</a>}</td>
       <td className="px-2 py-1.5 align-top text-xs text-muted">{st.met ? <>{st.date ? fmtDate(st.date) : ''}{st.date && st.detail ? ', ' : ''}{st.detail}{st.source === 'evaluator' && <Badge tone="info" className="ml-1">Evaluator confirmed</Badge>}</> : (st.detail || (i.optional ? 'Not on record (not required for the evaluation)' : 'Not on record'))}</td>
       {onOverride && <td className="whitespace-nowrap px-2 py-1.5 text-right align-top">{st.source === 'evaluator' && st.met ? <Btn size="xs" variant="ghost" onClick={() => onOverride(i.id, null)}>Undo</Btn> : !st.met && !i.optional ? (noteFor === i.id ? <span className="inline-flex flex-wrap items-center justify-end gap-1"><input className="field w-48 py-0.5 text-xs" autoFocus placeholder="How you confirmed it" value={note} onChange={e => setNote(e.target.value)} /><Btn size="xs" variant="ok" onClick={() => { onOverride(i.id, { met: true, note: note.trim() || 'Confirmed by the evaluator' }); setNoteFor(null); setNote(''); }}>Confirm</Btn><Btn size="xs" variant="ghost" onClick={() => setNoteFor(null)}>Cancel</Btn></span> : <Btn size="xs" onClick={() => { setNoteFor(i.id); setNote(''); }}>Mark as met</Btn>) : null}</td>}
@@ -4856,7 +4869,18 @@ function IntakeSection() {
 }
 
 /* ---------- Pathway editor (NSO Administrators) ---------- */
-const REQ_KINDS = [['membership', 'Current membership (Trackie)'], ['nccp', 'Has an NCCP #'], ['event', 'Boxing workshop or evaluation (Locker Events)'], ['module', 'Multi-sport module (Locker Multi-Sport)'], ['cert', 'Certified at a level (portal or Locker)'], ['trackie', 'Trackie field has a value'], ['manual', 'Evaluator confirms']];
+const reqKindShort = k => ({ membership: 'Membership', nccp: 'NCCP #', event: 'Boxing workshop', module: 'NCCP module', cert: 'Certified', trackie: 'Trackie', pd: 'Professional development course', manual: 'Evaluator confirms' })[k] || k;
+const REQ_KINDS = [['membership', 'Current membership (Trackie)'], ['nccp', 'Has an NCCP #'], ['event', 'Boxing workshop or evaluation (Locker Events)'], ['module', 'Multi-sport module (Locker Multi-Sport)'], ['cert', 'Certified at a level (portal or Locker)'], ['trackie', 'Trackie field has a value'], ['pd', 'Non-NCCP professional development course (imported PD list)'], ['manual', 'Evaluator confirms']];
+/* The fields that say where a requirement (or one of its alternatives) is looked up. */
+function ReqSourceFields({ r, set, prog }) {
+  return <>
+    {(r.kind === 'event' || r.kind === 'module' || r.kind === 'pd') && <TextIn cls="min-w-[260px] flex-[2] font-mono text-xs" v={r.match} on={v => set('match', v)} ph={r.kind === 'pd' ? 'Course name|Alternative, for example Respect in Sport' : 'Match phrase|Alternative'} />}
+    {r.kind === 'event' && <><TextIn cls="w-28" v={r.context} on={v => set('context', v)} ph="Context" /><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.anyInContext} onChange={e => set('anyInContext', e.target.checked)} />Any workshop in this context</label><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.noEval} onChange={e => set('noEval', e.target.checked)} />Ignore evaluations</label></>}
+    {r.kind === 'trackie' && <TextIn cls="w-72" v={r.field} on={v => set('field', v)} ph="Trackie column, for example DATE OF CRIMINAL RECORD CHECK" />}
+    {r.kind === 'cert' && <><select className="field w-auto py-1 text-xs" value={r.levelId || ''} onChange={e => set('levelId', e.target.value)}>{prog.levels.map(x => <option key={x.id} value={x.id}>{lvName(x)}</option>)}</select><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.allowManual} onChange={e => set('allowManual', e.target.checked)} />Or the evaluator confirms (for example 2 years’ experience)</label></>}
+  </>;
+}
+const reqMatchCount = (data, r) => Object.values((data.nccp || {}).records || {}).filter(rec => [r, ...(r.or || [])].some(x => (x.kind === 'event' || x.kind === 'module' || x.kind === 'pd') && reqHit(rec, x))).length;
 const SUBMIT_KINDS = [['link', 'Video link'], ['file', 'File upload'], ['form', 'Online form'], ['text', 'Written answer']];
 const FORM_PRESETS = {
   analysis3: { kind: 'table', repeat: 3, repeatLabel: 'Performance analysis', repeatLabelFr: 'Analyse de la performance', fields: [{ key: 'video', label: 'Video #', labelFr: 'Vidéo no' }, { key: 'skill', label: 'Name of skill', labelFr: 'Nom de la compétence' }], columns: [{ key: 'detect', label: 'Detection: aspects of the performance that need improvement', labelFr: 'Détection : aspects de la performance à améliorer' }, { key: 'correct', label: 'Corrective measures: what should the participant do, and how?', labelFr: 'Mesures correctives : que doit faire le participant, et comment?' }], minRows: 1 },
@@ -4887,7 +4911,7 @@ function LevelEditorModal({ prog, levelId, onClose }) {
       <Field label="Other names in Square orders and The Locker (one per line)" hint="Used to read the level from Square order emails. Old and new names both work."><textarea rows={4} className="field font-mono text-xs" value={(l.aliases || []).join('\n')} onChange={e => mut(x => { x.aliases = e.target.value.split('\n').map(s => s.trim()).filter(Boolean); })} /></Field>
     </div>}
     {tab === 'reqs' && <div className="space-y-2">
-      <p className="text-xs text-muted">Grouped as in the pathway chart: before “In Training”, before “Trained”, and before the evaluation. A requirement from The Locker is met when any record contains one of its match phrases (separate alternatives with |). Optional items show in the chart without blocking.</p>
+      <p className="text-xs text-muted">Grouped as in the pathway chart: before “In Training”, before “Trained”, and before the evaluation. A requirement from The Locker is met when any record contains one of its match phrases (separate alternatives with |). Use “Add an ‘or’” when it can also be met another way, for example NCCP Safe Sport Training OR a Respect in Sport course from the professional development list. Optional items show in the chart without blocking.</p>
       {(l.reqs || []).map((r, ri) => { const set = (k, v) => mut(x => { x.reqs[ri][k] = v; }); return <div key={r.id} className="rounded-md border border-line p-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <select className="field w-auto py-1 text-xs" value={r.stage || 'start'} onChange={e => set('stage', e.target.value)} aria-label="Stage"><option value="start">Before “In Training”</option><option value="training">Before “Trained”</option><option value="evaluation">Before the evaluation</option></select>
@@ -4896,15 +4920,20 @@ function LevelEditorModal({ prog, levelId, onClose }) {
           <Btn size="xs" variant="ghost" disabled={ri === 0} onClick={() => mut(x => { const t = x.reqs[ri]; x.reqs[ri] = x.reqs[ri - 1]; x.reqs[ri - 1] = t; })} aria-label="Move up">↑</Btn><Btn size="xs" variant="ghost" onClick={() => mut(x => { x.reqs.splice(ri, 1); })}>Remove</Btn>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {(r.kind === 'event' || r.kind === 'module') && <TextIn cls="min-w-[260px] flex-[2] font-mono text-xs" v={r.match} on={v => set('match', v)} ph="Match phrase|Alternative" />}
-          {r.kind === 'event' && <><TextIn cls="w-28" v={r.context} on={v => set('context', v)} ph="Context" /><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.anyInContext} onChange={e => set('anyInContext', e.target.checked)} />Any workshop in this context</label><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.noEval} onChange={e => set('noEval', e.target.checked)} />Ignore evaluations</label></>}
-          {r.kind === 'trackie' && <TextIn cls="w-72" v={r.field} on={v => set('field', v)} ph="Trackie column, for example DATE OF CRIMINAL RECORD CHECK" />}
-          {r.kind === 'cert' && <><select className="field w-auto py-1 text-xs" value={r.levelId || ''} onChange={e => set('levelId', e.target.value)}>{prog.levels.map(x => <option key={x.id} value={x.id}>{lvName(x)}</option>)}</select><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.allowManual} onChange={e => set('allowManual', e.target.checked)} />Or the evaluator confirms (for example 2 years’ experience)</label></>}
+          <ReqSourceFields r={r} set={set} prog={prog} />
           <TextIn cls="min-w-[200px] flex-1" v={r.link} on={v => set('link', v)} ph="Link for coaches (English)" /><TextIn cls="min-w-[200px] flex-1" v={r.linkFr} on={v => set('linkFr', v)} ph="Lien (français)" />
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!r.optional} onChange={e => set('optional', e.target.checked)} />Optional</label>
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={r.onMissing === 'challenge'} onChange={e => set('onMissing', e.target.checked ? 'challenge' : '')} />If missing: Challenge evaluation</label>
-          {(r.kind === 'event' || r.kind === 'module') && <span className="text-xs text-muted">{Object.values((data.nccp || {}).records || {}).filter(rec => reqHit(rec, r)).length} coaches match</span>}
+          {[r, ...(r.or || [])].some(x => x.kind === 'event' || x.kind === 'module' || x.kind === 'pd') && <span className="text-xs text-muted">{reqMatchCount(data, r)} coaches match</span>}
         </div>
+        {(r.or || []).map((a, ai) => { const setA = (k, v) => mut(x => { x.reqs[ri].or[ai][k] = v; }); return <div key={ai} className="mt-1.5 flex flex-wrap items-center gap-1.5 border-l-4 border-rope pl-2">
+          <span className="rounded bg-ropesoft px-1.5 py-0.5 text-xs font-bold text-rope">OR</span>
+          <select className="field w-auto py-1 text-xs" value={a.kind} onChange={e => setA('kind', e.target.value)} aria-label="Alternative source">{REQ_KINDS.filter(([k]) => k !== 'manual').map(([k, lab]) => <option key={k} value={k}>{lab}</option>)}</select>
+          <ReqSourceFields r={a} set={setA} prog={prog} />
+          <TextIn cls="min-w-[160px] flex-1" v={a.label} on={v => setA('label', v)} ph="Shown as, for example Respect in Sport" />
+          <Btn size="xs" variant="ghost" onClick={() => mut(x => { x.reqs[ri].or.splice(ai, 1); if (!x.reqs[ri].or.length) delete x.reqs[ri].or; })}>Remove</Btn>
+        </div>; })}
+        <button type="button" className="mt-1.5 text-xs font-semibold text-rope" onClick={() => mut(x => { x.reqs[ri].or = [...(x.reqs[ri].or || []), { kind: 'pd', match: '', label: '' }]; })}>+ Add an “or”</button>
       </div>; })}
       {!(l.reqs || []).length && <p className="text-sm text-muted">No requirements yet.</p>}
       <Btn size="sm" onClick={() => mut(x => { x.reqs = [...(x.reqs || []), { id: uid('rq'), stage: 'training', kind: 'module', label: 'New requirement', labelFr: '', match: '' }]; })}>Add a requirement</Btn>
@@ -5100,6 +5129,8 @@ function lockerSafeSport(d, no) {
   const sst = find(/safe sport training/i); if (sst) return { level: 'NCCP Safe Sport Training', date: sst.date };
   const med = find(/ethical decisions/i); if (med) return { level: 'NCCP Making Ethical Decisions', date: med.date };
   const ris = find(/respect in sport/i); if (ris) return { level: 'NCCP Respect in Sport', date: ris.date };
+  const pd = (r.pd || []).filter(p => /respect in sport/i.test(p.course)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  if (pd) return { level: 'Respect in Sport', date: pd.date };
   return null;
 }
 function nccpContexts(r) {
@@ -5162,6 +5193,49 @@ function applyLockerCertifications(d, by) {
   });
   return n;
 }
+/* ---------- Non-NCCP professional development (for example Respect in Sport) ----------
+   Any CSV list of completed courses: The Locker's professional development report, or a provider's list.
+   Columns are found by their names; each row is matched to a coach by NCCP #, then email, then name. */
+function pdColumns(head) {
+  const find = (re, not) => head.findIndex((h, i) => re.test(h) && !(not || []).includes(i));
+  const nccp = find(/^nccp\s*(#|no\.?|number)?$|^nccp#$/i);
+  const email = find(/e-?mail/i);
+  const first = find(/first\s*name|given\s*name|^first$|prénom/i);
+  const last = find(/last\s*name|surname|family\s*name|^last$|^nom$/i);
+  const full = find(/^(name|full\s*name|participant|participant\s*name|coach|coach\s*name|learner|learner\s*name)$/i);
+  const used = [nccp, email, first, last, full].filter(i => i >= 0);
+  const date = find(/complet|achieved|issued|^date|date$|date\b/i, used);
+  const course = find(/course|activity|^pd\b|professional\s*development|program(me)?|title|module|certificat|training|description|formation/i, [...used, date]);
+  const provider = find(/provider|organi[sz]ation|delivered\s*by|^source$|fournisseur/i, [...used, date, course]);
+  return { nccp, email, first, last, full, date, course, provider, ok: course >= 0 && (nccp >= 0 || email >= 0 || full >= 0 || (first >= 0 && last >= 0)) };
+}
+const pdDate = v => { const s = String(v || '').trim(); if (!s) return ''; let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m) { const a = +m[1], b = +m[2]; const [mo, dy] = a > 12 ? [b, a] : [a, b]; return `${m[3]}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`; } const t = Date.parse(s); return isNaN(t) ? '' : new Date(t).toISOString().slice(0, 10); };
+const pdName = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+function mergePd(d, all, col, fileName) {
+  const store = d.nccp; const out = { rows: 0, people: new Set(), added: 0, unmatched: [] };
+  const members = d.users.filter(u => u.role !== 'nsoadmin' || nccpOf(u));
+  const byEmail = new Map(); const byName = new Map();
+  members.forEach(u => { [u.email, trackieOf(u)['EMAIL']].filter(Boolean).forEach(e => byEmail.set(String(e).trim().toLowerCase(), u)); const k = pdName(`${u.firstName} ${u.lastName}`); byName.set(k, byName.has(k) ? null : u); });
+  all.forEach(r => {
+    const get = i => i >= 0 ? String(r[i] || '').trim() : '';
+    const course = get(col.course); if (!course) return; out.rows++;
+    const nm = get(col.full) || `${get(col.first)} ${get(col.last)}`.trim();
+    let no = get(col.nccp).replace(/\D/g, ''), why = '';
+    if (!no) {
+      const u = (get(col.email) && byEmail.get(get(col.email).toLowerCase())) || (nm && byName.get(pdName(nm))) || null;
+      if (!u) why = nm && byName.get(pdName(nm)) === null ? 'More than one member has this name' : 'No member with this email or name';
+      else if (!nccpOf(u)) why = `${fullName(u)} has no NCCP # in Trackie`;
+      else no = String(nccpOf(u)).trim();
+    }
+    if (!no) { out.unmatched.push({ name: nm || get(col.email) || '—', email: get(col.email), course, date: pdDate(get(col.date)), why }); return; }
+    const rec = store.records[no] = store.records[no] || { no, firstName: get(col.first), lastName: get(col.last), region: '', modules: [], events: [] };
+    rec.pd = rec.pd || [];
+    const item = { course, provider: get(col.provider), date: pdDate(get(col.date)), file: fileName };
+    out.people.add(no);
+    if (!rec.pd.some(p => p.course.toLowerCase() === course.toLowerCase() && p.date === item.date)) { rec.pd.push(item); out.added++; }
+  });
+  return { ...out, people: out.people.size };
+}
 function mergeNccp(store, rows, kind) {
   const people = new Set(), seen = new Set(); let added = 0;
   rows.forEach(r => {
@@ -5204,6 +5278,7 @@ function NccpSummaryBlock({ no, full }) {
   if (!r) return <p className="text-sm text-muted">NCCP # {no} has no training in the latest import from The Locker.</p>;
   const ctx = nccpContexts(r), ss = lockerSafeSport(data, no);
   const events = r.events.slice().sort((a, b) => b.date.localeCompare(a.date)), modules = r.modules.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const pds = (r.pd || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const has = re => modules.find(m => re.test(m.module));
   return <div className="space-y-2">
     <div className="grid gap-1.5 sm:grid-cols-3">{ctx.map(c => <div key={c.key} className={cx('rounded-md border px-2.5 py-1.5', c.tone === 'ok' ? 'border-ok bg-oksoft' : c.tone === 'info' ? 'border-rope bg-ropesoft' : 'border-line')}>
@@ -5214,11 +5289,13 @@ function NccpSummaryBlock({ no, full }) {
       {has(/making head way/i) && <Badge tone="ok">✓ Making Head Way (concussion)</Badge>}
       {has(/emergency action plan/i) && <Badge tone="ok">✓ Emergency Action Plan</Badge>}
       <Badge tone="neutral">{modules.length} multi-sport module{modules.length === 1 ? '' : 's'}</Badge>
+      {pds.length > 0 && <Badge tone="neutral">{pds.length} other professional development course{pds.length === 1 ? '' : 's'}</Badge>}
     </div>
     {!full && <button type="button" className="text-xs font-semibold text-rope" onClick={() => setOpen(true)}>View full NCCP transcript</button>}
     {full && <div className="grid gap-3 pt-1 lg:grid-cols-2">
       <div><h4 className="mb-1 font-display text-base font-bold">Boxing NCCP workshops & evaluations</h4><Table head={['Date', 'Workshop', 'Context']} isEmpty={!events.length} empty="None recorded.">{events.map(e => <tr key={e.eventId}><Td className="whitespace-nowrap">{fmtDate(e.date)}</Td><Td>{e.event}{isEvalEvent(e.event) && <Badge tone="ok" className="ml-1">Evaluation</Badge>}</Td><Td className="text-xs">{(NCCP_CTX.find(c => c[0] === e.context) || [0, e.context])[1]}</Td></tr>)}</Table></div>
       <div><h4 className="mb-1 font-display text-base font-bold">Multi-sport modules</h4><Table head={['Last achieved', 'Module']} isEmpty={!modules.length} empty="None recorded.">{modules.map(m => <tr key={m.moduleId + m.module}><Td className="whitespace-nowrap">{fmtDate(m.date)}</Td><Td>{m.module}</Td></tr>)}</Table></div>
+      {pds.length > 0 && <div className="lg:col-span-2"><h4 className="mb-1 font-display text-base font-bold">Other professional development (non-NCCP)</h4><Table head={['Completed', 'Course', 'Provider']}>{pds.map((p, k) => <tr key={k}><Td className="whitespace-nowrap">{p.date ? fmtDate(p.date) : '—'}</Td><Td>{p.course}</Td><Td className="text-xs">{p.provider || '—'}</Td></tr>)}</Table></div>}
     </div>}
     {full && <p className="text-xs text-muted">Covers the period of the imported Locker reports. “Evaluation attended” means an NCCP evaluation event is on record; certification decisions are confirmed in The Locker.</p>}
     {open && <NccpTranscriptModal no={no} onClose={() => setOpen(false)} />}
@@ -5230,6 +5307,7 @@ function NccpAdminSection({ province }) {
   const [drill, setDrill] = useState(null);
   const [tx, setTx] = useState(null);
   const [prof, setProf] = useState(null);
+  const [pdResult, setPdResult] = useState(null);
   const store = data.nccp || { records: {}, imports: [] };
   const recs = Object.values(store.records).filter(r => !province || r.region === province);
   const prog = (data.programs || []).find(p => p.kind === 'coach');
@@ -5256,7 +5334,14 @@ function NccpAdminSection({ province }) {
       if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); continue; }
       const head = all[0].map(h => h.trim());
       const kind = head.includes('Moduleid') ? 'multi' : head.includes('Eventid') ? 'events' : (head.includes('Statusid') || (head.includes('Status') && head.includes('Context') && head.includes('Level'))) ? 'cert' : null;
-      if (!kind || !head.includes('Nccp#')) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report.`, 'bad'); continue; }
+      if (!kind || !head.includes('Nccp#')) {
+        const col = pdColumns(head);
+        if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); continue; }
+        let res = null;
+        update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, all.slice(1), col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
+        setPdResult({ fileName: f.name, head, col, ...res });
+        continue;
+      }
       const rows = all.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
       let promoted = 0;
       update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const res = mergeNccp(d.nccp, rows, kind); if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
@@ -5303,6 +5388,14 @@ function NccpAdminSection({ province }) {
     </Modal>}
     {tx && <NccpTranscriptModal no={tx} onClose={() => setTx(null)} />}
     {prof && <MembershipProfileModal userId={prof} onClose={() => setProf(null)} />}
+    {pdResult && <Modal size="xl" title="Professional Development Courses Imported" subtitle={pdResult.fileName} onClose={() => setPdResult(null)} footer={<Btn variant="primary" onClick={() => setPdResult(null)}>Done</Btn>}>
+      <div className="space-y-3 text-sm">
+        <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).</p>
+        <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
+        {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again.</Banner>
+          <Table head={['Name', 'Email', 'Course', 'Date', 'Why']}>{pdResult.unmatched.slice(0, 200).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td>{u.course}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
+      </div>
+    </Modal>}
   </Section>;
 }
 
@@ -5353,6 +5446,7 @@ function NccpUploadStatus() {
       <span><span className="text-muted">Multi-Sport – Detail: </span>{rm.lastMulti ? `${fmtStamp(rm.lastMulti)} (${ago(rm.lastMulti)})` : 'never imported'}</span>
       <span><span className="text-muted">Events – Detail: </span>{rm.lastEvents ? `${fmtStamp(rm.lastEvents)} (${ago(rm.lastEvents)})` : 'never imported'}</span>
       {(() => { const lc = ((data.nccp || {}).imports || []).find(i => i.kind === 'cert'); return <span><span className="text-muted">Certification – Detail: </span>{lc ? `${fmtStamp(lc.at)} (${ago(lc.at)})` : 'never imported'}</span>; })()}
+      {(() => { const lp = ((data.nccp || {}).imports || []).find(i => i.kind === 'pd'); return <span><span className="text-muted">Professional development (non-NCCP): </span>{lp ? `${fmtStamp(lp.at)} (${ago(lp.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
     <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>

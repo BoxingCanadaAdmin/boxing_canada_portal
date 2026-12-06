@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.15
+Stable tag: 0.5.16
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.16 =
+* Readiness requirements can have "or" alternatives: a requirement is met when it, or any alternative, is met. Add them in Coach Programs › Edit level › Readiness requirements with "Add an 'or'". The pathway chart shows the alternatives and which one was met.
+* New: import lists of non-NCCP professional development courses (for example Respect in Sport) with Import Locker reports. Any CSV with a course column and an NCCP #, email or name column works; rows are matched to coaches by NCCP #, then email, then name, and rows that can't be matched are listed. The courses show on the NCCP transcript and count for Safe Sport.
+* The Safe Sport requirements (Instruction Beginner and Competition Introduction) now also accept a Respect in Sport course from the professional development list.
 
 = 0.5.15 =
 * Temporary: Create a test request, under Square evaluation orders in Coach Programs. Choose a real coach and a level; the request uses the coach's real member and NCCP (The Locker) records, shows their record before you create it, and is marked Test everywhere. Nothing is paid. Unless you tick that the coach agreed to help, the coach doesn't see it or get notifications, and emails the evaluator sends them go back to the sender marked TEST. Certifying on a test request doesn't change the coach's certification or create a card or Locker task. Test requests can be removed at any stage.
