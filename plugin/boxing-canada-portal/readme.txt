@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.19
+Stable tag: 0.5.20
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.20 =
+* Trackie imports no longer replace membership fields Boxing Canada changed in the portal. When Trackie has a different value, the portal value is kept and the difference is listed in the Member Directory (Review) to keep the portal's value or use Trackie's. A kept value isn't raised again for the same Trackie value; when Trackie catches up, the difference clears by itself. Blank Trackie cells still never clear anything.
+* The membership record shows which fields were changed in the portal and any Trackie value waiting for review.
 
 = 0.5.19 =
 * New in Coach Programs: Imported records to match. People in the Sport Integrity Canada Safe Sport report who couldn't be matched to a member, and Locker records whose NCCP # isn't on any member, can be searched and matched to a member by hand, or marked as not a member, without editing the report file. Matches are remembered for the next import and can be undone.
