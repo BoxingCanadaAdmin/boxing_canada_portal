@@ -3194,6 +3194,7 @@ function UsersView() {
     const [recordId, setRecordId] = useState(null);
     const [profileId, setProfileId] = useState(null);
     const [importing, setImporting] = useState(false);
+    const [heldOpen, setHeldOpen] = useState(false);
     const [editUser, setEditUser] = useState(null);
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members & Approvals" });
@@ -3242,6 +3243,13 @@ function UsersView() {
                 scoped.some(u => u.status === 'invited') && React.createElement("button", { type: "button", onClick: () => { setStat('invited'); setLimit(50); }, className: "text-muted hover:text-ink" },
                     React.createElement("b", { className: "tabular-nums text-ink" }, scoped.filter(u => u.status === 'invited').length),
                     " awaiting activation")),
+            (() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3", action: React.createElement(Btn, { size: "sm", onClick: () => setHeldOpen(true) }, "Review") },
+                n,
+                " field",
+                n === 1 ? '' : 's',
+                " changed in the portal ",
+                n === 1 ? 'has' : 'have',
+                " a different value in the last Trackie import. The portal value was kept; choose which to keep."); })(),
             React.createElement("div", { className: "mb-3 flex flex-wrap gap-2" },
                 React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, ID, email, club or NCCP #", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, "aria-label": "Search members" }),
                 React.createElement("select", { className: "field max-w-[220px]", value: role, onChange: e => { setRole(e.target.value); setLimit(50); }, "aria-label": "Role" },
@@ -3293,6 +3301,7 @@ function UsersView() {
                         " more)")))),
         profileId && React.createElement(MembershipProfileModal, { userId: profileId, onClose: () => setProfileId(null) }),
         importing && React.createElement(TrackieImportModal, { onClose: () => setImporting(false) }),
+        heldOpen && React.createElement(TrackieHeldModal, { members: scoped, onClose: () => setHeldOpen(false) }),
         editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }));
 }
 /* =========================================================
@@ -4864,6 +4873,53 @@ function parseCsv(text) {
     return rows.filter(r => r.some(x => x.trim() !== ''));
 }
 const PROV_NAME_TO_CODE = Object.fromEntries(Object.entries(PROVINCE_INFO).map(([k, v]) => [v.name.toLowerCase(), k]).concat([['quebec', 'QC'], ['newfoundland', 'NL']]));
+/* Trackie values held back because Boxing Canada changed the field in the portal. */
+function TrackieHeldModal({ members, onClose }) {
+    const { data, update, notify, viewer } = useApp();
+    const ids = new Set(members.map(u => u.id));
+    const rows = data.users.filter(u => ids.has(u.id) && u.trackieHeld).flatMap(u => Object.keys(u.trackieHeld).map(f => ({ u, f, portal: (u.trackie || {})[f] || '', trackie: u.trackieHeld[f].trackie, at: u.trackieHeld[f].at }))).sort((a, b) => (a.u.lastName || '').localeCompare(b.u.lastName || '') || a.f.localeCompare(b.f));
+    const decide = (row, useTrackie) => {
+        update(d => {
+            const x = d.users.find(y => y.id === row.u.id);
+            if (!x || !x.trackieHeld || !x.trackieHeld[row.f])
+                return;
+            const v = x.trackieHeld[row.f].trackie;
+            if (useTrackie) {
+                x.trackie = { ...(x.trackie || {}), [row.f]: v };
+                if (row.f === 'NCCP #')
+                    x.nccp = v;
+                if (x.trackieEdits)
+                    delete x.trackieEdits[row.f];
+            }
+            else
+                x.trackieEdits = { ...(x.trackieEdits || {}), [row.f]: { ...((x.trackieEdits || {})[row.f] || { at: nowIso(), by: viewer.id }), kept: v } };
+            delete x.trackieHeld[row.f];
+            if (!Object.keys(x.trackieHeld).length)
+                delete x.trackieHeld;
+            if (x.trackieEdits && !Object.keys(x.trackieEdits).length)
+                delete x.trackieEdits;
+        });
+        notify(useTrackie ? `${fullName(row.u)}: Trackie’s ${row.f.toLowerCase()} is used now.` : `${fullName(row.u)}: the portal’s ${row.f.toLowerCase()} is kept.`, 'info');
+    };
+    const label = f => f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase());
+    return React.createElement(Modal, { size: "xl", title: "Trackie Differences to Review", subtitle: "Fields changed in the portal that have a different value in the latest Trackie import. Nothing was replaced.", onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") },
+        React.createElement("p", { className: "mb-3 text-sm text-muted" }, "Keep the portal\u2019s value if your change is right (the same Trackie value won\u2019t be raised again; a new one will). Use Trackie\u2019s if Trackie has been corrected since. To stop the difference for good, update Trackie too."),
+        React.createElement(Table, { head: ['Member', 'Field', 'In the portal', 'In Trackie', ''], isEmpty: !rows.length, empty: "Nothing to review." }, rows.map(r => React.createElement("tr", { key: r.u.id + r.f },
+            React.createElement(Td, { className: "font-semibold" },
+                fullName(r.u),
+                React.createElement("div", { className: "text-xs font-normal text-muted" },
+                    r.u.membershipId || '',
+                    r.u.province ? ` · ${r.u.province}` : '')),
+            React.createElement(Td, { className: "text-xs" }, label(r.f)),
+            React.createElement(Td, { className: "break-words" }, r.portal || React.createElement("span", { className: "text-muted" }, "(blank)")),
+            React.createElement(Td, { className: "break-words" },
+                r.trackie,
+                React.createElement("div", { className: "text-xs text-muted" }, fmtDate(r.at.slice(0, 10)))),
+            React.createElement(Td, { className: "text-right" },
+                React.createElement("div", { className: "flex flex-wrap justify-end gap-1" },
+                    React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => decide(r, false) }, "Keep portal"),
+                    React.createElement(Btn, { size: "xs", onClick: () => decide(r, true) }, "Use Trackie")))))));
+}
 function TrackieImportModal({ onClose }) {
     const { data, update, viewer, notify } = useApp();
     const [rows, setRows] = useState(null);
@@ -4898,14 +4954,41 @@ function TrackieImportModal({ onClose }) {
     const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
     const roleFrom = t => rolesFrom(t)[0];
     const run = () => {
-        let created = 0;
+        let created = 0, heldCount = 0;
         update(d => {
             scoped.forEach(r => {
                 const u = d.users.find(x => (r['MEMBER #'] && trackieOf(x)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && x.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
                 if (u) {
-                    u.trackie = { ...(u.trackie || {}), ...r };
+                    // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
+                    // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
+                    const edits = u.trackieEdits || {}, t = { ...(u.trackie || {}) }, held = { ...(u.trackieHeld || {}) };
+                    Object.keys(r).forEach(k => {
+                        const v = r[k];
+                        if (edits[k]) {
+                            if ((t[k] || '') === v) {
+                                delete edits[k];
+                                delete held[k];
+                                return;
+                            } // Trackie now agrees
+                            if (edits[k].kept === v)
+                                return; // already reviewed: keep the portal value
+                            held[k] = { trackie: v, at: nowIso(), file: fileName || '' };
+                            heldCount++;
+                            return;
+                        }
+                        t[k] = v;
+                    });
+                    u.trackie = t;
                     u.trackieSyncedAt = nowIso();
-                    if (r['NCCP #'])
+                    if (Object.keys(edits).length)
+                        u.trackieEdits = edits;
+                    else
+                        delete u.trackieEdits;
+                    if (Object.keys(held).length)
+                        u.trackieHeld = held;
+                    else
+                        delete u.trackieHeld;
+                    if (r['NCCP #'] && !edits['NCCP #'])
                         u.nccp = r['NCCP #'];
                     if (MULTI_ROLES.includes(u.role)) {
                         const all = [...new Set([...rolesOf(u), ...rolesFrom(r['MEMBERSHIP TYPE'])])];
@@ -4928,7 +5011,7 @@ function TrackieImportModal({ onClose }) {
                 created++;
             });
         });
-        notify(`Trackie import: ${matched.length} member${matched.length === 1 ? '' : 's'} updated${createNew ? `, ${fresh.length} added` : ''}.`);
+        notify(`Trackie import: ${matched.length} member${matched.length === 1 ? '' : 's'} updated${createNew ? `, ${fresh.length} added` : ''}.${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
         onClose();
     };
     return React.createElement(Modal, { size: "lg", title: "Import Members from Trackie", subtitle: viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
@@ -4976,9 +5059,30 @@ function MembershipProfileModal({ userId, onClose }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState({});
     const canEditT = viewer.role === 'nsoadmin';
-    const saveT = () => { update(d => { const x = d.users.find(y => y.id === userId); x.trackie = { ...(x.trackie || {}), ...draft }; Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '')
-        delete x.trackie[k]; }); if (draft['NCCP #'] !== undefined)
-        x.nccp = draft['NCCP #']; x.trackieEditedBy = viewer.id; x.trackieEditedAt = nowIso(); }); setEditing(false); setDraft({}); notify('Membership record updated. The next Trackie import will overwrite fields that differ in Trackie.', 'info'); };
+    const saveT = () => {
+        update(d => {
+            const x = d.users.find(y => y.id === userId);
+            // Fields changed here are kept when a later Trackie import has a different value; the difference is listed for review.
+            Object.keys(draft).forEach(k => { const was = (x.trackie || {})[k] || ''; if (String(draft[k]).trim() !== was) {
+                x.trackieEdits = { ...(x.trackieEdits || {}), [k]: { at: nowIso(), by: viewer.id, was } };
+                if (x.trackieHeld) {
+                    delete x.trackieHeld[k];
+                    if (!Object.keys(x.trackieHeld).length)
+                        delete x.trackieHeld;
+                }
+            } });
+            x.trackie = { ...(x.trackie || {}), ...draft };
+            Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '')
+                delete x.trackie[k]; });
+            if (draft['NCCP #'] !== undefined)
+                x.nccp = draft['NCCP #'];
+            x.trackieEditedBy = viewer.id;
+            x.trackieEditedAt = nowIso();
+        });
+        setEditing(false);
+        setDraft({});
+        notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Member Directory.', 'info');
+    };
     if (!u)
         return null;
     const t = trackieOf(u);
@@ -5042,7 +5146,15 @@ function MembershipProfileModal({ userId, onClose }) {
                             (g.sensitive || g.adminOnly) && React.createElement(Badge, { tone: "warn" }, g.adminOnly ? 'Administrators only' : 'Private')),
                         React.createElement("dl", { className: "divide-y divide-line text-sm" }, fs.map(f => React.createElement("div", { key: f, className: "grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-2 px-3 py-1.5" },
                             React.createElement("dt", { className: "text-xs uppercase text-muted" }, f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase())),
-                            React.createElement("dd", { className: "font-semibold break-words" }, editing ? React.createElement("input", { className: "field py-1 text-sm font-normal", value: draft[f] !== undefined ? draft[f] : (t[f] || ''), onChange: e => { const v = e.target.value; setDraft(p => ({ ...p, [f]: v })); }, "aria-label": f }) : t[f] ? show(t[f]) : React.createElement("span", { className: "font-normal text-muted" }, "\u2014"))))));
+                            React.createElement("dd", { className: "font-semibold break-words" },
+                                editing ? React.createElement("input", { className: "field py-1 text-sm font-normal", value: draft[f] !== undefined ? draft[f] : (t[f] || ''), onChange: e => { const v = e.target.value; setDraft(p => ({ ...p, [f]: v })); }, "aria-label": f }) : t[f] ? show(t[f]) : React.createElement("span", { className: "font-normal text-muted" }, "\u2014"),
+                                !editing && (u.trackieEdits || {})[f] && React.createElement("span", { className: "block text-xs font-normal text-muted" },
+                                    "Changed in the portal ",
+                                    fmtDate(u.trackieEdits[f].at.slice(0, 10))),
+                                !editing && (u.trackieHeld || {})[f] && React.createElement("span", { className: "block text-xs font-normal text-warn" },
+                                    "Trackie has \u201C",
+                                    u.trackieHeld[f].trackie,
+                                    "\u201D (to review)"))))));
                 }),
                 extra.length > 0 && adminHere && React.createElement("div", { className: "rounded-md border border-line" },
                     React.createElement("div", { className: "border-b border-line bg-sunk px-3 py-1.5" },

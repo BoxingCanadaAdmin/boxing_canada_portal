@@ -2186,7 +2186,7 @@ function UsersView() {
   const [limit, setLimit] = useState(50);
   const [recordId, setRecordId] = useState(null);
   const [profileId, setProfileId] = useState(null);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false);
   const [editUser, setEditUser] = useState(null);
   if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members & Approvals" />;
   const pending = data.users.filter(u => u.status === 'pending');
@@ -2212,6 +2212,7 @@ function UsersView() {
     </Section>
     <Section title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn>}>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
+      {(() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setHeldOpen(true)}>Review</Btn>}>{n} field{n === 1 ? '' : 's'} changed in the portal {n === 1 ? 'has' : 'have'} a different value in the last Trackie import. The portal value was kept; choose which to keep.</Banner>; })()}
       <div className="mb-3 flex flex-wrap gap-2">
         <input className="field max-w-xs" placeholder="Search name, ID, email, club or NCCP #" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} aria-label="Search members" />
         <select className="field max-w-[220px]" value={role} onChange={e => { setRole(e.target.value); setLimit(50); }} aria-label="Role"><option value="">All roles</option>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.emoji} {r.label}</option>)}</select>
@@ -2233,6 +2234,7 @@ function UsersView() {
     </Section>
     {profileId && <MembershipProfileModal userId={profileId} onClose={() => setProfileId(null)} />}
     {importing && <TrackieImportModal onClose={() => setImporting(false)} />}
+    {heldOpen && <TrackieHeldModal members={scoped} onClose={() => setHeldOpen(false)} />}
     {editUser && <EditUserModal userId={editUser} onClose={() => setEditUser(null)} />}
   </div>;
 }
@@ -3248,6 +3250,25 @@ function parseCsv(text) {
 }
 const PROV_NAME_TO_CODE = Object.fromEntries(Object.entries(PROVINCE_INFO).map(([k, v]) => [v.name.toLowerCase(), k]).concat([['quebec', 'QC'], ['newfoundland', 'NL']]));
 
+/* Trackie values held back because Boxing Canada changed the field in the portal. */
+function TrackieHeldModal({ members, onClose }) {
+  const { data, update, notify, viewer } = useApp();
+  const ids = new Set(members.map(u => u.id));
+  const rows = data.users.filter(u => ids.has(u.id) && u.trackieHeld).flatMap(u => Object.keys(u.trackieHeld).map(f => ({ u, f, portal: (u.trackie || {})[f] || '', trackie: u.trackieHeld[f].trackie, at: u.trackieHeld[f].at }))).sort((a, b) => (a.u.lastName || '').localeCompare(b.u.lastName || '') || a.f.localeCompare(b.f));
+  const decide = (row, useTrackie) => { update(d => { const x = d.users.find(y => y.id === row.u.id); if (!x || !x.trackieHeld || !x.trackieHeld[row.f]) return; const v = x.trackieHeld[row.f].trackie;
+    if (useTrackie) { x.trackie = { ...(x.trackie || {}), [row.f]: v }; if (row.f === 'NCCP #') x.nccp = v; if (x.trackieEdits) delete x.trackieEdits[row.f]; }
+    else x.trackieEdits = { ...(x.trackieEdits || {}), [row.f]: { ...((x.trackieEdits || {})[row.f] || { at: nowIso(), by: viewer.id }), kept: v } };
+    delete x.trackieHeld[row.f]; if (!Object.keys(x.trackieHeld).length) delete x.trackieHeld; if (x.trackieEdits && !Object.keys(x.trackieEdits).length) delete x.trackieEdits; });
+    notify(useTrackie ? `${fullName(row.u)}: Trackie’s ${row.f.toLowerCase()} is used now.` : `${fullName(row.u)}: the portal’s ${row.f.toLowerCase()} is kept.`, 'info'); };
+  const label = f => f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase());
+  return <Modal size="xl" title="Trackie Differences to Review" subtitle="Fields changed in the portal that have a different value in the latest Trackie import. Nothing was replaced." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+    <p className="mb-3 text-sm text-muted">Keep the portal’s value if your change is right (the same Trackie value won’t be raised again; a new one will). Use Trackie’s if Trackie has been corrected since. To stop the difference for good, update Trackie too.</p>
+    <Table head={['Member', 'Field', 'In the portal', 'In Trackie', '']} isEmpty={!rows.length} empty="Nothing to review.">
+      {rows.map(r => <tr key={r.u.id + r.f}><Td className="font-semibold">{fullName(r.u)}<div className="text-xs font-normal text-muted">{r.u.membershipId || ''}{r.u.province ? ` · ${r.u.province}` : ''}</div></Td><Td className="text-xs">{label(r.f)}</Td><Td className="break-words">{r.portal || <span className="text-muted">(blank)</span>}</Td><Td className="break-words">{r.trackie}<div className="text-xs text-muted">{fmtDate(r.at.slice(0, 10))}</div></Td>
+        <Td className="text-right"><div className="flex flex-wrap justify-end gap-1"><Btn size="xs" variant="primary" onClick={() => decide(r, false)}>Keep portal</Btn><Btn size="xs" onClick={() => decide(r, true)}>Use Trackie</Btn></div></Td></tr>)}
+    </Table>
+  </Modal>;
+}
 function TrackieImportModal({ onClose }) {
   const { data, update, viewer, notify } = useApp();
   const [rows, setRows] = useState(null);
@@ -3273,12 +3294,28 @@ function TrackieImportModal({ onClose }) {
   const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
   const roleFrom = t => rolesFrom(t)[0];
   const run = () => {
-    let created = 0;
+    let created = 0, heldCount = 0;
     update(d => {
       scoped.forEach(r => {
         const u = d.users.find(x => (r['MEMBER #'] && trackieOf(x)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && x.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
         if (u) {
-          u.trackie = { ...(u.trackie || {}), ...r }; u.trackieSyncedAt = nowIso(); if (r['NCCP #']) u.nccp = r['NCCP #'];
+          // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
+          // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
+          const edits = u.trackieEdits || {}, t = { ...(u.trackie || {}) }, held = { ...(u.trackieHeld || {}) };
+          Object.keys(r).forEach(k => {
+            const v = r[k];
+            if (edits[k]) {
+              if ((t[k] || '') === v) { delete edits[k]; delete held[k]; return; } // Trackie now agrees
+              if (edits[k].kept === v) return; // already reviewed: keep the portal value
+              held[k] = { trackie: v, at: nowIso(), file: fileName || '' }; heldCount++;
+              return;
+            }
+            t[k] = v;
+          });
+          u.trackie = t; u.trackieSyncedAt = nowIso();
+          if (Object.keys(edits).length) u.trackieEdits = edits; else delete u.trackieEdits;
+          if (Object.keys(held).length) u.trackieHeld = held; else delete u.trackieHeld;
+          if (r['NCCP #'] && !edits['NCCP #']) u.nccp = r['NCCP #'];
           if (MULTI_ROLES.includes(u.role)) { const all = [...new Set([...rolesOf(u), ...rolesFrom(r['MEMBERSHIP TYPE'])])]; if (all.length > 1) u.roles = all; }
           return;
         }
@@ -3291,7 +3328,7 @@ function TrackieImportModal({ onClose }) {
         created++;
       });
     });
-    notify(`Trackie import: ${matched.length} member${matched.length === 1 ? '' : 's'} updated${createNew ? `, ${fresh.length} added` : ''}.`);
+    notify(`Trackie import: ${matched.length} member${matched.length === 1 ? '' : 's'} updated${createNew ? `, ${fresh.length} added` : ''}.${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
     onClose();
   };
   return <Modal size="lg" title="Import Members from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`} onClose={onClose}
@@ -3322,7 +3359,10 @@ function MembershipProfileModal({ userId, onClose }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({});
   const canEditT = viewer.role === 'nsoadmin';
-  const saveT = () => { update(d => { const x = d.users.find(y => y.id === userId); x.trackie = { ...(x.trackie || {}), ...draft }; Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '') delete x.trackie[k]; }); if (draft['NCCP #'] !== undefined) x.nccp = draft['NCCP #']; x.trackieEditedBy = viewer.id; x.trackieEditedAt = nowIso(); }); setEditing(false); setDraft({}); notify('Membership record updated. The next Trackie import will overwrite fields that differ in Trackie.', 'info'); };
+  const saveT = () => { update(d => { const x = d.users.find(y => y.id === userId);
+    // Fields changed here are kept when a later Trackie import has a different value; the difference is listed for review.
+    Object.keys(draft).forEach(k => { const was = (x.trackie || {})[k] || ''; if (String(draft[k]).trim() !== was) { x.trackieEdits = { ...(x.trackieEdits || {}), [k]: { at: nowIso(), by: viewer.id, was } }; if (x.trackieHeld) { delete x.trackieHeld[k]; if (!Object.keys(x.trackieHeld).length) delete x.trackieHeld; } } });
+    x.trackie = { ...(x.trackie || {}), ...draft }; Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '') delete x.trackie[k]; }); if (draft['NCCP #'] !== undefined) x.nccp = draft['NCCP #']; x.trackieEditedBy = viewer.id; x.trackieEditedAt = nowIso(); }); setEditing(false); setDraft({}); notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Member Directory.', 'info'); };
   if (!u) return null;
   const t = trackieOf(u);
   const self = viewer.id === u.id;
@@ -3342,7 +3382,7 @@ function MembershipProfileModal({ userId, onClose }) {
       <div className="grid gap-3 lg:grid-cols-2">
         {groups.map(g => { const fs = g.fields.filter(f => showEmpty || editing || (t[f] !== undefined && t[f] !== '')); if (!fs.length) return null; return <div key={g.key} className="rounded-md border border-line">
           <div className="flex items-center justify-between border-b border-line bg-sunk px-3 py-1.5"><h4 className="font-display text-base font-bold">{g.label}</h4>{(g.sensitive || g.adminOnly) && <Badge tone="warn">{g.adminOnly ? 'Administrators only' : 'Private'}</Badge>}</div>
-          <dl className="divide-y divide-line text-sm">{fs.map(f => <div key={f} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-2 px-3 py-1.5"><dt className="text-xs uppercase text-muted">{f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase())}</dt><dd className="font-semibold break-words">{editing ? <input className="field py-1 text-sm font-normal" value={draft[f] !== undefined ? draft[f] : (t[f] || '')} onChange={e => { const v = e.target.value; setDraft(p => ({ ...p, [f]: v })); }} aria-label={f} /> : t[f] ? show(t[f]) : <span className="font-normal text-muted">—</span>}</dd></div>)}</dl>
+          <dl className="divide-y divide-line text-sm">{fs.map(f => <div key={f} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-2 px-3 py-1.5"><dt className="text-xs uppercase text-muted">{f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase())}</dt><dd className="font-semibold break-words">{editing ? <input className="field py-1 text-sm font-normal" value={draft[f] !== undefined ? draft[f] : (t[f] || '')} onChange={e => { const v = e.target.value; setDraft(p => ({ ...p, [f]: v })); }} aria-label={f} /> : t[f] ? show(t[f]) : <span className="font-normal text-muted">—</span>}{!editing && (u.trackieEdits || {})[f] && <span className="block text-xs font-normal text-muted">Changed in the portal {fmtDate(u.trackieEdits[f].at.slice(0, 10))}</span>}{!editing && (u.trackieHeld || {})[f] && <span className="block text-xs font-normal text-warn">Trackie has “{u.trackieHeld[f].trackie}” (to review)</span>}</dd></div>)}</dl>
         </div>; })}
         {extra.length > 0 && adminHere && <div className="rounded-md border border-line"><div className="border-b border-line bg-sunk px-3 py-1.5"><h4 className="font-display text-base font-bold">Other Trackie fields</h4></div><dl className="divide-y divide-line text-sm">{extra.map(f => <div key={f} className="grid grid-cols-2 gap-2 px-3 py-1.5"><dt className="text-xs uppercase text-muted">{f.toLowerCase()}</dt><dd className="font-semibold break-words">{show(t[f])}</dd></div>)}</dl></div>}
       </div>
