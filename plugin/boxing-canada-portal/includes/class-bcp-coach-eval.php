@@ -200,7 +200,7 @@ class BCP_Coach_Eval {
 				continue;
 			}
 			$d = $dl[ $l['id'] ];
-			foreach ( array( 'reqs' => array( 'delivery', 'alsoMetBy', 'note', 'noteFr' ), 'tasks' => array( 'criteria', 'criteriaFr' ) ) as $list => $keys ) {
+			foreach ( array( 'reqs' => array( 'delivery', 'alsoMetBy', 'note', 'noteFr', 'or' ), 'tasks' => array( 'criteria', 'criteriaFr' ) ) as $list => $keys ) {
 				$byid = array();
 				foreach ( isset( $d[ $list ] ) ? (array) $d[ $list ] : array() as $x ) {
 					$byid[ $x['id'] ] = $x;
