@@ -277,6 +277,7 @@ function makeSeed() {
     const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
     out.cards = []; // membership cards: issued by the server (s_cards), read-only here
+    out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
     return out;
 }
 /* =========================================================
@@ -4819,7 +4820,8 @@ function trackieFromUser(u) {
     return t;
 }
 const trackieOf = u => u.trackie || {};
-const nccpOf = u => trackieOf(u)['NCCP #'] || u.nccp || '';
+// A Locker record Boxing Canada linked to the member by hand wins (it corrects a missing or mistyped Trackie number).
+const nccpOf = u => u.nccpLinked || trackieOf(u)['NCCP #'] || u.nccp || '';
 const phoneOf = u => trackieOf(u)['PHONE NUMBER'] || u.phone || '';
 function parseCsv(text) {
     const rows = [];
@@ -5020,7 +5022,13 @@ function MembershipProfileModal({ userId, onClose }) {
                     CSSP_SOURCE,
                     ")") : React.createElement("span", { className: "text-muted" }, "Not on record (Sport Integrity Canada report or The Locker)")); })(),
             nccpOf(u) && (self || adminHere || (viewer.evaluatorPrograms || []).length > 0) && React.createElement("div", { className: "rounded-md border border-line p-3" },
-                React.createElement("h4", { className: "mb-2 font-display text-base font-bold" }, "NCCP transcript (The Locker)"),
+                React.createElement("h4", { className: "mb-2 font-display text-base font-bold" },
+                    "NCCP transcript (The Locker)",
+                    u.nccpLinked && React.createElement("span", { className: "ml-2 text-xs font-normal text-muted" },
+                        "NCCP # ",
+                        u.nccpLinked,
+                        ", matched to this member by Boxing Canada",
+                        trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : '')),
                 React.createElement(NccpSummaryBlock, { no: nccpOf(u) })),
             !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this member yet. Import a Trackie export from Members & Approvals."),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" },
@@ -8200,6 +8208,7 @@ function EvalAdminView({ kind = 'coach' }) {
             })),
             !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Members & Approvals.")),
         kind === 'coach' && React.createElement(NccpAdminSection, { province: prov }),
+        kind === 'coach' && !ro && React.createElement(ImportReviewSection, null),
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
             React.createElement("div", { className: "space-y-4" }, progs.map(p => ro ? React.createElement(ProgramReadOnly, { key: p.id, prog: p }) : React.createElement(ProgramEditor, { key: p.id, prog: p })))),
         review && React.createElement(AssignModal, { req: review, onClose: () => setReview(null) }),
@@ -8387,6 +8396,9 @@ function mergeCssp(d, rows, hi, fileName, by) {
     const byEmail = new Map(), byName = new Map();
     d.users.forEach(u => { [u.email, trackieOf(u)['EMAIL']].filter(Boolean).forEach(e => byEmail.set(String(e).trim().toLowerCase(), u)); const k = pdName(`${u.firstName} ${u.lastName}`); byName.set(k, byName.has(k) && byName.get(k) !== u ? null : u); });
     const out = { rows: 0, complete: 0, inProgress: 0, matched: new Set(), updated: 0, unmatched: [] };
+    d.importReview = d.importReview || [];
+    const reviewed = new Map(d.importReview.filter(x => x.kind === 'cssp').map(x => [x.key, x]));
+    const seenKeys = new Set();
     rows.slice(hi + 1).forEach(r => {
         const g = i => i >= 0 ? String(r[i] || '').trim() : '';
         const name = `${g(c.first)} ${g(c.last)}`.trim();
@@ -8396,9 +8408,23 @@ function mergeCssp(d, rows, hi, fileName, by) {
         const done = /complete/i.test(g(c.status)) || /^y/i.test(g(c.cert));
         done ? out.complete++ : out.inProgress++;
         const date = pdDate(g(c.done) || g(c.certDate));
-        const u = (g(c.email) && byEmail.get(g(c.email).toLowerCase())) || byName.get(pdName(name)) || null;
+        const key = csspKey(g(c.email), name);
+        seenKeys.add(key);
+        const rv = reviewed.get(key);
+        if (rv && rv.state === 'dismissed')
+            return; // Boxing Canada said this person isn't a member
+        const linked = rv && rv.state === 'matched' ? d.users.find(x => x.id === rv.userId) : null;
+        const u = linked || (g(c.email) && byEmail.get(g(c.email).toLowerCase())) || byName.get(pdName(name)) || null;
         if (!u) {
-            out.unmatched.push({ name, email: g(c.email), status: done ? 'Complete' : g(c.status) || 'In progress', date, why: byName.get(pdName(name)) === null ? 'More than one member has this name' : 'No member with this email or name' });
+            const why = byName.get(pdName(name)) === null ? 'More than one member has this name' : 'No member with this email or name';
+            const row = { name, email: g(c.email), status: done ? 'Complete' : g(c.status) || 'In progress', date, org: g(c.dept), why };
+            out.unmatched.push(row);
+            // Kept for matching by hand in Coach Programs › Imported records to match.
+            const item = rv || { id: 'ir-' + uid('c').slice(2), kind: 'cssp', key, state: 'open', firstAt: nowIso() };
+            if (!rv || done || rv.status !== 'Complete')
+                Object.assign(item, row, { file: fileName, at: nowIso() });
+            if (!rv)
+                d.importReview.push(item);
             return;
         }
         out.matched.add(u.id);
@@ -8410,8 +8436,11 @@ function mergeCssp(d, rows, hi, fileName, by) {
             out.updated++;
         }
     });
+    // Open items no longer in the (cumulative) report are dropped.
+    d.importReview = d.importReview.filter(x => !(x.kind === 'cssp' && x.state === 'open' && !seenKeys.has(x.key)));
     return { ...out, matched: out.matched.size };
 }
+const csspKey = (email, name) => (String(email || '').trim().toLowerCase() || 'name:' + pdName(name));
 /* Safe Sport for a member: the Sport Integrity Canada course, or a Safe Sport module in The Locker. */
 function safeSportOf(d, u) {
     if (u && u.cssp && u.cssp.status === 'complete')
@@ -8607,6 +8636,185 @@ function NccpSummaryBlock({ no, full }) {
         full && React.createElement("p", { className: "text-xs text-muted" }, "Covers the period of the imported Locker reports. \u201CEvaluation attended\u201D means an NCCP evaluation event is on record; certification decisions are confirmed in The Locker."),
         open && React.createElement(NccpTranscriptModal, { no: no, onClose: () => setOpen(false) }));
 }
+/* ---------- Imported records to match (Sport Integrity Canada and The Locker) ----------
+   People in an imported report who couldn't be matched to a member automatically. Boxing Canada
+   searches and matches them here; matches are remembered, so the next import uses them. */
+function ImportReviewSection() {
+    const { data, update, notify, viewer } = useApp();
+    const [tab, setTab] = useState('cssp');
+    const [q, setQ] = useState('');
+    const [show, setShow] = useState('open');
+    const [limit, setLimit] = useState(50);
+    const [match, setMatch] = useState(null);
+    const [tx, setTx] = useState(null);
+    const items = data.importReview || [];
+    const usedNos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean));
+    const lockerState = new Map(items.filter(x => x.kind === 'locker').map(x => [x.key, x]));
+    const term = pdName(q);
+    const hit = s => !term || pdName(s).includes(term);
+    const cssp = items.filter(x => x.kind === 'cssp');
+    const lockerOpen = Object.values((data.nccp || {}).records || {}).filter(r => !usedNos.has(String(r.no)) && !lockerState.has(String(r.no)));
+    const counts = { cssp: cssp.filter(x => x.state === 'open').length, locker: lockerOpen.length };
+    const rows = tab === 'cssp'
+        ? cssp.filter(x => x.state === show && hit(`${x.name} ${x.email} ${x.org}`)).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+        : show === 'open' ? lockerOpen.filter(r => hit(`${r.firstName} ${r.lastName} ${r.no} ${r.region}`)).sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)).map(r => ({ id: 'lk-' + r.no, kind: 'locker', key: String(r.no), name: `${r.firstName} ${r.lastName}`.trim(), rec: r }))
+            : items.filter(x => x.kind === 'locker' && x.state === show && hit(`${x.name} ${x.key}`));
+    const dismiss = it => { update(d => { d.importReview = d.importReview || []; const x = d.importReview.find(y => y.kind === it.kind && y.key === it.key); if (x)
+        Object.assign(x, { state: 'dismissed', by: viewer.id, decidedAt: nowIso() });
+    else
+        d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a member.`, 'info'); };
+    const undo = it => {
+        update(d => {
+            const x = (d.importReview || []).find(y => y.kind === it.kind && y.key === it.key);
+            if (!x)
+                return;
+            if (x.state === 'matched' && x.userId) {
+                const u = d.users.find(y => y.id === x.userId);
+                if (u) {
+                    if (it.kind === 'locker' && u.nccpLinked === it.key)
+                        delete u.nccpLinked;
+                    if (it.kind === 'cssp' && u.cssp && u.cssp.matchedFrom === it.key)
+                        delete u.cssp;
+                }
+            }
+            if (it.kind === 'locker')
+                d.importReview = d.importReview.filter(y => y !== x);
+            else
+                Object.assign(x, { state: 'open', userId: null });
+        });
+        notify('Undone. The record is back in the list to match.', 'info');
+    };
+    const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
+    return React.createElement(Section, { title: "Imported records to match", sub: "People in an imported report the portal couldn\u2019t match to a member by itself. Search for the member and match them here, without changing the report file. Matches are remembered for the next import.", actions: React.createElement(Badge, { tone: counts.cssp ? 'warn' : 'ok' },
+            counts.cssp,
+            " Safe Sport to match") },
+        React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
+            React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no member (${counts.locker})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setTab(k); setLimit(50); }, className: cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
+            React.createElement("select", { className: "field w-auto py-1 text-sm", value: show, onChange: e => { setShow(e.target.value); setLimit(50); }, "aria-label": "Show" },
+                React.createElement("option", { value: "open" }, "To match"),
+                React.createElement("option", { value: "matched" }, "Matched by hand"),
+                React.createElement("option", { value: "dismissed" }, "Not members")),
+            React.createElement("input", { className: "field max-w-xs py-1 text-sm", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, placeholder: tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province', "aria-label": "Search" })),
+        React.createElement("p", { className: "mb-2 text-xs text-muted" }, tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a member.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any member: a coach who isn’t a member, or a member whose NCCP # is missing or different in Trackie. Matching links the Locker record to the member in the portal; Trackie isn’t changed.'),
+        React.createElement(Table, { head: tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', ''], isEmpty: !rows.length, empty: show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a member.' }, rows.slice(0, limit).map(it => {
+            const u = it.userId ? getUser(data, it.userId) : null;
+            const r = it.rec || nccpRecord(data, it.key);
+            return React.createElement("tr", { key: it.kind + it.key },
+                React.createElement(Td, { className: "font-semibold" },
+                    it.name || '—',
+                    u && React.createElement("div", { className: "text-xs font-normal text-ok" },
+                        "Matched to ",
+                        fullName(u),
+                        u.membershipId ? ` (${u.membershipId})` : '')),
+                tab === 'cssp' ? React.createElement(React.Fragment, null,
+                    React.createElement(Td, { className: "text-xs" }, it.email || '—'),
+                    React.createElement(Td, { className: "text-xs" }, it.status === 'Complete' ? React.createElement(Badge, { tone: "ok" },
+                        "Complete",
+                        it.date ? ` ${fmtDate(it.date)}` : '') : React.createElement(Badge, { tone: "neutral" }, it.status || 'In progress')),
+                    React.createElement(Td, { className: "text-xs" }, it.org || '—'))
+                    : React.createElement(React.Fragment, null,
+                        React.createElement(Td, null, it.key),
+                        React.createElement(Td, null, r ? r.region || '—' : '—'),
+                        React.createElement(Td, { className: "text-xs text-muted" }, r ? `${r.events.length} workshop${r.events.length === 1 ? '' : 's'}, ${r.modules.length} module${r.modules.length === 1 ? '' : 's'}${(r.pd || []).length ? `, ${r.pd.length} PD course${r.pd.length === 1 ? '' : 's'}` : ''}` : '—')),
+                React.createElement(Td, { className: "text-right" },
+                    React.createElement("div", { className: "flex flex-wrap justify-end gap-1" },
+                        tab === 'locker' && r && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setTx(it.key) }, "Transcript"),
+                        show === 'open' ? React.createElement(React.Fragment, null,
+                            React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => setMatch(it) }, "Match to member"),
+                            React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => dismiss(it) }, "Not a member")) : React.createElement(Btn, { size: "xs", onClick: () => undo(it) }, "Undo"))));
+        })),
+        rows.length > limit && React.createElement("div", { className: "mt-2 flex items-center gap-2 text-xs text-muted" },
+            "Showing ",
+            limit,
+            " of ",
+            rows.length,
+            ". ",
+            React.createElement(Btn, { size: "xs", onClick: () => setLimit(l => l + 100) }, "Show more")),
+        match && React.createElement(MatchImportModal, { item: match, onClose: () => setMatch(null) }),
+        tx && React.createElement(NccpTranscriptModal, { no: tx, onClose: () => setTx(null) }));
+}
+function MatchImportModal({ item, onClose }) {
+    const { data, update, notify, viewer } = useApp();
+    const parts = String(item.name || '').trim().split(/\s+/);
+    const last = parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
+    const [q, setQ] = useState(item.kind === 'cssp' && item.email ? item.email.split('@')[0].replace(/[._\d]+/g, ' ').trim() || last : last);
+    const [pick, setPick] = useState('');
+    const term = pdName(q);
+    const words = term.split(' ').filter(Boolean);
+    const nameKey = pdName(item.name);
+    const pool = data.users.filter(u => u.role !== 'nsoadmin' || nccpOf(u)).filter(u => { const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
+        .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+    const u = pick ? getUser(data, pick) : null;
+    const otherLinked = item.kind === 'locker' ? data.users.find(x => x.nccpLinked === item.key && x.id !== pick) : null;
+    const go = () => {
+        if (!u)
+            return;
+        update(d => {
+            d.importReview = d.importReview || [];
+            const m = d.users.find(x => x.id === u.id);
+            const rec = { kind: item.kind, key: item.key, name: item.name, state: 'matched', userId: u.id, by: viewer.id, decidedAt: nowIso() };
+            const ex = d.importReview.find(y => y.kind === item.kind && y.key === item.key);
+            if (ex)
+                Object.assign(ex, rec);
+            else
+                d.importReview.push({ id: item.id || 'ir-' + uid('c').slice(2), ...item, rec: undefined, ...rec });
+            if (item.kind === 'locker') {
+                d.users.forEach(x => { if (x.nccpLinked === item.key && x.id !== u.id)
+                    delete x.nccpLinked; });
+                m.nccpLinked = item.key;
+            }
+            else {
+                const done = item.status === 'Complete';
+                const next = { status: done ? 'complete' : 'in_progress', date: done ? item.date || '' : '', org: item.org || '', course: 'Safe Sport (Canadian Safe Sport Program)', source: CSSP_SOURCE, file: item.file || '', importedAt: nowIso(), by: viewer.id, matchedFrom: item.key };
+                if (!m.cssp || m.cssp.status !== 'complete' || done)
+                    m.cssp = next;
+            }
+        });
+        notify(`${item.name || item.key} matched to ${fullName(u)}.`);
+        onClose();
+    };
+    return React.createElement(Modal, { size: "lg", title: "Match to a Member", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "primary", disabled: !u, onClick: go },
+                "Match",
+                u ? ` to ${fullName(u)}` : '')) },
+        React.createElement("div", { className: "space-y-3" },
+            React.createElement(Field, { label: "Find the member", hint: "Search by name, email, membership ID, club or NCCP #. Any word you type must appear." },
+                React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), autoFocus: true })),
+            React.createElement("div", { className: "max-h-72 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(x => React.createElement("label", { key: x.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft') },
+                React.createElement("input", { type: "radio", checked: pick === x.id, onChange: () => setPick(x.id) }),
+                React.createElement("span", { className: "min-w-0 flex-1" },
+                    React.createElement("b", null, fullName(x)),
+                    pdName(`${x.firstName} ${x.lastName}`) === nameKey && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Same name"),
+                    React.createElement("span", { className: "block text-xs text-muted" },
+                        x.email || 'No email',
+                        " \u00B7 ",
+                        x.province,
+                        " \u00B7 ",
+                        x.club || 'No club',
+                        " \u00B7 ",
+                        x.membershipId || 'No ID',
+                        " \u00B7 NCCP ",
+                        nccpOf(x) || '—',
+                        x.status !== 'approved' ? ' · not activated' : '')))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No members match. Try fewer words.")),
+            u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && React.createElement(Banner, { tone: "warn" },
+                fullName(u),
+                " has NCCP # ",
+                nccpOf(u),
+                trackieOf(u)['NCCP #'] ? ' in Trackie' : '',
+                ". Matching makes the portal use ",
+                item.key,
+                " for them instead (for their transcript and pathway). Trackie isn\u2019t changed; correct it there too if the Trackie number is wrong."),
+            otherLinked && React.createElement(Banner, { tone: "warn" },
+                "This Locker record is linked to ",
+                fullName(otherLinked),
+                " now. Matching moves it to the member you choose."),
+            u && item.kind === 'cssp' && u.cssp && u.cssp.status === 'complete' && React.createElement(Banner, { tone: "info" },
+                fullName(u),
+                " already has Safe Sport completed",
+                u.cssp.date ? ` (${fmtDate(u.cssp.date)})` : '',
+                ". The match is still remembered for next week\u2019s report.")));
+}
 function NccpAdminSection({ province }) {
     const { data, update, viewer, notify } = useApp();
     const [drill, setDrill] = useState(null);
@@ -8800,7 +9008,9 @@ function NccpAdminSection({ province }) {
                         csspResult.unmatched.length,
                         " ",
                         csspResult.unmatched.length === 1 ? 'person' : 'people',
-                        " couldn\u2019t be matched to a member. The report has no NCCP # or membership ID, so matching uses the email in Trackie, then the name. Correct the email in Trackie (or the member\u2019s profile) and they\u2019ll match next week."),
+                        " couldn\u2019t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under ",
+                        React.createElement("b", null, "Imported records to match"),
+                        " below; the portal remembers the match for next week\u2019s report."),
                     React.createElement(Table, { head: ['Name', 'Email', 'Status', 'Completed', 'Why'] }, csspResult.unmatched.slice(0, 300).map((u, i) => React.createElement("tr", { key: i },
                         React.createElement(Td, { className: "font-semibold" }, u.name),
                         React.createElement(Td, { className: "text-xs" }, u.email || '—'),

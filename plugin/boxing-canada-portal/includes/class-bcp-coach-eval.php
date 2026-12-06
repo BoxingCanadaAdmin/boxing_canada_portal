@@ -414,7 +414,7 @@ class BCP_Coach_Eval {
 			return self::err( 'bcp_missing', 'Choose the coach and the level.' );
 		}
 		$t    = isset( $user['trackie'] ) && is_array( $user['trackie'] ) ? $user['trackie'] : array();
-		$nccp = preg_replace( '/\D/', '', (string) ( ! empty( $t['NCCP #'] ) ? $t['NCCP #'] : ( isset( $user['nccp'] ) ? $user['nccp'] : '' ) ) );
+		$nccp = preg_replace( '/\D/', '', BCP_Access::nccp_of( $user ) );
 		$by   = $c['doc'] ? $c['doc']['firstName'] . ' ' . $c['doc']['lastName'] : 'an administrator';
 		$id   = self::rid( 'in' );
 		$intake = array(
@@ -891,7 +891,7 @@ class BCP_Coach_Eval {
 		if ( ! empty( $parsed['nccp'] ) ) {
 			$hits = array();
 			foreach ( $users as $u ) {
-				$no = isset( $u['trackie']['NCCP #'] ) && $u['trackie']['NCCP #'] ? $u['trackie']['NCCP #'] : ( isset( $u['nccp'] ) ? $u['nccp'] : '' );
+				$no = BCP_Access::nccp_of( $u );
 				if ( $live( $u ) && preg_replace( '/\D/', '', (string) $no ) === $parsed['nccp'] ) {
 					$hits[] = $u;
 				}

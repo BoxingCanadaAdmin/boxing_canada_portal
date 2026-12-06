@@ -21,10 +21,21 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
+
+	/** A member's NCCP #: one Boxing Canada linked by hand to a Locker record wins, then Trackie, then the profile. */
+	public static function nccp_of( $u ) {
+		foreach ( array( isset( $u['nccpLinked'] ) ? $u['nccpLinked'] : '', isset( $u['trackie']['NCCP #'] ) ? $u['trackie']['NCCP #'] : '', isset( $u['nccp'] ) ? $u['nccp'] : '' ) as $v ) {
+			$v = trim( (string) $v );
+			if ( '' !== $v ) {
+				return $v;
+			}
+		}
+		return '';
+	}
 
 	/* ------------------------------------------------------------------
 	 * Who is asking
@@ -113,8 +124,8 @@ class BCP_Access {
 						if ( $boxer ) {
 							$c['clubBoxers'][] = $u['id'];
 						}
-						if ( ! empty( $u['nccp'] ) && self::has_role( $u, 'coach' ) ) {
-							$c['clubNccp'][ (string) $u['nccp'] ] = true;   // the club's coaches' NCCP numbers, looked up per Locker record
+						if ( '' !== self::nccp_of( $u ) && self::has_role( $u, 'coach' ) ) {
+							$c['clubNccp'][ self::nccp_of( $u ) ] = true;   // the club's coaches' NCCP numbers, looked up per Locker record
 						}
 					}
 				}
@@ -444,10 +455,7 @@ class BCP_Access {
 				}
 				foreach ( array_merge( array( $me ), $c['evalFor'] ) as $uid ) {
 					$u = self::user( $uid );
-					if ( $u && isset( $u['nccp'] ) && (string) $u['nccp'] === $no ) {
-						return $d;
-					}
-					if ( $u && isset( $u['trackie']['NCCP #'] ) && (string) $u['trackie']['NCCP #'] === $no ) {
+					if ( $u && ( self::nccp_of( $u ) === $no || ( isset( $u['nccp'] ) && (string) $u['nccp'] === $no ) || ( isset( $u['trackie']['NCCP #'] ) && (string) $u['trackie']['NCCP #'] === $no ) ) ) {
 						return $d;
 					}
 				}
@@ -468,6 +476,10 @@ class BCP_Access {
 
 			case 's_outbox':
 				return $admin ? $d : null;
+
+			case 's_importReview':
+				// Imported people Boxing Canada still has to match to a member (names and emails): NSO only.
+				return 'nsoadmin' === $role ? $d : null;
 
 			case 's_openRequests':
 				if ( $admin ) {
@@ -567,6 +579,9 @@ class BCP_Access {
 			return $ok( $new );
 		}
 
+		if ( 's_importReview' === $coll ) {
+			return $deny( 'Only Boxing Canada administrators match imported records.' );
+		}
 		switch ( $coll ) {
 			case 'meta':
 			case 's_programs':
