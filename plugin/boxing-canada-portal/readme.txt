@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.17
+Stable tag: 0.5.18
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.18 =
+* Import the weekly Sport Integrity Canada Safe Sport report ("Online Course Activities", .xlsx or .csv) with Import Locker reports. People are matched to members by email, then name; each member's Safe Sport status (completed with date, or in progress) is kept on their record and shown on their profile. Anyone who couldn't be matched is listed.
+* New requirement source "Safe Sport course (Sport Integrity Canada report)", added as an "or" on the Safe Sport requirements. Event staff checks, the NCCP summary's Safe Sport tile and club coach lists count it too.
+* The weekly upload reminder now includes the Sport Integrity Canada report along with the Locker reports.
+* Import Locker reports now reads Excel (.xlsx) files.
 
 = 0.5.17 =
 * Import Locker reports now recognises The Locker's "Non-NCCP External PD - Detail" report (Respect in Sport, Keeping Girls in Sport, Commit to Kids, HIGH FIVE and other courses outside the NCCP). Its rows go into each coach's professional development courses, not their NCCP Multi-Sport modules, and count for the Safe Sport requirement's Respect in Sport alternative. The summary shows how many of the coaches are Boxing Canada members.
