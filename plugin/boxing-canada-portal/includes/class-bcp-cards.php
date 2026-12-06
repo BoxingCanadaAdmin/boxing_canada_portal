@@ -423,7 +423,7 @@ class BCP_Cards {
 				}
 			}
 			$m['certifications'] = $creds;
-			$m['nccp']           = isset( $u['nccp'] ) ? (string) $u['nccp'] : ( isset( $t['NCCP #'] ) ? (string) $t['NCCP #'] : '' );
+			$m['nccp']           = BCP_Access::nccp_of( $u );
 			$m['evaluator']      = ! empty( $u['evaluatorPrograms'] );
 			$m['clubManagerOf']  = ! empty( $u['clubManagerOf'] ) ? $u['clubManagerOf'] : null;
 			$f                  += array(
