@@ -41,6 +41,7 @@ class BCP_Coach_Eval {
 		register_rest_route( $ns, '/intake/email', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_email' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/paste', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_paste' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/resolve', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_resolve' ), 'permission_callback' => '__return_true' ) );
+		register_rest_route( $ns, '/evals/test', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'create_test_request' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/evals/remove', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'remove_request' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/files', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'upload' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/files/(?P<id>[a-z0-9]{8,40})', array(
@@ -347,7 +348,7 @@ class BCP_Coach_Eval {
 		if ( ! $r ) {
 			return self::err( 'bcp_missing', 'Evaluation request not found.', 404 );
 		}
-		if ( ! empty( $r['assignedEvaluatorId'] ) || ! in_array( isset( $r['status'] ) ? $r['status'] : '', array( 'paid', 'awaiting_payment' ), true ) ) {
+		if ( empty( $r['test'] ) && ( ! empty( $r['assignedEvaluatorId'] ) || ! in_array( isset( $r['status'] ) ? $r['status'] : '', array( 'paid', 'awaiting_payment' ), true ) ) ) {
 			return self::err( 'bcp_assigned', 'This request already has an evaluator, so it can’t be removed. Decline it instead.' );
 		}
 		BCP_Store::put( 's_evalRequests', $rid, null, get_current_user_id() );
@@ -369,6 +370,62 @@ class BCP_Coach_Eval {
 			}
 		}
 		return array( 'ok' => true, 'reopened' => $reopened );
+	}
+
+	/**
+	 * A test evaluation request for a real coach, to try the evaluation process with an evaluator.
+	 * It uses the coach's real member and NCCP (The Locker) records, but nothing is paid, the coach
+	 * isn't told about it (unless they've agreed to help), emails meant for them go to the evaluator,
+	 * and a certified outcome doesn't change their certification.
+	 */
+	public static function create_test_request( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only Boxing Canada administrators can do this.', 403 );
+		}
+		$user  = BCP_Store::get( 's_users', BCP_Store::safe_id( (string) $req->get_param( 'userId' ) ) );
+		$level = self::level( (string) $req->get_param( 'levelId' ) );
+		if ( ! $user || ! $level ) {
+			return self::err( 'bcp_missing', 'Choose the coach and the level.' );
+		}
+		$t    = isset( $user['trackie'] ) && is_array( $user['trackie'] ) ? $user['trackie'] : array();
+		$nccp = preg_replace( '/\D/', '', (string) ( ! empty( $t['NCCP #'] ) ? $t['NCCP #'] : ( isset( $user['nccp'] ) ? $user['nccp'] : '' ) ) );
+		$by   = $c['doc'] ? $c['doc']['firstName'] . ' ' . $c['doc']['lastName'] : 'an administrator';
+		$id   = self::rid( 'in' );
+		$intake = array(
+			'id'      => $id,
+			'at'      => self::now(),
+			'source'  => 'test',
+			'by'      => $c['id'],
+			'subject' => 'Test evaluation request',
+			'from'    => $by,
+			'raw'     => '',
+			'parsed'  => array(
+				'fullName'  => $user['firstName'] . ' ' . $user['lastName'],
+				'firstName' => $user['firstName'],
+				'lastName'  => $user['lastName'],
+				'nccp'      => $nccp,
+				'email'     => isset( $user['email'] ) ? $user['email'] : '',
+				'province'  => isset( $user['province'] ) ? $user['province'] : '',
+				'levelId'   => $level['id'],
+				'levelText' => self::level_name( $level ),
+				'track'     => 'challenge' === $req->get_param( 'track' ) ? 'challenge' : 'regular',
+				'orderNo'   => 'TEST',
+				'amount'    => 0,
+				'isEvaluation' => true,
+			),
+			'status'  => 'matched',
+			'test'    => true,
+			'notes'   => array( 'Test request created by ' . $by . '. Nothing was paid.' ),
+			'_o'      => -time(),
+		);
+		$test    = array( 'coachInvolved' => (bool) $req->get_param( 'includeCoach' ), 'by' => $c['id'] );
+		$request = self::create_request( $intake, $user, $level, $intake['parsed']['track'], $c['id'], $test );
+		$intake['requestId'] = $request['id'];
+		$intake['userId']    = $user['id'];
+		$intake['matchedBy'] = 'administrator';
+		BCP_Store::put( 's_evalIntake', $id, $intake );
+		return array( 'ok' => true, 'requestId' => $request['id'] );
 	}
 
 	public static function intake_resolve( WP_REST_Request $req ) {
@@ -517,7 +574,7 @@ class BCP_Coach_Eval {
 		return array( 'intake' => $intake, 'request' => $request );
 	}
 
-	private static function create_request( $intake, $user, $level, $track, $by ) {
+	private static function create_request( $intake, $user, $level, $track, $by, $test = null ) {
 		$p      = $intake['parsed'];
 		$id     = self::rid( 'er' );
 		$now    = self::now();
@@ -550,6 +607,19 @@ class BCP_Coach_Eval {
 			'history'     => array( array( 'id' => self::rid( 'h' ), 'at' => $now, 'by' => $by ? $by : 'square', 'text' => 'Paid in the Square store' . ( $order ? " (order $order)" : '' ) . '. Request created from the order email.' ) ),
 			'_o'          => -time(),
 		);
+		if ( $test ) {
+			$req['source']        = 'test';
+			$req['test']          = true;
+			$req['coachInvolved'] = ! empty( $test['coachInvolved'] );
+			$req['payment']       = array( 'provider' => 'Test', 'transactionId' => 'TEST', 'amount' => 0, 'currency' => 'CAD', 'status' => 'Not paid (test)', 'paidAt' => $now );
+			$req['history']       = array( array( 'id' => self::rid( 'h' ), 'at' => $now, 'by' => $by, 'text' => 'Test request created to try the evaluation process. Nothing was paid.' . ( $req['coachInvolved'] ? ' The coach can see it.' : ' The coach isn’t told about it.' ) ) );
+			BCP_Store::put( 's_evalRequests', $id, $req );
+			BCP_REST::notify( 'role:nsoadmin', "TEST evaluation request: {$user['firstName']} {$user['lastName']}, $lname. Assign an evaluator to try the process.", 'COACHPROG' );
+			if ( $req['coachInvolved'] ) {
+				BCP_REST::notify( $user['id'], "Boxing Canada set up a test $lname evaluation request with you, to try the evaluation process. Nothing was paid.", 'EVALS' );
+			}
+			return $req;
+		}
 		BCP_Store::put( 's_evalRequests', $id, $req );
 		$name = $user['firstName'] . ' ' . $user['lastName'];
 		BCP_REST::notify( 'role:nsoadmin', "New $lname evaluation request from Square: $name ({$user['province']})" . ( 'challenge' === $req['track'] ? ', Challenge evaluation' : '' ) . '. Assign an evaluator.', 'COACHPROG' );
@@ -984,12 +1054,21 @@ class BCP_Coach_Eval {
 					'orderNo'       => isset( $new['payment']['transactionId'] ) ? $new['payment']['transactionId'] : '—',
 					'portalUrl'     => BCP_REST::portal_url(),
 				);
+				if ( ! empty( $new['test'] ) ) {
+					$who          = $coach['firstName'] . ' ' . $coach['lastName'];
+					$tpl          = array(
+						'subject' => '[TEST] ' . $tpl['subject'],
+						'body'    => ( 'fr' === $lang
+							? "CECI EST UNE DEMANDE D’ÉVALUATION TEST, pour essayer le processus. Rien n’a été payé. " . ( ! empty( $new['coachInvolved'] ) ? "$who est au courant." : "$who n’en est pas informé : les courriels que vous lui envoyez depuis le portail vous reviennent." )
+							: "THIS IS A TEST EVALUATION REQUEST, to try the evaluation process. Nothing was paid. " . ( ! empty( $new['coachInvolved'] ) ? "$who knows about it." : "$who hasn’t been told about it: emails you send them from the portal come back to you instead." ) ) . "\n\n" . $tpl['body'],
+					);
+				}
 				BCP_REST::queue_mail( array( 'kind' => 'eval_assigned', 'to' => $ev['email'], 'userId' => $ev['id'], 'requestId' => $new['id'], 'subject' => self::fill( $tpl['subject'], $vars ), 'body' => self::fill( $tpl['body'], $vars ) ) );
 			}
 		}
 
 		// A certified outcome: record the coach's new level.
-		$done = 'completed' === $new['status'] && ( ! $old || 'completed' !== $old['status'] ) && isset( $new['outcome']['result'] ) && 'certified' === $new['outcome']['result'];
+		$done = 'completed' === $new['status'] && ( ! $old || 'completed' !== $old['status'] ) && isset( $new['outcome']['result'] ) && 'certified' === $new['outcome']['result'] && empty( $new['test'] );
 		if ( $done ) {
 			$sid = BCP_Store::safe_id( $new['requesterId'] );
 			$u   = isset( $users[ $sid ] ) ? $users[ $sid ] : null;
@@ -1064,6 +1143,13 @@ class BCP_Coach_Eval {
 		$mail['fromName'] = $ev ? $ev['firstName'] . ' ' . $ev['lastName'] . ' (Boxing Canada)' : '';
 		$s = BCP_Plugin::settings();
 		$mail['cc'] = is_email( $s['eval_cc'] ) ? $s['eval_cc'] : '';
+		if ( ! empty( $er['test'] ) && empty( $er['coachInvolved'] ) ) {
+			$me              = $c['doc'] && is_email( $c['doc']['email'] ) ? $c['doc'] : $ev;
+			$mail['to']      = $me && is_email( $me['email'] ) ? $me['email'] : '';
+			$mail['userId']  = $me ? $me['id'] : '';
+			$mail['cc']      = '';
+			$mail['subject'] = '[TEST, would go to ' . $coach['firstName'] . ' ' . $coach['lastName'] . '] ' . ( isset( $mail['subject'] ) ? $mail['subject'] : '' );
+		}
 		$mail['subject'] = sanitize_text_field( isset( $mail['subject'] ) ? $mail['subject'] : '' );
 		$mail['body']    = sanitize_textarea_field( isset( $mail['body'] ) ? $mail['body'] : '' );
 		$mail['html']    = isset( $mail['html'] ) && is_string( $mail['html'] ) && strlen( $mail['html'] ) < 200000 ? wp_kses( $mail['html'], self::mail_tags() ) : '';

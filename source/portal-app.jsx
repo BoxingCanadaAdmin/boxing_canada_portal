@@ -3435,7 +3435,7 @@ const EVAL_STATUS = {
 };
 const EVAL_OPEN = ['paid', 'assigned', 'not_ready', 'in_progress'];
 // a request no evaluator has been given yet can be removed by Boxing Canada
-const evalRemovable = r => ['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId;
+const evalRemovable = r => !!r.test || (['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId);
 function RemoveEvalModal({ req, onClose }) {
   const { data, update, notify } = useApp();
   const c = getUser(data, req.requesterId) || {};
@@ -3451,9 +3451,9 @@ function RemoveEvalModal({ req, onClose }) {
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={go}>{busy ? 'Removing…' : 'Remove request'}</Btn></>}>
     <div className="space-y-3 text-sm">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
-      <p>This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.</p>
-      {req.payment && <Banner tone="warn">Removing it doesn’t refund the Square order{req.payment.transactionId ? ` (${req.payment.transactionId})` : ''}. To turn the coach down and refund them, use Assign evaluator, then Decline.</Banner>}
-      {req.intakeId && <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reopen} onChange={e => setReopen(e.target.checked)} /><span>Put the Square order back under “Square orders that need a person” so it can be matched to the right member</span></label>}
+      <p>{req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.'}</p>
+      {req.payment && !req.test && <Banner tone="warn">Removing it doesn’t refund the Square order{req.payment.transactionId ? ` (${req.payment.transactionId})` : ''}. To turn the coach down and refund them, use Assign evaluator, then Decline.</Banner>}
+      {req.intakeId && !req.test && <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reopen} onChange={e => setReopen(e.target.checked)} /><span>Put the Square order back under “Square orders that need a person” so it can be matched to the right member</span></label>}
     </div>
   </Modal>;
 }
@@ -3463,7 +3463,8 @@ const progFor = (d, u) => (d.programs || []).find(p => p.kind === (hasRole(u, 'o
 const levelOf = (d, pid, lid) => { const p = (d.programs || []).find(x => x.id === pid); return p ? p.levels.find(x => x.id === lid) : null; };
 const levelName = (d, pid, lid) => lvName(levelOf(d, pid, lid));
 const money = n => '$' + Number(n || 0).toFixed(2);
-const notifyUsers = (d, to, text, tab, nav) => { d.notifications = d.notifications || []; d.notifications.unshift({ id: uid('nt'), to, text, tab, nav: nav || null, at: nowIso(), readBy: [] }); };
+const quietTest = (d, to, nav) => { const r = nav && nav.evalId && (d.evalRequests || []).find(x => x.id === nav.evalId); return !!(r && r.test && !r.coachInvolved && to === r.requesterId); };
+const notifyUsers = (d, to, text, tab, nav) => { if (quietTest(d, to, nav)) return; d.notifications = d.notifications || []; d.notifications.unshift({ id: uid('nt'), to, text, tab, nav: nav || null, at: nowIso(), readBy: [] }); };
 const reqNccp = (d, r) => (r && r.nccp) || nccpOf(getUser(d, r.requesterId) || {});
 const evalPortalUrl = () => (WP && WP.portalUrl) || (typeof location !== 'undefined' ? location.href.split('#')[0] : '');
 const langOf = u => { if (!u) return 'en'; const t = trackieOf(u); const l = String(u.lang || t['LANGUAGE'] || t['PREFERRED LANGUAGE'] || '').toLowerCase(); return l ? (l.startsWith('fr') ? 'fr' : 'en') : u.province === 'QC' ? 'fr' : 'en'; };
@@ -3661,6 +3662,7 @@ function evalVars(d, req, lang) {
 function queueEvalMail(d, req, kind, subject, body, by, html) {
   const coach = getUser(d, req.requesterId);
   const m = { id: uid('mail'), kind, requestId: req.id, to: coach ? coach.email : '', userId: req.requesterId, subject, body, at: nowIso() };
+  if (req.test && !req.coachInvolved) { const me = getUser(d, by); Object.assign(m, { to: me ? me.email : '', userId: by, subject: `[TEST, would go to ${fullName(coach || {})}] ${subject}` }); } // the server does the same
   if (html) m.html = html;
   d.outbox = d.outbox || []; d.outbox.unshift(m);
   req.emails = [...(req.emails || []), { id: uid('em'), kind, subject, at: m.at, by }];
@@ -4339,11 +4341,11 @@ function EvalMailModal({ req, kind, onClose }) {
       } else {
         x.outcome = { result, date: REF_DATE, notes: feedback.trim(), nextSteps: nextSteps.trim(), by: viewer.id, at };
         x.finalFeedback = feedback.trim();
-        if (result === 'certified') { x.status = 'completed'; if (!WP || viewer.role === 'nsoadmin') { const u = d.users.find(y => y.id === x.requesterId); const rk = id => prog.levels.findIndex(l => l.id === id); if (rk(x.levelId) > rk((u.certs || {})[x.programId])) { u.certs = { ...(u.certs || {}), [x.programId]: x.levelId }; u.certHistory = [...(u.certHistory || []), { programId: x.programId, levelId: x.levelId, at, by: viewer.id, note: 'Certified by evaluation ' + x.id, requestId: x.id }]; } } }
+        if (result === 'certified') { x.status = 'completed'; if (!x.test && (!WP || viewer.role === 'nsoadmin')) { const u = d.users.find(y => y.id === x.requesterId); const rk = id => prog.levels.findIndex(l => l.id === id); if (rk(x.levelId) > rk((u.certs || {})[x.programId])) { u.certs = { ...(u.certs || {}), [x.programId]: x.levelId }; u.certHistory = [...(u.certHistory || []), { programId: x.programId, levelId: x.levelId, at, by: viewer.id, note: 'Certified by evaluation ' + x.id, requestId: x.id }]; } } }
         x.history.push({ id: uid('h'), at, by: viewer.id, text: result === 'certified' ? `Certified at ${lname}` : `Feedback sent: not yet certified at ${lname}` });
         notifyUsers(d, x.requesterId, result === 'certified' ? `Congratulations: you’re certified as ${lname}.` : `Your evaluator sent feedback on your ${lname} evaluation.`, 'EVALS', { evalId: x.id });
-        if (result === 'certified') notifyUsers(d, 'role:nsoadmin', `${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
-        if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail) x.cardMail = { status: 'todo', createdAt: at }; // the server does this in WordPress
+        if (result === 'certified') notifyUsers(d, 'role:nsoadmin', `${x.test ? 'TEST: ' : ''}${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
+        if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail && !x.test) x.cardMail = { status: 'todo', createdAt: at }; // the server does this in WordPress
       }
       if (send) queueEvalMail(d, x, 'eval_' + kind, mail.subject.trim(), mail.body.trim(), viewer.id);
     });
@@ -4404,6 +4406,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
   const readinessOpen = canEval && ['assigned', 'not_ready'].includes(req.status);
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2"><Btn onClick={onBack}>← {isCoach ? 'My evaluations' : 'All evaluations'}</Btn>{!isCoach && <span className="text-xs text-muted">Opened as {isEval ? 'the evaluator' : isNso ? 'Boxing Canada' : 'view only'}</span>}</div>
+    {req.test && <Banner tone="warn"><b>Test evaluation request.</b> Nothing was paid. {req.coachInvolved ? `${fullName(coach)} has agreed to help test and can see it.` : `${fullName(coach)} hasn’t been told about it: they don’t see it or get notifications, and emails sent to them from here go to the sender instead, marked TEST.`} Certifying on it doesn’t change their certification.</Banner>}
     <section className="rounded-lg border-2 border-rope bg-surface p-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -4462,7 +4465,7 @@ function EvalRow({ r, onOpen, who, onRemove }) {
   const tasks = r.tasks || []; const toReview = tasks.filter(t => taskState(t) === 'submitted').length;
   return <tr className="cursor-pointer hover:bg-sunk" onClick={() => onOpen(r.id)}>
     <Td className="font-semibold">{who === 'evaluator' ? fullName(c) : who === 'coach' ? lvName(lv) : fullName(c)}<div className="text-xs font-normal text-muted">{who === 'coach' ? (r.evaluatorContact ? `Evaluator: ${r.evaluatorContact.name}` : 'Evaluator to be assigned') : `${c.province || ''} · NCCP ${reqNccp(data, r) || '—'}`}</div></Td>
-    {who !== 'coach' && <Td>{lvCode(lv) && <span className="mr-1 text-xs font-bold text-muted">{lvCode(lv)}</span>}{lvName(lv)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>}
+    {who !== 'coach' && <Td>{lvCode(lv) && <span className="mr-1 text-xs font-bold text-muted">{lvCode(lv)}</span>}{lvName(lv)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}{r.test && <Badge tone="warn" className="ml-1">Test</Badge>}</Td>}
     <Td><Badge tone={st.tone}>{st.label}</Badge>{toReview > 0 && who !== 'coach' && <Badge tone="warn" className="ml-1">{toReview} to review</Badge>}</Td>
     <Td className="tabular-nums text-xs">{tasks.length ? `${tasks.filter(t => taskState(t) === 'complete').length} / ${tasks.length}` : '—'}</Td>
     {who === 'admin' && <Td>{r.assignedEvaluatorId ? nameOf(data, r.assignedEvaluatorId) : '—'}</Td>}
@@ -4614,6 +4617,43 @@ function AssignModal({ req, onClose }) {
   </Modal>;
 }
 
+/* ---------- Test evaluation requests (temporary): a real coach's records, no payment ---------- */
+function TestRequestModal({ onClose }) {
+  const { data, update, viewer, notify } = useApp();
+  const prog = (data.programs || []).find(p => p.id === 'prog-coach');
+  const [q, setQ] = useState(''); const [uid2, setUid2] = useState('');
+  const [lv, setLv] = useState(''); const [track, setTrack] = useState('regular'); const [incl, setIncl] = useState(false);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const term = q.trim().toLowerCase();
+  const pool = data.users.filter(u => hasRole(u, 'coach') && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((a, b) => (!!nccpOf(b)) - (!!nccpOf(a)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+  const coach = uid2 ? getUser(data, uid2) : null;
+  const create = async () => {
+    if (!uid2 || !lv) { setErr('Choose the coach and the level.'); return; }
+    setBusy(true); setErr('');
+    if (WP) { try { await wpApi('evals/test', { userId: uid2, levelId: lv, track, includeCoach: incl }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify('Test request created. Assign an evaluator from the list below.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
+    update(d => { const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); const iid = uid('in');
+      d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'test', test: true, coachInvolved: incl, intakeId: iid, nccp: nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Test', transactionId: 'TEST', amount: 0, currency: 'CAD', status: 'Not paid (test)', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: 'Test request created to try the evaluation process. Nothing was paid.' }] });
+      d.evalIntake = [...(d.evalIntake || []), { id: iid, at, source: 'test', test: true, status: 'matched', requestId: id, userId: uid2, parsed: { fullName: fullName(u), nccp: nccpOf(u), email: u.email, levelId: lv, track, orderNo: 'TEST', amount: 0 }, notes: [`Test request created by ${fullName(viewer)}. Nothing was paid.`] }]; });
+    notify('Test request created. Assign an evaluator from the list below.'); setBusy(false); onClose();
+  };
+  return <Modal size="xl" title="Create a Test Evaluation Request" subtitle="Try the evaluation process with an evaluator, using a real coach’s records. Nothing is paid." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !uid2 || !lv} onClick={create}>{busy ? 'Creating…' : 'Create test request'}</Btn></>}>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="space-y-3">
+        {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+        <Field label="Coach" required hint="Members with a Coach membership. Coaches with an NCCP # are listed first."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, email, NCCP # or club" autoFocus /></Field>
+        <div className="max-h-64 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => setUid2(u.id)} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{u.province} · {u.club || 'No club'} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No coaches match.</p>}</div>
+        <div className="grid gap-2 sm:grid-cols-2"><Field label="Level" required><select className="field" value={lv} onChange={e => setLv(e.target.value)}><option value="">Choose</option>{prog.levels.filter(l => l.evaluated !== false).map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field><Field label="Evaluation"><select className="field" value={track} onChange={e => setTrack(e.target.value)}><option value="regular">Regular</option><option value="challenge">Challenge</option></select></Field></div>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={incl} onChange={e => setIncl(e.target.checked)} /><span>The coach has agreed to help test. Let them see the request, get notifications and receive the evaluator’s emails.</span></label>
+        <Banner tone="info">{incl ? 'The coach will see this request in their portal and get the evaluator’s emails.' : 'The coach isn’t told about it. Emails the evaluator sends them come back to the evaluator, marked TEST.'} Certifying on a test request doesn’t change the coach’s certification. Remove the request when you’re done.</Banner>
+      </div>
+      <div>
+        <h4 className="mb-1 font-display text-base font-bold">{coach ? `${fullName(coach)}: NCCP record` : 'NCCP record'}</h4>
+        {coach ? <><p className="mb-2 text-xs text-muted">From The Locker imports. The evaluator sees the same record.</p><NccpSummaryBlock no={nccpOf(coach)} />{lv && <div className="mt-3"><h4 className="mb-1 font-display text-base font-bold">Progress toward {lvName(levelOf(data, 'prog-coach', lv) || {})}</h4><EvalChart user={coach} level={levelOf(data, 'prog-coach', lv)} compact /></div>}</> : <p className="text-sm text-muted">Choose a coach to see their NCCP record.</p>}
+      </div>
+    </div>
+  </Modal>;
+}
 /* ---------- Square orders that need a person ---------- */
 function IntakeMatchModal({ item, onClose }) {
   const { data, update, viewer, notify } = useApp();
@@ -4791,17 +4831,17 @@ function PasteOrderModal({ onClose, initial }) {
 }
 function IntakeSection() {
   const { data, update, viewer, notify } = useApp();
-  const [match, setMatch] = useState(null); const [paste, setPaste] = useState(false); const [showAll, setShowAll] = useState(false);
+  const [match, setMatch] = useState(null); const [paste, setPaste] = useState(false); const [showAll, setShowAll] = useState(false); const [testReq, setTestReq] = useState(false);
   const items = (data.evalIntake || []).slice().sort((a, b) => b.at.localeCompare(a.at));
   const open = items.filter(i => ['unmatched', 'review'].includes(i.status));
   const list = showAll ? items : open;
   const dismiss = i => { update(d => { const x = d.evalIntake.find(y => y.id === i.id); x.status = 'dismissed'; x.notes = [...(x.notes || []), `Dismissed by ${fullName(viewer)} on ${fmtDate(REF_DATE)}.`]; }); notify('Order dismissed. Refund it in Square if needed.', 'info'); };
   const SL = INTAKE_STATUS;
-  return <Section logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
+  return <Section logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" onClick={() => setTestReq(true)}>Create a test request</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
     <OrderDropZone onPasteText={t => setPaste(t)} />
     <Table head={['Received', 'Coach (from the email)', 'Level', 'Order', 'Status', '']} isEmpty={!list.length} empty={showAll ? 'No orders received yet.' : 'Nothing to review. New orders that can’t be matched appear here.'}>
       {list.map(i => { const p = i.parsed || {}; const [tone, label] = SL[i.status] || ['neutral', i.status]; return <tr key={i.id} className={['unmatched', 'review'].includes(i.status) ? 'bg-warnsoft' : ''}>
-        <Td className="whitespace-nowrap text-xs">{fmtStamp(i.at)}<div className="text-muted">{i.source === 'paste' ? 'Pasted' : i.source === 'drop' ? 'Dropped file' : 'Email'}</div></Td>
+        <Td className="whitespace-nowrap text-xs">{fmtStamp(i.at)}<div className="text-muted">{i.source === 'test' ? <Badge tone="warn">Test</Badge> : i.source === 'paste' ? 'Pasted' : i.source === 'drop' ? 'Dropped file' : 'Email'}</div></Td>
         <Td className="font-semibold">{p.fullName || '—'}<div className="text-xs font-normal text-muted">NCCP {p.nccp || '—'}{p.email ? ` · ${p.email}` : ''}</div></Td>
         <Td>{p.levelId ? levelName(data, 'prog-coach', p.levelId) : <span className="text-warn">Not read</span>}{p.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>
         <Td className="text-xs">{p.orderNo || '—'}{p.amount ? <div className="text-muted">{money(p.amount)}</div> : null}</Td>
@@ -4810,6 +4850,7 @@ function IntakeSection() {
       </tr>; })}
     </Table>
     {match && <IntakeMatchModal item={match} onClose={() => setMatch(null)} />}
+    {testReq && <TestRequestModal onClose={() => setTestReq(false)} />}
     {paste && <PasteOrderModal initial={typeof paste === 'string' ? paste : ''} onClose={() => setPaste(false)} />}
   </Section>;
 }
@@ -4984,14 +5025,14 @@ function EvalAdminView({ kind = 'coach' }) {
   const reqs = (data.evalRequests || []).filter(r => progs.some(p => p.id === r.programId) && (!prov || (getUser(data, r.requesterId) || {}).province === prov)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const waiting = reqs.filter(r => r.status === 'paid');
   const list = reqs.filter(r => (!stat || r.status === stat) && (!lvf || r.levelId === lvf));
-  const locker = reqs.filter(r => r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
+  const locker = reqs.filter(r => !r.test && r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
   return <div className="space-y-4">
-    {kind === 'coach' && <EvalStats reqs={reqs} />}
+    {kind === 'coach' && <EvalStats reqs={reqs.filter(r => !r.test)} />}
     {kind === 'coach' && !ro && <CardTasks compact />}
     {kind === 'coach' && !ro && <IntakeSection />}
     <Section logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
       <Table head={['Member', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
-        {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <><Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn><Btn size="sm" variant="ghost" onClick={() => setRemoveReq(r)}>Remove</Btn></>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
+        {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}{r.test && <Badge tone="warn" className="ml-1">Test</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <><Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn><Btn size="sm" variant="ghost" onClick={() => setRemoveReq(r)}>Remove</Btn></>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
       </Table>
     </Section>
     {!ro && locker.length > 0 && <Section title="Certified: enter in The Locker" sub="Evaluations certified in the portal that aren’t marked as entered in The Locker yet. Create the evaluation event in The Locker, then mark it here." actions={<Badge tone="warn">{locker.length}</Badge>}>

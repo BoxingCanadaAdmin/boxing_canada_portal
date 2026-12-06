@@ -418,6 +418,9 @@ class BCP_Access {
 					return $d;
 				}
 				if ( $authd && $d['requesterId'] === $me ) {
+					if ( ! empty( $d['test'] ) && empty( $d['coachInvolved'] ) ) {
+						return null; // a test request the coach hasn't been told about
+					}
 					// The coach sees the evaluator's tools only once they're completed and shared.
 					foreach ( isset( $d['tasks'] ) ? (array) $d['tasks'] : array() as $i => $t ) {
 						if ( isset( $t['evalTools'] ) && ( ! is_array( $t['evalTools'] ) || ! isset( $t['evalTools']['status'] ) || 'shared' !== $t['evalTools']['status'] ) ) {

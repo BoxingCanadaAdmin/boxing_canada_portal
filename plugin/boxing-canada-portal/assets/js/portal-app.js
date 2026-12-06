@@ -5123,7 +5123,7 @@ const EVAL_STATUS = {
 };
 const EVAL_OPEN = ['paid', 'assigned', 'not_ready', 'in_progress'];
 // a request no evaluator has been given yet can be removed by Boxing Canada
-const evalRemovable = r => ['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId;
+const evalRemovable = r => !!r.test || (['paid', 'awaiting_payment'].includes(r.status) && !r.assignedEvaluatorId);
 function RemoveEvalModal({ req, onClose }) {
     const { data, update, notify } = useApp();
     const c = getUser(data, req.requesterId) || {};
@@ -5159,12 +5159,12 @@ function RemoveEvalModal({ req, onClose }) {
             React.createElement(Btn, { variant: "danger", disabled: busy, onClick: go }, busy ? 'Removing…' : 'Remove request')) },
         React.createElement("div", { className: "space-y-3 text-sm" },
             err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-            React.createElement("p", null, "This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn\u2019t notified."),
-            req.payment && React.createElement(Banner, { tone: "warn" },
+            React.createElement("p", null, req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.'),
+            req.payment && !req.test && React.createElement(Banner, { tone: "warn" },
                 "Removing it doesn\u2019t refund the Square order",
                 req.payment.transactionId ? ` (${req.payment.transactionId})` : '',
                 ". To turn the coach down and refund them, use Assign evaluator, then Decline."),
-            req.intakeId && React.createElement("label", { className: "flex items-start gap-2" },
+            req.intakeId && !req.test && React.createElement("label", { className: "flex items-start gap-2" },
                 React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: reopen, onChange: e => setReopen(e.target.checked) }),
                 React.createElement("span", null, "Put the Square order back under \u201CSquare orders that need a person\u201D so it can be matched to the right member"))));
 }
@@ -5174,7 +5174,9 @@ const progFor = (d, u) => (d.programs || []).find(p => p.kind === (hasRole(u, 'o
 const levelOf = (d, pid, lid) => { const p = (d.programs || []).find(x => x.id === pid); return p ? p.levels.find(x => x.id === lid) : null; };
 const levelName = (d, pid, lid) => lvName(levelOf(d, pid, lid));
 const money = n => '$' + Number(n || 0).toFixed(2);
-const notifyUsers = (d, to, text, tab, nav) => { d.notifications = d.notifications || []; d.notifications.unshift({ id: uid('nt'), to, text, tab, nav: nav || null, at: nowIso(), readBy: [] }); };
+const quietTest = (d, to, nav) => { const r = nav && nav.evalId && (d.evalRequests || []).find(x => x.id === nav.evalId); return !!(r && r.test && !r.coachInvolved && to === r.requesterId); };
+const notifyUsers = (d, to, text, tab, nav) => { if (quietTest(d, to, nav))
+    return; d.notifications = d.notifications || []; d.notifications.unshift({ id: uid('nt'), to, text, tab, nav: nav || null, at: nowIso(), readBy: [] }); };
 const reqNccp = (d, r) => (r && r.nccp) || nccpOf(getUser(d, r.requesterId) || {});
 const evalPortalUrl = () => (WP && WP.portalUrl) || (typeof location !== 'undefined' ? location.href.split('#')[0] : '');
 const langOf = u => { if (!u)
@@ -5481,6 +5483,10 @@ function evalVars(d, req, lang) {
 function queueEvalMail(d, req, kind, subject, body, by, html) {
     const coach = getUser(d, req.requesterId);
     const m = { id: uid('mail'), kind, requestId: req.id, to: coach ? coach.email : '', userId: req.requesterId, subject, body, at: nowIso() };
+    if (req.test && !req.coachInvolved) {
+        const me = getUser(d, by);
+        Object.assign(m, { to: me ? me.email : '', userId: by, subject: `[TEST, would go to ${fullName(coach || {})}] ${subject}` });
+    } // the server does the same
     if (html)
         m.html = html;
     d.outbox = d.outbox || [];
@@ -6647,7 +6653,7 @@ function EvalMailModal({ req, kind, onClose }) {
                 x.finalFeedback = feedback.trim();
                 if (result === 'certified') {
                     x.status = 'completed';
-                    if (!WP || viewer.role === 'nsoadmin') {
+                    if (!x.test && (!WP || viewer.role === 'nsoadmin')) {
                         const u = d.users.find(y => y.id === x.requesterId);
                         const rk = id => prog.levels.findIndex(l => l.id === id);
                         if (rk(x.levelId) > rk((u.certs || {})[x.programId])) {
@@ -6659,8 +6665,8 @@ function EvalMailModal({ req, kind, onClose }) {
                 x.history.push({ id: uid('h'), at, by: viewer.id, text: result === 'certified' ? `Certified at ${lname}` : `Feedback sent: not yet certified at ${lname}` });
                 notifyUsers(d, x.requesterId, result === 'certified' ? `Congratulations: you’re certified as ${lname}.` : `Your evaluator sent feedback on your ${lname} evaluation.`, 'EVALS', { evalId: x.id });
                 if (result === 'certified')
-                    notifyUsers(d, 'role:nsoadmin', `${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
-                if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail)
+                    notifyUsers(d, 'role:nsoadmin', `${x.test ? 'TEST: ' : ''}${fullName(coach)} is certified at ${lname} (evaluated by ${fullName(viewer)}). Enter it in The Locker if the evaluator hasn’t.`, 'COACHPROG', { evalId: x.id });
+                if (result === 'certified' && x.programId === 'prog-coach' && !x.cardMail && !x.test)
                     x.cardMail = { status: 'todo', createdAt: at }; // the server does this in WordPress
             }
             if (send)
@@ -6761,6 +6767,11 @@ function EvaluationWorkspace({ reqId, onBack }) {
             !isCoach && React.createElement("span", { className: "text-xs text-muted" },
                 "Opened as ",
                 isEval ? 'the evaluator' : isNso ? 'Boxing Canada' : 'view only')),
+        req.test && React.createElement(Banner, { tone: "warn" },
+            React.createElement("b", null, "Test evaluation request."),
+            " Nothing was paid. ",
+            req.coachInvolved ? `${fullName(coach)} has agreed to help test and can see it.` : `${fullName(coach)} hasn’t been told about it: they don’t see it or get notifications, and emails sent to them from here go to the sender instead, marked TEST.`,
+            " Certifying on it doesn\u2019t change their certification."),
         React.createElement("section", { className: "rounded-lg border-2 border-rope bg-surface p-4" },
             React.createElement("div", { className: "flex flex-wrap items-start gap-3" },
                 React.createElement("div", { className: "min-w-0 flex-1" },
@@ -6914,7 +6925,8 @@ function EvalRow({ r, onOpen, who, onRemove }) {
         who !== 'coach' && React.createElement(Td, null,
             lvCode(lv) && React.createElement("span", { className: "mr-1 text-xs font-bold text-muted" }, lvCode(lv)),
             lvName(lv),
-            r.track === 'challenge' && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Challenge")),
+            r.track === 'challenge' && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Challenge"),
+            r.test && React.createElement(Badge, { tone: "warn", className: "ml-1" }, "Test")),
         React.createElement(Td, null,
             React.createElement(Badge, { tone: st.tone }, st.label),
             toReview > 0 && who !== 'coach' && React.createElement(Badge, { tone: "warn", className: "ml-1" },
@@ -7179,6 +7191,98 @@ function AssignModal({ req, onClose }) {
                         langOf(u) === langOf(coach) && langOf(u) === 'fr' && React.createElement(Badge, { tone: "info" }, "Same language"))); })) : React.createElement("p", { className: "text-sm text-muted" }, "No evaluators are set up for this program. Add some under Evaluators below."))
                 : React.createElement(Field, { label: "Reason shared with the coach", required: true, hint: "Refund the order in Square: the portal doesn\u2019t process refunds." },
                     React.createElement("textarea", { rows: 3, className: "field", value: reason, onChange: e => setReason(e.target.value) }))));
+}
+/* ---------- Test evaluation requests (temporary): a real coach's records, no payment ---------- */
+function TestRequestModal({ onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const prog = (data.programs || []).find(p => p.id === 'prog-coach');
+    const [q, setQ] = useState('');
+    const [uid2, setUid2] = useState('');
+    const [lv, setLv] = useState('');
+    const [track, setTrack] = useState('regular');
+    const [incl, setIncl] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    const term = q.trim().toLowerCase();
+    const pool = data.users.filter(u => hasRole(u, 'coach') && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((a, b) => (!!nccpOf(b)) - (!!nccpOf(a)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+    const coach = uid2 ? getUser(data, uid2) : null;
+    const create = async () => {
+        if (!uid2 || !lv) {
+            setErr('Choose the coach and the level.');
+            return;
+        }
+        setBusy(true);
+        setErr('');
+        if (WP) {
+            try {
+                await wpApi('evals/test', { userId: uid2, levelId: lv, track, includeCoach: incl });
+                if (WP_LISTENERS.resync)
+                    WP_LISTENERS.resync();
+                notify('Test request created. Assign an evaluator from the list below.');
+                onClose();
+            }
+            catch (e) {
+                setErr(e.message);
+            }
+            setBusy(false);
+            return;
+        }
+        update(d => {
+            const u = d.users.find(x => x.id === uid2);
+            const id = uid('er');
+            const at = nowIso();
+            const iid = uid('in');
+            d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'test', test: true, coachInvolved: incl, intakeId: iid, nccp: nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Test', transactionId: 'TEST', amount: 0, currency: 'CAD', status: 'Not paid (test)', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: 'Test request created to try the evaluation process. Nothing was paid.' }] });
+            d.evalIntake = [...(d.evalIntake || []), { id: iid, at, source: 'test', test: true, status: 'matched', requestId: id, userId: uid2, parsed: { fullName: fullName(u), nccp: nccpOf(u), email: u.email, levelId: lv, track, orderNo: 'TEST', amount: 0 }, notes: [`Test request created by ${fullName(viewer)}. Nothing was paid.`] }];
+        });
+        notify('Test request created. Assign an evaluator from the list below.');
+        setBusy(false);
+        onClose();
+    };
+    return React.createElement(Modal, { size: "xl", title: "Create a Test Evaluation Request", subtitle: "Try the evaluation process with an evaluator, using a real coach\u2019s records. Nothing is paid.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "primary", disabled: busy || !uid2 || !lv, onClick: create }, busy ? 'Creating…' : 'Create test request')) },
+        React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" },
+            React.createElement("div", { className: "space-y-3" },
+                err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
+                React.createElement(Field, { label: "Coach", required: true, hint: "Members with a Coach membership. Coaches with an NCCP # are listed first." },
+                    React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search name, email, NCCP # or club", autoFocus: true })),
+                React.createElement("div", { className: "max-h-64 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(u => React.createElement("label", { key: u.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft') },
+                    React.createElement("input", { type: "radio", checked: uid2 === u.id, onChange: () => setUid2(u.id) }),
+                    React.createElement("span", { className: "min-w-0 flex-1" },
+                        React.createElement("b", null, fullName(u)),
+                        React.createElement("span", { className: "block text-xs text-muted" },
+                            u.province,
+                            " \u00B7 ",
+                            u.club || 'No club',
+                            " \u00B7 NCCP ",
+                            nccpOf(u) || '—',
+                            u.status !== 'approved' ? ' · not activated' : '')))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No coaches match.")),
+                React.createElement("div", { className: "grid gap-2 sm:grid-cols-2" },
+                    React.createElement(Field, { label: "Level", required: true },
+                        React.createElement("select", { className: "field", value: lv, onChange: e => setLv(e.target.value) },
+                            React.createElement("option", { value: "" }, "Choose"),
+                            prog.levels.filter(l => l.evaluated !== false).map(l => React.createElement("option", { key: l.id, value: l.id }, lvName(l))))),
+                    React.createElement(Field, { label: "Evaluation" },
+                        React.createElement("select", { className: "field", value: track, onChange: e => setTrack(e.target.value) },
+                            React.createElement("option", { value: "regular" }, "Regular"),
+                            React.createElement("option", { value: "challenge" }, "Challenge")))),
+                React.createElement("label", { className: "flex items-start gap-2 text-sm" },
+                    React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: incl, onChange: e => setIncl(e.target.checked) }),
+                    React.createElement("span", null, "The coach has agreed to help test. Let them see the request, get notifications and receive the evaluator\u2019s emails.")),
+                React.createElement(Banner, { tone: "info" },
+                    incl ? 'The coach will see this request in their portal and get the evaluator’s emails.' : 'The coach isn’t told about it. Emails the evaluator sends them come back to the evaluator, marked TEST.',
+                    " Certifying on a test request doesn\u2019t change the coach\u2019s certification. Remove the request when you\u2019re done.")),
+            React.createElement("div", null,
+                React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, coach ? `${fullName(coach)}: NCCP record` : 'NCCP record'),
+                coach ? React.createElement(React.Fragment, null,
+                    React.createElement("p", { className: "mb-2 text-xs text-muted" }, "From The Locker imports. The evaluator sees the same record."),
+                    React.createElement(NccpSummaryBlock, { no: nccpOf(coach) }),
+                    lv && React.createElement("div", { className: "mt-3" },
+                        React.createElement("h4", { className: "mb-1 font-display text-base font-bold" },
+                            "Progress toward ",
+                            lvName(levelOf(data, 'prog-coach', lv) || {})),
+                        React.createElement(EvalChart, { user: coach, level: levelOf(data, 'prog-coach', lv), compact: true }))) : React.createElement("p", { className: "text-sm text-muted" }, "Choose a coach to see their NCCP record."))));
 }
 /* ---------- Square orders that need a person ---------- */
 function IntakeMatchModal({ item, onClose }) {
@@ -7545,6 +7649,7 @@ function IntakeSection() {
     const [match, setMatch] = useState(null);
     const [paste, setPaste] = useState(false);
     const [showAll, setShowAll] = useState(false);
+    const [testReq, setTestReq] = useState(false);
     const items = (data.evalIntake || []).slice().sort((a, b) => b.at.localeCompare(a.at));
     const open = items.filter(i => ['unmatched', 'review'].includes(i.status));
     const list = showAll ? items : open;
@@ -7555,6 +7660,7 @@ function IntakeSection() {
                 open.length,
                 " to review"),
             React.createElement(Btn, { size: "sm", onClick: () => setShowAll(s => !s) }, showAll ? 'Show only orders to review' : `Show all ${items.length}`),
+            React.createElement(Btn, { size: "sm", onClick: () => setTestReq(true) }, "Create a test request"),
             React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setPaste(true) }, "Add an order email")) },
         React.createElement(OrderDropZone, { onPasteText: t => setPaste(t) }),
         React.createElement(Table, { head: ['Received', 'Coach (from the email)', 'Level', 'Order', 'Status', ''], isEmpty: !list.length, empty: showAll ? 'No orders received yet.' : 'Nothing to review. New orders that can’t be matched appear here.' }, list.map(i => {
@@ -7563,7 +7669,7 @@ function IntakeSection() {
             return React.createElement("tr", { key: i.id, className: ['unmatched', 'review'].includes(i.status) ? 'bg-warnsoft' : '' },
                 React.createElement(Td, { className: "whitespace-nowrap text-xs" },
                     fmtStamp(i.at),
-                    React.createElement("div", { className: "text-muted" }, i.source === 'paste' ? 'Pasted' : i.source === 'drop' ? 'Dropped file' : 'Email')),
+                    React.createElement("div", { className: "text-muted" }, i.source === 'test' ? React.createElement(Badge, { tone: "warn" }, "Test") : i.source === 'paste' ? 'Pasted' : i.source === 'drop' ? 'Dropped file' : 'Email')),
                 React.createElement(Td, { className: "font-semibold" },
                     p.fullName || '—',
                     React.createElement("div", { className: "text-xs font-normal text-muted" },
@@ -7587,6 +7693,7 @@ function IntakeSection() {
                         i.status === 'matched' && i.requestId && React.createElement("span", { className: "text-xs text-muted" }, nameOf(data, i.userId)))));
         })),
         match && React.createElement(IntakeMatchModal, { item: match, onClose: () => setMatch(null) }),
+        testReq && React.createElement(TestRequestModal, { onClose: () => setTestReq(false) }),
         paste && React.createElement(PasteOrderModal, { initial: typeof paste === 'string' ? paste : '', onClose: () => setPaste(false) }));
 }
 /* ---------- Pathway editor (NSO Administrators) ---------- */
@@ -7945,9 +8052,9 @@ function EvalAdminView({ kind = 'coach' }) {
     const reqs = (data.evalRequests || []).filter(r => progs.some(p => p.id === r.programId) && (!prov || (getUser(data, r.requesterId) || {}).province === prov)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const waiting = reqs.filter(r => r.status === 'paid');
     const list = reqs.filter(r => (!stat || r.status === stat) && (!lvf || r.levelId === lvf));
-    const locker = reqs.filter(r => r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
+    const locker = reqs.filter(r => !r.test && r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
     return React.createElement("div", { className: "space-y-4" },
-        kind === 'coach' && React.createElement(EvalStats, { reqs: reqs }),
+        kind === 'coach' && React.createElement(EvalStats, { reqs: reqs.filter(r => !r.test) }),
         kind === 'coach' && !ro && React.createElement(CardTasks, { compact: true }),
         kind === 'coach' && !ro && React.createElement(IntakeSection, null),
         React.createElement(Section, { logo: ro || kind !== 'coach', title: ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`, sub: ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`, actions: React.createElement(Badge, { tone: waiting.length ? 'warn' : 'ok' },
@@ -7963,7 +8070,8 @@ function EvalAdminView({ kind = 'coach' }) {
                         c.province)),
                 React.createElement(Td, null,
                     levelName(data, r.programId, r.levelId),
-                    r.track === 'challenge' && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Challenge")),
+                    r.track === 'challenge' && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Challenge"),
+                    r.test && React.createElement(Badge, { tone: "warn", className: "ml-1" }, "Test")),
                 React.createElement(Td, { className: "text-xs" },
                     r.payment ? money(r.payment.amount) : '—',
                     React.createElement("div", { className: "text-muted" }, r.payment && r.payment.transactionId)),
