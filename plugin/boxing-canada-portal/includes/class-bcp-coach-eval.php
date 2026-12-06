@@ -200,7 +200,7 @@ class BCP_Coach_Eval {
 				continue;
 			}
 			$d = $dl[ $l['id'] ];
-			foreach ( array( 'reqs' => array( 'delivery', 'alsoMetBy', 'note', 'noteFr', 'or' ), 'tasks' => array( 'criteria', 'criteriaFr' ) ) as $list => $keys ) {
+			foreach ( array( 'reqs' => array( 'delivery', 'alsoMetBy', 'note', 'noteFr' ), 'tasks' => array( 'criteria', 'criteriaFr' ) ) as $list => $keys ) {
 				$byid = array();
 				foreach ( isset( $d[ $list ] ) ? (array) $d[ $list ] : array() as $x ) {
 					$byid[ $x['id'] ] = $x;
@@ -212,6 +212,31 @@ class BCP_Coach_Eval {
 					foreach ( $keys as $k ) {
 						if ( ! isset( $x[ $k ] ) && isset( $byid[ $x['id'] ][ $k ] ) ) {
 							$p['levels'][ $li ][ $list ][ $xi ][ $k ] = $byid[ $x['id'] ][ $k ];
+							$changed = true;
+						}
+					}
+					// "Or" alternatives added to the defaults later are appended once; one Boxing Canada removed stays removed.
+					if ( 'reqs' === $list && ! empty( $byid[ $x['id'] ]['or'] ) ) {
+						$key  = function ( $a ) {
+							return ( isset( $a['kind'] ) ? $a['kind'] : '' ) . '|' . ( isset( $a['match'] ) ? $a['match'] : '' );
+						};
+						$have = array_map( $key, isset( $x['or'] ) ? (array) $x['or'] : array() );
+						$seen = isset( $x['orSeen'] ) ? (array) $x['orSeen'] : $have;
+						$or   = isset( $x['or'] ) ? (array) $x['or'] : array();
+						$add  = false;
+						foreach ( $byid[ $x['id'] ]['or'] as $a ) {
+							$k = $key( $a );
+							if ( ! in_array( $k, $seen, true ) ) {
+								$seen[] = $k;
+								if ( ! in_array( $k, $have, true ) ) {
+									$or[] = $a;
+								}
+								$add = true;
+							}
+						}
+						if ( $add || ! isset( $x['orSeen'] ) ) {
+							$p['levels'][ $li ][ $list ][ $xi ]['or']     = $or;
+							$p['levels'][ $li ][ $list ][ $xi ]['orSeen'] = array_values( array_unique( $seen ) );
 							$changed = true;
 						}
 					}
