@@ -946,6 +946,10 @@ class BCP_Access {
 			if ( null !== $new && 'nsoadmin' === $new['role'] && ( ! $old || 'nsoadmin' !== $old['role'] ) ) {
 				return array( 'deny', null, 'Only Boxing Canada can appoint NSO administrators.' );
 			}
+			// A PTSO appoints administrators for its own province only.
+			if ( null !== $new && 'ptso' === $new['role'] && ( ! $old || 'ptso' !== $old['role'] || $old['province'] !== $new['province'] ) && ( isset( $new['province'] ) ? $new['province'] : '' ) !== $c['province'] ) {
+				return array( 'deny', null, 'You can only add administrators for your own province.' );
+			}
 			return array( 'ok', $new, '' );
 		}
 		if ( null === $old || null === $new ) {
