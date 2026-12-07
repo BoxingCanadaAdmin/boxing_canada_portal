@@ -33,6 +33,7 @@ class BCP_REST {
 		$r( '/activate/resend', 'POST', 'activate_resend' );
 		$r( '/guardian/request', 'POST', 'guardian_request' );
 		$r( '/admin/password', 'POST', 'admin_password' );
+		$r( '/committees', 'GET', 'committees' );
 	}
 
 	private static function guardian_header( $req ) {
@@ -166,6 +167,49 @@ class BCP_REST {
 		}
 		BCP_Access::reset_context();
 		return array( 'results' => $out, 'rev' => BCP_Store::current_rev() );
+	}
+
+	/* ------------------------------------------------------------------ Committees */
+
+	/**
+	 * The committees and their members from the Committee app (the Formal Voting plugin on the same site),
+	 * for the NSO Administrator to copy onto the Boxing Canada page. Read only: nothing is changed there.
+	 */
+	public static function committees() {
+		$c = BCP_Access::context();
+		if ( 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only Boxing Canada administrators can import committees.', 403 );
+		}
+		global $wpdb;
+		$tc = $wpdb->prefix . 'fv_committees';
+		$tm = $wpdb->prefix . 'fv_members';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tc ) ) !== $tc ) {
+			return self::err( 'bcp_no_committees', 'The Committee app isn’t installed on this site.', 404 );
+		}
+		$labels = array( 'chair' => 'Chair', 'secretary' => 'Secretary', 'member' => 'Member', 'nonvoting' => 'Non-voting member' );
+		$order  = array_flip( array_keys( $labels ) );
+		$out    = array();
+		foreach ( (array) $wpdb->get_results( "SELECT id, name, name_fr, visibility FROM $tc ORDER BY name ASC" ) as $row ) {
+			$out[ (int) $row->id ] = array( 'id' => (int) $row->id, 'name' => $row->name, 'nameFr' => $row->name_fr, 'visibility' => $row->visibility, 'members' => array() );
+		}
+		foreach ( (array) $wpdb->get_results( "SELECT committee_id, email, name, province, role FROM $tm" ) as $m ) {
+			$cid = (int) $m->committee_id;
+			if ( ! isset( $out[ $cid ] ) ) {
+				continue;
+			}
+			$out[ $cid ]['members'][] = array( 'name' => $m->name, 'email' => $m->email, 'province' => $m->province, 'role' => $m->role, 'title' => isset( $labels[ $m->role ] ) ? $labels[ $m->role ] : ucfirst( $m->role ) );
+		}
+		foreach ( $out as &$cm ) {
+			usort(
+				$cm['members'],
+				function ( $a, $b ) use ( $order ) {
+					$x = isset( $order[ $a['role'] ] ) ? $order[ $a['role'] ] : 9;
+					$y = isset( $order[ $b['role'] ] ) ? $order[ $b['role'] ] : 9;
+					return $x === $y ? strcasecmp( $a['name'] ?: $a['email'], $b['name'] ?: $b['email'] ) : $x - $y;
+				}
+			);
+		}
+		return array( 'committees' => array_values( $out ) );
 	}
 
 	/* ------------------------------------------------------------------ Email */
