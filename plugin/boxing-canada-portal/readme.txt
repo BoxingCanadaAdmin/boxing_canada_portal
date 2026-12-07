@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.25
+Stable tag: 0.5.26
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.26 =
+* Fix: importing a large older season from Trackie (for example 2022, about 9,000 members) said "A file was too large" and didn't save that season's history. Records up to the server's 2 MB limit are now saved whole.
+* Fix: rows in an older season's export never create portal accounts (before, a row with no member # or email and a current expiry date could).
+* Season history now also counts members with no member # or email (matched by name and date of birth), and keeps every membership of a member listed on several rows.
 
 = 0.5.25 =
 * Gender Balance graphs: a dashed goal line at 35% marks Boxing Canada's goal of 35% women by 2035 on every bar (Canada, each membership type and each province), with a legend entry. A women's share at or above the goal is shown in green.

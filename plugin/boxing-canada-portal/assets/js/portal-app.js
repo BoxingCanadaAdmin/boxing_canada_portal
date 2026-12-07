@@ -1557,7 +1557,8 @@ const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
    records who held which membership in each season, so past seasons can still be counted after members renew. */
 const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice(0, 4); return /^\d{4}$/.test(y) ? y : ''; };
-const seasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+// Member # if there is one, else email, else name and date of birth (older seasons' exports often lack both).
+const seasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase() || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : '');
 const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
 /* Members of one season, as light records the breakdown can count: the season history kept from imports, plus
    anyone whose record in the portal is for that season (so it works before any history was kept). */
@@ -5011,10 +5012,12 @@ function TrackieImportModal({ onClose }) {
     const roleFrom = t => rolesFrom(t)[0];
     const run = () => {
         let created = 0, heldCount = 0, pastOnly = 0, updated = 0;
+        const latestSeason = data.users.reduce((m, x) => { const y = seasonOfRow(trackieOf(x)); return y > m ? y : m; }, '');
         update(d => {
             // Season history (NSO only): who held which membership in each season, from this file.
             if (viewer.role === 'nsoadmin') {
                 d.seasons = d.seasons || [];
+                const seen = new Set(); // a member on several rows of one file (one per membership) keeps all of them
                 scoped.forEach(r => {
                     const y = seasonOfRow(r), k = seasonKey(r);
                     if (!y || !k)
@@ -5024,7 +5027,11 @@ function TrackieImportModal({ onClose }) {
                         doc = { id: 'season-' + y, year: y, members: {} };
                         d.seasons.push(doc);
                     }
-                    doc.members = { ...(doc.members || {}), [k]: [r['MEMBERSHIP TYPE'] || '', provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M'] };
+                    const prev = seen.has(y + k) && (doc.members || {})[k];
+                    seen.add(y + k);
+                    const type = prev && prev[0] && !prev[0].split(/\s{2,}/).includes(r['MEMBERSHIP TYPE'] || '') ? `${prev[0]}  ${r['MEMBERSHIP TYPE'] || ''}` : prev ? prev[0] : (r['MEMBERSHIP TYPE'] || '');
+                    doc.members = doc.members || {};
+                    doc.members[k] = ([type, provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M']);
                     doc.updatedAt = nowIso();
                 });
             }
@@ -5039,6 +5046,10 @@ function TrackieImportModal({ onClose }) {
                     pastOnly++;
                     return;
                 } // a lapsed membership: no new account
+                if (!u && seasonOfRow(r) && latestSeason && seasonOfRow(r) < latestSeason) {
+                    pastOnly++;
+                    return;
+                } // an older season's export never creates accounts
                 if (u) {
                     // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
                     // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
@@ -10967,7 +10978,8 @@ function migrateData(d) {
         d.cards = [];
     return d;
 }
-const SHARED_DOC_MAX = 240000;
+// The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
+const SHARED_DOC_MAX = (typeof window !== 'undefined' && window.BCP_WP) ? 1900000 : 240000;
 const safeDocId = (id, i) => { const s = String(id == null ? 'i' + i : id).replace(/[^A-Za-z0-9_\-.~:@+]/g, '_').slice(0, 180); return s === '.' || s === '..' || !s ? 'i' + i : s; };
 function shrinkForShare(obj, onWarn) {
     let json = JSON.stringify(obj);
