@@ -481,6 +481,10 @@ class BCP_Access {
 				// Imported people Boxing Canada still has to match to a member (names and emails): NSO only.
 				return 'nsoadmin' === $role ? $d : null;
 
+			case 's_seasons':
+				// Membership by season, kept from every Trackie import (for the National Overview): NSO only.
+				return 'nsoadmin' === $role ? $d : null;
+
 			case 's_openRequests':
 				if ( $admin ) {
 					return $d;
@@ -579,7 +583,7 @@ class BCP_Access {
 			return $ok( $new );
 		}
 
-		if ( 's_importReview' === $coll ) {
+		if ( 's_importReview' === $coll || 's_seasons' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators match imported records.' );
 		}
 		switch ( $coll ) {

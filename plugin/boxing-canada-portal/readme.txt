@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.23
+Stable tag: 0.5.24
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.24 =
+* National Overview: choose which members the membership graphs show: all current members, or one season (2027, 2026, 2025 … back to 2015), with each season's member count in the list. The gender balance graph follows the same choice. "All current members" now leaves out memberships that have expired.
+* Every Trackie import keeps a season history (who held which membership, in which province, each season), so past seasons can still be counted after members renew. Older seasons' Trackie exports can be imported to fill in past years: those rows are kept for the history only, never overwrite a member's current record, and don't create accounts for lapsed memberships.
 
 = 0.5.23 =
 * New NSO Uploads tab (NSO Administrators only): upload The Locker reports (Events, Multi-Sport, Certification, Non-NCCP External PD) and the Sport Integrity Canada Safe Sport report in one place, see when each was last imported, the weekly reminder, a history of uploads, and Imported records to match (moved here from Coach Programs). The weekly reminder now points here.

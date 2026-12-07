@@ -283,6 +283,7 @@ function makeSeed() {
     const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
     out.cards = []; // membership cards: issued by the server (s_cards), read-only here
+    out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons, NSO only)
     out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
     return out;
 }
@@ -1552,11 +1553,43 @@ function rolesForMembershipTypes(types) {
 }
 const membershipTypesOf = u => { const t = splitMembershipTypes(trackieOf(u)['MEMBERSHIP TYPE']); return t.length ? t : [ROLE_TYPE_FALLBACK[u.role] || 'Other']; };
 const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
+/* ---------- Membership seasons ----------
+   Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
+   records who held which membership in each season, so past seasons can still be counted after members renew. */
+const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice(0, 4); return /^\d{4}$/.test(y) ? y : ''; };
+const seasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
+/* Members of one season, as light records the breakdown can count: the season history kept from imports, plus
+   anyone whose record in the portal is for that season (so it works before any history was kept). */
+function seasonMembers(data, year) {
+    const byKey = new Map();
+    const doc = (data.seasons || []).find(s => String(s.year) === String(year));
+    Object.entries((doc && doc.members) || {}).forEach(([k, v]) => byKey.set(k, { id: 's-' + k, status: 'approved', role: 'boxer', province: v[1] || '', gender: v[2] === 'F' ? 'F' : 'M', trackie: { 'MEMBERSHIP TYPE': v[0] || '', GENDER: v[2] || '' } }));
+    data.users.forEach(u => { const t = trackieOf(u); if (seasonOfRow(t) !== String(year))
+        return; const k = seasonKey(t) || u.id; if (!byKey.has(k) || u.status === 'approved' || u.status === 'invited')
+        byKey.set(k, u); });
+    return [...byKey.values()];
+}
+function seasonYears(data) {
+    const ys = new Set((data.seasons || []).map(s => String(s.year)));
+    data.users.forEach(u => { const y = seasonOfRow(trackieOf(u)); if (y)
+        ys.add(y); });
+    const top = Math.max(new Date().getFullYear() + 1, ...[...ys].map(Number));
+    const out = [];
+    for (let y = top; y >= Math.min(2015, ...[...ys].map(Number)); y--)
+        out.push(String(y));
+    return out;
+}
 function MembershipBreakdown() {
-    const { data } = useApp();
+    const { data, viewer } = useApp();
     const [includeInvited, setIncludeInvited] = useState(true);
     const [staffToo, setStaffToo] = useState(false);
-    const members = data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)));
+    const [season, setSeason] = useState('current');
+    const years = seasonYears(data);
+    const seasonCount = y => seasonMembers(data, y).length;
+    const members = season === 'current'
+        ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
+        : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role));
     const typeSet = new Set(members.flatMap(membershipTypesOf));
     const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
     const color = t => MEMBERSHIP_COLORS[types.indexOf(t) % MEMBERSHIP_COLORS.length];
@@ -1579,8 +1612,16 @@ function MembershipBreakdown() {
                 Math.round(n / total * 100),
                 "%") : null) : null))));
     return React.createElement(React.Fragment, null,
-        React.createElement(Section, { logo: true, title: "Membership by Type", sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap gap-3 text-xs font-semibold" },
+        React.createElement(Section, { logo: true, title: season === 'current' ? 'Membership by Type' : `Membership by Type: ${season} season`, sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs font-semibold" },
                 React.createElement("label", { className: "flex items-center gap-1.5" },
+                    "Show",
+                    React.createElement("select", { className: "field w-auto py-1 text-sm", value: season, onChange: e => setSeason(e.target.value), "aria-label": "Which members to show" },
+                        React.createElement("option", { value: "current" }, "All current members"),
+                        years.map(y => { const n = seasonCount(y); return React.createElement("option", { key: y, value: y },
+                            y,
+                            " season only",
+                            n ? ` (${n.toLocaleString()})` : ' (no data)'); }))),
+                season === 'current' && React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
                     "Include members who haven\u2019t activated their portal account"),
                 React.createElement("label", { className: "flex items-center gap-1.5" },
@@ -4960,10 +5001,35 @@ function TrackieImportModal({ onClose }) {
     const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
     const roleFrom = t => rolesFrom(t)[0];
     const run = () => {
-        let created = 0, heldCount = 0;
+        let created = 0, heldCount = 0, pastOnly = 0, updated = 0;
         update(d => {
+            // Season history (NSO only): who held which membership in each season, from this file.
+            if (viewer.role === 'nsoadmin') {
+                d.seasons = d.seasons || [];
+                scoped.forEach(r => {
+                    const y = seasonOfRow(r), k = seasonKey(r);
+                    if (!y || !k)
+                        return;
+                    let doc = d.seasons.find(s => String(s.year) === y);
+                    if (!doc) {
+                        doc = { id: 'season-' + y, year: y, members: {} };
+                        d.seasons.push(doc);
+                    }
+                    doc.members = { ...(doc.members || {}), [k]: [r['MEMBERSHIP TYPE'] || '', provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M'] };
+                    doc.updatedAt = nowIso();
+                });
+            }
             scoped.forEach(r => {
                 const u = d.users.find(x => (r['MEMBER #'] && trackieOf(x)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && x.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
+                // A row for an older season than the member's record (an old export) is kept for history only.
+                if (u && seasonOfRow(r) && seasonOfRow(trackieOf(u)) && seasonOfRow(r) < seasonOfRow(trackieOf(u))) {
+                    pastOnly++;
+                    return;
+                }
+                if (!u && r['NSO EXPIRY'] && String(r['NSO EXPIRY']).slice(0, 10) < REF_DATE) {
+                    pastOnly++;
+                    return;
+                } // a lapsed membership: no new account
                 if (u) {
                     // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
                     // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
@@ -4986,6 +5052,7 @@ function TrackieImportModal({ onClose }) {
                     });
                     u.trackie = t;
                     u.trackieSyncedAt = nowIso();
+                    updated++;
                     if (Object.keys(edits).length)
                         u.trackieEdits = edits;
                     else
@@ -5017,7 +5084,7 @@ function TrackieImportModal({ onClose }) {
                 created++;
             });
         });
-        notify(`Trackie import: ${matched.length} member${matched.length === 1 ? '' : 's'} updated${createNew ? `, ${fresh.length} added` : ''}.${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
+        notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
         onClose();
     };
     return React.createElement(Modal, { size: "lg", title: "Import Members from Trackie", subtitle: viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
