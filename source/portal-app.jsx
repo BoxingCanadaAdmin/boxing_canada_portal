@@ -2243,6 +2243,7 @@ function UsersView() {
   const setStatus = (u, status) => { update(d => { d.users.find(x => x.id === u.id).status = status; }); notify(status === 'approved' ? `${fullName(u)} approved. They can now sign in.` : `${fullName(u)}’s registration declined.`, status === 'approved' ? 'ok' : 'warn'); };
   return <div className="space-y-5">
     {viewer.role === 'nsoadmin' && <NationalTeamSection onOpen={setRecordId} />}
+    <AdministratorsSection />
     <PublicAccessAdmin />
     <CardsAdminSection />
     <AdminCoachRequestsSection />
@@ -5978,12 +5979,114 @@ const INTEREST_STATUS = { new: { tone: 'warn', label: 'New' }, contacted: { tone
 const genCode = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 8; i++) s += c[Math.floor(Math.random() * c.length)]; return s; };
 const activationLink = code => { let base = ''; try { base = window.location.origin + window.location.pathname; } catch (e) { base = ''; } return base + '#activate-' + code; };
 function queueActivation(d, u) {
+  if (u.role === 'nsoadmin' || u.role === 'ptso') return queueAdminActivation(d, u);
   const code = genCode();
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
   d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Welcome to Boxing Canada: activate your portal account',
     body: `Hi ${u.firstName},\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
   return code;
+}
+function queueAdminActivation(d, u) {
+  const code = genCode();
+  const what = u.role === 'nsoadmin' ? 'a Boxing Canada NSO Administrator' : `a ${PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].ptso : 'PTSO'} PTSO Administrator`;
+  u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
+  d.outbox = d.outbox || [];
+  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Boxing Canada portal: activate your administrator account',
+    body: `Hi ${u.firstName},\n\nYou’ve been added to the Boxing Canada National Portal as ${what}. Activate your account to set your password and sign in.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+  return code;
+}
+/* ---------- Administrators: NSO Administrators add NSO or PTSO administrators; a PTSO Administrator adds
+   PTSO administrators for their own province. An existing member keeps their memberships (Coach, Official,
+   Athlete) and can switch to them at the top of the portal. Someone new gets an activation email. ---------- */
+const isAdminRole = r => r === 'nsoadmin' || r === 'ptso';
+function AddAdminModal({ onClose }) {
+  const { data, update, viewer, notify } = useApp();
+  const nso = viewer.role === 'nsoadmin';
+  const [kind, setKind] = useState(nso ? 'nsoadmin' : 'ptso');
+  const [prov, setProv] = useState(nso ? '' : viewer.province);
+  const [mode, setMode] = useState('member');
+  const [q, setQ] = useState(''); const [pick, setPick] = useState(null);
+  const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '' });
+  const [err, setErr] = useState('');
+  const term = q.trim().toLowerCase();
+  const hits = term.length < 2 ? [] : data.users.filter(u => !['declined', 'pending'].includes(u.status) && (fullName(u) + ' ' + u.email + ' ' + u.membershipId + ' ' + (trackieOf(u)['MEMBER #'] || '')).toLowerCase().includes(term)).slice(0, 8);
+  const person = pick && getUser(data, pick);
+  const target = kind === 'nsoadmin' ? 'NSO Administrator' : `PTSO Administrator${prov ? ', ' + PROVINCE_INFO[prov].ptso : ''}`;
+  const emailTaken = mode === 'new' && f.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === f.email.trim().toLowerCase());
+  const save = () => {
+    if (kind === 'ptso' && !prov) { setErr('Choose the province or territory.'); return; }
+    if (mode === 'member') {
+      if (!person) { setErr('Choose the member.'); return; }
+      if (person.role === kind && (kind === 'nsoadmin' || person.province === prov)) { setErr(`${fullName(person)} is already ${target}.`); return; }
+      update(d => { const u = d.users.find(x => x.id === person.id);
+        const keep = [...new Set([...(MULTI_ROLES.includes(u.role) ? [u.role] : []), ...(u.roles || []).filter(r => MULTI_ROLES.includes(r))])];
+        u.role = kind; if (kind === 'ptso') u.province = prov;
+        if (keep.length) u.roles = [kind, ...keep]; else delete u.roles;
+        if (u.status === 'lapsed') { u.status = 'invited'; queueAdminActivation(d, u); }
+        u.adminLog = [...(u.adminLog || []), { at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }];
+        notifyUsers(d, u.id, `You’re now ${kind === 'nsoadmin' ? 'an NSO Administrator' : 'a PTSO Administrator'} in the portal. Switch roles at the top of the page.`, 'DASHBOARD');
+      });
+      notify(`${fullName(person)} is now ${target}.${person.status === 'invited' || person.status === 'lapsed' ? ' They get access once they activate their account.' : ''}`);
+      onClose(); return;
+    }
+    const email = f.email.trim();
+    if (!f.firstName.trim() || !f.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setErr('Enter a first name, last name and a valid email.'); return; }
+    if (emailTaken) { setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing member” instead.`); return; }
+    const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
+    update(d => { const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: ID_PREFIX[kind] + String(1000 + Math.floor(Math.random() * 9000)), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
+      d.users.push(u); queueAdminActivation(d, u); });
+    notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}. An activation email is on its way to ${email}.`);
+    onClose();
+  };
+  return <Modal size="lg" title="Add an administrator" subtitle="Administrators manage members, sanctions, documents and records in the portal." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>{mode === 'member' ? `Make ${target}` : `Add and send activation email`}</Btn></>}>
+    <div className="space-y-4">
+      {err && <Banner tone="bad">{err}</Banner>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Administrator for"><select className="field" value={kind} disabled={!nso} onChange={e => { setKind(e.target.value); setErr(''); }}><option value="nsoadmin">🍁 Boxing Canada (NSO Administrator)</option><option value="ptso">🏛 A PTSO (PTSO Administrator)</option></select></Field>
+        {kind === 'ptso' && <Field label="Province or territory"><select className="field" value={prov} disabled={!nso} onChange={e => { setProv(e.target.value); setErr(''); }}><option value="">Choose…</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} ({PROVINCE_INFO[c].ptso})</option>)}</select></Field>}
+      </div>
+      <div className="flex gap-1">{[['member', 'An existing member'], ['new', 'Someone new']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} aria-pressed={mode === k} className={cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
+      {mode === 'member' ? <div className="space-y-2">
+        <Field label="Find the member"><input className="field" autoFocus placeholder="Name, email or membership ID" value={q} onChange={e => { setQ(e.target.value); setPick(null); }} /></Field>
+        {!person && hits.length > 0 && <ul className="divide-y divide-line rounded-md border border-line">{hits.map(u => <li key={u.id}><button type="button" onClick={() => { setPick(u.id); setQ(fullName(u)); setErr(''); }} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span className="font-semibold">{fullName(u)}</span><RoleChip role={u.role} /><span className="text-xs text-muted">{u.email || 'no email'} · {u.membershipId} · {u.province}</span></button></li>)}</ul>}
+        {!person && term.length >= 2 && !hits.length && <p className="text-sm text-muted">No member matches. Choose “Someone new” to add them.</p>}
+        {person && <div className="rounded-md border border-line bg-sunk p-3 text-sm">
+          <div className="font-semibold">{fullName(person)} <span className="font-normal text-muted">· {person.email || 'no email'} · {person.membershipId}</span></div>
+          <p className="mt-1">Becomes <b>{target}</b>.{rolesOf(person).filter(r => MULTI_ROLES.includes(r)).length > 0 && <> They keep their {rolesOf(person).filter(r => MULTI_ROLES.includes(r)).map(r => ROLES[r].label.toLowerCase()).join(' and ')} membership and can switch between roles at the top of the portal.</>}</p>
+          {kind === 'ptso' && prov && person.province !== prov && <p className="mt-1 text-warn">Their province changes from {PROVINCE_INFO[person.province] ? PROVINCE_INFO[person.province].name : person.province || '—'} to {PROVINCE_INFO[prov].name}.</p>}
+          {isAdminRole(person.role) && <p className="mt-1 text-warn">They’re currently {ROLES[person.role].label}{person.role === 'ptso' ? ` for ${PROVINCE_INFO[person.province] ? PROVINCE_INFO[person.province].name : person.province}` : ''}; this replaces it.</p>}
+          {person.status === 'invited' && <p className="mt-1 text-muted">They haven’t activated their portal account yet. They get administrator access once they do.</p>}
+          {person.status === 'lapsed' && <p className="mt-1 text-muted">Their invitation lapsed; a new activation email will be sent.</p>}
+          <button type="button" className="mt-1 text-xs font-semibold text-rope underline" onClick={() => { setPick(null); setQ(''); }}>Choose someone else</button>
+        </div>}
+      </div> : <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="First name" required><input className="field" value={f.firstName} onChange={e => setF({ ...f, firstName: e.target.value })} /></Field>
+        <Field label="Last name" required><input className="field" value={f.lastName} onChange={e => setF({ ...f, lastName: e.target.value })} /></Field>
+        <Field label="Email" required hint="Their activation email goes here."><input type="email" className="field" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Phone"><input type="tel" className="field" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
+        {emailTaken && <Banner tone="warn" className="sm:col-span-2" action={<Btn size="sm" onClick={() => { setMode('member'); setPick(emailTaken.id); setQ(fullName(emailTaken)); setErr(''); }}>Use {fullName(emailTaken)}</Btn>}>{fullName(emailTaken)} already uses this email.</Banner>}
+        <p className="text-xs text-muted sm:col-span-2">They get an email with a code to set their password (valid 14 days). Their account appears under Account activation until then.</p>
+      </div>}
+    </div>
+  </Modal>;
+}
+function AdministratorsSection() {
+  const { data, viewer } = useApp();
+  const [adding, setAdding] = useState(false);
+  const nso = viewer.role === 'nsoadmin';
+  if (!nso && viewer.role !== 'ptso') return null;
+  const admins = data.users.filter(u => isAdminRole(u.role) && !['declined'].includes(u.status) && (nso || (u.role === 'ptso' && u.province === viewer.province)));
+  const groups = nso ? [['NSO', admins.filter(u => u.role === 'nsoadmin')], ...PROVINCE_CODES.map(c => [c, admins.filter(u => u.role === 'ptso' && u.province === c)]).filter(g => g[1].length)] : [[viewer.province, admins]];
+  const label = c => c === 'NSO' ? 'Boxing Canada (NSO)' : `${PROVINCE_INFO[c].ptso} · ${PROVINCE_INFO[c].name}`;
+  return <Section title="Administrators" sub={nso ? 'Who can administer the portal for Boxing Canada and each PTSO. To change or remove someone’s access, use Edit account.' : `Who can administer the portal for ${PROVINCE_INFO[viewer.province].ptso}.`} actions={<Btn variant="primary" onClick={() => setAdding(true)}>Add administrator</Btn>}>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{groups.map(([c, list]) => <div key={c} className="rounded-md border border-line p-3">
+      <div className="mb-1.5 font-semibold">{label(c)} <span className="text-xs font-normal text-muted">({list.length})</span></div>
+      {list.length ? <ul className="space-y-1 text-sm">{list.sort((a, b) => a.lastName.localeCompare(b.lastName)).map(u => <li key={u.id} className="flex flex-wrap items-baseline gap-x-2"><span>{fullName(u)}</span><span className="text-xs text-muted">{u.email}</span>{u.status !== 'approved' && <Badge tone="warn">{u.status === 'invited' ? 'Not activated yet' : u.status}</Badge>}</li>)}</ul> : <p className="text-sm text-muted">None yet.</p>}
+    </div>)}</div>
+    {adding && <AddAdminModal onClose={() => setAdding(false)} />}
+  </Section>;
 }
 const markInterestJoined = (d, email) => (d.interests || []).forEach(i => { if (email && i.email.toLowerCase() === String(email).toLowerCase()) i.status = 'joined'; });
 const isExpiredInvite = u => !!(u.activation && Date.parse(u.activation.expiresAt) < Date.now());
