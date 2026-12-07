@@ -1264,6 +1264,7 @@ function MembershipBreakdown() {
   <GenderBalance members={members} types={types} /></>;
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
+const GENDER_GOAL = 35; // Boxing Canada's goal: 35% of registrations are women by 2035
 const GENDERS = [['F', 'Female', '#C8102E'], ['M', 'Male', '#1D4E89'], ['X', 'Non-binary', '#B7791F'], ['?', 'Not recorded', '#94A3B8']];
 // Trackie's GENDER is what the member gave when they registered (it includes Non-binary); the portal profile is the fallback.
 function genderOf(u) {
@@ -1283,10 +1284,10 @@ function GenderBalance({ members, types }) {
   const list = scope ? members.filter(u => u.province === scope) : members;
   const all = tally(list);
   const rows = types.map(t => { const l = list.filter(u => membershipTypesOf(u).includes(t)); return [t, l.length, tally(l)]; });
-  const Stack = ({ n, total, tall }) => <span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span>;
-  const Legend = () => <div className="flex flex-wrap gap-3 text-xs">{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
+  const Stack = ({ n, total, tall }) => <span className="relative block"><span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span><span aria-hidden="true" title={`Goal: ${GENDER_GOAL}% women by 2035`} className={cx('absolute border-l-2 border-dashed border-ink', tall ? '-top-1 -bottom-1' : '-top-0.5 -bottom-0.5')} style={{ left: `${GENDER_GOAL}%` }} /></span>;
+  const Legend = () => <div className="flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-1.5 font-semibold"><span className="inline-block h-3 border-l-2 border-dashed border-ink" />Goal: {GENDER_GOAL}% women by 2035</span>{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
   const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-  return <Section title="Gender Balance by Membership Type" sub="The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one." actions={<select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
+  return <Section title="Gender Balance by Membership Type" sub="The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one. The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green." actions={<select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name}{scope && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
@@ -1298,7 +1299,7 @@ function GenderBalance({ members, types }) {
           {rows.map(([t, total, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] items-center gap-2 text-sm', !total && 'text-muted')} aria-label={total ? undefined : `${t}: none`}>
             <span className="truncate" title={t}>{t}</span>
             {total ? <Stack n={n} total={total} /> : <span aria-hidden="true" />}
-            <span className="whitespace-nowrap text-right tabular-nums">{total ? <><b>{pct(n.F, total)}%</b><span className="text-xs text-muted"> · {pct(n.M, total)}%{used.some(([k]) => k === 'X') ? ` · ${pct(n.X, total)}%` : ''} <span className="whitespace-nowrap">({n.F}/{n.M}{used.some(([k]) => k === 'X') ? `/${n.X}` : ''})</span></span></> : null}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{total ? <><b className={cx(n.F / total * 100 >= GENDER_GOAL && 'text-ok')}>{pct(n.F, total)}%</b><span className="text-xs text-muted"> · {pct(n.M, total)}%{used.some(([k]) => k === 'X') ? ` · ${pct(n.X, total)}%` : ''} <span className="whitespace-nowrap">({n.F}/{n.M}{used.some(([k]) => k === 'X') ? `/${n.X}` : ''})</span></span></> : null}</span>
           </li>)}
         </ul>
       </div>
@@ -1308,7 +1309,7 @@ function GenderBalance({ members, types }) {
         <ul className="space-y-1">{provs.map(p => <li key={p.c}><button type="button" onClick={() => setScope(scope === p.c ? '' : p.c)} aria-pressed={scope === p.c} className={cx('grid w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-sunk', scope === p.c && 'bg-sunk ring-1 ring-rope')}>
           <span className="truncate font-semibold">{PROVINCE_INFO[p.c].name}</span>
           <Stack n={p.n} total={p.list.length} />
-          <span className="text-right tabular-nums"><b>{pct(p.n.F, p.list.length)}%</b> <span className="text-xs text-muted">of {p.list.length}</span></span>
+          <span className="text-right tabular-nums"><b className={cx(p.n.F / p.list.length * 100 >= GENDER_GOAL && 'text-ok')}>{pct(p.n.F, p.list.length)}%</b> <span className="text-xs text-muted">of {p.list.length}</span></span>
         </button></li>)}</ul>
       </div>
     </div>

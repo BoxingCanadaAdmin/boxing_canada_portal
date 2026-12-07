@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.24
+Stable tag: 0.5.25
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.25 =
+* Gender Balance graphs: a dashed goal line at 35% marks Boxing Canada's goal of 35% women by 2035 on every bar (Canada, each membership type and each province), with a legend entry. A women's share at or above the goal is shown in green.
 
 = 0.5.24 =
 * National Overview: choose which members the membership graphs show: all current members, or one season (2027, 2026, 2025 … back to 2015), with each season's member count in the list. The gender balance graph follows the same choice. "All current members" now leaves out memberships that have expired.

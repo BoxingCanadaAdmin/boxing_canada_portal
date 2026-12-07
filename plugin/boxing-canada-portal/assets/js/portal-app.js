@@ -1660,6 +1660,7 @@ function MembershipBreakdown() {
         React.createElement(GenderBalance, { members: members, types: types }));
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
+const GENDER_GOAL = 35; // Boxing Canada's goal: 35% of registrations are women by 2035
 const GENDERS = [['F', 'Female', '#C8102E'], ['M', 'Male', '#1D4E89'], ['X', 'Non-binary', '#B7791F'], ['?', 'Not recorded', '#94A3B8']];
 // Trackie's GENDER is what the member gave when they registered (it includes Non-binary); the portal profile is the fallback.
 function genderOf(u) {
@@ -1683,12 +1684,20 @@ function GenderBalance({ members, types }) {
     const list = scope ? members.filter(u => u.province === scope) : members;
     const all = tally(list);
     const rows = types.map(t => { const l = list.filter(u => membershipTypesOf(u).includes(t)); return [t, l.length, tally(l)]; });
-    const Stack = ({ n, total, tall }) => React.createElement("span", { className: cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5'), role: "img", "aria-label": used.map(([k, l]) => `${l} ${n[k]}`).join(', ') }, used.map(([k, l, col]) => n[k] ? React.createElement("span", { key: k, title: `${l}: ${n[k]} (${pct(n[k], total)}%)`, style: { width: `${n[k] / total * 100}%`, background: col } }) : null));
-    const Legend = () => React.createElement("div", { className: "flex flex-wrap gap-3 text-xs" }, used.map(([k, l, col]) => React.createElement("span", { key: k, className: "flex items-center gap-1.5" },
-        React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: col } }),
-        l)));
+    const Stack = ({ n, total, tall }) => React.createElement("span", { className: "relative block" },
+        React.createElement("span", { className: cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5'), role: "img", "aria-label": used.map(([k, l]) => `${l} ${n[k]}`).join(', ') }, used.map(([k, l, col]) => n[k] ? React.createElement("span", { key: k, title: `${l}: ${n[k]} (${pct(n[k], total)}%)`, style: { width: `${n[k] / total * 100}%`, background: col } }) : null)),
+        React.createElement("span", { "aria-hidden": "true", title: `Goal: ${GENDER_GOAL}% women by 2035`, className: cx('absolute border-l-2 border-dashed border-ink', tall ? '-top-1 -bottom-1' : '-top-0.5 -bottom-0.5'), style: { left: `${GENDER_GOAL}%` } }));
+    const Legend = () => React.createElement("div", { className: "flex flex-wrap gap-3 text-xs" },
+        React.createElement("span", { className: "flex items-center gap-1.5 font-semibold" },
+            React.createElement("span", { className: "inline-block h-3 border-l-2 border-dashed border-ink" }),
+            "Goal: ",
+            GENDER_GOAL,
+            "% women by 2035"),
+        used.map(([k, l, col]) => React.createElement("span", { key: k, className: "flex items-center gap-1.5" },
+            React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: col } }),
+            l)));
     const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-    return React.createElement(Section, { title: "Gender Balance by Membership Type", sub: "The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there\u2019s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one.", actions: React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
+    return React.createElement(Section, { title: "Gender Balance by Membership Type", sub: "The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there\u2019s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one. The dashed line marks Boxing Canada\u2019s goal of 35% women by 2035; a women\u2019s share at or above it is shown in green.", actions: React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
             React.createElement("option", { value: "" }, "Canada (all provinces)"),
             provs.map(p => React.createElement("option", { key: p.c, value: p.c }, PROVINCE_INFO[p.c].name))) },
         React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" },
@@ -1720,7 +1729,7 @@ function GenderBalance({ members, types }) {
                         React.createElement("span", { className: "truncate", title: t }, t),
                         total ? React.createElement(Stack, { n: n, total: total }) : React.createElement("span", { "aria-hidden": "true" }),
                         React.createElement("span", { className: "whitespace-nowrap text-right tabular-nums" }, total ? React.createElement(React.Fragment, null,
-                            React.createElement("b", null,
+                            React.createElement("b", { className: cx(n.F / total * 100 >= GENDER_GOAL && 'text-ok') },
                                 pct(n.F, total),
                                 "%"),
                             React.createElement("span", { className: "text-xs text-muted" },
@@ -1744,7 +1753,7 @@ function GenderBalance({ members, types }) {
                         React.createElement("span", { className: "truncate font-semibold" }, PROVINCE_INFO[p.c].name),
                         React.createElement(Stack, { n: p.n, total: p.list.length }),
                         React.createElement("span", { className: "text-right tabular-nums" },
-                            React.createElement("b", null,
+                            React.createElement("b", { className: cx(p.n.F / p.list.length * 100 >= GENDER_GOAL && 'text-ok') },
                                 pct(p.n.F, p.list.length),
                                 "%"),
                             " ",
