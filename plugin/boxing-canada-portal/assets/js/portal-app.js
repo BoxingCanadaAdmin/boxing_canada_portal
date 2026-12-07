@@ -10758,7 +10758,7 @@ function shrinkForShare(obj, onWarn) {
         onWarn('A file was too large for the shared test version and was left out. Its details were kept.');
     return JSON.stringify(copy).length <= SHARED_DOC_MAX ? copy : { _tooLarge: true };
 }
-function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatus, onWarn, seed, noSeed }) {
+function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatus, onWarn, seed, noSeed, maxRunning = 4 }) {
     const cols = {}; // collection name -> Map(docId -> body)
     const loaded = new Set();
     const order = {}; // array key -> Map(docId -> _o)
@@ -10792,7 +10792,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
         return d;
     };
     const pump = () => {
-        while (running < 4 && queue.size) {
+        while (running < maxRunning && queue.size) {
             const [path, body] = queue.entries().next().value;
             queue.delete(path);
             running++;
@@ -13616,10 +13616,22 @@ function makeWpDb({ onDenied, onOffline }) {
         poll(); });
     const flush = () => {
         flushT = null;
+        if (queue.length > 200) {
+            const rest = queue.slice(200);
+            queue = queue.slice(0, 200);
+            const b = queue;
+            queue = rest;
+            sendBatch(b);
+            flushT = setTimeout(flush, 0);
+            return;
+        }
         const batch = queue;
         queue = [];
         if (!batch.length)
             return;
+        sendBatch(batch);
+    };
+    const sendBatch = batch => {
         wpApi('write', { ops: batch.map(b => ({ c: b.c, id: b.id, data: b.data })) }).then(res => {
             let denied = null;
             res.results.forEach((r, i) => {
@@ -13747,6 +13759,7 @@ function App() {
         const db = makeWpDb({ onDenied: m => notify(m, 'bad'), onOffline: off => setShared(s => s.offline === off ? s : ({ ...s, offline: off })) });
         const sync = createSharedSync(db, {
             arrayKeys, metaKeys, seed: () => null, noSeed: true, getLocal: () => dataRef.current,
+            maxRunning: 200, // the WordPress adapter sends queued saves together, up to 200 per request (not 4)
             onRemote: d => { dataRef.current = d; setData(d); },
             onStatus: st => setShared(s => ({ ...s, ...st })),
             onWarn: m => notify(m, 'warn')
