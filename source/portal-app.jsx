@@ -5500,6 +5500,39 @@ function MatchImportModal({ item, onClose }) {
     </div>
   </Modal>;
 }
+/* Records in the portal by year completed: shows which years have Locker and PD data imported, and which have none. */
+const NCCP_YEAR_SERIES = [['events', 'NCCP boxing workshops (Events)', '#1D4E89'], ['modules', 'NCCP Multi-Sport modules', '#C8102E'], ['pd', 'Non-NCCP PD courses', '#B7791F']];
+function NccpYearChart({ recs }) {
+  const counts = {}; let minY = 9999;
+  recs.forEach(r => NCCP_YEAR_SERIES.forEach(([k]) => (r[k] || []).forEach(x => { const y = +String(x.date || '').slice(0, 4); if (!y || y < 1990) return; minY = Math.min(minY, y); (counts[y] = counts[y] || { events: 0, modules: 0, pd: 0 })[k]++; })));
+  const thisYear = new Date().getFullYear();
+  if (minY === 9999) return null;
+  const years = []; for (let y = minY; y <= thisYear; y++) years.push(y);
+  const val = (y, k) => (counts[y] || {})[k] || 0;
+  const max = Math.max(1, ...years.flatMap(y => NCCP_YEAR_SERIES.map(([k]) => val(y, k))));
+  const step = Math.pow(10, Math.floor(Math.log10(max))); const top = Math.ceil(max / step) * step; const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(top * f));
+  const W = 960, H = 300, L = 48, R = 8, T = 10, B = 34, pw = W - L - R, ph = H - T - B, gw = pw / years.length, bw = Math.max(2, Math.min(14, (gw - 4) / 3));
+  const yy = v => T + ph - (v / top) * ph;
+  const gaps = NCCP_YEAR_SERIES.map(([k, l]) => [l, years.filter(y => !val(y, k))]);
+  const ranges = ys => { const out = []; ys.forEach(y => { const last = out[out.length - 1]; if (last && last[1] === y - 1) last[1] = y; else out.push([y, y]); }); return out.map(([a, b]) => a === b ? `${a}` : `${a}–${b}`).join(', '); };
+  return <div className="mt-5">
+    <h4 className="mb-1 font-display text-base font-bold">Records by year completed</h4>
+    <p className="mb-2 text-xs text-muted">Each record is one coach completing a workshop, module or course, as imported from The Locker. Use it to see which years have data in the portal and which have none.</p>
+    <div className="mb-2 flex flex-wrap gap-3 text-xs">{NCCP_YEAR_SERIES.map(([k, l, c]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}</div>
+    <div className="overflow-x-auto rounded-md border border-line p-2">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[640px]" role="img" aria-label={`Records by year from ${minY} to ${thisYear}`}>
+        {ticks.map(t => <g key={t}><line x1={L} x2={W - R} y1={yy(t)} y2={yy(t)} stroke="currentColor" strokeOpacity={t ? 0.1 : 0.35} /><text x={L - 6} y={yy(t) + 4} textAnchor="end" fontSize="11" fill="currentColor" fillOpacity="0.6">{t.toLocaleString()}</text></g>)}
+        {years.map((y, i) => { const gx = L + i * gw + (gw - bw * 3) / 2; const empty = NCCP_YEAR_SERIES.every(([k]) => !val(y, k)); return <g key={y}>
+          {empty && <rect x={L + i * gw + 1} y={T} width={gw - 2} height={ph} fill="#C8102E" fillOpacity="0.06"><title>{y}: no records</title></rect>}
+          {NCCP_YEAR_SERIES.map(([k, l, c], j) => { const v = val(y, k); return v ? <rect key={k} x={gx + j * bw} y={yy(v)} width={bw - 1} height={T + ph - yy(v)} fill={c}><title>{`${y} · ${l}: ${v.toLocaleString()}`}</title></rect> : null; })}
+          <text x={L + i * gw + gw / 2} y={H - B + 16} textAnchor="middle" fontSize="11" fill="currentColor" fillOpacity={empty ? 0.9 : 0.6} fontWeight={empty ? 700 : 400}>{years.length > 24 ? `'${String(y).slice(2)}` : y}</text>
+        </g>; })}
+        <text x={L + pw / 2} y={H - 2} textAnchor="middle" fontSize="11" fill="currentColor" fillOpacity="0.6">Year completed</text>
+      </svg>
+    </div>
+    <ul className="mt-2 space-y-0.5 text-xs">{gaps.map(([l, ys]) => <li key={l}><span className="text-muted">{l}, years with none: </span>{ys.length ? <b>{ranges(ys)}</b> : 'none'}</li>)}</ul>
+  </div>;
+}
 function NccpAdminSection({ province }) {
   const { data, update, viewer, notify } = useApp();
   const [drill, setDrill] = useState(null);
@@ -5594,6 +5627,7 @@ function NccpAdminSection({ province }) {
       </table></div>
       <p className="mt-1 text-xs text-muted">In training: the level’s boxing course is in The Locker. Trained: the course and every required NCCP Multi-Sport module, not yet certified. Certified: the coach holds this level or higher in the portal, from an evaluation or The Locker. Where the Locker “Certification – Detail” report lists a coach for a level, its status (In training, Trained or Certified) is used instead of the courses. Requirements are set under Coaching pathway below.</p>
     </>}
+    {recs.length > 0 && <NccpYearChart recs={recs} />}
     {(store.imports || []).length > 0 && <p className="mt-2 text-xs text-muted">{recs.length} coaches in the Locker data. Last import: {store.imports[0].fileName}, {fmtStamp(store.imports[0].at)}.</p>}
     {drill && <Modal size="xl" title={drill.title} subtitle={drill.sub} onClose={() => setDrill(null)} footer={<><Btn onClick={async () => { const head = ['Name', 'NCCP #', 'Province', 'Club', 'Email', 'Membership type', 'Portal level']; const rows = drill.people.map(({ u, r }) => [u ? fullName(u) : `${r.firstName} ${r.lastName}`, u ? nccpOf(u) : r.no, u ? u.province : r.region, u ? (u.club || '') : '', u ? u.email : '', u ? (trackieOf(u)['MEMBERSHIP TYPE'] || '') : '', u && (u.certs || {})[prog.id] ? levelName(data, prog.id, u.certs[prog.id]) : '']); const q = v => { const s2 = String(v == null ? '' : v); return /[",\r\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }; const r2 = await saveFile(drill.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) + '.csv', '\uFEFF' + [head, ...rows].map(x => x.map(q).join(',')).join('\r\n')); notify(r2.msg, r2.ok ? 'ok' : 'warn'); }}>Download list (CSV)</Btn><Btn onClick={() => setDrill(null)}>Close</Btn></>}>
       <Table head={['Coach', 'NCCP #', 'Province & club', 'Level & Locker status', '']} isEmpty={!drill.people.length} empty="No coaches.">
