@@ -41,7 +41,7 @@ const TAB_LABELS = {
     coach: { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
     official: { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
     medical: { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
-    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' },
+    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' },
     nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
@@ -283,7 +283,7 @@ function makeSeed() {
     const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
     out.cards = []; // membership cards: issued by the server (s_cards), read-only here
-    out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons, NSO only)
+    out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
     out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
     return out;
 }
@@ -1581,39 +1581,54 @@ function seasonYears(data) {
         out.push(String(y));
     return out;
 }
-function MembershipBreakdown() {
-    const { data, viewer } = useApp();
+/* Members are people; registrations are what they registered for (Senior, Coach, Official…). A member can hold
+   several registrations, so registrations add up to more than members. */
+const registrationsOf = list => list.reduce((n, u) => n + membershipTypesOf(u).length, 0);
+const currentMembersOf = (data, prov) => data.users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && isCurrentMember(u) && (!prov || u.province === prov));
+function MembershipBreakdown({ province }) {
+    const { data } = useApp();
     const [includeInvited, setIncludeInvited] = useState(true);
     const [staffToo, setStaffToo] = useState(false);
     const [season, setSeason] = useState('current');
+    const inScope = u => !province || u.province === province;
     const years = seasonYears(data);
-    const seasonCount = y => seasonMembers(data, y).length;
-    const members = season === 'current'
+    const seasonCount = y => seasonMembers(data, y).filter(inScope).length;
+    const members = (season === 'current'
         ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
-        : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role));
+        : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role))).filter(inScope);
     const typeSet = new Set(members.flatMap(membershipTypesOf));
     const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
     const color = t => MEMBERSHIP_COLORS[types.indexOf(t) % MEMBERSHIP_COLORS.length];
-    // a member with two memberships (e.g. Senior and Coach) counts once under each
+    // registrations in a category: each member holding it counts once
     const count = (list, t) => list.filter(u => membershipTypesOf(u).includes(t)).length;
     const multi = members.filter(u => membershipTypesOf(u).length > 1);
-    const held = members.reduce((n, u) => n + membershipTypesOf(u).length, 0);
+    const regs = registrationsOf(members);
     const national = types.map(t => [t, count(members, t)]);
     const natMax = Math.max(1, ...national.map(x => x[1]));
-    // Every province lists the same types in the same order (a blank line where it has none), so they compare at a glance.
-    const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
-    const Bars = ({ rows, max, total }) => React.createElement("ul", { className: "space-y-1" }, rows.map(([t, n]) => React.createElement("li", { key: t, className: cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted'), "aria-label": n ? undefined : `${t}: none` },
-        React.createElement("span", { className: "truncate", title: t }, t),
-        n ? React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
-            React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })) : React.createElement("span", { "aria-hidden": "true" }),
-        React.createElement("span", { className: "text-right tabular-nums" }, n ? React.createElement(React.Fragment, null,
-            React.createElement("b", null, n),
-            total ? React.createElement("span", { className: "text-xs text-muted" },
-                " ",
-                Math.round(n / total * 100),
-                "%") : null) : null))));
+    // Every province lists the same categories in the same order (a blank line where it has none), so they compare at a glance.
+    const byProv = province ? [] : PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, regs: registrationsOf(list), rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
+    const Bars = ({ rows, max, total, showTotal }) => React.createElement("ul", { className: "space-y-1" },
+        rows.map(([t, n]) => React.createElement("li", { key: t, className: cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted'), "aria-label": n ? undefined : `${t}: none` },
+            React.createElement("span", { className: "truncate", title: t }, t),
+            n ? React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
+                React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })) : React.createElement("span", { "aria-hidden": "true" }),
+            React.createElement("span", { className: "text-right tabular-nums" }, n ? React.createElement(React.Fragment, null,
+                React.createElement("b", null, n.toLocaleString()),
+                total ? React.createElement("span", { className: "text-xs text-muted" },
+                    " ",
+                    Math.round(n / total * 100),
+                    "%") : null) : null))),
+        showTotal && React.createElement("li", { className: "grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 border-t border-line pt-1 text-sm font-semibold" },
+            React.createElement("span", null, "Total registrations"),
+            React.createElement("span", null),
+            React.createElement("span", { className: "text-right tabular-nums" }, rows.reduce((a, r) => a + r[1], 0).toLocaleString())));
+    const where = province ? PROVINCE_INFO[province].name : 'Canada';
+    const Tile = ({ n, label, note, big }) => React.createElement("div", { className: cx('rounded-md border p-3', big ? 'border-rope bg-ropesoft' : 'border-line') },
+        React.createElement("div", { className: cx('font-display font-extrabold tabular-nums', big ? 'text-4xl' : 'text-3xl') }, n.toLocaleString()),
+        React.createElement("div", { className: "text-sm font-semibold" }, label),
+        React.createElement("div", { className: "text-xs text-muted" }, note));
     return React.createElement(React.Fragment, null,
-        React.createElement(Section, { logo: true, title: season === 'current' ? 'Membership by Type' : `Membership by Type: ${season} season`, sub: "Counted from each member\u2019s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs font-semibold" },
+        React.createElement(Section, { logo: true, title: (season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : ''), sub: "Members are individual people. Registrations are what they registered for (Senior, Coach, Official\u2026): a member can hold more than one, so there are more registrations than members. Categories come from each member\u2019s Trackie membership type; members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs font-semibold" },
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     "Show",
                     React.createElement("select", { className: "field w-auto py-1 text-sm", value: season, onChange: e => setSeason(e.target.value), "aria-label": "Which members to show" },
@@ -1621,44 +1636,40 @@ function MembershipBreakdown() {
                         years.map(y => { const n = seasonCount(y); return React.createElement("option", { key: y, value: y },
                             y,
                             " season only",
-                            n ? ` (${n.toLocaleString()})` : ' (no data)'); }))),
+                            n ? ` (${n.toLocaleString()} members)` : ' (no data)'); }))),
                 season === 'current' && React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
                     "Include members who haven\u2019t activated their portal account"),
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: staffToo, onChange: e => setStaffToo(e.target.checked) }),
                     "Include administrators")) },
-            React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]" },
+            React.createElement("div", { className: "mb-4 grid gap-3 sm:grid-cols-3" },
+                React.createElement(Tile, { big: true, n: members.length, label: `Members · ${where}`, note: "Individual people" }),
+                React.createElement(Tile, { n: regs, label: "Registrations", note: "All categories together" }),
+                React.createElement(Tile, { n: multi.length, label: "Members with more than one registration", note: members.length ? `${Math.round(multi.length / members.length * 100)}% of members` : '—' })),
+            React.createElement("div", { className: cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]') },
                 React.createElement("div", null,
                     React.createElement("div", { className: "mb-2 flex items-baseline justify-between" },
-                        React.createElement("h4", { className: "font-display text-lg font-bold" }, "Canada"),
-                        React.createElement("span", { className: "font-display text-3xl font-extrabold tabular-nums" },
-                            members.length,
-                            React.createElement("span", { className: "ml-1 text-sm font-semibold text-muted" }, "members"))),
-                    React.createElement("p", { className: "mb-2 text-xs text-muted" },
-                        React.createElement("b", { className: "tabular-nums" }, held.toLocaleString()),
-                        " memberships held",
-                        multi.length ? React.createElement(React.Fragment, null,
-                            " \u00B7 ",
-                            React.createElement("b", { className: "tabular-nums" }, multi.length.toLocaleString()),
-                            " member",
-                            multi.length === 1 ? ' holds' : 's hold',
-                            " more than one type, counted under each. Percentages are of members.") : '.'),
-                    React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of memberships by type" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, held) * 100}%`, background: color(t) } }))),
-                    React.createElement(Bars, { rows: national, max: natMax, total: members.length })),
-                React.createElement("div", null,
+                        React.createElement("h4", { className: "font-display text-lg font-bold" }, "Registrations by category"),
+                        React.createElement("span", { className: "text-xs text-muted" }, "Percentages are of registrations")),
+                    React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of registrations by category" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, regs) * 100}%`, background: color(t) } }))),
+                    React.createElement(Bars, { rows: national, max: natMax, total: regs, showTotal: true })),
+                !province && React.createElement("div", null,
                     React.createElement("h4", { className: "mb-2 font-display text-lg font-bold" }, "By province and territory"),
-                    React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, byProv.map(({ c, list, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
+                    React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" }, byProv.map(({ c, list, regs: pr, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
                         React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-2" },
                             React.createElement("span", { className: "font-semibold" }, PROVINCE_INFO[c].name),
-                            React.createElement("span", { className: "tabular-nums" },
-                                React.createElement("b", null, list.length),
+                            React.createElement("span", { className: "whitespace-nowrap tabular-nums" },
+                                React.createElement("b", { className: "text-base" }, list.length.toLocaleString()),
                                 " ",
-                                React.createElement("span", { className: "text-xs text-muted" }, "members"))),
+                                React.createElement("span", { className: "text-xs text-muted" },
+                                    "members \u00B7 ",
+                                    pr.toLocaleString(),
+                                    " registrations"))),
                         list.length ? React.createElement(React.Fragment, null,
-                            React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) } }))),
+                            React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, pr) * 100}%`, background: color(t) } }))),
                             React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded."))))))),
-        React.createElement(GenderBalance, { members: members, types: types }));
+        React.createElement(GenderBalance, { members: members, types: types, province: province }));
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
 const GENDER_GOAL = 35; // Boxing Canada's goal: 35% of registrations are women by 2035
@@ -1674,8 +1685,9 @@ function genderOf(u) {
         return '?';
     return 'X';
 }
-function GenderBalance({ members, types }) {
-    const [scope, setScope] = useState('');
+function GenderBalance({ members, types, province }) {
+    const [pick, setScope] = useState('');
+    const scope = province || pick;
     const tally = list => { const n = { F: 0, M: 0, X: 0, '?': 0 }; list.forEach(u => { n[genderOf(u)]++; }); return n; };
     const used = GENDERS.filter(([k]) => k === 'F' || k === 'M' || members.some(u => genderOf(u) === k));
     // a small group that rounds to 0% shows as <1%, so it doesn't look like nobody
@@ -1698,15 +1710,19 @@ function GenderBalance({ members, types }) {
             React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: col } }),
             l)));
     const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-    return React.createElement(Section, { title: "Gender Balance by Membership Type", sub: "The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there\u2019s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one. The dashed line marks Boxing Canada\u2019s goal of 35% women by 2035; a women\u2019s share at or above it is shown in green.", actions: React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
+    return React.createElement(Section, { title: "Gender Balance by Registration Category", sub: `The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`, actions: province ? null : React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
             React.createElement("option", { value: "" }, "Canada (all provinces)"),
             provs.map(p => React.createElement("option", { key: p.c, value: p.c }, PROVINCE_INFO[p.c].name))) },
-        React.createElement("div", { className: "grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" },
+        React.createElement("div", { className: cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]') },
             React.createElement("div", null,
                 React.createElement("div", { className: "mb-2 flex flex-wrap items-baseline justify-between gap-2" },
                     React.createElement("h4", { className: "font-display text-lg font-bold" },
                         name,
-                        scope && React.createElement("button", { type: "button", className: "ml-2 align-middle text-xs font-semibold text-rope underline", onClick: () => setScope('') }, "Back to Canada")),
+                        " ",
+                        React.createElement("span", { className: "text-sm font-semibold text-muted" },
+                            list.length.toLocaleString(),
+                            " members"),
+                        scope && !province && React.createElement("button", { type: "button", className: "ml-2 align-middle text-xs font-semibold text-rope underline", onClick: () => setScope('') }, "Back to Canada")),
                     React.createElement("span", { className: "text-sm tabular-nums" }, used.map(([k, l]) => React.createElement("span", { key: k, className: "ml-3" },
                         React.createElement("b", null, all[k].toLocaleString()),
                         " ",
@@ -1721,7 +1737,7 @@ function GenderBalance({ members, types }) {
                     React.createElement(Legend, null)),
                 React.createElement("ul", { className: "space-y-1" },
                     React.createElement("li", { className: "grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] gap-2 text-xs font-semibold text-muted", "aria-hidden": "true" },
-                        React.createElement("span", null, "Membership type"),
+                        React.createElement("span", null, "Registrations by category"),
                         React.createElement("span", null),
                         React.createElement("span", { className: "text-right" },
                             "Women \u00B7 Men",
@@ -1746,7 +1762,7 @@ function GenderBalance({ members, types }) {
                                     n.M,
                                     used.some(([k]) => k === 'X') ? `/${n.X}` : '',
                                     ")"))) : null))))),
-            React.createElement("div", null,
+            !province && React.createElement("div", null,
                 React.createElement("h4", { className: "mb-1 font-display text-lg font-bold" }, "Women\u2019s share by province and territory"),
                 React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Select one to see its gender balance in each membership type."),
                 React.createElement("ul", { className: "space-y-1" }, provs.map(p => React.createElement("li", { key: p.c },
@@ -1760,7 +1776,7 @@ function GenderBalance({ members, types }) {
                             " ",
                             React.createElement("span", { className: "text-xs text-muted" },
                                 "of ",
-                                p.list.length)))))))));
+                                p.list.length.toLocaleString())))))))));
 }
 /* Membership cards to mail: one task per successful coach evaluation, shared by every NSO
    administrator. It disappears for all of them as soon as one marks the card mailed. */
@@ -1839,8 +1855,9 @@ function NationalOverview({ onOpen }) {
     const upcoming = data.events.filter(isUpcoming).length;
     const rest = data.restPeriodExams.filter(restOpen).length;
     const stats = [
-        ['Approved members', data.users.filter(u => u.status === 'approved').length, null],
-        ['Pending registrations', pending, () => go('USERS')],
+        ['Members (current)', currentMembersOf(data).length.toLocaleString(), null],
+        ['Registrations (current)', registrationsOf(currentMembersOf(data)).toLocaleString(), null],
+        ['Accounts awaiting approval', pending, () => go('USERS')],
         ['NSO sanctions awaiting you', sub.filter(s => s.type === 'NSO').length, () => go('SANCTIONS')],
         ['PTSO sanctions in review', sub.filter(s => s.type === 'PTSO').length, () => go('SANCTIONS')],
         ['Upcoming events', upcoming, () => go('EVENTS')],
@@ -1854,7 +1871,7 @@ function NationalOverview({ onOpen }) {
             NCCP_REMINDER_TEXT,
             " ",
             !rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`),
-        React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-6" }, stats.map(([l, n, fn]) => React.createElement("button", { key: l, type: "button", disabled: !fn, onClick: fn || undefined, className: "bg-surface p-4 text-left enabled:hover:bg-sunk disabled:cursor-default" },
+        React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7" }, stats.map(([l, n, fn], i) => React.createElement("button", { key: l, type: "button", disabled: !fn, onClick: fn || undefined, className: cx('p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface') },
             React.createElement("div", { className: "font-display text-3xl font-extrabold tabular-nums" }, n),
             React.createElement("div", { className: "text-sm leading-tight text-muted" }, l)))),
         React.createElement(MembershipBreakdown, null));
@@ -3270,7 +3287,7 @@ function UsersView() {
         React.createElement(AdminCoachRequestsSection, null),
         React.createElement(AdminClubManagersSection, null),
         React.createElement(OpenRequestsSection, null),
-        React.createElement(Section, { title: "Pending registrations", sub: "New accounts can\u2019t sign in until approved." },
+        React.createElement(Section, { title: "Accounts awaiting approval", sub: "New accounts can\u2019t sign in until approved." },
             React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Date of birth', 'Email', ''], isEmpty: !pending.length, empty: "No registrations waiting for approval." }, pending.map(u => React.createElement("tr", { key: u.id },
                 React.createElement(Td, { className: "font-semibold" },
                     fullName(u),
@@ -11406,6 +11423,7 @@ const FR_DICT = {
     "PTSO Sanction Approvals": "Approbations de sanctions OPTS",
     "Members & Approvals": "Membres et approbations",
     "National Overview": "Aperçu national",
+    "Provincial Overview": "Aperçu provincial",
     "Sanction Approvals": "Approbations de sanctions",
     "International Travel Passes": "Laissez-passer de voyage international",
     "Calendar": "Calendrier",
@@ -13935,11 +13953,21 @@ function loadData() { try {
 }
 catch (e) { } return makeSeed(); }
 const DEMO_BAR = ['u-b1', 'u-b2', 'u-c1', 'u-c2', 'u-c5', 'u-o1', 'u-m1', 'u-p1', 'u-s1'];
+/* PTSO administrators (and medical officials) see Athlete Record Books; a PTSO administrator also gets their
+   province's members and registrations above them. */
+function ProvincialOverview({ onOpen }) {
+    const { viewer } = useApp();
+    if (viewer.role !== 'ptso' || !viewer.province)
+        return React.createElement(AthleteDirectory, { onOpen: onOpen });
+    return React.createElement("div", { className: "space-y-5" },
+        React.createElement(MembershipBreakdown, { province: viewer.province }),
+        React.createElement(AthleteDirectory, { onOpen: onOpen }));
+}
 function DirectoryDashboard({ national }) {
     const [rid, setRid] = useState(null);
     if (rid)
         return React.createElement(RecordBook, { boxerId: rid, onBack: () => setRid(null), backLabel: "Back to Athlete Record Books" });
-    return national ? React.createElement(NationalOverview, { onOpen: setRid }) : React.createElement(AthleteDirectory, { onOpen: setRid });
+    return national ? React.createElement(NationalOverview, { onOpen: setRid }) : React.createElement(ProvincialOverview, { onOpen: setRid });
 }
 function App() {
     const [data, setData] = useState(() => WP ? emptyPortalData() : loadData());

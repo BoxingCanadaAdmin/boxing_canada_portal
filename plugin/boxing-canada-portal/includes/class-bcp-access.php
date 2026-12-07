@@ -482,8 +482,23 @@ class BCP_Access {
 				return 'nsoadmin' === $role ? $d : null;
 
 			case 's_seasons':
-				// Membership by season, kept from every Trackie import (for the National Overview): NSO only.
-				return 'nsoadmin' === $role ? $d : null;
+				// Membership by season, kept from every Trackie import: NSO in full; a PTSO only its own province's members.
+				if ( 'nsoadmin' === $role ) {
+					return $d;
+				}
+				if ( 'ptso' === $role && $c['province'] ) {
+					$d['members'] = array_filter(
+						isset( $d['members'] ) && is_array( $d['members'] ) ? $d['members'] : array(),
+						function ( $v ) use ( $c ) {
+							return is_array( $v ) && isset( $v[1] ) && $v[1] === $c['province'];
+						}
+					);
+					if ( ! $d['members'] ) {
+						$d['members'] = new stdClass();
+					}
+					return $d;
+				}
+				return null;
 
 			case 's_openRequests':
 				if ( $admin ) {

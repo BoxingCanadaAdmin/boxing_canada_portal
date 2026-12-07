@@ -42,7 +42,7 @@ const TAB_LABELS = {
   coach:      { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
   official:   { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
   medical:    { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
-  ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' },
+  ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' },
   nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
@@ -274,7 +274,7 @@ function makeSeed() {
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
   const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
-  out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons, NSO only)
+  out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
   out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
   return out;
 }
@@ -1219,50 +1219,61 @@ function seasonYears(data) {
   const out = []; for (let y = top; y >= Math.min(2015, ...[...ys].map(Number)); y--) out.push(String(y));
   return out;
 }
-function MembershipBreakdown() {
-  const { data, viewer } = useApp();
+/* Members are people; registrations are what they registered for (Senior, Coach, Official…). A member can hold
+   several registrations, so registrations add up to more than members. */
+const registrationsOf = list => list.reduce((n, u) => n + membershipTypesOf(u).length, 0);
+const currentMembersOf = (data, prov) => data.users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && isCurrentMember(u) && (!prov || u.province === prov));
+function MembershipBreakdown({ province }) {
+  const { data } = useApp();
   const [includeInvited, setIncludeInvited] = useState(true);
   const [staffToo, setStaffToo] = useState(false);
   const [season, setSeason] = useState('current');
+  const inScope = u => !province || u.province === province;
   const years = seasonYears(data);
-  const seasonCount = y => seasonMembers(data, y).length;
-  const members = season === 'current'
+  const seasonCount = y => seasonMembers(data, y).filter(inScope).length;
+  const members = (season === 'current'
     ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
-    : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role));
+    : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role))).filter(inScope);
   const typeSet = new Set(members.flatMap(membershipTypesOf));
   const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
   const color = t => MEMBERSHIP_COLORS[types.indexOf(t) % MEMBERSHIP_COLORS.length];
-  // a member with two memberships (e.g. Senior and Coach) counts once under each
+  // registrations in a category: each member holding it counts once
   const count = (list, t) => list.filter(u => membershipTypesOf(u).includes(t)).length;
   const multi = members.filter(u => membershipTypesOf(u).length > 1);
-  const held = members.reduce((n, u) => n + membershipTypesOf(u).length, 0);
+  const regs = registrationsOf(members);
   const national = types.map(t => [t, count(members, t)]);
   const natMax = Math.max(1, ...national.map(x => x[1]));
-  // Every province lists the same types in the same order (a blank line where it has none), so they compare at a glance.
-  const byProv = PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
-  const Bars = ({ rows, max, total }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted')} aria-label={n ? undefined : `${t}: none`}>
+  // Every province lists the same categories in the same order (a blank line where it has none), so they compare at a glance.
+  const byProv = province ? [] : PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, regs: registrationsOf(list), rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
+  const Bars = ({ rows, max, total, showTotal }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted')} aria-label={n ? undefined : `${t}: none`}>
     <span className="truncate" title={t}>{t}</span>
     {n ? <span className="block h-3.5 overflow-hidden rounded-sm bg-sunk"><span className="block h-full rounded-sm" style={{ width: `${n / max * 100}%`, background: color(t) }} /></span> : <span aria-hidden="true" />}
-    <span className="text-right tabular-nums">{n ? <><b>{n}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</> : null}</span>
-  </li>)}</ul>;
-  return <><Section logo title={season === 'current' ? 'Membership by Type' : `Membership by Type: ${season} season`} sub="Counted from each member’s Trackie membership type. A member who holds more than one membership (for example Senior and Coach) is counted under each one. Members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which members to show"><option value="current">All current members</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()})` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+    <span className="text-right tabular-nums">{n ? <><b>{n.toLocaleString()}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</> : null}</span>
+  </li>)}{showTotal && <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 border-t border-line pt-1 text-sm font-semibold"><span>Total registrations</span><span /><span className="text-right tabular-nums">{rows.reduce((a, r) => a + r[1], 0).toLocaleString()}</span></li>}</ul>;
+  const where = province ? PROVINCE_INFO[province].name : 'Canada';
+  const Tile = ({ n, label, note, big }) => <div className={cx('rounded-md border p-3', big ? 'border-rope bg-ropesoft' : 'border-line')}><div className={cx('font-display font-extrabold tabular-nums', big ? 'text-4xl' : 'text-3xl')}>{n.toLocaleString()}</div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-muted">{note}</div></div>;
+  return <><Section logo title={(season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : '')} sub="Members are individual people. Registrations are what they registered for (Senior, Coach, Official…): a member can hold more than one, so there are more registrations than members. Categories come from each member’s Trackie membership type; members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which members to show"><option value="current">All current members</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()} members)` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
+    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <Tile big n={members.length} label={`Members · ${where}`} note="Individual people" />
+      <Tile n={regs} label="Registrations" note="All categories together" />
+      <Tile n={multi.length} label="Members with more than one registration" note={members.length ? `${Math.round(multi.length / members.length * 100)}% of members` : '—'} />
+    </div>
+    <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]')}>
       <div>
-        <div className="mb-2 flex items-baseline justify-between"><h4 className="font-display text-lg font-bold">Canada</h4><span className="font-display text-3xl font-extrabold tabular-nums">{members.length}<span className="ml-1 text-sm font-semibold text-muted">members</span></span></div>
-        <p className="mb-2 text-xs text-muted"><b className="tabular-nums">{held.toLocaleString()}</b> memberships held{multi.length ? <> · <b className="tabular-nums">{multi.length.toLocaleString()}</b> member{multi.length === 1 ? ' holds' : 's hold'} more than one type, counted under each. Percentages are of members.</> : '.'}</p>
-        <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-sunk" role="img" aria-label="Share of memberships by type">{national.filter(r => r[1]).map(([t, n]) => <span key={t} title={`${t}: ${n}`} style={{ width: `${n / Math.max(1, held) * 100}%`, background: color(t) }} />)}</div>
-        <Bars rows={national} max={natMax} total={members.length} />
+        <div className="mb-2 flex items-baseline justify-between"><h4 className="font-display text-lg font-bold">Registrations by category</h4><span className="text-xs text-muted">Percentages are of registrations</span></div>
+        <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-sunk" role="img" aria-label="Share of registrations by category">{national.filter(r => r[1]).map(([t, n]) => <span key={t} title={`${t}: ${n}`} style={{ width: `${n / Math.max(1, regs) * 100}%`, background: color(t) }} />)}</div>
+        <Bars rows={national} max={natMax} total={regs} showTotal />
       </div>
-      <div>
+      {!province && <div>
         <h4 className="mb-2 font-display text-lg font-bold">By province and territory</h4>
-        <div className="grid gap-3 sm:grid-cols-2">{byProv.map(({ c, list, rows }) => <div key={c} className="rounded-md border border-line p-3">
-          <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="tabular-nums"><b>{list.length}</b> <span className="text-xs text-muted">members</span></span></div>
-          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, rows.reduce((a, r) => a + r[1], 0)) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
+        <div className="grid gap-3 sm:grid-cols-2">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
+          <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="whitespace-nowrap tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">members · {pr.toLocaleString()} registrations</span></span></div>
+          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, pr) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
         </div>)}</div>
-      </div>
+      </div>}
     </div>
   </Section>
-  <GenderBalance members={members} types={types} /></>;
+  <GenderBalance members={members} types={types} province={province} /></>;
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
 const GENDER_GOAL = 35; // Boxing Canada's goal: 35% of registrations are women by 2035
@@ -1275,8 +1286,9 @@ function genderOf(u) {
   if (!g) return '?';
   return 'X';
 }
-function GenderBalance({ members, types }) {
-  const [scope, setScope] = useState('');
+function GenderBalance({ members, types, province }) {
+  const [pick, setScope] = useState('');
+  const scope = province || pick;
   const tally = list => { const n = { F: 0, M: 0, X: 0, '?': 0 }; list.forEach(u => { n[genderOf(u)]++; }); return n; };
   const used = GENDERS.filter(([k]) => k === 'F' || k === 'M' || members.some(u => genderOf(u) === k));
   // a small group that rounds to 0% shows as <1%, so it doesn't look like nobody
@@ -1288,15 +1300,15 @@ function GenderBalance({ members, types }) {
   const Stack = ({ n, total, tall }) => <span className="relative block"><span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span><span aria-hidden="true" title={`Goal: ${GENDER_GOAL}% women by 2035`} className={cx('absolute border-l-2 border-dashed border-ink', tall ? '-top-1 -bottom-1' : '-top-0.5 -bottom-0.5')} style={{ left: `${GENDER_GOAL}%` }} /></span>;
   const Legend = () => <div className="flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-1.5 font-semibold"><span className="inline-block h-3 border-l-2 border-dashed border-ink" />Goal: {GENDER_GOAL}% women by 2035</span>{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
   const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-  return <Section title="Gender Balance by Membership Type" sub="The share of women, men and non-binary members in each membership type. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record). Pick a province or territory to see its own balance. A member with more than one membership is counted under each one. The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green." actions={<select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+  return <Section title="Gender Balance by Registration Category" sub={`The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
+    <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
       <div>
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name}{scope && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} members</span>{scope && !province && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
           <span className="text-sm tabular-nums">{used.map(([k, l]) => <span key={k} className="ml-3"><b>{all[k].toLocaleString()}</b> <span className="text-xs text-muted">{l.toLowerCase()} ({pct(all[k], list.length)}%)</span></span>)}</span></div>
         <div className="mb-2"><Stack n={all} total={Math.max(1, list.length)} tall /></div>
         <div className="mb-3"><Legend /></div>
         <ul className="space-y-1">
-          <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] gap-2 text-xs font-semibold text-muted" aria-hidden="true"><span>Membership type</span><span /><span className="text-right">Women · Men{used.some(([k]) => k === 'X') ? ' · NB' : ''}</span></li>
+          <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] gap-2 text-xs font-semibold text-muted" aria-hidden="true"><span>Registrations by category</span><span /><span className="text-right">Women · Men{used.some(([k]) => k === 'X') ? ' · NB' : ''}</span></li>
           {rows.map(([t, total, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_10.5rem] items-center gap-2 text-sm', !total && 'text-muted')} aria-label={total ? undefined : `${t}: none`}>
             <span className="truncate" title={t}>{t}</span>
             {total ? <Stack n={n} total={total} /> : <span aria-hidden="true" />}
@@ -1304,15 +1316,15 @@ function GenderBalance({ members, types }) {
           </li>)}
         </ul>
       </div>
-      <div>
+      {!province && <div>
         <h4 className="mb-1 font-display text-lg font-bold">Women’s share by province and territory</h4>
         <p className="mb-2 text-xs text-muted">Select one to see its gender balance in each membership type.</p>
         <ul className="space-y-1">{provs.map(p => <li key={p.c}><button type="button" onClick={() => setScope(scope === p.c ? '' : p.c)} aria-pressed={scope === p.c} className={cx('grid w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-sunk', scope === p.c && 'bg-sunk ring-1 ring-rope')}>
           <span className="truncate font-semibold">{PROVINCE_INFO[p.c].name}</span>
           <Stack n={p.n} total={p.list.length} />
-          <span className="text-right tabular-nums"><b className={cx(p.n.F / p.list.length * 100 >= GENDER_GOAL && 'text-ok')}>{pct(p.n.F, p.list.length)}%</b> <span className="text-xs text-muted">of {p.list.length}</span></span>
+          <span className="text-right tabular-nums"><b className={cx(p.n.F / p.list.length * 100 >= GENDER_GOAL && 'text-ok')}>{pct(p.n.F, p.list.length)}%</b> <span className="text-xs text-muted">of {p.list.length.toLocaleString()}</span></span>
         </button></li>)}</ul>
-      </div>
+      </div>}
     </div>
   </Section>;
 }
@@ -1359,8 +1371,9 @@ function NationalOverview({ onOpen }) {
   const upcoming = data.events.filter(isUpcoming).length;
   const rest = data.restPeriodExams.filter(restOpen).length;
   const stats = [
-    ['Approved members', data.users.filter(u => u.status === 'approved').length, null],
-    ['Pending registrations', pending, () => go('USERS')],
+    ['Members (current)', currentMembersOf(data).length.toLocaleString(), null],
+    ['Registrations (current)', registrationsOf(currentMembersOf(data)).toLocaleString(), null],
+    ['Accounts awaiting approval', pending, () => go('USERS')],
     ['NSO sanctions awaiting you', sub.filter(s => s.type === 'NSO').length, () => go('SANCTIONS')],
     ['PTSO sanctions in review', sub.filter(s => s.type === 'PTSO').length, () => go('SANCTIONS')],
     ['Upcoming events', upcoming, () => go('EVENTS')],
@@ -1370,8 +1383,8 @@ function NationalOverview({ onOpen }) {
   return <div className="space-y-5">
     <CardTasks />
     {rm.overdue && <Banner tone="warn" action={<Btn size="sm" variant="primary" onClick={() => go('UPLOADS')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
-      {stats.map(([l, n, fn]) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className="bg-surface p-4 text-left enabled:hover:bg-sunk disabled:cursor-default">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7">
+      {stats.map(([l, n, fn], i) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className={cx('p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface')}>
         <div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm leading-tight text-muted">{l}</div></button>)}
     </div>
     <MembershipBreakdown />
@@ -2235,7 +2248,7 @@ function UsersView() {
     <AdminCoachRequestsSection />
     <AdminClubManagersSection />
     <OpenRequestsSection />
-    <Section title="Pending registrations" sub="New accounts can’t sign in until approved.">
+    <Section title="Accounts awaiting approval" sub="New accounts can’t sign in until approved.">
       <Table head={['Member', 'Role', 'Province', 'Date of birth', 'Email', '']} isEmpty={!pending.length} empty="No registrations waiting for approval.">
         {pending.map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td><Td>{fmtDate(u.dob)}</Td><Td>{u.email}</Td>
           <Td><div className="flex justify-end gap-1.5"><Btn size="sm" variant="ok" onClick={() => setStatus(u, 'approved')}>Approve</Btn><Btn size="sm" variant="danger" onClick={() => setStatus(u, 'declined')}>Decline</Btn></div></Td></tr>)}
@@ -7024,6 +7037,7 @@ const FR_DICT = {
 "PTSO Sanction Approvals": "Approbations de sanctions OPTS",
 "Members & Approvals": "Membres et approbations",
 "National Overview": "Aperçu national",
+"Provincial Overview": "Aperçu provincial",
 "Sanction Approvals": "Approbations de sanctions",
 "International Travel Passes": "Laissez-passer de voyage international",
 "Calendar": "Calendrier",
@@ -8571,10 +8585,17 @@ const DATA_KEY = 'bc-national-portal-v3';
 function loadData() { try { const raw = LS.get(DATA_KEY); if (raw) { const d = migrateData(JSON.parse(raw)); if (d) return d; } } catch (e) {} return makeSeed(); }
 const DEMO_BAR = ['u-b1', 'u-b2', 'u-c1', 'u-c2', 'u-c5', 'u-o1', 'u-m1', 'u-p1', 'u-s1'];
 
+/* PTSO administrators (and medical officials) see Athlete Record Books; a PTSO administrator also gets their
+   province's members and registrations above them. */
+function ProvincialOverview({ onOpen }) {
+  const { viewer } = useApp();
+  if (viewer.role !== 'ptso' || !viewer.province) return <AthleteDirectory onOpen={onOpen} />;
+  return <div className="space-y-5"><MembershipBreakdown province={viewer.province} /><AthleteDirectory onOpen={onOpen} /></div>;
+}
 function DirectoryDashboard({ national }) {
   const [rid, setRid] = useState(null);
   if (rid) return <RecordBook boxerId={rid} onBack={() => setRid(null)} backLabel="Back to Athlete Record Books" />;
-  return national ? <NationalOverview onOpen={setRid} /> : <AthleteDirectory onOpen={setRid} />;
+  return national ? <NationalOverview onOpen={setRid} /> : <ProvincialOverview onOpen={setRid} />;
 }
 
 function App() {
