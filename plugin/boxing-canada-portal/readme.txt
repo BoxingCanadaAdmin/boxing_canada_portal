@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.22
+Stable tag: 0.5.23
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.23 =
+* New NSO Uploads tab (NSO Administrators only): upload The Locker reports (Events, Multi-Sport, Certification, Non-NCCP External PD) and the Sport Integrity Canada Safe Sport report in one place, see when each was last imported, the weekly reminder, a history of uploads, and Imported records to match (moved here from Coach Programs). The weekly reminder now points here.
+* New Safe Sport Programs tab (NSO Administrators only): an upload button for the Sport Integrity Canada report, and Safe Sport education across current members (completed, in The Locker only, in progress, not on record) for coaches, officials and boxers and by province, with the members behind each number.
+* Officiating levels given a Locker context now take certifications from The Locker's Certification report, like coaching levels.
 
 = 0.5.22 =
 * Large imports save about 8 times faster: changes now go to the server up to 200 at a time instead of about 4 (a 3,000-member Trackie import saves in about 15 seconds instead of 2 minutes). The "Saving N changes… keep this page open" notice clears much sooner.
