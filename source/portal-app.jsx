@@ -6277,9 +6277,49 @@ function OrgProfileView({ code, onEdit, canEdit }) {
     <p className="text-xs text-muted">Last updated {fmtStamp(prof.updatedAt)}{prof.updatedBy && !pub ? ` by ${nameOf(data, prof.updatedBy)}` : ''}.</p>
   </div>;
 }
+/* Copy committees from the Committee app (the Formal Voting plugin on the same site) onto the Boxing Canada page.
+   A committee already on the page (imported before, or with the same name) gets its member list replaced;
+   the others are added. People already listed keep their title, phone, note and public-contact choice.
+   Emails from the Committee app start hidden from the public. Nothing is published until “Save & publish”. */
+const committeeIsBoard = c => /board of directors|conseil d.administration/i.test(c.name);
+function mergeCommittees(o, picked) {
+  const n = structuredClone(o);
+  const key = x => String(x || '').trim().toLowerCase();
+  let added = 0, updated = 0;
+  picked.forEach(c => {
+    let sec = n.sections.find(s => s.source === 'committees:' + c.id) || n.sections.find(s => key(s.title) === key(c.name));
+    const old = sec ? sec.people : [];
+    const people = c.members.map(m => {
+      const was = old.find(p => (m.email && key(p.email) === key(m.email)) || (m.name && key(p.name) === key(m.name)));
+      return was ? { ...was, name: m.name || was.name, email: m.email || was.email, title: was.title || m.title } : P(m.name || m.email, m.title, m.email, '', false);
+    });
+    if (sec) { sec.people = people; sec.source = 'committees:' + c.id; updated++; }
+    else { n.sections.push({ ...S(committeeIsBoard(c) ? 'board' : 'committee', c.name, people), source: 'committees:' + c.id }); added++; }
+  });
+  return { o: n, added, updated };
+}
+function CommitteeImportModal({ current, onImport, onClose }) {
+  const [list, setList] = useState(null); const [err, setErr] = useState(''); const [pick, setPick] = useState({});
+  useEffect(() => { wpApi('committees').then(r => { setList(r.committees); const p = {}; r.committees.forEach(c => { p[c.id] = c.members.length > 0 && !/member meetings?|general meeting|assembl/i.test(c.name); }); setPick(p); }).catch(e => setErr(e.message)); }, []);
+  const onPage = c => current.sections.some(s => s.source === 'committees:' + c.id || s.title.trim().toLowerCase() === c.name.trim().toLowerCase());
+  const chosen = (list || []).filter(c => pick[c.id]);
+  return <Modal size="lg" title="Import committees from the Committee app" subtitle="Copies each committee’s current members and their role (Chair, Secretary, Member) onto this page. The Committee app isn’t changed." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!chosen.length} onClick={() => onImport(chosen)}>Import {chosen.length} committee{chosen.length === 1 ? '' : 's'}</Btn></>}>
+    {err ? <Banner tone="bad">{err}</Banner> : !list ? <p className="text-sm text-muted">Loading committees…</p> : !list.length ? <p className="text-sm text-muted">The Committee app has no committees yet.</p> : <>
+      <ul className="divide-y divide-line rounded-md border border-line">{list.map(c => <li key={c.id}><label className="flex items-start gap-3 px-3 py-2.5">
+        <input type="checkbox" className="mt-1 h-4 w-4" checked={!!pick[c.id]} onChange={e => setPick({ ...pick, [c.id]: e.target.checked })} />
+        <span className="min-w-0 flex-1"><span className="font-semibold">{c.name}</span> {onPage(c) ? <Badge tone="info">On this page: members will be replaced</Badge> : <Badge tone="neutral">New {committeeIsBoard(c) ? 'board' : 'committee'} group</Badge>}
+          <span className="block text-xs text-muted">{c.members.length ? c.members.slice(0, 6).map(m => `${m.name || m.email} (${m.title})`).join(', ') + (c.members.length > 6 ? `, and ${c.members.length - 6} more` : '') : 'No members recorded'}</span></span>
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted">{c.members.length} member{c.members.length === 1 ? '' : 's'}</span>
+      </label></li>)}</ul>
+      <p className="mt-3 text-xs text-muted">Member meetings (like the AGM) are left unticked: their voters are delegates, not a committee. People already on this page keep their title, phone and public-contact setting. New people’s emails are hidden from the public until you tick “Public contact”. Review the result, then choose Save & publish.</p>
+    </>}
+  </Modal>;
+}
 function OrgEditorModal({ code, onClose }) {
   const { data, update, viewer, notify } = useApp();
   const [o, setO] = useState(() => structuredClone((data.orgProfiles || {})[code] || blankOrg(code)));
+  const [importing, setImporting] = useState(false);
   const set = (k, v) => setO(p => ({ ...p, [k]: v }));
   const setSec = (si, fn) => setO(p => { const n = structuredClone(p); fn(n.sections[si], n); return n; });
   const moveSec = (si, dir) => setO(p => { const n = structuredClone(p); const j = si + dir; if (j < 0 || j >= n.sections.length) return p; [n.sections[si], n.sections[j]] = [n.sections[j], n.sections[si]]; return n; });
@@ -6305,6 +6345,7 @@ function OrgEditorModal({ code, onClose }) {
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h4 className="font-display text-lg font-bold">People</h4><div className="flex flex-wrap gap-1.5">{Object.entries(ORG_SECTION_TYPES).map(([k, l]) => <Btn key={k} size="sm" onClick={() => set('sections', [...o.sections, S(k, k === 'board' ? 'Board of Directors' : k === 'committee' ? 'New committee' : k === 'staff' ? 'Staff' : 'New group', [])])}>Add {l.toLowerCase()} group</Btn>)}</div></div>
         <p className="mb-2 text-xs text-muted">Give the president the title “President” in a board group and they’ll be featured at the top of the page.</p>
+        {code === 'NSO' && viewer.role === 'nsoadmin' && WP && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1">Keep committees up to date from the Committee app.</span><Btn size="sm" variant="primary" onClick={() => setImporting(true)}>Import committees from the Committee app</Btn></div>}
         <div className="space-y-3">{o.sections.map((s, si) => <div key={s.id} className="rounded-md border border-line">
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-sunk px-3 py-2">
             <select className="field w-auto py-1 text-xs" value={s.type} onChange={e => setSec(si, x => { x.type = e.target.value; })} aria-label="Group type">{Object.entries(ORG_SECTION_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -6323,6 +6364,7 @@ function OrgEditorModal({ code, onClose }) {
         </div>)}</div>
       </section>
     </div>
+    {importing && <CommitteeImportModal current={o} onClose={() => setImporting(false)} onImport={picked => { const r = mergeCommittees(o, picked); setO(r.o); setImporting(false); notify(`${[r.added && `${r.added} committee${r.added === 1 ? '' : 's'} added`, r.updated && `${r.updated} updated`].filter(Boolean).join(', ')}. Review, then Save & publish.`); }} />}
   </Modal>;
 }
 function OrgDirectoryView() {
