@@ -8927,6 +8927,61 @@ function MatchImportModal({ item, onClose }) {
                 u.cssp.date ? ` (${fmtDate(u.cssp.date)})` : '',
                 ". The match is still remembered for next week\u2019s report.")));
 }
+/* Records in the portal by year completed: shows which years have Locker and PD data imported, and which have none. */
+const NCCP_YEAR_SERIES = [['events', 'NCCP boxing workshops (Events)', '#1D4E89'], ['modules', 'NCCP Multi-Sport modules', '#C8102E'], ['pd', 'Non-NCCP PD courses', '#B7791F']];
+function NccpYearChart({ recs }) {
+    const counts = {};
+    let minY = 9999;
+    recs.forEach(r => NCCP_YEAR_SERIES.forEach(([k]) => (r[k] || []).forEach(x => { const y = +String(x.date || '').slice(0, 4); if (!y || y < 1990)
+        return; minY = Math.min(minY, y); (counts[y] = counts[y] || { events: 0, modules: 0, pd: 0 })[k]++; })));
+    const thisYear = new Date().getFullYear();
+    if (minY === 9999)
+        return null;
+    const years = [];
+    for (let y = minY; y <= thisYear; y++)
+        years.push(y);
+    const val = (y, k) => (counts[y] || {})[k] || 0;
+    const max = Math.max(1, ...years.flatMap(y => NCCP_YEAR_SERIES.map(([k]) => val(y, k))));
+    const step = Math.pow(10, Math.floor(Math.log10(max)));
+    const top = Math.ceil(max / step) * step;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(top * f));
+    const W = 960, H = 300, L = 48, R = 8, T = 10, B = 34, pw = W - L - R, ph = H - T - B, gw = pw / years.length, bw = Math.max(2, Math.min(14, (gw - 4) / 3));
+    const yy = v => T + ph - (v / top) * ph;
+    const gaps = NCCP_YEAR_SERIES.map(([k, l]) => [l, years.filter(y => !val(y, k))]);
+    const ranges = ys => { const out = []; ys.forEach(y => { const last = out[out.length - 1]; if (last && last[1] === y - 1)
+        last[1] = y;
+    else
+        out.push([y, y]); }); return out.map(([a, b]) => a === b ? `${a}` : `${a}–${b}`).join(', '); };
+    return React.createElement("div", { className: "mt-5" },
+        React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, "Records by year completed"),
+        React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Each record is one coach completing a workshop, module or course, as imported from The Locker. Use it to see which years have data in the portal and which have none."),
+        React.createElement("div", { className: "mb-2 flex flex-wrap gap-3 text-xs" }, NCCP_YEAR_SERIES.map(([k, l, c]) => React.createElement("span", { key: k, className: "flex items-center gap-1.5" },
+            React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: c } }),
+            l))),
+        React.createElement("div", { className: "overflow-x-auto rounded-md border border-line p-2" },
+            React.createElement("svg", { viewBox: `0 0 ${W} ${H}`, className: "w-full min-w-[640px]", role: "img", "aria-label": `Records by year from ${minY} to ${thisYear}` },
+                ticks.map(t => React.createElement("g", { key: t },
+                    React.createElement("line", { x1: L, x2: W - R, y1: yy(t), y2: yy(t), stroke: "currentColor", strokeOpacity: t ? 0.1 : 0.35 }),
+                    React.createElement("text", { x: L - 6, y: yy(t) + 4, textAnchor: "end", fontSize: "11", fill: "currentColor", fillOpacity: "0.6" }, t.toLocaleString()))),
+                years.map((y, i) => {
+                    const gx = L + i * gw + (gw - bw * 3) / 2;
+                    const empty = NCCP_YEAR_SERIES.every(([k]) => !val(y, k));
+                    return React.createElement("g", { key: y },
+                        empty && React.createElement("rect", { x: L + i * gw + 1, y: T, width: gw - 2, height: ph, fill: "#C8102E", fillOpacity: "0.06" },
+                            React.createElement("title", null,
+                                y,
+                                ": no records")),
+                        NCCP_YEAR_SERIES.map(([k, l, c], j) => { const v = val(y, k); return v ? React.createElement("rect", { key: k, x: gx + j * bw, y: yy(v), width: bw - 1, height: T + ph - yy(v), fill: c },
+                            React.createElement("title", null, `${y} · ${l}: ${v.toLocaleString()}`)) : null; }),
+                        React.createElement("text", { x: L + i * gw + gw / 2, y: H - B + 16, textAnchor: "middle", fontSize: "11", fill: "currentColor", fillOpacity: empty ? 0.9 : 0.6, fontWeight: empty ? 700 : 400 }, years.length > 24 ? `'${String(y).slice(2)}` : y));
+                }),
+                React.createElement("text", { x: L + pw / 2, y: H - 2, textAnchor: "middle", fontSize: "11", fill: "currentColor", fillOpacity: "0.6" }, "Year completed"))),
+        React.createElement("ul", { className: "mt-2 space-y-0.5 text-xs" }, gaps.map(([l, ys]) => React.createElement("li", { key: l },
+            React.createElement("span", { className: "text-muted" },
+                l,
+                ", years with none: "),
+            ys.length ? React.createElement("b", null, ranges(ys)) : 'none'))));
+}
 function NccpAdminSection({ province }) {
     const { data, update, viewer, notify } = useApp();
     const [drill, setDrill] = useState(null);
@@ -9058,6 +9113,7 @@ function NccpAdminSection({ province }) {
                         React.createElement(Td, { className: "p-1" },
                             React.createElement(Cell, { list: m.certified, title: `Certified at ${lvName(m.l)} or higher` }))))))),
             React.createElement("p", { className: "mt-1 text-xs text-muted" }, "In training: the level\u2019s boxing course is in The Locker. Trained: the course and every required NCCP Multi-Sport module, not yet certified. Certified: the coach holds this level or higher in the portal, from an evaluation or The Locker. Where the Locker \u201CCertification \u2013 Detail\u201D report lists a coach for a level, its status (In training, Trained or Certified) is used instead of the courses. Requirements are set under Coaching pathway below.")),
+        recs.length > 0 && React.createElement(NccpYearChart, { recs: recs }),
         (store.imports || []).length > 0 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
             recs.length,
             " coaches in the Locker data. Last import: ",
