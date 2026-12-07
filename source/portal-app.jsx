@@ -57,6 +57,7 @@ Object.keys(ROLES).forEach(k => { const t = ROLES[k].tabs; if (!t.includes('SAFE
 TAB_LABELS.boxer.COACHES = 'My Coaches';
 ['coach', 'official'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'EVALS'); });
 ['nsoadmin', 'ptso'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'COACHPROG', 'OFFPROG'); });
+{ const t = ROLES.nsoadmin.tabs; t.splice(t.indexOf('OFFPROG') + 1, 0, 'SSPROG', 'UPLOADS'); TAB_LABELS.nsoadmin.SSPROG = 'Safe Sport Programs'; TAB_LABELS.nsoadmin.UPLOADS = 'NSO Uploads'; }
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
 TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
@@ -1338,7 +1339,7 @@ function NationalOverview({ onOpen }) {
   const rm = nccpReminder(data);
   return <div className="space-y-5">
     <CardTasks />
-    {rm.overdue && <Banner tone="warn" action={<Btn size="sm" variant="primary" onClick={() => go('COACHPROG')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
+    {rm.overdue && <Banner tone="warn" action={<Btn size="sm" variant="primary" onClick={() => go('UPLOADS')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
       {stats.map(([l, n, fn]) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className="bg-surface p-4 text-left enabled:hover:bg-sunk disabled:cursor-default">
         <div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm leading-tight text-muted">{l}</div></button>)}
@@ -5128,7 +5129,6 @@ function EvalAdminView({ kind = 'coach' }) {
       {!ro && <p className="mt-2 text-xs text-muted">To change someone’s certified level, use Edit account in Members & Approvals.</p>}
     </Section>
     {kind === 'coach' && <NccpAdminSection province={prov} />}
-    {kind === 'coach' && !ro && <ImportReviewSection />}
     <Section title={kind === 'coach' ? 'Coaching pathway' : 'Officials pathway'} sub={ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.'}>
       <div className="space-y-4">{progs.map(p => ro ? <ProgramReadOnly key={p.id} prog={p} /> : <ProgramEditor key={p.id} prog={p} />)}</div>
     </Section>
@@ -5142,7 +5142,7 @@ function EvalAdminView({ kind = 'coach' }) {
 function NotificationBell() {
   const { data, update, viewer, go } = useApp();
   const [open, setOpen] = useState(false);
-  const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'COACHPROG', at: nowIso(), readBy: [], sticky: true }] : []),
+  const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
     ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach membership card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
   const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
@@ -5222,7 +5222,11 @@ function lockerLevelStatus(d, user, level) {
 }
 /* Members whose Certification report says "Certified" get that level in the portal (never lowered). */
 function applyLockerCertifications(d, by) {
-  const p = (d.programs || []).find(x => x.kind === 'coach'); if (!p) return 0;
+  // Coaching levels, and any officiating level given a Locker context, are set from the Certification report.
+  return (d.programs || []).filter(x => x.kind === 'coach' || x.kind === 'official').reduce((s, p) => s + applyLockerCertsFor(d, p, by), 0);
+}
+function applyLockerCertsFor(d, p, by) {
+  if (!p.levels.some(l => l.lockerContext)) return 0;
   const rank = id => p.levels.findIndex(l => l.id === id);
   let n = 0;
   d.users.forEach(u => {
@@ -5533,32 +5537,13 @@ function NccpYearChart({ recs }) {
     <ul className="mt-2 space-y-0.5 text-xs">{gaps.map(([l, ys]) => <li key={l}><span className="text-muted">{l}, years with none: </span>{ys.length ? <b>{ranges(ys)}</b> : 'none'}</li>)}</ul>
   </div>;
 }
-function NccpAdminSection({ province }) {
+/* Reading any report Boxing Canada uploads: The Locker (NCCP coaching and officiating: Multi-Sport, Events,
+   Certification, Non-NCCP External PD), other PD lists, and the Sport Integrity Canada Safe Sport report.
+   The kind of report is worked out from its columns, so any upload button takes any of them. */
+function useReportImport() {
   const { data, update, viewer, notify } = useApp();
-  const [drill, setDrill] = useState(null);
-  const [tx, setTx] = useState(null);
-  const [prof, setProf] = useState(null);
   const [pdResult, setPdResult] = useState(null);
   const [csspResult, setCsspResult] = useState(null);
-  const store = data.nccp || { records: {}, imports: [] };
-  const recs = Object.values(store.records).filter(r => !province || r.region === province);
-  const prog = (data.programs || []).find(p => p.kind === 'coach');
-  const isCurrent = u => (u.status === 'approved' || u.status === 'invited') && (!province || u.province === province) && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE);
-  const current = data.users.filter(isCurrent);
-  const byNccp = new Map(data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE) && nccpOf(u)).map(u => [String(nccpOf(u)).trim(), u]));
-  const lockerMembers = recs.filter(r => byNccp.has(r.no)), lockerOnly = recs.filter(r => !byNccp.has(r.no));
-  const isCoachMember = u => hasRole(u, 'coach') || /coach/i.test(trackieOf(u)['MEMBERSHIP TYPE'] || '');
-  const coaches = current.filter(isCoachMember);
-  const noNumber = coaches.filter(u => !nccpOf(u));
-  const noSafeSport = coaches.filter(u => !safeSportOf(data, u));
-  const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '—';
-  const levelIdx = (u) => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
-  const matrix = prog ? prog.levels.map((l, i) => ({ l, i })).filter(x => lvOffered(x.l)).map(({ l, i }) => {
-    const prog1 = coaches.map(u => ({ u, p: levelProgress(data, u, l) }));
-    const certified = prog1.filter(x => levelIdx(x.u) >= i || x.p.certifiedInLocker).map(x => x.u);
-    const prog2 = prog1.filter(x => !(levelIdx(x.u) >= i || x.p.certifiedInLocker));
-    return { l, certified, trained: prog2.filter(x => x.p.trained).map(x => x.u), training: prog2.filter(x => x.p.inTraining && !x.p.trained).map(x => x.u) };
-  }) : [];
   const onFiles = async e => {
     const files = Array.from(e.target.files || []); e.target.value = '';
     for (const f of files) {
@@ -5602,12 +5587,138 @@ function NccpAdminSection({ province }) {
       notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
     }
   };
+  const modals = <>
+    {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
+      <div className="space-y-3 text-sm">
+        <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to members by email or name; {csspResult.updated} member record{csspResult.updated === 1 ? '' : 's'} updated.</p>
+        {csspResult.unmatched.length > 0 && <><Banner tone="warn">{csspResult.unmatched.length} {csspResult.unmatched.length === 1 ? 'person' : 'people'} couldn’t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under <b>Imported records to match</b> in NSO Uploads; the portal remembers the match for next week’s report.</Banner>
+          <Table head={['Name', 'Email', 'Status', 'Completed', 'Why']}>{csspResult.unmatched.slice(0, 300).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td className="text-xs">{u.status}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
+      </div>
+    </Modal>}
+    {pdResult && <Modal size="xl" title="Professional Development Courses Imported" subtitle={pdResult.fileName} onClose={() => setPdResult(null)} footer={<Btn variant="primary" onClick={() => setPdResult(null)}>Done</Btn>}>
+      <div className="space-y-3 text-sm">
+        <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).{pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''}</p>
+        {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
+        <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
+        {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again.</Banner>
+          <Table head={['Name', 'Email', 'Course', 'Date', 'Why']}>{pdResult.unmatched.slice(0, 200).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td>{u.course}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
+      </div>
+    </Modal>}
+  </>;
+  return { onFiles, modals };
+}
+const UPLOAD_ACCEPT = '.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function UploadButton({ onFiles, children, variant = 'primary' }) {
+  return <label className={cx('inline-flex cursor-pointer items-center rounded-md border px-3.5 py-2 text-sm font-semibold', variant === 'primary' ? 'border-maple bg-maple text-white hover:brightness-110' : 'border-line bg-surface hover:bg-sunk')}>{children}<input type="file" accept={UPLOAD_ACCEPT} multiple className="hidden" onChange={onFiles} /></label>;
+}
+const IMPORT_KIND_LABEL = { multi: 'The Locker: Multi-Sport – Detail', events: 'The Locker: Events – Detail', cert: 'The Locker: Certification – Detail', pd: 'Professional development (non-NCCP)', cssp: 'Sport Integrity Canada: Safe Sport' };
+function ImportHistory({ kinds, limit = 15 }) {
+  const { data } = useApp();
+  const list = ((data.nccp || {}).imports || []).filter(i => !kinds || kinds.includes(i.kind)).slice(0, limit);
+  return <Table head={['Imported', 'Report', 'File', 'Rows', 'People matched', 'Not matched', 'By']} isEmpty={!list.length} empty="Nothing imported yet.">
+    {list.map((i, k) => { const by = i.by ? getUser(data, i.by) : null; return <tr key={k}><Td className="whitespace-nowrap text-xs">{fmtStamp(i.at)}</Td><Td className="text-xs">{IMPORT_KIND_LABEL[i.kind] || i.kind}</Td><Td className="max-w-[16rem] truncate text-xs" title={i.fileName}>{i.fileName}</Td><Td className="tabular-nums">{(i.rows || 0).toLocaleString()}</Td><Td className="tabular-nums">{(i.people || 0).toLocaleString()}</Td><Td className="tabular-nums">{i.unmatched == null ? '—' : i.unmatched.toLocaleString()}</Td><Td className="text-xs">{by ? fullName(by) : '—'}</Td></tr>; })}
+  </Table>;
+}
+/* ---------- NSO Uploads: every weekly report in one place, and matching what didn't match ---------- */
+function NsoUploadsView() {
+  const { data, go } = useApp();
+  const { onFiles, modals } = useReportImport();
+  const imp = (data.nccp || {}).imports || [];
+  const last = k => imp.find(i => i.kind === k);
+  const Last = ({ k, label }) => { const l = last(k); return <li className="flex justify-between gap-3"><span>{label}</span><span className={cx('text-right', l ? 'text-muted' : 'font-semibold text-warn')}>{l ? fmtStamp(l.at) : 'never imported'}</span></li>; };
+  const Card = ({ title, who, children, button }) => <div className="flex flex-col rounded-lg border border-line bg-surface p-4"><h4 className="font-display text-lg font-bold">{title}</h4><p className="mb-2 text-xs text-muted">{who}</p><div className="flex-1 text-sm">{children}</div><div className="mt-3">{button}</div></div>;
+  return <div className="space-y-4">
+    <Section logo title="NSO Uploads" sub="The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to members; anyone who can’t be matched is listed below to match by hand. Only NSO Administrators see this page.">
+      <NccpUploadStatus />
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Card title="The Locker (NCCP)" who="Coaching and officiating records from the NCCP database: export from The Locker as CSV." button={<UploadButton onFiles={onFiles}>Upload Locker reports</UploadButton>}>
+          <ul className="space-y-1 text-xs"><Last k="events" label="Events – Detail (weekly)" /><Last k="multi" label="Multi-Sport – Detail (weekly)" /><Last k="cert" label="Certification – Detail" /><Last k="pd" label="Non-NCCP External PD – Detail" /></ul>
+          <p className="mt-2 text-xs text-muted">Matched to members by NCCP #. Certification – Detail sets coaches’ NCCP status; officials’ qualifications in the same reports are kept on their Locker record. You can choose several files at once.</p>
+        </Card>
+        <Card title="Sport Integrity Canada" who="Canadian Safe Sport Program: “Online Course Activities” report (.xlsx), weekly." button={<UploadButton onFiles={onFiles}>Upload Safe Sport report</UploadButton>}>
+          <ul className="space-y-1 text-xs"><Last k="cssp" label="Safe Sport course report (weekly)" /></ul>
+          <p className="mt-2 text-xs text-muted">No NCCP # or membership ID in this report, so people are matched by email, then name. Results are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
+        </Card>
+        <Card title="Trackie (memberships)" who="Member registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
+          <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
+          <p className="mt-2 text-xs text-muted">Trackie imports are in Members & Approvals › Import from Trackie, where new members can be added and differences reviewed.</p>
+        </Card>
+      </div>
+      <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
+      <ImportHistory />
+    </Section>
+    <ImportReviewSection />
+    {modals}
+  </div>;
+}
+/* ---------- Safe Sport Programs (NSO only): Sport Integrity Canada course results across the membership ---------- */
+function SafeSportProgramsView() {
+  const { data, go } = useApp();
+  const { onFiles, modals } = useReportImport();
+  const [list, setList] = useState(null); const [prof, setProf] = useState(null);
+  const current = data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && u.role !== 'nsoadmin' && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE));
+  const state = u => u.cssp && u.cssp.status === 'complete' ? 'cssp' : safeSportOf(data, u) ? 'locker' : u.cssp ? 'progress' : 'none';
+  const groups = [['All current members', () => true], ['Coaches', u => hasRole(u, 'coach')], ['Officials', u => hasRole(u, 'official')], ['Boxers', u => hasRole(u, 'boxer')]];
+  const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
+  const open = (title, people) => setList({ title, people: people.slice().sort((a, b) => (a.lastName || '').localeCompare(b.lastName || '')) });
+  const cols = [['cssp', 'Completed (Sport Integrity Canada)'], ['locker', 'Safe Sport in The Locker only'], ['progress', 'In progress'], ['none', 'Not on record']];
+  const toMatch = (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length;
+  const Num = ({ people, title }) => <button type="button" disabled={!people.length} onClick={() => open(title, people)} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted">{people.length.toLocaleString()}</button>;
+  return <div className="space-y-4">
+    <Section logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current members, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
+      <div className={cx('mb-3 rounded-md border p-3 text-sm', lastCssp && Date.now() - Date.parse(lastCssp.at) < 7 * DAY ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft')}>
+        {lastCssp ? <>Last Sport Integrity Canada report: <b>{lastCssp.fileName}</b>, imported {fmtStamp(lastCssp.at)} ({(lastCssp.rows || 0).toLocaleString()} people, {(lastCssp.people || 0).toLocaleString()} matched to members). Upload it every week.</> : <b>The Sport Integrity Canada report hasn’t been imported yet. Upload it with the button above (the “Online Course Activities” .xlsx file, as received).</b>}
+        {toMatch > 0 && <> <button type="button" className="font-semibold text-rope underline" onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a member</button>.</>}
+      </div>
+      <Table head={['', ...cols.map(c => c[1]), 'Completed']}>
+        {groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return <tr key={g}><Td className="font-semibold">{g}<div className="text-xs font-normal text-muted">{ppl.length.toLocaleString()} members</div></Td>{cols.map(([k, l]) => <Td key={k} className="p-0"><Num people={by(k)} title={`${g}: ${l}`} /></Td>)}<Td className="text-right font-bold tabular-nums">{ppl.length ? Math.round(done / ppl.length * 100) : 0}%</Td></tr>; })}
+      </Table>
+      <p className="mt-1 text-xs text-muted">Click a number to see the members. “Completed” counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).</p>
+      <h4 className="mb-1 mt-5 font-display text-base font-bold">By province and territory</h4>
+      <Table head={['Province or territory', 'Current members', 'Completed', 'In progress', 'Not on record', '%']}>
+        {PROVINCE_CODES.map(c => { const ppl = current.filter(u => u.province === c); if (!ppl.length) return null; const done = ppl.filter(u => ['cssp', 'locker'].includes(state(u))), prog = ppl.filter(u => state(u) === 'progress'), none = ppl.filter(u => state(u) === 'none'); return <tr key={c}><Td className="font-semibold">{PROVINCE_INFO[c].name}</Td><Td className="text-right tabular-nums">{ppl.length.toLocaleString()}</Td><Td className="p-0"><Num people={done} title={`${PROVINCE_INFO[c].name}: completed`} /></Td><Td className="p-0"><Num people={prog} title={`${PROVINCE_INFO[c].name}: in progress`} /></Td><Td className="p-0"><Num people={none} title={`${PROVINCE_INFO[c].name}: not on record`} /></Td><Td className="text-right font-bold tabular-nums">{Math.round(done.length / ppl.length * 100)}%</Td></tr>; })}
+      </Table>
+      <h4 className="mb-1 mt-5 font-display text-base font-bold">Sport Integrity Canada uploads</h4>
+      <ImportHistory kinds={['cssp']} limit={10} />
+    </Section>
+    {list && <Modal size="xl" title={list.title} subtitle={`${list.people.length.toLocaleString()} member${list.people.length === 1 ? '' : 's'}`} onClose={() => setList(null)} footer={<Btn variant="primary" onClick={() => setList(null)}>Close</Btn>}>
+      <Table head={['Member', 'Roles', 'Province', 'Club', 'Safe Sport']}>{list.people.slice(0, 500).map(u => { const ss = safeSportOf(data, u); return <tr key={u.id}><Td className="font-semibold"><button type="button" className="text-left hover:text-rope hover:underline" onClick={() => setProf(u.id)}>{fullName(u)}</button><div className="text-xs font-normal text-muted">{u.email || ''}</div></Td><Td className="text-xs">{rolesOf(u).map(r => (ROLES[r] || {}).label || r).join(' + ')}</Td><Td>{u.province}</Td><Td className="text-xs">{u.club || '—'}</Td><Td className="text-xs">{ss ? `${ss.level}${ss.date ? `, ${fmtDate(ss.date)}` : ''}` : u.cssp ? 'In progress' : '—'}</Td></tr>; })}</Table>
+      {list.people.length > 500 && <p className="mt-2 text-xs text-muted">Showing the first 500.</p>}
+    </Modal>}
+    {prof && <MembershipProfileModal userId={prof} onClose={() => setProf(null)} />}
+    {modals}
+  </div>;
+}
+function NccpAdminSection({ province }) {
+  const { data, update, viewer, notify, go } = useApp();
+  const [drill, setDrill] = useState(null);
+  const [tx, setTx] = useState(null);
+  const [prof, setProf] = useState(null);
+  const store = data.nccp || { records: {}, imports: [] };
+  const recs = Object.values(store.records).filter(r => !province || r.region === province);
+  const prog = (data.programs || []).find(p => p.kind === 'coach');
+  const isCurrent = u => (u.status === 'approved' || u.status === 'invited') && (!province || u.province === province) && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE);
+  const current = data.users.filter(isCurrent);
+  const byNccp = new Map(data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE) && nccpOf(u)).map(u => [String(nccpOf(u)).trim(), u]));
+  const lockerMembers = recs.filter(r => byNccp.has(r.no)), lockerOnly = recs.filter(r => !byNccp.has(r.no));
+  const isCoachMember = u => hasRole(u, 'coach') || /coach/i.test(trackieOf(u)['MEMBERSHIP TYPE'] || '');
+  const coaches = current.filter(isCoachMember);
+  const noNumber = coaches.filter(u => !nccpOf(u));
+  const noSafeSport = coaches.filter(u => !safeSportOf(data, u));
+  const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '—';
+  const levelIdx = (u) => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
+  const matrix = prog ? prog.levels.map((l, i) => ({ l, i })).filter(x => lvOffered(x.l)).map(({ l, i }) => {
+    const prog1 = coaches.map(u => ({ u, p: levelProgress(data, u, l) }));
+    const certified = prog1.filter(x => levelIdx(x.u) >= i || x.p.certifiedInLocker).map(x => x.u);
+    const prog2 = prog1.filter(x => !(levelIdx(x.u) >= i || x.p.certifiedInLocker));
+    return { l, certified, trained: prog2.filter(x => x.p.trained).map(x => x.u), training: prog2.filter(x => x.p.inTraining && !x.p.trained).map(x => x.u) };
+  }) : [];
   const open = (title, sub, people) => setDrill({ title, sub, people });
   const Tile = ({ label, value, sub, onClick, tone }) => <button type="button" onClick={onClick} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope">
     <div className={cx('font-display text-2xl font-extrabold tabular-nums', tone === 'warn' && 'text-warn')}>{value}</div><div className="text-sm font-semibold leading-tight">{label}</div>{sub && <div className="text-xs text-muted">{sub}</div>}<div className="mt-1 text-[11px] font-semibold text-rope">View coaches ›</div>
   </button>;
   const Cell = ({ list, title }) => <button type="button" disabled={!list.length} onClick={() => open(title, `${list.length} of ${coaches.length} current coach members`, list.map(u => ({ u })))} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted"><b>{list.length}</b> <span className="text-xs text-muted">{pct(list.length, coaches.length)}</span></button>;
-  return <Section title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && <label className="inline-flex cursor-pointer items-center rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110">Import Locker reports<input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple className="hidden" onChange={onFiles} /></label>}>
+  return <Section title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && viewer.role === 'nsoadmin' && <Btn variant="primary" onClick={() => go('UPLOADS')}>Upload reports in NSO Uploads</Btn>}>
     {!province && <NccpUploadStatus />}
     {province && (store.imports || []).length > 0 && <p className="mb-3 text-xs text-muted">Locker data last imported by Boxing Canada on {fmtStamp(store.imports[0].at)}.</p>}
     <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -5643,22 +5754,6 @@ function NccpAdminSection({ province }) {
     </Modal>}
     {tx && <NccpTranscriptModal no={tx} onClose={() => setTx(null)} />}
     {prof && <MembershipProfileModal userId={prof} onClose={() => setProf(null)} />}
-    {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
-      <div className="space-y-3 text-sm">
-        <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to members by email or name; {csspResult.updated} member record{csspResult.updated === 1 ? '' : 's'} updated.</p>
-        {csspResult.unmatched.length > 0 && <><Banner tone="warn">{csspResult.unmatched.length} {csspResult.unmatched.length === 1 ? 'person' : 'people'} couldn’t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under <b>Imported records to match</b> below; the portal remembers the match for next week’s report.</Banner>
-          <Table head={['Name', 'Email', 'Status', 'Completed', 'Why']}>{csspResult.unmatched.slice(0, 300).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td className="text-xs">{u.status}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
-      </div>
-    </Modal>}
-    {pdResult && <Modal size="xl" title="Professional Development Courses Imported" subtitle={pdResult.fileName} onClose={() => setPdResult(null)} footer={<Btn variant="primary" onClick={() => setPdResult(null)}>Done</Btn>}>
-      <div className="space-y-3 text-sm">
-        <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).{pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''}</p>
-        {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
-        <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
-        {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again.</Banner>
-          <Table head={['Name', 'Email', 'Course', 'Date', 'Why']}>{pdResult.unmatched.slice(0, 200).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td>{u.course}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
-      </div>
-    </Modal>}
   </Section>;
 }
 
@@ -5713,7 +5808,7 @@ function NccpUploadStatus() {
       {(() => { const lp = ((data.nccp || {}).imports || []).find(i => i.kind === 'pd'); return <span><span className="text-muted">Professional development (non-NCCP): </span>{lp ? `${fmtStamp(lp.at)} (${ago(lp.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
-    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. The weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) imports with the same button; it’s matched to members by email, then name. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
+    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) too; it’s matched to members by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
   </div>;
 }
 
@@ -8562,7 +8657,7 @@ function App() {
   const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
   const approvedUsers = data.users.filter(u => u.status === 'approved');
   const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
-  const tabCount = t => t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') + (nccpReminder(data).overdue ? 1 : 0) : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
+  const tabCount = t => t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
   const openPending = (data.openRequests || []).filter(r => r.status === 'pending' && (() => { const b = getUser(data, r.boxerId); return b && canDecideOpen(viewer, b); })()).length;
   const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
   const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
@@ -8590,6 +8685,8 @@ function App() {
   if (tab === 'EVALS') main = <MyEvaluationsView />;
   if (tab === 'COACHPROG') main = <EvalAdminView kind="coach" />;
   if (tab === 'OFFPROG') main = <EvalAdminView kind="official" />;
+  if (tab === 'SSPROG' && viewer.role === 'nsoadmin') main = <SafeSportProgramsView />;
+  if (tab === 'UPLOADS' && viewer.role === 'nsoadmin') main = <NsoUploadsView />;
   if (tab === 'EVALUATOR') main = <EvaluatorView />;
 
   return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={ctx}>
