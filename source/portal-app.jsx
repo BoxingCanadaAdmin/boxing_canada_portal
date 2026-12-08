@@ -5443,6 +5443,200 @@ function mergeNccp(store, rows, kind) {
   return { people: people.size, added };
 }
 
+/* =========================================================
+   Course completion emails: after a Locker "Events – Detail" import, coaches who completed the Boxing
+   Canada Instruction Beginner or Competition Introduction course get a congratulations email (survey,
+   what happens in The Locker, next steps). The wording is edited in the portal (Edit email text), one
+   version per course and language. Each email is sent individually and logged on the coach's Locker
+   record, so nobody gets it twice.
+   ========================================================= */
+const COURSE_MAIL = { IB: { tpl: 'courseIB', name: 'Instruction Beginner', nameFr: 'Instruction – Débutants' }, CI: { tpl: 'courseCI', name: 'Competition Introduction', nameFr: 'Compétition – Introduction' } };
+// Which course a Locker workshop is. Evaluations and other contexts aren't courses.
+function courseOfEvent(e) {
+  if (!e || isEvalEvent(e.event)) return null;
+  if (/comp[ée]tition\s*-?\s*introduction|introduction to competition|club coach/i.test(e.event)) return 'CI';
+  if (e.context === 'Comp-Int') return 'CI';
+  if (e.context === 'Inst-Beg') return 'IB';
+  return null;
+}
+const courseLangOf = e => /boxe\b|débutant|module comp[ée]tition/i.test(e.event || '') ? 'fr' : 'en';
+const courseTpl = (d, k, lg) => { const p = coachProgram(d); const def = (COACH_PATHWAY && COACH_PATHWAY.emailTemplates) || {}; const cur = ((p.emailTemplates || {})[COURSE_MAIL[k].tpl] || {})[lg]; return cur && (cur.subject || cur.body) ? cur : ((def[COURSE_MAIL[k].tpl] || {})[lg] || { subject: '', body: '' }); };
+const courseMailSettings = d => ({ replyTo: 'coach@boxingcanada.org', fromName: 'Boxing Canada Coach Development', ...((COACH_PATHWAY && COACH_PATHWAY.program && COACH_PATHWAY.program.courseEmail) || {}), ...(coachProgram(d).courseEmail || {}) });
+const nameKey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+// Every IB/CI course completion in the Locker records, with the coach's portal member (by NCCP #, else a
+// unique name match) and the email to use.
+function courseCompletions(d) {
+  const recs = (d.nccp && d.nccp.records) || {};
+  const byNo = new Map(), byName = new Map();
+  d.users.forEach(u => { [u.nccpLinked, trackieOf(u)['NCCP #'], u.nccp].filter(Boolean).forEach(n => byNo.set(String(n).trim(), u)); const k = nameKey(fullName(u)); byName.set(k, byName.has(k) ? null : u); });
+  const out = [];
+  Object.values(recs).forEach(r => (r.events || []).forEach(e => {
+    const course = courseOfEvent(e); if (!course || !e.date) return;
+    const mail = (r.courseMail || {})[e.eventId] || null;
+    let member = byNo.get(String(r.no)) || null, how = member ? 'nccp' : '';
+    if (!member) { const m = byName.get(nameKey(`${r.firstName} ${r.lastName}`)); if (m && (!r.region || !m.province || m.province === r.region)) { member = m; how = 'name'; } }
+    const email = r.email || (member && member.email) || '';
+    out.push({ key: r.no + '|' + e.eventId, no: r.no, eventId: e.eventId, course, event: e.event, date: String(e.date).slice(0, 10), lang: (mail && mail.lang) || r.lang || courseLangOf(e), firstName: r.firstName || (member && member.firstName) || '', lastName: r.lastName || (member && member.lastName) || '', region: r.region || (member && member.province) || '', member, how: r.email ? 'entered' : how, email, mail });
+  }));
+  return out.sort((a, b) => b.date.localeCompare(a.date) || a.lastName.localeCompare(b.lastName));
+}
+// The email text: blank lines make paragraphs; "- " or "1. " start list items (indent two spaces for a
+// sub-item); **bold**, *italic*, [link text](https://…); web addresses become links.
+function emailInline(s) {
+  let h = escHtml(s);
+  const links = [];
+  h = h.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => { links.push(`<a href="${u}" style="color:${RR.red};font-weight:bold" target="_blank" rel="noopener">${t}</a>`); return `\u0000${links.length - 1}\u0000`; });
+  h = h.replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<)]+[^\s<).,;:!?])/g, (m, pre, u) => { links.push(`<a href="${/^www\./.test(u) ? 'https://' + u : u}" style="color:${RR.red}" target="_blank" rel="noopener">${u}</a>`); return `${pre}\u0000${links.length - 1}\u0000`; });
+  h = h.replace(/([\w.+-]+@[\w-]+\.[\w.-]*\w)/g, '<a href="mailto:$1" style="color:' + RR.red + '">$1</a>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+  return h.replace(/\u0000(\d+)\u0000/g, (m, i) => links[+i]);
+}
+function emailHtml(text) {
+  const P = `${rrFont}font-size:15px;line-height:1.55;color:${RR.ink};margin:0 0 14px`;
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/);
+  const body = blocks.map(b => {
+    const lines = b.split('\n').filter(l => l.trim());
+    if (!lines.length) return '';
+    if (lines.every(l => /^\s*([-*•]|\d+[.)])\s+/.test(l))) {
+      // nested lists by indentation
+      let html = '', stack = [];
+      lines.forEach(l => {
+        const ind = l.match(/^\s*/)[0].length >= 2 ? 1 : 0, ol = /^\s*\d+[.)]\s/.test(l), item = l.replace(/^\s*([-*•]|\d+[.)])\s+/, '');
+        while (stack.length > ind + 1) html += `</li></${stack.pop()}>`;
+        if (stack.length === ind + 1 && stack[ind] !== (ol ? 'ol' : 'ul')) html += `</li></${stack.pop()}>`;
+        if (stack.length < ind + 1) { const t = ol ? 'ol' : 'ul'; stack.push(t); html += `<${t} style="${rrFont}font-size:15px;line-height:1.55;color:${RR.ink};margin:${ind ? '4px 0' : '0 0 14px'};padding-left:24px;list-style-type:${ol ? 'decimal' : ind ? 'circle' : 'disc'}">`; }
+        else html += '</li>';
+        html += `<li style="margin:0 0 4px">${emailInline(item)}`;
+      });
+      while (stack.length) html += `</li></${stack.pop()}>`;
+      return html;
+    }
+    return `<p style="${P}">${lines.map(emailInline).join('<br>')}</p>`;
+  }).join('');
+  return `<div style="background:#ffffff;padding:8px 0"><div style="max-width:640px;margin:0 auto;padding:0 12px">${body}</div></div>`;
+}
+const emailPlain = text => String(text || '').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => u.replace(/^mailto:/, '') === t ? t : `${t} (${u})`).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1$2');
+function courseEmailFor(d, c, lg) {
+  const t = courseTpl(d, c.course, lg || c.lang);
+  const vars = { coachFirst: c.firstName || (lg === 'fr' ? 'coach' : 'Coach'), coachName: `${c.firstName} ${c.lastName}`.trim(), courseName: (lg || c.lang) === 'fr' ? COURSE_MAIL[c.course].nameFr : COURSE_MAIL[c.course].name, courseDate: c.date ? fmtDate(c.date) : '', nccp: c.no };
+  const body = fillTpl(t.body, vars);
+  return { subject: fillTpl(t.subject, vars), text: emailPlain(body), html: emailHtml(body) };
+}
+const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim());
+function queueCourseEmail(d, c, to, lg, by, test) {
+  const m = courseEmailFor(d, c, lg), s = courseMailSettings(d);
+  d.outbox = d.outbox || [];
+  d.outbox.unshift({ id: uid('mail'), kind: 'coach_course', to: to, userId: test ? by : (c.member ? c.member.id : ''), nccp: c.no, eventId: c.eventId, course: c.course, lang: lg, subject: (test ? '[TEST] ' : '') + m.subject, body: m.text, html: m.html, replyTo: s.replyTo, fromName: s.fromName, at: nowIso(), by });
+  if (test) return;
+  const r = d.nccp.records[c.no]; if (!r) return;
+  r.courseMail = { ...(r.courseMail || {}), [c.eventId]: { at: nowIso(), by, to, lang: lg } };
+}
+
+function CourseEmailPreview({ c, lang }) {
+  const { data } = useApp();
+  const m = courseEmailFor(data, c, lang);
+  return <div className="rounded-md border border-line bg-white" data-i18n-skip="">
+    <div className="border-b border-line px-3 py-2 text-sm"><span className="text-xs text-muted">Subject</span> <b>{m.subject}</b></div>
+    <div className="max-h-[55vh] overflow-y-auto p-3" dangerouslySetInnerHTML={{ __html: m.html }} />
+  </div>;
+}
+
+function CourseTemplatesModal({ onClose, initial }) {
+  const { data, update, viewer, notify } = useApp();
+  const [k, setK] = useState(initial || 'IB'); const [lg, setLg] = useState('en');
+  const prog = coachProgram(data);
+  const t = courseTpl(data, k, lg), s = courseMailSettings(data);
+  const def = ((COACH_PATHWAY && COACH_PATHWAY.emailTemplates) || {})[COURSE_MAIL[k].tpl] || {};
+  const mut = fn => update(d => { const p = d.programs.find(x => x.id === prog.id); if (p) fn(p); });
+  const setT = (f, v) => mut(p => { p.emailTemplates = p.emailTemplates || {}; const key = COURSE_MAIL[k].tpl; p.emailTemplates[key] = p.emailTemplates[key] || {}; p.emailTemplates[key][lg] = { ...courseTpl(data, k, lg), ...(p.emailTemplates[key][lg] || {}), [f]: v }; });
+  const sample = { no: '0000000', eventId: 'sample', course: k, event: '', date: REF_DATE, lang: lg, firstName: viewer.firstName, lastName: viewer.lastName, member: null };
+  const changed = def[lg] && (t.subject !== def[lg].subject || t.body !== def[lg].body);
+  return <Modal size="xl" title="Course Completion Email Text" subtitle="One version for each course and language. Changes save as you type and apply to the next emails sent." onClose={onClose}
+    footer={<><Btn onClick={() => { if (!validEmail(viewer.email)) { notify('Your account has no email address to send a test to.', 'warn'); return; } update(d => queueCourseEmail(d, sample, viewer.email, lg, viewer.id, true)); notify(`Test email sent to ${viewer.email}.`); }}>Send me a test</Btn><Btn variant="primary" onClick={onClose}>Done</Btn></>}>
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="inline-flex rounded-md border border-line p-0.5">{Object.entries(COURSE_MAIL).map(([key, c]) => <button key={key} type="button" onClick={() => setK(key)} className={cx('rounded px-3 py-1 text-sm font-semibold', k === key ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{c.name}</button>)}</div>
+      <div className="inline-flex rounded-md border border-line p-0.5">{[['en', 'English'], ['fr', 'Français']].map(([key, l]) => <button key={key} type="button" onClick={() => setLg(key)} className={cx('rounded px-3 py-1 text-sm font-semibold', lg === key ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
+      {changed && <Btn size="sm" variant="ghost" onClick={() => mut(p => { const key = COURSE_MAIL[k].tpl; if (p.emailTemplates && p.emailTemplates[key]) delete p.emailTemplates[key][lg]; })}>Go back to the original text</Btn>}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2" data-i18n-skip="">
+      <div className="space-y-2">
+        <Field label="Subject"><input className="field font-semibold" value={t.subject} onChange={e => setT('subject', e.target.value)} /></Field>
+        <Field label="Email"><textarea rows={22} className="field font-mono text-xs leading-relaxed" value={t.body} onChange={e => setT('body', e.target.value)} /></Field>
+        <details className="rounded-md border border-line bg-sunk px-3 py-2 text-xs"><summary className="cursor-pointer font-semibold">How to format the text</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-4 text-muted">
+            <li>Leave a blank line between paragraphs.</li>
+            <li>Start a line with <code>- </code> for a bullet or <code>1. </code> for a numbered step. Put two spaces in front for a sub-item.</li>
+            <li><code>**bold**</code>, <code>*italic*</code>, and <code>[link text](https://…)</code> for a link. Web addresses and emails become links on their own.</li>
+            <li>Fill-ins: <code>{'{coachFirst}'}</code> (first name), <code>{'{coachName}'}</code>, <code>{'{courseName}'}</code>, <code>{'{courseDate}'}</code>, <code>{'{nccp}'}</code>.</li>
+          </ul></details>
+      </div>
+      <div><div className="mb-1 text-xs font-semibold text-muted">Preview (with your name as the coach)</div><CourseEmailPreview c={sample} lang={lg} /></div>
+    </div>
+    <div className="mt-4 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+      <Field label="Sender name" hint="Shown as who the email is from."><input className="field" value={s.fromName} onChange={e => mut(p => { p.courseEmail = { ...courseMailSettings(data), ...(p.courseEmail || {}), fromName: e.target.value }; })} /></Field>
+      <Field label="Replies go to" hint="When a coach replies, it goes to this address."><input type="email" className="field" value={s.replyTo} onChange={e => mut(p => { p.courseEmail = { ...courseMailSettings(data), ...(p.courseEmail || {}), replyTo: e.target.value }; })} /></Field>
+    </div>
+  </Modal>;
+}
+
+function CourseEmailsSection({ autoOpenAfter }) {
+  const { data, update, viewer, notify } = useApp();
+  const [days, setDays] = useState(60); const [show, setShow] = useState('todo');
+  const [sel, setSel] = useState({}); const [lang, setLang] = useState({}); const [mailEdit, setMailEdit] = useState({});
+  const [tpl, setTpl] = useState(false); const [preview, setPreview] = useState(null); const [confirm, setConfirm] = useState(null);
+  const all = useMemo(() => courseCompletions(data), [data.nccp, data.users]);
+  const from = new Date(Date.parse(REF_DATE + 'T12:00:00') - days * DAY).toISOString().slice(0, 10);
+  const inWin = all.filter(c => c.date >= from);
+  const todo = inWin.filter(c => !c.mail);
+  const rows = show === 'todo' ? todo : show === 'sent' ? all.filter(c => c.mail && !c.mail.skipped) : all.filter(c => c.mail && c.mail.skipped);
+  const emailOf = c => (mailEdit[c.key] !== undefined ? mailEdit[c.key] : c.email).trim();
+  const langOf = c => lang[c.key] || c.lang;
+  const chosen = rows.filter(c => sel[c.key]);
+  const sendable = chosen.filter(c => validEmail(emailOf(c)));
+  const saveEmail = c => { const v = (mailEdit[c.key] || '').trim(); if (mailEdit[c.key] === undefined || v === c.email) return; update(d => { const r = d.nccp.records[c.no]; if (r) { if (v) r.email = v; else delete r.email; } }); };
+  const send = list => { update(d => list.forEach(c => queueCourseEmail(d, c, emailOf(c), langOf(c), viewer.id, false))); notify(`${list.length} course completion email${list.length === 1 ? '' : 's'} sent.`); setSel({}); setConfirm(null); };
+  const mark = (list, skipped) => { update(d => list.forEach(c => { const r = d.nccp.records[c.no]; if (r) r.courseMail = { ...(r.courseMail || {}), [c.eventId]: { at: nowIso(), by: viewer.id, skipped: true, note: skipped } }; })); notify(`${list.length} marked as ${skipped === 'already' ? 'already emailed' : 'not sending'}.`, 'info'); setSel({}); };
+  const undo = c => update(d => { const r = d.nccp.records[c.no]; if (r && r.courseMail) { delete r.courseMail[c.eventId]; } });
+  const allOn = rows.length > 0 && rows.every(c => sel[c.key]);
+  const howLabel = { nccp: 'Member (NCCP #)', name: 'Member (matched by name)', entered: 'Entered here' };
+  return <Section logo title="Course Completion Emails" sub="Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker’s Events – Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once."
+    actions={<Btn onClick={() => setTpl(true)}>Edit email text</Btn>}>
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="inline-flex rounded-md border border-line p-0.5">{[['todo', `To send (${todo.length})`], ['sent', `Sent (${all.filter(c => c.mail && !c.mail.skipped).length})`], ['skipped', `Not sending (${all.filter(c => c.mail && c.mail.skipped).length})`]].map(([k, l]) => <button key={k} type="button" onClick={() => { setShow(k); setSel({}); }} className={cx('rounded px-3 py-1 text-xs font-semibold', show === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
+      {show === 'todo' && <label className="flex items-center gap-1.5 text-xs font-semibold">Completed in the last<select className="field w-auto py-1 text-sm" value={days} onChange={e => { setDays(+e.target.value); setSel({}); }}>{[14, 30, 60, 90, 180, 365].map(n => <option key={n} value={n}>{n} days</option>)}</select></label>}
+      <span className="text-xs text-muted">Latest course in The Locker: {all.length ? fmtDate(all[0].date) : '—'}</span>
+    </div>
+    {show === 'todo' && chosen.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">
+      <b>{chosen.length} selected</b>{chosen.length !== sendable.length && <span className="text-warn">({chosen.length - sendable.length} without an email will be skipped)</span>}
+      <span className="flex-1" />
+      <Btn size="sm" variant="primary" disabled={!sendable.length} onClick={() => setConfirm(sendable)}>Send {sendable.length} email{sendable.length === 1 ? '' : 's'}</Btn>
+      <Btn size="sm" onClick={() => mark(chosen, 'already')}>Mark as already emailed</Btn>
+      <Btn size="sm" variant="ghost" onClick={() => mark(chosen, 'no')}>Don’t send</Btn>
+    </div>}
+    <Table head={[show === 'todo' ? <input key="all" type="checkbox" className="h-4 w-4" aria-label="Select all" checked={allOn} onChange={e => { const n = {}; if (e.target.checked) rows.forEach(c => { n[c.key] = true; }); setSel(n); }} /> : '', 'Coach', 'Course', 'Completed', 'Language', 'Email', '']} isEmpty={!rows.length} empty={show === 'todo' ? (all.length ? `No course completions waiting in the last ${days} days.` : 'No courses yet. Upload The Locker’s Events – Detail report in NSO Uploads.') : 'None.'}>
+      {rows.slice(0, 300).map(c => { const em = emailOf(c); return <tr key={c.key} className={cx(sel[c.key] && 'bg-ropesoft')}>
+        <Td>{show === 'todo' && <input type="checkbox" className="h-4 w-4" aria-label={`Select ${c.firstName} ${c.lastName}`} checked={!!sel[c.key]} onChange={e => setSel({ ...sel, [c.key]: e.target.checked })} />}</Td>
+        <Td className="font-semibold">{c.firstName} {c.lastName}<div className="text-xs font-normal text-muted">NCCP # {c.no}{c.region ? ` · ${c.region}` : ''}{c.member ? '' : ' · not in the portal'}</div></Td>
+        <Td>{COURSE_MAIL[c.course].name}<div className="text-xs text-muted">{c.event}</div></Td>
+        <Td className="whitespace-nowrap">{fmtDate(c.date)}</Td>
+        <Td>{show === 'todo' ? <select className="field w-28 py-1 text-sm" value={langOf(c)} onChange={e => setLang({ ...lang, [c.key]: e.target.value })} aria-label="Email language"><option value="en">English</option><option value="fr">Français</option></select> : (c.mail && c.mail.lang === 'fr' ? 'Français' : c.mail && c.mail.lang ? 'English' : '—')}</Td>
+        <Td className="min-w-[220px]">{show === 'todo' ? <><input type="email" className={cx('field py-1 text-sm', em && !validEmail(em) && 'border-bad')} placeholder="Add an email" value={mailEdit[c.key] !== undefined ? mailEdit[c.key] : c.email} onChange={e => setMailEdit({ ...mailEdit, [c.key]: e.target.value })} onBlur={() => saveEmail(c)} aria-label={`Email for ${c.firstName} ${c.lastName}`} />{c.email && c.how && <div className="text-xs text-muted">{howLabel[c.how]}</div>}{!c.email && <div className="text-xs text-warn">No email on file</div>}</> : <span className="text-xs">{c.mail.to || (c.mail.note === 'already' ? 'Marked as already emailed' : 'Not sending')}<div className="text-muted">{fmtStamp(c.mail.at)}</div></span>}</Td>
+        <Td className="text-right whitespace-nowrap">{show === 'todo' ? <><Btn size="xs" variant="ghost" onClick={() => setPreview(c)}>Preview</Btn><Btn size="xs" variant="primary" disabled={!validEmail(em)} onClick={() => setConfirm([c])}>Send</Btn></> : <Btn size="xs" variant="ghost" onClick={() => undo(c)}>{c.mail.skipped ? 'Move back to send' : 'Allow sending again'}</Btn>}</Td>
+      </tr>; })}
+    </Table>
+    {rows.length > 300 && <p className="mt-1 text-xs text-muted">Showing the first 300. Choose a shorter period to see the rest.</p>}
+    {show === 'todo' && todo.some(c => !c.email) && <p className="mt-2 text-xs text-muted">The Locker’s reports have no email addresses, so emails come from the coach’s portal membership (matched by NCCP #, or by name and province). For anyone else, type their email: it’s remembered on their Locker record.</p>}
+    {tpl === true && <CourseTemplatesModal onClose={() => setTpl(false)} />}
+    {preview && <Modal size="lg" title={`Email to ${preview.firstName} ${preview.lastName}`} subtitle={`${COURSE_MAIL[preview.course].name}, ${fmtDate(preview.date)} · to ${emailOf(preview) || 'no email yet'}`} onClose={() => setPreview(null)} footer={<><Btn onClick={() => { setPreview(null); setTpl(preview.course); }}>Edit email text</Btn><Btn onClick={() => setPreview(null)}>Close</Btn>{validEmail(emailOf(preview)) && <Btn variant="primary" onClick={() => { const p = preview; setPreview(null); setConfirm([p]); }}>Send</Btn>}</>}>
+      <CourseEmailPreview c={preview} lang={langOf(preview)} />
+    </Modal>}
+    {typeof tpl === 'string' && <CourseTemplatesModal initial={tpl} onClose={() => setTpl(false)} />}
+    {confirm && <Modal size="md" title={`Send ${confirm.length} email${confirm.length === 1 ? '' : 's'}?`} onClose={() => setConfirm(null)} footer={<><Btn onClick={() => setConfirm(null)}>Cancel</Btn><Btn variant="primary" onClick={() => send(confirm)}>Send now</Btn></>}>
+      <p className="text-sm">Each coach gets their own email{confirm.length > 1 ? 's' : ''} from {courseMailSettings(data).fromName}; replies go to {courseMailSettings(data).replyTo}.</p>
+      <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto text-sm">{confirm.map(c => <li key={c.key}>{c.firstName} {c.lastName} <span className="text-xs text-muted">· {COURSE_MAIL[c.course].name} · {langOf(c) === 'fr' ? 'Français' : 'English'} · {emailOf(c)}</span></li>)}</ul>
+    </Modal>}
+  </Section>;
+}
 function NccpTranscriptModal({ no, onClose }) {
   const { data } = useApp();
   return <Modal size="xl" title="NCCP Transcript" subtitle={`NCCP # ${no}. Source: The Locker (Coaching Association of Canada).`} onClose={onClose}><NccpSummaryBlock no={no} full /></Modal>;
@@ -5604,6 +5798,7 @@ function useReportImport() {
   const { data, update, viewer, notify } = useApp();
   const [pdResult, setPdResult] = useState(null);
   const [csspResult, setCsspResult] = useState(null);
+  const [newCourses, setNewCourses] = useState(0);
   const onFiles = async e => {
     const files = Array.from(e.target.files || []); e.target.value = '';
     for (const f of files) {
@@ -5642,12 +5837,16 @@ function useReportImport() {
         continue;
       }
       const rows = all.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
-      let promoted = 0;
-      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const res = mergeNccp(d.nccp, rows, kind); if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
+      let promoted = 0, fresh = 0;
+      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); if (before) { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - 60 * DAY).toISOString().slice(0, 10); fresh = courseCompletions(d).filter(c => !before.has(c.key) && !c.mail && c.date >= cut).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
+      if (fresh) setNewCourses(n => n + fresh);
       notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
     }
   };
   const modals = <>
+    {newCourses > 0 && <Modal size="xl" title={`${newCourses} new course completion${newCourses === 1 ? '' : 's'}`} subtitle="From the Events – Detail report you just uploaded. Choose who gets the congratulations email." onClose={() => setNewCourses(0)} footer={<Btn variant="primary" onClick={() => setNewCourses(0)}>Done</Btn>}>
+      <CourseEmailsSection />
+    </Modal>}
     {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
       <div className="space-y-3 text-sm">
         <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to members by email or name; {csspResult.updated} member record{csspResult.updated === 1 ? '' : 's'} updated.</p>
@@ -5707,6 +5906,7 @@ function NsoUploadsView() {
       <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
       <ImportHistory />
     </Section>
+    <CourseEmailsSection />
     <ImportReviewSection />
     {modals}
   </div>;
