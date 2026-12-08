@@ -5799,18 +5799,23 @@ function useReportImport() {
   const [pdResult, setPdResult] = useState(null);
   const [csspResult, setCsspResult] = useState(null);
   const [newCourses, setNewCourses] = useState(0);
+  const [lockerResult, setLockerResult] = useState(null);
   const onFiles = async e => {
     const files = Array.from(e.target.files || []); e.target.value = '';
     for (const f of files) {
+      try { await importOne(f); } catch (err) { console.error('Import failed', f.name, err); notify(`${f.name} couldn’t be imported: ${(err && err.message) || err}. Nothing from this file was saved. Send this message to your portal administrator.`, 'bad'); }
+    }
+  };
+  const importOne = async f => {
       let all;
-      try { all = /\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer()) : parseCsv((await f.text()).replace(/^\uFEFF/, '')); } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); continue; }
-      if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); continue; }
+      try { all = /\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer()) : parseCsv((await f.text()).replace(/^\uFEFF/, '')); } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); return; }
+      if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); return; }
       const cssHi = csspHeaderRow(all.slice(0, 15));
       if (cssHi >= 0) {
         let res = null;
         update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergeCssp(d, all, cssHi, f.name, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind: 'cssp', rows: res.rows, people: res.matched, added: res.updated, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
         setCsspResult({ fileName: f.name, ...res });
-        continue;
+        return;
       }
       const head = all[0].map(h => h.trim());
       const kind = head.includes('Moduleid') ? 'multi' : head.includes('Eventid') ? 'events' : (head.includes('Statusid') || (head.includes('Status') && head.includes('Context') && head.includes('Level'))) ? 'cert' : null;
@@ -5825,26 +5830,30 @@ function useReportImport() {
         let res = null;
         update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, pdRows, col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
         setPdResult({ fileName: f.name, head, col, locker: true, ...res });
-        if (!rest.length) continue;
+        if (!rest.length) return;
         all.splice(1, all.length - 1, ...rest); // any NCCP Multi-Sport rows in the same file import as usual below
       }
       if (!kind || !head.includes('Nccp#')) {
         const col = pdColumns(head);
-        if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); continue; }
+        if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); return; }
         let res = null;
         update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, all.slice(1), col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
         setPdResult({ fileName: f.name, head, col, ...res });
-        continue;
+        return;
       }
       const rows = all.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
-      let promoted = 0, fresh = 0;
-      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); if (before) { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - 60 * DAY).toISOString().slice(0, 10); fresh = courseCompletions(d).filter(c => !before.has(c.key) && !c.mail && c.date >= cut).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
+      let promoted = 0, fresh = 0, added = 0;
+      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); added = res.added; if (before) { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - 60 * DAY).toISOString().slice(0, 10); fresh = courseCompletions(d).filter(c => !before.has(c.key) && !c.mail && c.date >= cut).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
       if (fresh) setNewCourses(n => n + fresh);
+      setLockerResult(r => [...(r || []), { fileName: f.name, kind, rows: rows.length, coaches: new Set(rows.map(r => r['Nccp#'])).size, added, promoted }]);
       notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
-    }
   };
   const modals = <>
-    {newCourses > 0 && <Modal size="xl" title={`${newCourses} new course completion${newCourses === 1 ? '' : 's'}`} subtitle="From the Events – Detail report you just uploaded. Choose who gets the congratulations email." onClose={() => setNewCourses(0)} footer={<Btn variant="primary" onClick={() => setNewCourses(0)}>Done</Btn>}>
+    {lockerResult && !newCourses && <Modal size="md" title="Imported from The Locker" onClose={() => setLockerResult(null)} footer={<Btn variant="primary" onClick={() => setLockerResult(null)}>Done</Btn>}>
+      <ul className="space-y-2 text-sm">{lockerResult.map((x, i) => <li key={i} className="rounded-md border border-line p-3"><div className="font-semibold">{x.fileName}</div><div className="text-muted">{IMPORT_KIND_LABEL[x.kind]}: {x.rows.toLocaleString()} rows for {x.coaches.toLocaleString()} coaches, {x.added.toLocaleString()} new or changed.{x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : ''}</div></li>)}</ul>
+      <p className="mt-3 text-xs text-muted">The changes save in the background. Keep this page open until the “Saving…” notice in the bottom corner goes away; the file then appears in Upload history.</p>
+    </Modal>}
+    {newCourses > 0 && <Modal size="xl" title={`${newCourses} new course completion${newCourses === 1 ? '' : 's'}`} subtitle="From the Events – Detail report you just uploaded. Choose who gets the congratulations email." onClose={() => { setNewCourses(0); setLockerResult(null); }} footer={<Btn variant="primary" onClick={() => { setNewCourses(0); setLockerResult(null); }}>Done</Btn>}>
       <CourseEmailsSection />
     </Modal>}
     {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
