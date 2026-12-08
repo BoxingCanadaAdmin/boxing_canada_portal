@@ -14381,20 +14381,40 @@ const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
 // the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
 const SITE_HEADER = !!(WP && WP.siteHeader);
 const WP_GUARDIAN = { code: '' };
-function wpApi(path, body, method) {
+/* WordPress's security token (nonce) expires after 12 to 24 hours, so a page left open all day would have
+   its saves refused ("Cookie check failed"). When that happens, get a fresh token and try once more. */
+let wpNonceRefresh = null;
+function refreshWpNonce() {
+    if (!wpNonceRefresh)
+        wpNonceRefresh = fetch(WP.rest.replace(/wp-json\/.*$/, '') + 'wp-admin/admin-ajax.php?action=rest-nonce', { credentials: 'same-origin', cache: 'no-store' })
+            .then(r => r.ok ? r.text() : '').then(t => { t = String(t || '').trim(); if (/^[a-f0-9]{6,20}$/i.test(t)) {
+            WP.nonce = t;
+            return true;
+        } return false; }).catch(() => false)
+            .finally(() => { setTimeout(() => { wpNonceRefresh = null; }, 5000); });
+    return wpNonceRefresh;
+}
+function wpApi(path, body, method, retried) {
     const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
     if (WP_GUARDIAN.code)
         headers['X-BCP-Guardian'] = WP_GUARDIAN.code;
     return fetch(WP.rest + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
-        .then(async (r) => { let j = null; try {
-        j = await r.json();
-    }
-    catch (e) { } if (!r.ok) {
-        const err = new Error((j && j.message) || ('The portal server returned an error (' + r.status + ').'));
-        err.code = (j && j.code) || r.status;
-        err.status = r.status;
-        throw err;
-    } return j; });
+        .then(async (r) => {
+        let j = null;
+        try {
+            j = await r.json();
+        }
+        catch (e) { }
+        if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce())
+            return wpApi(path, body, method, true);
+        if (!r.ok) {
+            const err = new Error(j && j.code === 'rest_cookie_invalid_nonce' ? 'Your sign-in has expired. Reload the page (your last change wasn’t saved).' : (j && j.message) || ('The portal server returned an error (' + r.status + ').'));
+            err.code = (j && j.code) || r.status;
+            err.status = r.status;
+            throw err;
+        }
+        return j;
+    });
 }
 const wpLogin = (login, password) => wpApi('login', { login, password });
 const wpLogout = () => wpApi('logout', {}).catch(() => { }).then(() => { try {
