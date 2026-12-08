@@ -1145,6 +1145,25 @@ class BCP_Coach_Eval {
 	 */
 	public static function prepare_mail( $mail ) {
 		$kind = isset( $mail['kind'] ) ? (string) $mail['kind'] : '';
+		if ( 'coach_course' === $kind ) {
+			// Course completion email to a coach from The Locker: NSO Administrators only.
+			$c = BCP_Access::context();
+			if ( 'nsoadmin' !== $c['role'] || ! is_email( isset( $mail['to'] ) ? $mail['to'] : '' ) ) {
+				$mail['to']   = '';
+				$mail['html'] = '';
+				$mail['body'] = 'Not sent: only Boxing Canada administrators send course completion emails.';
+				return $mail;
+			}
+			$mail['_nso']     = 1;
+			$mail['to']       = sanitize_email( $mail['to'] );
+			$mail['replyTo']  = isset( $mail['replyTo'] ) && is_email( $mail['replyTo'] ) ? $mail['replyTo'] : '';
+			$mail['fromName'] = sanitize_text_field( isset( $mail['fromName'] ) ? $mail['fromName'] : '' );
+			$mail['cc']       = '';
+			$mail['subject']  = sanitize_text_field( isset( $mail['subject'] ) ? $mail['subject'] : '' );
+			$mail['body']     = sanitize_textarea_field( isset( $mail['body'] ) ? $mail['body'] : '' );
+			$mail['html']     = isset( $mail['html'] ) && is_string( $mail['html'] ) && strlen( $mail['html'] ) < 200000 ? wp_kses( $mail['html'], self::mail_tags() ) : '';
+			return $mail;
+		}
 		if ( 0 !== strpos( $kind, 'eval_' ) ) {
 			unset( $mail['html'] ); // Only evaluator emails may be HTML, and only after the check below.
 			return $mail;

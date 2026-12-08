@@ -225,6 +225,7 @@ class BCP_REST {
 	 * and the email always goes to the parent email on the boxer's membership.
 	 */
 	private static function prepare_outbox( $mail ) {
+		unset( $mail['_nso'] ); // set only by the server, never by the browser
 		if ( 'guardian' !== ( isset( $mail['kind'] ) ? $mail['kind'] : '' ) ) {
 			return $mail;
 		}
@@ -281,10 +282,14 @@ class BCP_REST {
 		$sid = BCP_Store::safe_id( isset( $mail['userId'] ) ? $mail['userId'] : '' );
 		$u   = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
 		$to  = strtolower( $mail['to'] );
-		if ( ! $u || ( strtolower( (string) $u['email'] ) !== $to && strtolower( self::guardian_email( $u ) ) !== $to ) ) {
+		$kind = isset( $mail['kind'] ) ? (string) $mail['kind'] : '';
+		// Course completion emails go to coaches from The Locker who may not be portal members: only an NSO
+		// Administrator can send them (checked in BCP_Coach_Eval::prepare_mail, which sets _nso).
+		$direct = 'coach_course' === $kind && ! empty( $mail['_nso'] ) && is_email( $mail['to'] );
+		if ( ! $direct && ( ! $u || ( strtolower( (string) $u['email'] ) !== $to && strtolower( self::guardian_email( $u ) ) !== $to ) ) ) {
 			return false;
 		}
-		$from    = is_email( $s['eval_from_email'] ) && 0 === strpos( isset( $mail['kind'] ) ? (string) $mail['kind'] : '', 'eval_' ) ? $s['eval_from_email'] : get_option( 'admin_email' );
+		$from    = is_email( $s['eval_from_email'] ) && ( 0 === strpos( $kind, 'eval_' ) || 0 === strpos( $kind, 'coach_' ) ) ? $s['eval_from_email'] : get_option( 'admin_email' );
 		$name    = ! empty( $mail['fromName'] ) ? $mail['fromName'] : $s['from_name'];
 		$headers = array( 'From: ' . str_replace( array( '"', "\r", "\n", '<', '>' ), '', $name ) . ' <' . $from . '>' );
 		if ( ! empty( $mail['replyTo'] ) && is_email( $mail['replyTo'] ) ) {
