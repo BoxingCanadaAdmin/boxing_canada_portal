@@ -42,6 +42,7 @@ class BCP_Updater {
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'after_update' ), 10, 2 );
 		add_action( self::HOOK, array( __CLASS__, 'self_update' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
+		add_action( 'init', array( __CLASS__, 'announce_version' ), 20 );
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_links' ), 10, 2 );
 		add_action( 'admin_post_bcp_updates', array( __CLASS__, 'row_action' ) );
 	}
@@ -154,6 +155,27 @@ class BCP_Updater {
 		return ( defined( 'BCP_NO_SELF_UPDATE' ) && BCP_NO_SELF_UPDATE ) || is_link( $dir ) || file_exists( dirname( BCP_DIR, 2 ) . '/.git' );
 	}
 
+	/**
+	 * Tell NSO Administrators whenever the running version changes, however it was installed (the portal's
+	 * own updater, WordPress's updater, Plugins › Update now, or an uploaded zip).
+	 */
+	public static function announce_version() {
+		$seen = get_option( 'bcp_announced_version' );
+		if ( BCP_VERSION === $seen ) {
+			return;
+		}
+		update_option( 'bcp_announced_version', BCP_VERSION, true );
+		// Several requests can arrive at once right after an update: only the first one to claim it announces.
+		if ( ! add_option( 'bcp_announced_' . md5( $seen . '>' . BCP_VERSION ), time(), '', false ) ) {
+			return;
+		}
+		if ( $seen && version_compare( BCP_VERSION, $seen, '<' ) ) {
+			BCP_REST::notify( 'role:nsoadmin', "The portal was changed back from {$seen} to " . BCP_VERSION . '.', 'DASHBOARD' );
+		} else {
+			BCP_REST::notify( 'role:nsoadmin', $seen ? "The portal was updated from {$seen} to " . BCP_VERSION . '.' : 'The portal was updated to ' . BCP_VERSION . '.', 'DASHBOARD' );
+		}
+	}
+
 	public static function self_update( $manual = false ) {
 		$s = BCP_Plugin::settings();
 		if ( self::is_dev_copy() ) {
@@ -186,7 +208,9 @@ class BCP_Updater {
 			$log['message'] = is_wp_error( $res ) ? $res->get_error_message() : ( true === $res ? '' : wp_strip_all_tags( implode( ' ', (array) $up->skin->get_upgrade_messages() ) ) );
 		}
 		update_option( self::LOG, $log, false );
-		BCP_REST::notify( 'role:nsoadmin', $log['ok'] ? "The portal was updated from {$log['from']} to {$log['to']}." : "The portal couldn’t update itself to {$log['to']}: {$log['message']} Update it under Dashboard › Updates.", 'DASHBOARD' );
+		if ( ! $log['ok'] ) { // a successful update is announced by announce_version() when the new version first runs
+			BCP_REST::notify( 'role:nsoadmin', "The portal couldn’t update itself to {$log['to']}: {$log['message']} Update it under Dashboard › Updates.", 'DASHBOARD' );
+		}
 		return $log;
 	}
 
