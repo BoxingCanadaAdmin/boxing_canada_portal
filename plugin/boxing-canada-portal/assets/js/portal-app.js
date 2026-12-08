@@ -14035,14 +14035,14 @@ function qrModules(text) {
 /* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
 const cardFaceOf = (u, url) => ({ name: fullName(u), type: membershipTypeOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
 /* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
-function cardSvg(f, logoHref) {
+function cardSvg(f, logoHref, printer) {
     const { n, d } = qrModules(f.url);
     const qs = 270, qx = 560, qy = 138, sc = qs / (n + 2);
     const fit = (s, max, base) => Math.max(18, Math.min(base, Math.floor(max / (Math.max(1, String(s).length) * 0.56))));
     const clip = (s, k) => (s = String(s || '')).length > k ? s.slice(0, k - 1) + '…' : s;
     const typeLine = f.type && f.role && f.type.toLowerCase() !== f.role.toLowerCase() ? `${f.type} · ${f.role}` : (f.type || f.role);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card: ' + f.name)}">
-<defs><clipPath id="cc"><rect width="856" height="540" rx="30"/></clipPath></defs>
+<defs><clipPath id="cc"><rect width="856" height="540" rx="${printer ? 0 : 30}"/></clipPath></defs>
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/><rect width="856" height="112" fill="#C8102E"/><rect y="112" width="856" height="6" fill="#1B1F27"/>
 <rect x="22" y="14" width="84" height="84" rx="12" fill="#fff"/>${logoHref ? `<image x="26" y="18" width="76" height="76" href="${xmlEsc(logoHref)}" xlink:href="${xmlEsc(logoHref)}" preserveAspectRatio="xMidYMid meet"/>` : ''}
 <text x="124" y="60" fill="#fff" font-size="40" font-weight="700" letter-spacing="2">BOXING CANADA</text>
@@ -14058,7 +14058,7 @@ function cardSvg(f, logoHref) {
 <text x="${qx + qs / 2}" y="${qy + qs + 34}" fill="#1B1F27" font-size="19" font-weight="700" text-anchor="middle">Scan to check status</text>
 <text x="${qx + qs / 2}" y="${qy + qs + 58}" fill="#5A5F6B" font-size="17" text-anchor="middle">Numérisez pour vérifier</text>
 <rect x="0" y="518" width="856" height="22" fill="#C8102E"/></g>
-<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/></svg>`;
+${printer ? '' : '<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/>'}</svg>`;
 }
 function MemberCardView({ face }) {
     const [svg, setSvg] = useState('');
@@ -14073,10 +14073,12 @@ function MemberCardView({ face }) {
 const CARD_LAYOUTS = {
     sheet8: { label: 'Letter paper, 8 cards per page, exact card size with cut marks', page: 'letter', w: 3.375, h: 2.125, cols: 2, rows: 4, gap: 0.25 },
     avery10: { label: 'Letter business-card sheets, 10 per page (Avery 5371/8371 style, 3.5 × 2 in)', page: 'letter', w: 3.5, h: 2, cols: 2, rows: 5, gap: 0, top: 0.5 },
-    cr80: { label: 'One card per page, for a plastic card printer (CR80)', page: '3.375in 2.125in', w: 3.375, h: 2.125, cols: 1, rows: 1, gap: 0 }
+    cr80: { label: 'Card printer: Magicard Pronto 100, CR80 plastic cards (PDF, one card per page)', page: '3.375in 2.125in', w: 3.375, h: 2.125, cols: 1, rows: 1, gap: 0, pdf: true }
 };
 /* Print cards through a hidden frame, so nothing else on the page prints. */
 async function printCards(faces, layoutKey) {
+    if ((CARD_LAYOUTS[layoutKey] || {}).pdf)
+        return downloadCardsPdf(faces);
     await loadQrLib();
     const L = CARD_LAYOUTS[layoutKey] || CARD_LAYOUTS.sheet8, per = L.cols * L.rows, logo = cardAssets().logo;
     const pages = [];
@@ -14104,6 +14106,82 @@ async function printCards(faces, layoutKey) {
     fr.contentWindow.print();
     setTimeout(() => fr.remove(), 60000);
 }
+/* Cards for a plastic card printer (Magicard Pronto 100 and other CR80 printers): a PDF whose pages are
+   exactly one card, 85.6 × 54 mm, one card per page, square-edged so the colour runs to the card's edge
+   (the card itself has the rounded corners). Each card is drawn at 600 dpi so the QR code and text stay
+   sharp, and stored without lossy compression so black stays pure black. Printing a PDF at "actual size"
+   is far more dependable than a browser's print dialog, which can ignore the card size or add margins. */
+async function cardCanvas(face, logo, w, h) {
+    const svg = cardSvg(face, logo, true).replace('width="100%"', `width="${w}" height="${h}"`);
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Couldn’t draw the card for ' + face.name + '.')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
+    g.drawImage(img, 0, 0, w, h);
+    return c;
+}
+async function deflateBytes(u8) {
+    if (typeof CompressionStream === 'undefined')
+        throw new Error('This browser can’t make the PDF. Use a current version of Chrome, Edge, Firefox or Safari.');
+    const cs = new CompressionStream('deflate');
+    const out = new Response(new Blob([u8]).stream().pipeThrough(cs)).arrayBuffer();
+    return new Uint8Array(await out);
+}
+async function cardsPdfBlob(faces, onProgress) {
+    await loadQrLib();
+    const logo = await cardLogoDataUrl();
+    const PW = 85.6 / 25.4 * 72, PH = 54 / 25.4 * 72; // points
+    const W = Math.round(85.6 / 25.4 * 600), H = Math.round(54 / 25.4 * 600); // 600 dpi
+    const enc = new TextEncoder();
+    const parts = [];
+    const offsets = [];
+    let len = 0;
+    const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offsets[n] = len; add(`${n} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const n = faces.length, pageIds = faces.map((_, i) => 3 + i * 3);
+    for (let i = 0; i < n; i++) {
+        const c = await cardCanvas(faces[i], logo, W, H);
+        const px = c.getContext('2d').getImageData(0, 0, W, H).data;
+        const rgb = new Uint8Array(W * H * 3);
+        for (let p = 0, q = 0; p < px.length; p += 4) {
+            rgb[q++] = px[p];
+            rgb[q++] = px[p + 1];
+            rgb[q++] = px[p + 2];
+        }
+        const z = await deflateBytes(rgb);
+        const pid = pageIds[i], cid = pid + 1, iid = pid + 2;
+        const content = `q ${PW.toFixed(3)} 0 0 ${PH.toFixed(3)} 0 0 cm /Im0 Do Q`;
+        obj(pid, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW.toFixed(3)} ${PH.toFixed(3)}] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`]);
+        obj(cid, [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`]);
+        obj(iid, [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${z.length} >>\nstream\n`, z, '\nendstream']);
+        if (onProgress)
+            onProgress(i + 1, n);
+    }
+    obj(1, ['<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>']);
+    obj(2, [`<< /Type /Pages /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] /Count ${n} >>`]);
+    const total = 3 + n * 3, xref = len;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let k = 1; k < total; k++)
+        x += String(offsets[k]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+}
+async function downloadCardsPdf(faces) {
+    const blob = await cardsPdfBlob(faces);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `boxing-canada-cards-${faces.length === 1 ? faces[0].memberId || 'card' : faces.length + '-cards'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const CARD_PRINTER_STEPS = ['Load blank CR80 cards (standard 30 mil PVC) and the colour ribbon (YMCKO) in the Magicard Pronto 100.', 'Open the PDF in Adobe Acrobat Reader or Preview (Mac) and choose Print.', 'Choose the Magicard printer. In its settings pick card size CR80, landscape, and the colour ribbon (YMCKO).', 'Set the scale to Actual size or 100% (not “Fit” or “Shrink”). Each page prints one card, edge to edge.', 'Print one card first and scan its QR code with a phone, then print the rest. If the QR code or text looks soft, turn on the driver’s option to print black with the black (K) panel.'];
 /* A picture of the card (PNG) to keep on a phone. */
 async function cardPng(face) {
     await loadQrLib();
@@ -14169,6 +14247,7 @@ function MyCardModal({ onClose }) {
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
+                React.createElement(Btn, { onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
                 React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Membership cards are issued by the portal server. Try this on the live portal.")
         : err ? React.createElement(Banner, { tone: "bad" }, err)
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
@@ -14268,7 +14347,17 @@ function CardsAdminSection() {
     const [prov, setProv] = useState('');
     const [club, setClub] = useState('');
     const [cs, setCs] = useState('');
-    const [layout, setLayout] = useState('sheet8');
+    const [layout, setLayoutRaw] = useState(() => { try {
+        const v = localStorage.getItem('bcp_card_layout');
+        return CARD_LAYOUTS[v] ? v : 'sheet8';
+    }
+    catch (e) {
+        return 'sheet8';
+    } });
+    const setLayout = v => { setLayoutRaw(v); try {
+        localStorage.setItem('bcp_card_layout', v);
+    }
+    catch (e) { } };
     const [busy, setBusy] = useState(false);
     const [limit, setLimit] = useState(50);
     const [replace, setReplace] = useState(null);
@@ -14352,11 +14441,12 @@ function CardsAdminSection() {
                     " without one)"),
                 React.createElement(Field, { label: "Print layout", className: "min-w-[260px]" },
                     React.createElement("select", { className: "field", value: layout, onChange: e => setLayout(e.target.value) }, Object.entries(CARD_LAYOUTS).map(([k, l]) => React.createElement("option", { key: k, value: k }, l.label)))),
-                React.createElement(Btn, { disabled: busy || !withCard.length, onClick: () => print(withCard) },
-                    "Print cards (",
-                    withCard.length,
-                    ")"),
+                React.createElement(Btn, { disabled: busy || !withCard.length, onClick: () => print(withCard) }, CARD_LAYOUTS[layout].pdf ? `Download PDF for card printer (${withCard.length})` : `Print cards (${withCard.length})`),
                 React.createElement(Btn, { variant: "ghost", disabled: !withCard.length, onClick: csv }, "Download card links (CSV)")),
+            CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && React.createElement("div", { className: "rounded-md border border-line bg-sunk p-3 text-sm" },
+                React.createElement("div", { className: "font-semibold" }, "Printing on the Magicard Pronto 100"),
+                React.createElement("p", { className: "text-xs text-muted" }, "\u201CPrint cards\u201D downloads a PDF with one card per page, exactly card size. Then:"),
+                React.createElement("ol", { className: "mt-1 list-decimal space-y-0.5 pl-5 text-xs" }, CARD_PRINTER_STEPS.map((t, i) => React.createElement("li", { key: i }, t)))),
             React.createElement("p", { className: "text-xs text-muted" }, "Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards."),
             React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Card', ''], isEmpty: !list.length, empty: "No members match." }, list.slice(0, limit).map(u => {
                 const c = active.get(u.id);
@@ -14375,7 +14465,7 @@ function CardsAdminSection() {
                         "Issued ",
                         fmtDate(c.issuedAt))),
                     React.createElement(Td, { className: "text-right" }, !c ? React.createElement(Btn, { size: "sm", disabled: busy, onClick: () => issue([u.id]) }, "Issue") : React.createElement(React.Fragment, null,
-                        React.createElement(Btn, { size: "sm", variant: "ghost", disabled: busy, onClick: () => print([u]) }, "Print"),
+                        React.createElement(Btn, { size: "sm", variant: "ghost", disabled: busy, onClick: () => print([u]) }, CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setReplace({ u, card: c }); setReason('Lost'); } }, "Replace"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setHistory(u) }, "Scans"))));
             })),
