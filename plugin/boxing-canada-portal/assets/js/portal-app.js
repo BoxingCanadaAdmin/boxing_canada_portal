@@ -282,6 +282,7 @@ function makeSeed() {
     sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
     const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+    out.offCourses = []; // officials courses (recorded by administrators)
     out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
     out.cards = []; // membership cards: issued by the server (s_cards), read-only here
     out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
@@ -5556,6 +5557,18 @@ function MembershipProfileModal({ userId, onClose }) {
                         ", matched to this member by Boxing Canada",
                         trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : '')),
                 React.createElement(NccpSummaryBlock, { no: nccpOf(u) })),
+            (self || adminHere) && hasRole(u, 'official') && (() => { const prog = offProgram(data); const q = offQualsOf(data, u); const held = prog ? prog.levels.filter(l => q[l.id]) : []; return held.length ? React.createElement("div", { className: "rounded-md border border-line p-3 text-sm" },
+                React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, "Officiating qualifications"),
+                React.createElement("ul", { className: "space-y-0.5" }, held.map(l => { const c = q[l.id].courseId ? (data.offCourses || []).find(x => x.id === q[l.id].courseId) : null; return React.createElement("li", { key: l.id },
+                    React.createElement("b", null, lvName(l)),
+                    q[l.id].at ? React.createElement("span", { className: "text-muted" },
+                        " \u00B7 ",
+                        fmtDate(q[l.id].at)) : null,
+                    c ? React.createElement("span", { className: "text-muted" },
+                        " \u00B7 ",
+                        c.name,
+                        " course",
+                        c.instructorId ? `, instructor ${fullName(getUser(data, c.instructorId) || {})}` : c.instructorName ? `, instructor ${c.instructorName}` : '') : null); }))) : null; })(),
             !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this member yet. Import a Trackie export from Members."),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" },
                 groups.map(g => {
@@ -8622,6 +8635,228 @@ function EvalStats({ reqs }) {
         React.createElement(T, { v: done.filter(r => r.outcome.result === 'certified').length, l: "Certified (12 months)" }),
         React.createElement(T, { v: avg === null ? '—' : `${avg} d`, l: "Request to outcome", s: med === null ? 'No completed evaluations' : `Median ${med} days · goal 14`, tone: avg !== null && avg > 14 ? 'warn' : '' }));
 }
+/* =========================================================
+   Officials courses: recording who completed an officiating course. Lists from instructors are small and in
+   no set format, so a course is built by hand: the instructor, the course (which qualifications it gives),
+   then the officials, looked up in the portal. "Record qualifications" gives each official the course's levels.
+   An official holds referee and judge levels separately (u.offQuals: { levelId: { at, courseId, by } });
+   certs['prog-official'] stays their highest level so older screens keep working.
+   ========================================================= */
+const offProgram = d => (d.programs || []).find(p => p.kind === 'official');
+const offLevelParts = l => { const m = /level\s*(\d+)\s*(referee|judge)/i.exec((l && l.name) || ''); return m ? { n: +m[1], kind: m[2].toLowerCase() } : null; };
+const offShort = l => { const p = offLevelParts(l); return p ? `${p.kind === 'referee' ? 'Referee' : 'Judge'} ${p.n}` : lvName(l); };
+// The courses offered: each level on its own, and Referee N / Judge N together where both exist.
+function offCourseTypes(prog) {
+    if (!prog)
+        return [];
+    const out = [], byN = {};
+    prog.levels.forEach(l => { const p = offLevelParts(l); if (p)
+        (byN[p.n] = byN[p.n] || {})[p.kind] = l; });
+    prog.levels.forEach(l => {
+        const p = offLevelParts(l);
+        out.push({ key: l.id, name: offShort(l), levels: [l.id] });
+        if (p && p.kind === 'judge' && byN[p.n].referee)
+            out.push({ key: byN[p.n].referee.id + '+' + l.id, name: `Referee ${p.n} / Judge ${p.n}`, levels: [byN[p.n].referee.id, l.id] });
+    });
+    const rank = t => Math.max(...t.levels.map(id => prog.levels.findIndex(l => l.id === id)));
+    return out.sort((a, b) => rank(a) - rank(b) || a.levels.length - b.levels.length);
+}
+const offQualsOf = (d, u) => { const prog = offProgram(d); const q = { ...((u && u.offQuals) || {}) }; const c = prog && u && (u.certs || {})[prog.id]; if (c && !q[c])
+    q[c] = { at: '', legacy: true }; return q; };
+function offQualText(d, u) {
+    const prog = offProgram(d);
+    if (!prog)
+        return '';
+    const q = offQualsOf(d, u);
+    const held = prog.levels.filter(l => q[l.id]);
+    // show only the highest referee and the highest judge level, plus any other levels
+    const best = {};
+    const other = [];
+    held.forEach(l => { const p = offLevelParts(l); if (!p)
+        other.push(l);
+    else if (!best[p.kind] || offLevelParts(best[p.kind]).n < p.n)
+        best[p.kind] = l; });
+    return [best.referee, best.judge, ...other].filter(Boolean).map(offShort).join(', ');
+}
+// Give an official the course's levels (never lowers what they hold).
+function applyOffCourse(d, course, by) {
+    const prog = offProgram(d);
+    if (!prog)
+        return 0;
+    const at = course.date || nowIso().slice(0, 10);
+    let n = 0;
+    (course.officials || []).filter(o => o.result !== 'incomplete').forEach(o => {
+        const u = d.users.find(x => x.id === o.userId);
+        if (!u)
+            return;
+        u.offQuals = { ...(u.offQuals || {}) };
+        course.levels.forEach(lid => { if (!u.offQuals[lid]) {
+            u.offQuals[lid] = { at, courseId: course.id, by };
+            n++;
+        } });
+        const top = prog.levels.reduce((b, l, i) => (u.offQuals[l.id] || (u.certs || {})[prog.id] === l.id) ? i : b, -1);
+        const cur = prog.levels.findIndex(l => l.id === (u.certs || {})[prog.id]);
+        if (top > cur) {
+            u.certs = { ...(u.certs || {}), [prog.id]: prog.levels[top].id };
+            u.certHistory = [...(u.certHistory || []), { programId: prog.id, levelId: prog.levels[top].id, at: nowIso(), by, note: `Officials course: ${course.name}${course.date ? ', ' + fmtDate(course.date) : ''}` }];
+        }
+    });
+    return n;
+}
+const memberMatches = (u, term) => { const t = term.trim().toLowerCase(); if (!t)
+    return false; const hay = `${fullName(u)} ${u.lastName}, ${u.firstName} ${u.membershipId || ''} ${u.email || ''} ${trackieOf(u)['MEMBER #'] || ''}`.toLowerCase(); return t.split(/\s+/).every(w => hay.includes(w)); };
+function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, member # or email', autoFocus, rank }) {
+    const { data } = useApp();
+    const [q, setQ] = useState('');
+    const ex = new Set(exclude);
+    const list = q.trim().length < 2 ? [] : data.users.filter(u => !ex.has(u.id) && memberMatches(u, q)).sort((a, b) => (rank ? rank(b) - rank(a) : 0) || a.lastName.localeCompare(b.lastName)).slice(0, 12);
+    return React.createElement("div", null,
+        React.createElement("input", { className: "field", autoFocus: autoFocus, placeholder: placeholder, value: q, onChange: e => setQ(e.target.value), "aria-label": "Find a member" }),
+        q.trim().length >= 2 && React.createElement("ul", { className: "mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line", "aria-label": "Matching members" }, list.length ? list.map(u => {
+            const qual = offQualText(data, u);
+            return React.createElement("li", { key: u.id, className: "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm" },
+                React.createElement("span", { className: "min-w-0 flex-1" },
+                    React.createElement("span", { className: "font-semibold" }, fullName(u)),
+                    React.createElement("span", { className: "block text-xs text-muted" },
+                        u.membershipId || 'No member #',
+                        " \u00B7 ",
+                        u.province || '—',
+                        u.club ? ` · ${u.club}` : '',
+                        " \u00B7 ",
+                        [...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + '),
+                        !isCurrentMember(u) ? ' · membership not current' : '')),
+                qual && React.createElement(Badge, { tone: "info" }, qual),
+                React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => { onPick(u); setQ(''); } }, "Add"));
+        }) : React.createElement("li", { className: "px-3 py-4 text-center text-sm text-muted" },
+            "No members match \u201C",
+            q.trim(),
+            "\u201D.")));
+}
+function OfficialsCoursesSection() {
+    const { data, update, viewer } = useApp();
+    const [open, setOpen] = useState(null);
+    const [show, setShow] = useState('open');
+    const ro = viewer.role === 'ptso';
+    const courses = (data.offCourses || []).filter(c => !ro || c.province === viewer.province || c.createdBy === viewer.id).sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
+    const rows = courses.filter(c => show === 'open' ? c.status !== 'recorded' : c.status === 'recorded');
+    const create = () => { const id = uid('oc'); update(d => { d.offCourses = d.offCourses || []; d.offCourses.unshift({ id, status: 'draft', instructorId: '', instructorName: '', typeKey: '', name: '', levels: [], date: '', location: '', province: ro ? viewer.province : '', officials: [], notes: '', createdBy: viewer.id, createdAt: nowIso() }); }); setOpen(id); };
+    const instr = c => c.instructorId ? fullName(getUser(data, c.instructorId) || {}) : c.instructorName || '—';
+    return React.createElement(Section, { title: "Officials courses", sub: "Record officials who completed a course: choose the instructor, the course, then add the officials. Recording the course gives each official its qualifications.", actions: React.createElement(Btn, { variant: "primary", onClick: create }, "New course") },
+        React.createElement("div", { className: "mb-3 inline-flex rounded-md border border-line p-0.5 text-sm" }, [['open', `Being built (${courses.filter(c => c.status !== 'recorded').length})`], ['done', `Recorded (${courses.filter(c => c.status === 'recorded').length})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setShow(k), className: cx('rounded px-3 py-1 font-semibold', show === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
+        React.createElement(Table, { head: ['Course', 'Date', 'Instructor', 'Province', 'Officials', 'Status', ''], isEmpty: !rows.length, empty: show === 'open' ? 'No courses being built. Select New course to start one.' : 'No courses recorded yet.' }, rows.map(c => React.createElement("tr", { key: c.id },
+            React.createElement(Td, { className: "font-semibold" }, c.name || React.createElement("span", { className: "text-muted" }, "Course not chosen")),
+            React.createElement(Td, { className: "whitespace-nowrap" }, c.date ? fmtDate(c.date) : '—'),
+            React.createElement(Td, null, instr(c)),
+            React.createElement(Td, null, c.province || '—'),
+            React.createElement(Td, { className: "tabular-nums" }, (c.officials || []).length),
+            React.createElement(Td, null, c.status === 'recorded' ? React.createElement(Badge, { tone: "ok" },
+                "Recorded ",
+                fmtDate(c.recordedAt)) : React.createElement(Badge, { tone: "warn" }, "Not recorded yet")),
+            React.createElement(Td, { className: "text-right" },
+                React.createElement(Btn, { size: "sm", variant: c.status === 'recorded' ? 'ghost' : 'primary', onClick: () => setOpen(c.id) }, c.status === 'recorded' ? 'View' : 'Continue'))))),
+        open && React.createElement(OfficialsCourseModal, { id: open, onClose: () => setOpen(null) }));
+}
+function OfficialsCourseModal({ id, onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const c = (data.offCourses || []).find(x => x.id === id);
+    const [extName, setExtName] = useState(false);
+    const [confirmDel, setConfirmDel] = useState(false);
+    const [confirmRec, setConfirmRec] = useState(false);
+    if (!c)
+        return null;
+    const prog = offProgram(data), types = offCourseTypes(prog);
+    const done = c.status === 'recorded';
+    const set = patch => update(d => { const x = (d.offCourses || []).find(y => y.id === id); if (x)
+        Object.assign(x, patch); });
+    const ins = c.instructorId ? getUser(data, c.instructorId) : null;
+    const officials = (c.officials || []).map(o => ({ ...o, u: getUser(data, o.userId) })).filter(o => o.u);
+    const step = !(c.instructorId || c.instructorName) ? 1 : !c.typeKey ? 2 : 3;
+    const ready = (c.instructorId || c.instructorName) && c.typeKey && c.date && officials.length > 0;
+    const qualRank = u => { const q = offQualsOf(data, u); return Object.keys(q).length; };
+    const record = () => { let n = 0; update(d => { const x = (d.offCourses || []).find(y => y.id === id); if (!x)
+        return; n = applyOffCourse(d, x, viewer.id); x.status = 'recorded'; x.recordedAt = nowIso(); x.recordedBy = viewer.id; }); notify(`${c.name} recorded: ${officials.filter(o => o.result !== 'incomplete').length} official${officials.length === 1 ? '' : 's'} updated.`); setConfirmRec(false); onClose(); };
+    const H = ({ n, children }) => React.createElement("h4", { className: "flex items-center gap-2 font-display text-base font-bold" },
+        React.createElement("span", { className: cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs text-white', step > n || done ? 'bg-ok' : step === n ? 'bg-maple' : 'bg-line text-muted') }, step > n || done ? '✓' : n),
+        children);
+    return React.createElement(Modal, { size: "xl", title: c.name ? `${c.name} course` : 'New officials course', subtitle: done ? `Recorded ${fmtStamp(c.recordedAt)} by ${fullName(getUser(data, c.recordedBy) || {})}. Qualifications were added to each official.` : 'Saved as you go. Record it when the list of officials is complete.', onClose: onClose, footer: done ? React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") : React.createElement(React.Fragment, null, confirmDel ? React.createElement(React.Fragment, null,
+            React.createElement("span", { className: "mr-auto text-sm" }, "Delete this course? Nothing was recorded yet."),
+            React.createElement(Btn, { onClick: () => setConfirmDel(false) }, "Keep"),
+            React.createElement(Btn, { variant: "danger", onClick: () => { update(d => { d.offCourses = (d.offCourses || []).filter(y => y.id !== id); }); onClose(); } }, "Delete course")) : React.createElement(React.Fragment, null,
+            React.createElement(Btn, { variant: "ghost", className: "mr-auto", onClick: () => setConfirmDel(true) }, "Delete course"),
+            React.createElement(Btn, { onClick: onClose }, "Save and close"),
+            React.createElement(Btn, { variant: "ok", disabled: !ready, onClick: () => setConfirmRec(true) }, "Record qualifications"))) },
+        React.createElement("div", { className: "space-y-5" },
+            React.createElement("section", { className: "space-y-2" },
+                React.createElement(H, { n: 1 }, "Instructor"),
+                ins || c.instructorName ? React.createElement("div", { className: "flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm" },
+                    React.createElement("span", { className: "flex-1" },
+                        React.createElement("b", null, ins ? fullName(ins) : c.instructorName),
+                        React.createElement("span", { className: "block text-xs text-muted" }, ins ? `${ins.membershipId || 'No member #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal')),
+                    !done && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => set({ instructorId: '', instructorName: '' }) }, "Change"))
+                    : extName ? React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
+                        React.createElement(Field, { label: "Instructor\u2019s name" },
+                            React.createElement("input", { className: "field", autoFocus: true, id: "oc-ext", placeholder: "First and last name" })),
+                        React.createElement(Btn, { variant: "primary", onClick: () => { const v = (document.getElementById('oc-ext').value || '').trim(); if (v)
+                                set({ instructorName: v, instructorId: '' }); } }, "Use this name"),
+                        React.createElement(Btn, { variant: "ghost", onClick: () => setExtName(false) }, "Look up a member instead"))
+                        : React.createElement(React.Fragment, null,
+                            React.createElement(MemberLookup, { autoFocus: true, onPick: u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' }), placeholder: "Find the instructor: name, member # or email", rank: qualRank }),
+                            React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => setExtName(true) }, "The instructor isn\u2019t in the portal"))),
+            React.createElement("section", { className: "space-y-2" },
+                React.createElement(H, { n: 2 }, "Course"),
+                React.createElement("div", { className: "flex flex-wrap items-end gap-3" },
+                    React.createElement(Field, { label: "Course" },
+                        React.createElement("select", { className: "field", disabled: done, value: c.typeKey, onChange: e => { const t = types.find(x => x.key === e.target.value); set(t ? { typeKey: t.key, name: t.name, levels: t.levels } : { typeKey: '', name: '', levels: [] }); } },
+                            React.createElement("option", { value: "" }, "Choose the course\u2026"),
+                            types.map(t => React.createElement("option", { key: t.key, value: t.key }, t.name)))),
+                    React.createElement(Field, { label: "Date completed" },
+                        React.createElement("input", { type: "date", className: "field", disabled: done, value: c.date, onChange: e => set({ date: e.target.value }) })),
+                    React.createElement(Field, { label: "Province" },
+                        React.createElement("select", { className: "field", disabled: done || viewer.role === 'ptso', value: c.province, onChange: e => set({ province: e.target.value }) },
+                            React.createElement("option", { value: "" }, "\u2014"),
+                            PROVINCE_CODES.map(k => React.createElement("option", { key: k, value: k }, PROVINCE_INFO[k].name)))),
+                    React.createElement(Field, { label: "Location (optional)" },
+                        React.createElement("input", { className: "field", disabled: done, value: c.location, onChange: e => set({ location: e.target.value }), placeholder: "City or venue" }))),
+                c.typeKey && React.createElement("p", { className: "text-xs text-muted" },
+                    "Gives: ",
+                    c.levels.map(lid => lvName((prog.levels || []).find(l => l.id === lid))).join(' and '),
+                    ".")),
+            React.createElement("section", { className: "space-y-2" },
+                React.createElement(H, { n: 3 },
+                    "Officials who completed it (",
+                    officials.length,
+                    ")"),
+                !done && React.createElement(MemberLookup, { onPick: u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] }), exclude: (c.officials || []).map(o => o.userId), placeholder: "Add an official: name, member # or email" }),
+                React.createElement(Table, { head: ['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', ''], isEmpty: !officials.length, empty: "No officials added yet. Look them up above." }, officials.map(o => {
+                    const already = c.levels.every(l => offQualsOf(data, o.u)[l]);
+                    return React.createElement("tr", { key: o.userId },
+                        React.createElement(Td, { className: "font-semibold" },
+                            fullName(o.u),
+                            !isCurrentMember(o.u) && React.createElement("div", { className: "text-xs font-normal text-warn" }, "Membership not current")),
+                        React.createElement(Td, { className: "tabular-nums" }, o.u.membershipId || '—'),
+                        React.createElement(Td, null, o.u.province || '—'),
+                        React.createElement(Td, { className: "text-xs" },
+                            offQualText(data, o.u) || React.createElement("span", { className: "text-muted" }, "None recorded"),
+                            !done && already && c.levels.length > 0 && React.createElement("div", { className: "text-muted" }, "Already holds this")),
+                        React.createElement(Td, null, done ? (o.result === 'incomplete' ? React.createElement(Badge, { tone: "warn" }, "Didn\u2019t complete") : React.createElement(Badge, { tone: "ok" }, "Completed")) : React.createElement("select", { className: "field w-auto py-1 text-sm", value: o.result, onChange: e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, result: e.target.value } : x) }), "aria-label": `Result for ${fullName(o.u)}` },
+                            React.createElement("option", { value: "pass" }, "Completed"),
+                            React.createElement("option", { value: "incomplete" }, "Didn\u2019t complete"))),
+                        React.createElement(Td, { className: "text-right" }, !done && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => set({ officials: c.officials.filter(x => x.userId !== o.userId) }) }, "Remove")));
+                }))),
+            React.createElement(Field, { label: "Notes (optional)" },
+                React.createElement("textarea", { rows: 2, className: "field", disabled: done, value: c.notes, onChange: e => set({ notes: e.target.value }), placeholder: "For example, where the list came from" })),
+            confirmRec && React.createElement(Banner, { tone: "info", action: React.createElement("div", { className: "flex gap-2" },
+                    React.createElement(Btn, { size: "sm", onClick: () => setConfirmRec(false) }, "Not yet"),
+                    React.createElement(Btn, { size: "sm", variant: "ok", onClick: record }, "Record")) },
+                "Give ",
+                lvNames(prog, c.levels),
+                " to ",
+                officials.filter(o => o.result !== 'incomplete').length,
+                " official",
+                officials.filter(o => o.result !== 'incomplete').length === 1 ? '' : 's',
+                "? This can\u2019t be undone here; levels can be changed later in each member\u2019s account.")));
+}
+const lvNames = (prog, ids) => ids.map(id => lvName((prog.levels || []).find(l => l.id === id))).join(' and ');
 function EvalAdminView({ kind = 'coach' }) {
     const { data, update, notify, viewer, nav } = useApp();
     const [review, setReview] = useState(null);
@@ -8646,6 +8881,7 @@ function EvalAdminView({ kind = 'coach' }) {
     const list = reqs.filter(r => (!stat || r.status === stat) && (!lvf || r.levelId === lvf));
     const locker = reqs.filter(r => !r.test && r.status === 'completed' && r.outcome && r.outcome.result === 'certified' && !r.lockerEntry);
     return React.createElement("div", { className: "space-y-4" },
+        kind === 'official' && React.createElement(OfficialsCoursesSection, null),
         kind === 'coach' && React.createElement(EvalStats, { reqs: reqs.filter(r => !r.test) }),
         kind === 'coach' && !ro && React.createElement(CardTasks, { compact: true }),
         kind === 'coach' && !ro && React.createElement(IntakeSection, null),
