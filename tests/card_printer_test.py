@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'
-subprocess.run(['php', WPCLI, 'BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Coach_Eval::migrate(); BCP_Accounts::create_demo_logins(); foreach(BCP_Store::all("s_users") as $id=>$u){ if($u && $u["firstName"]==="Tyler" && $u["lastName"]==="Fortin"){ $u["trackie"]=array_merge(isset($u["trackie"])?(array)$u["trackie"]:array(), array("MEMBER #"=>"ON-2026-CS-M-99999-123456")); BCP_Store::put("s_users",$id,$u); } }'], check=True)
+subprocess.run(['php', WPCLI, 'BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Coach_Eval::migrate(); BCP_Accounts::create_demo_logins(); foreach(BCP_Store::all("s_users") as $id=>$u){ if($u && $u["firstName"]==="Tyler" && $u["lastName"]==="Fortin"){ $u["trackie"]=array_merge(isset($u["trackie"])?(array)$u["trackie"]:array(), array("MEMBER #"=>"ON-2026-CS-M-99999-123456", "MEMBERSHIP TYPE"=>"Coach  Senior")); BCP_Store::put("s_users",$id,$u); } }'], check=True)
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -41,7 +41,6 @@ with sync_playwright() as pw:
     p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click(); p.wait_for_timeout(500)
     p.get_by_role('button', name='Manage cards').click()
     check('Printing on the Magicard Pronto 100' in p.inner_text('main'), 'card printer layout remembered')
-    subprocess.run(['pdftotext', path, os.path.join(out, 'cards.txt')])
     check(not errors, 'no page errors: ' + '; '.join(errors[:3]))
     b.close()
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
