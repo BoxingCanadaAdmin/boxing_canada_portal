@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.46
+Stable tag: 0.5.47
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.47 =
+* After any upload of Locker reports, the result window offers the congratulations emails when coaches completed Instruction Beginner or Competition Introduction in the last 60 days and haven't been emailed yet, including ones from earlier uploads. "Choose who gets the email" opens the list to preview, send, or mark as already contacted.
 
 = 0.5.46 =
 * Members > Print queue: every unprinted card, Record Book sticker and mailing label, grouped by province, with how long the oldest membership has waited. Print a province when it's worth it: in packing order (Batch Shipping Report on Letter paper, then cards, then stickers and labels), then Mark as printed.
