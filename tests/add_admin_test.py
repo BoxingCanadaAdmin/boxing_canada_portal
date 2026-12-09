@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         p.goto(BASE + '/portal/')
         p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
         p.wait_for_timeout(1200)
-        p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click()
+        p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click()
         p.wait_for_timeout(800)
         return p
     def wait_saved(p):

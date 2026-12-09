@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click(); p.wait_for_timeout(800)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
     p.get_by_role('button', name='Manage cards').click()
     p.get_by_label('Search members for cards').fill('Tyler')
     p.wait_for_timeout(300)
@@ -38,7 +38,7 @@ with sync_playwright() as pw:
     check(q.returncode == 0, 'PDF is valid: ' + q.stdout[-120:])
     # remembered choice
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]'); p.wait_for_timeout(800)
-    p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click(); p.wait_for_timeout(500)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(500)
     p.get_by_role('button', name='Manage cards').click()
     check('Printing on the Magicard Pronto 100' in p.inner_text('main'), 'card printer layout remembered')
     check(not errors, 'no page errors: ' + '; '.join(errors[:3]))

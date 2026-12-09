@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click(); p.wait_for_timeout(800)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Tyler Okafor'); p.wait_for_timeout(500)
     row = p.locator('tr', has_text='Tyler Okafor').first
     row.get_by_role('button', name='Card', exact=True).click()

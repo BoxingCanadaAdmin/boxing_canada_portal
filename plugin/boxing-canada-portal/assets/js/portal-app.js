@@ -33,16 +33,16 @@ const ROLES = {
     coach: { emoji: '📋', label: 'Coach', title: 'Coach: Manage Boxers, Competition Forms, and Sanction Requests', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'DOCS'], defaultTab: 'DASHBOARD' },
     official: { emoji: '⚖️', label: 'Official', title: 'Official: Technical Official & Supervisor Portal', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'DOCS'], defaultTab: 'EVENTS' },
     medical: { emoji: '🩺', label: 'Medical Official', title: 'Medical Official: Ringside Physician & Medical Clearance Console', tabs: ['EVENTS', 'DASHBOARD', 'DOCS'], defaultTab: 'EVENTS' },
-    ptso: { emoji: '🏛️', label: 'PTSO Administrator', title: 'PTSO Administrator: Provincial Administration & Sanction Approval Portal', tabs: ['SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'DOCS'], defaultTab: 'SANCTIONS' },
-    nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'DOCS'], defaultTab: 'DASHBOARD' }
+    ptso: { emoji: '🏛️', label: 'PTSO Administrator', title: 'PTSO Administrator: Provincial Administration & Sanction Approval Portal', tabs: ['SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'SANCTIONS' },
+    nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
 };
 const TAB_LABELS = {
     boxer: { DASHBOARD: 'My Record Book', EVENTS: 'My Events' },
     coach: { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
     official: { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
     medical: { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
-    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' },
-    nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members & Approvals' }
+    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' },
+    nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
 TAB_LABELS.ptso.DOCS = TAB_LABELS.nsoadmin.DOCS = 'Document Library';
@@ -1590,17 +1590,27 @@ function findTrackieMember(users, r) {
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
    records who held which membership in each season, so past seasons can still be counted after members renew. */
 const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice(0, 4); return /^\d{4}$/.test(y) ? y : ''; };
-// Member # if there is one, else email, else name and date of birth (older seasons' exports often lack both).
-const seasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase() || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : '');
+/* Season history counts people, not Trackie numbers: one person registered under two Trackie numbers in a
+   season (common in older Quebec registrations) counts once. A row is keyed by name and date of birth when it
+   has both, else by member #, else by email. Each entry also keeps the member #s it was seen under. */
+const legacySeasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+const seasonKey = r => { const nd = String(r['DATE OF BIRTH'] || '').slice(0, 10) && (r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : ''; return nd || legacySeasonKey(r) || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' : ''); };
 const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
 /* Members of one season, as light records the breakdown can count: the season history kept from imports, plus
    anyone whose record in the portal is for that season (so it works before any history was kept). */
 function seasonMembers(data, year) {
     const byKey = new Map();
     const doc = (data.seasons || []).find(s => String(s.year) === String(year));
-    Object.entries((doc && doc.members) || {}).forEach(([k, v]) => byKey.set(k, { id: 's-' + k, status: 'approved', role: 'boxer', province: v[1] || '', gender: v[2] === 'F' ? 'F' : 'M', trackie: { 'MEMBERSHIP TYPE': v[0] || '', GENDER: v[2] || '' } }));
+    const entries = Object.entries((doc && doc.members) || {});
+    // Person numbers already covered by a person-keyed entry: an older entry keyed by one of those member #s is the same person.
+    const covered = new Set();
+    entries.forEach(([k, v]) => { if (k.startsWith('n:'))
+        String(v[3] || '').split(' ').forEach(m => { const pn = personNoOf(m); if (pn)
+            covered.add(pn); }); });
+    entries.forEach(([k, v]) => { if (!k.startsWith('n:') && covered.has(personNoOf(k)))
+        return; byKey.set(k, { id: 's-' + k, status: 'approved', role: 'boxer', province: v[1] || '', gender: v[2] === 'F' ? 'F' : 'M', trackie: { 'MEMBERSHIP TYPE': v[0] || '', GENDER: v[2] || '' } }); });
     data.users.forEach(u => { const t = trackieOf(u); if (seasonOfRow(t) !== String(year))
-        return; const k = seasonKey(t) || u.id; if (!byKey.has(k) || u.status === 'approved' || u.status === 'invited')
+        return; const k = seasonKey(t) || u.id; byKey.delete(legacySeasonKey(t)); if (!byKey.has(k) || u.status === 'approved' || u.status === 'invited')
         byKey.set(k, u); });
     return [...byKey.values()];
 }
@@ -1890,7 +1900,7 @@ function NationalOverview({ onOpen }) {
     const stats = [
         ['Members (current)', currentMembersOf(data).length.toLocaleString(), null],
         ['Registrations (current)', registrationsOf(currentMembersOf(data)).toLocaleString(), null],
-        ['Accounts awaiting approval', pending, () => go('USERS')],
+        ['Accounts awaiting approval', pending, () => go('APPROVALS')],
         ['NSO sanctions awaiting you', sub.filter(s => s.type === 'NSO').length, () => go('SANCTIONS')],
         ['PTSO sanctions in review', sub.filter(s => s.type === 'PTSO').length, () => go('SANCTIONS')],
         ['Upcoming events', upcoming, () => go('EVENTS')],
@@ -3291,7 +3301,7 @@ function SanctionSystemView() {
 /* =========================================================
    National Member Directory & approvals
    ========================================================= */
-function UsersView() {
+function UsersView({ part = 'members' }) {
     const { data, update, notify, viewer } = useApp();
     const [role, setRole] = useState('');
     const [prov, setProv] = useState('');
@@ -3302,12 +3312,13 @@ function UsersView() {
     const [profileId, setProfileId] = useState(null);
     const [cardId, setCardId] = useState(null);
     const [dupOpen, setDupOpen] = useState(false);
+    const [historyId, setHistoryId] = useState(null);
     const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
     const [importing, setImporting] = useState(false);
     const [heldOpen, setHeldOpen] = useState(false);
     const [editUser, setEditUser] = useState(null);
     if (recordId)
-        return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members & Approvals" });
+        return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" });
     const pending = data.users.filter(u => u.status === 'pending');
     const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
     const scoped = data.users.filter(u => u.status !== 'pending' && (!scopeProv || u.province === scopeProv));
@@ -3316,28 +3327,30 @@ function UsersView() {
     const list = !searching ? [] : scoped.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!stat || u.status === stat) && (!term || (fullName(u) + ' ' + u.membershipId + ' ' + (u.legacyIds || []).join(' ') + ' ' + u.email + ' ' + (u.club || '') + ' ' + (trackieOf(u)['MEMBER #'] || '') + ' ' + nccpOf(u)).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const roleCounts = Object.keys(ROLES).map(k => [k, scoped.filter(u => u.role === k && u.status === 'approved').length]).filter(x => x[1]);
     const setStatus = (u, status) => { update(d => { d.users.find(x => x.id === u.id).status = status; }); notify(status === 'approved' ? `${fullName(u)} approved. They can now sign in.` : `${fullName(u)}’s registration declined.`, status === 'approved' ? 'ok' : 'warn'); };
+    if (part === 'approvals')
+        return React.createElement("div", { className: "space-y-5" },
+            React.createElement(Section, { title: "Accounts awaiting approval", sub: "New accounts can\u2019t sign in until approved." },
+                React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Date of birth', 'Email', ''], isEmpty: !pending.filter(u => !scopeProv || u.province === scopeProv).length, empty: "No registrations waiting for approval." }, pending.filter(u => !scopeProv || u.province === scopeProv).map(u => React.createElement("tr", { key: u.id },
+                    React.createElement(Td, { className: "font-semibold" },
+                        fullName(u),
+                        React.createElement("div", { className: "text-xs font-normal text-muted" }, u.membershipId)),
+                    React.createElement(Td, null,
+                        React.createElement(RoleChip, { role: u.role })),
+                    React.createElement(Td, null, u.province),
+                    React.createElement(Td, null, fmtDate(u.dob)),
+                    React.createElement(Td, null, u.email),
+                    React.createElement(Td, null,
+                        React.createElement("div", { className: "flex justify-end gap-1.5" },
+                            React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => setStatus(u, 'approved') }, "Approve"),
+                            React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => setStatus(u, 'declined') }, "Decline"))))))),
+            React.createElement(OpenRequestsSection, null),
+            React.createElement(AdminCoachRequestsSection, null));
     return React.createElement("div", { className: "space-y-5" },
         viewer.role === 'nsoadmin' && React.createElement(NationalTeamSection, { onOpen: setRecordId }),
         React.createElement(AdministratorsSection, null),
         React.createElement(PublicAccessAdmin, null),
         React.createElement(CardsAdminSection, null),
-        React.createElement(AdminCoachRequestsSection, null),
         React.createElement(AdminClubManagersSection, null),
-        React.createElement(OpenRequestsSection, null),
-        React.createElement(Section, { title: "Accounts awaiting approval", sub: "New accounts can\u2019t sign in until approved." },
-            React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Date of birth', 'Email', ''], isEmpty: !pending.length, empty: "No registrations waiting for approval." }, pending.map(u => React.createElement("tr", { key: u.id },
-                React.createElement(Td, { className: "font-semibold" },
-                    fullName(u),
-                    React.createElement("div", { className: "text-xs font-normal text-muted" }, u.membershipId)),
-                React.createElement(Td, null,
-                    React.createElement(RoleChip, { role: u.role })),
-                React.createElement(Td, null, u.province),
-                React.createElement(Td, null, fmtDate(u.dob)),
-                React.createElement(Td, null, u.email),
-                React.createElement(Td, null,
-                    React.createElement("div", { className: "flex justify-end gap-1.5" },
-                        React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => setStatus(u, 'approved') }, "Approve"),
-                        React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => setStatus(u, 'declined') }, "Decline"))))))),
         React.createElement(Section, { title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie") },
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
                 React.createElement("span", null,
@@ -3358,7 +3371,7 @@ function UsersView() {
                 dupGroups.length,
                 " possible duplicate account",
                 dupGroups.length === 1 ? '' : 's',
-                ": the same Trackie person number, or the same name and date of birth."),
+                ": the same Trackie person number, the same name and date of birth, or the same name in one province with different dates of birth."),
             (() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3", action: React.createElement(Btn, { size: "sm", onClick: () => setHeldOpen(true) }, "Review") },
                 n,
                 " field",
@@ -3409,6 +3422,7 @@ function UsersView() {
                     React.createElement(Td, { className: "text-right" },
                         viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setEditUser(u.id) }, "Edit account"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileId(u.id) }, "Membership record"),
+                        React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setHistoryId(u.id) }, "History"),
                         WP && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardId(u.id) }, "Card"),
                         hasRole(u, 'boxer') && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
                 list.length > limit && React.createElement("div", { className: "mt-2 text-center" },
@@ -3421,7 +3435,54 @@ function UsersView() {
         heldOpen && React.createElement(TrackieHeldModal, { members: scoped, onClose: () => setHeldOpen(false) }),
         editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }),
         cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }),
-        dupOpen && React.createElement(DuplicatesModal, { groups: dupGroups, onClose: () => setDupOpen(false) }));
+        dupOpen && React.createElement(DuplicatesModal, { groups: dupGroups, onClose: () => setDupOpen(false) }),
+        historyId && React.createElement(MembershipHistoryModal, { userId: historyId, onClose: () => setHistoryId(null) }));
+}
+/* A member's membership history: every season they appear in (from the season history kept from each Trackie
+   import), matched by name and date of birth, by any of their Trackie member #s or person numbers, or by email. */
+function membershipHistoryOf(data, u) {
+    const t = trackieOf(u);
+    const keys = new Set([seasonKey(t), u.dob ? 'n:' + pdName(`${u.firstName} ${u.lastName}`) + '|' + dobKey(u.dob) : '', String(t['MEMBER #'] || '').trim(), (u.email || '').toLowerCase()].filter(Boolean));
+    const pns = new Set([u.membershipId, trackiePersonNo(u), ...(u.legacyIds || []).map(personNoOf)].filter(x => isMemberNo(x)));
+    const rows = [];
+    (data.seasons || []).forEach(doc => {
+        const hits = Object.entries(doc.members || {}).filter(([k, v]) => keys.has(k) || pns.has(personNoOf(k)) || String(v[3] || '').split(' ').some(m => pns.has(personNoOf(m)) || keys.has(m)));
+        if (!hits.length)
+            return;
+        const types = [...new Set(hits.flatMap(([, v]) => splitMembershipTypes(v[0] || '')))];
+        const ids = [...new Set(hits.flatMap(([k, v]) => [...String(v[3] || '').split(' '), k.startsWith('n:') || k.includes('@') ? '' : k]).filter(Boolean))];
+        rows.push({ year: String(doc.year), types, province: [...new Set(hits.map(([, v]) => v[1]).filter(Boolean))].join(', '), ids });
+    });
+    const cy = seasonOfRow(t);
+    if (cy && !rows.some(r => r.year === cy))
+        rows.push({ year: cy, types: membershipTypesOf(u), province: u.province || '', ids: [t['MEMBER #']].filter(Boolean) });
+    return rows.sort((a, b) => b.year.localeCompare(a.year));
+}
+function MembershipHistoryModal({ userId, onClose }) {
+    const { data, viewer } = useApp();
+    const u = getUser(data, userId);
+    if (!u)
+        return null;
+    const rows = membershipHistoryOf(data, u);
+    const t = trackieOf(u);
+    return React.createElement(Modal, { size: "lg", title: `${fullName(u)}: membership history`, subtitle: `Member # ${u.membershipId || '—'}${u.dob ? ` · born ${fmtDate(u.dob)}` : ''}${u.legacyIds && u.legacyIds.length ? ` · earlier IDs ${u.legacyIds.join(', ')}` : ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Close") },
+        React.createElement(Table, { head: ['Season', 'Memberships', 'Province', 'Trackie member #'], isEmpty: !rows.length, empty: "No seasons recorded for this member yet." }, rows.map(r => React.createElement("tr", { key: r.year },
+            React.createElement(Td, { className: "font-semibold" },
+                r.year,
+                r.year === seasonOfRow(t) && isCurrentMember(u) ? React.createElement(Badge, { tone: "ok", className: "ml-2" }, "Current") : null),
+            React.createElement(Td, null, r.types.join(' + ') || '—'),
+            React.createElement(Td, null, r.province || '—'),
+            React.createElement(Td, { className: "font-mono text-xs" },
+                r.ids.join(', ') || '—',
+                r.ids.length > 1 ? React.createElement("div", { className: "font-sans text-warn" },
+                    "Registered under ",
+                    r.ids.length,
+                    " Trackie numbers this season") : null)))),
+        React.createElement("p", { className: "mt-3 text-xs text-muted" },
+            "Seasons come from every Trackie export imported, current and older seasons",
+            viewer.role === 'ptso' ? ', for your province only' : '',
+            ". Import older seasons\u2019 exports in Members to fill in earlier years.",
+            t['NSO EXPIRY'] ? ` Current membership ${isCurrentMember(u) ? 'valid until' : 'expired'} ${fmtDate(String(t['NSO EXPIRY']).slice(0, 10))}.` : ''));
 }
 /* Possible duplicate accounts: two portal accounts with the same Trackie person number, or the same name and
    date of birth (usually a renewal under a new email). The NSO keeps one and merges the other into it: the
@@ -3429,21 +3490,32 @@ function UsersView() {
    Only accounts that were never activated can be merged away, so no one's activity is lost. */
 function duplicateGroups(users) {
     const groups = new Map();
-    const add = (k, u) => { if (!k)
+    const add = (k, u) => { if (!k || !u)
         return; const g = groups.get(k) || []; if (!g.includes(u))
         g.push(u); groups.set(k, g); };
-    users.filter(u => !['declined'].includes(u.status)).forEach(u => { add('p:' + trackiePersonNo(u), trackiePersonNo(u) ? u : null); add('n:' + nameDobKey(u.firstName, u.lastName, u.dob), nameDobKey(u.firstName, u.lastName, u.dob) ? u : null); });
+    users.filter(u => !['declined'].includes(u.status)).forEach(u => {
+        if (trackiePersonNo(u))
+            add('p:' + trackiePersonNo(u), u);
+        const nd = nameDobKey(u.firstName, u.lastName, u.dob);
+        if (nd)
+            add('n:' + nd, u);
+        // same name in the same province with a different date of birth: possibly a date of birth typed wrong
+        if (pdName(`${u.firstName} ${u.lastName}`) && u.province)
+            add('s:' + pdName(`${u.firstName} ${u.lastName}`) + '|' + u.province, u);
+    });
     const seen = new Set(), out = [];
-    groups.forEach(g => {
-        g = g.filter(Boolean);
+    groups.forEach((g, gk) => {
         if (g.length < 2)
             return;
+        if (gk.startsWith('s:') && new Set(g.map(u => dobKey(u.dob))).size < 2)
+            return; // same date of birth: already listed by name and date of birth
         const key = g.map(u => u.id).sort().join(',');
         if (seen.has(key))
             return;
         seen.add(key);
         if (g.every((a, i) => g.every((b, j) => i === j || (a.notDuplicateOf || []).includes(b.id) || (b.notDuplicateOf || []).includes(a.id))))
             return;
+        g.kind = gk.startsWith('s:') ? 'dob' : gk.startsWith('p:') ? 'number' : 'namedob';
         out.push(g);
     });
     return out;
@@ -3484,10 +3556,11 @@ function DuplicatesModal({ groups, onClose }) {
     };
     const dismiss = g => update(d => g.forEach(u0 => { const u = d.users.find(x => x.id === u0.id); if (u)
         u.notDuplicateOf = [...new Set([...(u.notDuplicateOf || []), ...g.filter(x => x.id !== u.id).map(x => x.id)])]; }));
-    return React.createElement(Modal, { size: "xl", title: "Possible duplicate accounts", subtitle: "Accounts with the same Trackie person number, or the same name and date of birth. Keep one and merge the other into it, or mark them as different people.", onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") }, !groups.length ? React.createElement("p", { className: "text-sm text-muted" }, "No possible duplicates.") : React.createElement("div", { className: "space-y-3" }, groups.map((g, i) => {
+    return React.createElement(Modal, { size: "xl", title: "Possible duplicate accounts", subtitle: "Accounts with the same Trackie person number, the same name and date of birth, or the same name in the same province with different dates of birth. Keep one and merge the other into it (the kept account\u2019s date of birth is kept), or mark them as different people.", onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") }, !groups.length ? React.createElement("p", { className: "text-sm text-muted" }, "No possible duplicates.") : React.createElement("div", { className: "space-y-3" }, groups.map((g, i) => {
         const kid = keepOf(g, i);
         const blocked = g.some(u => u.id !== kid && u.status === 'approved');
         return React.createElement("div", { key: g.map(u => u.id).join(), className: "rounded-md border border-line p-3" },
+            React.createElement("div", { className: "mb-1.5 text-xs font-semibold text-muted" }, g.kind === 'dob' ? 'Same name and province, different date of birth: check whether a date of birth was entered wrong' : g.kind === 'number' ? 'Same Trackie person number' : 'Same name and date of birth'),
             React.createElement("ul", { className: "space-y-1.5" }, g.map(u => React.createElement("li", { key: u.id },
                 React.createElement("label", { className: "flex flex-wrap items-baseline gap-x-2 text-sm" },
                     React.createElement("input", { type: "radio", className: "h-4 w-4 self-center", name: 'keep' + i, checked: kid === u.id, onChange: () => setKeep({ ...keep, [i]: u.id }) }),
@@ -5179,7 +5252,13 @@ function TrackieImportModal({ onClose }) {
                     seen.add(y + k);
                     const type = prev && prev[0] && !prev[0].split(/\s{2,}/).includes(r['MEMBERSHIP TYPE'] || '') ? `${prev[0]}  ${r['MEMBERSHIP TYPE'] || ''}` : prev ? prev[0] : (r['MEMBERSHIP TYPE'] || '');
                     doc.members = doc.members || {};
-                    doc.members[k] = ([type, provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M']);
+                    const old = doc.members[k];
+                    const lk = legacySeasonKey(r);
+                    // the same person's entry from before season history counted people (keyed by member # or email) is replaced
+                    if (k.startsWith('n:') && lk && doc.members[lk])
+                        delete doc.members[lk];
+                    const ids = [...new Set([...String((prev || old || [])[3] || '').split(' '), String(r['MEMBER #'] || '').trim()].filter(Boolean))].join(' ');
+                    doc.members[k] = ([type, provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M', ids]);
                     doc.updatedAt = nowIso();
                 });
             }
@@ -5375,7 +5454,7 @@ function MembershipProfileModal({ userId, onClose }) {
                         ", matched to this member by Boxing Canada",
                         trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : '')),
                 React.createElement(NccpSummaryBlock, { no: nccpOf(u) })),
-            !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this member yet. Import a Trackie export from Members & Approvals."),
+            !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this member yet. Import a Trackie export from Members."),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" },
                 groups.map(g => {
                     const fs = g.fields.filter(f => showEmpty || editing || (t[f] !== undefined && t[f] !== ''));
@@ -6830,7 +6909,7 @@ function ReadinessMailModal({ req, onClose }) {
     const lname = lvName(level);
     const go = () => {
         if (send && !coach.email) {
-            setErr('There is no email address on this coach’s account. Untick “Email” or add one in Members & Approvals.');
+            setErr('There is no email address on this coach’s account. Untick “Email” or add one in Members.');
             return;
         }
         update(d => {
@@ -8559,7 +8638,7 @@ function EvalAdminView({ kind = 'coach' }) {
                                     " will stay with them.")));
                     })));
             })),
-            !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Members & Approvals.")),
+            !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Members.")),
         kind === 'coach' && React.createElement(NccpAdminSection, { province: prov }),
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
             React.createElement("div", { className: "space-y-4" }, progs.map(p => ro ? React.createElement(ProgramReadOnly, { key: p.id, prog: p }) : React.createElement(ProgramEditor, { key: p.id, prog: p })))),
@@ -9759,7 +9838,7 @@ function NsoUploadsView() {
                         React.createElement("li", { className: "flex justify-between gap-3" },
                             React.createElement("span", null, "Last import"),
                             React.createElement("span", { className: "text-muted" }, (() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()))),
-                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Trackie imports are in Members & Approvals \u203A Import from Trackie, where new members can be added and differences reviewed."))),
+                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Trackie imports are in Members \u203A Import from Trackie, where new members can be added and differences reviewed."))),
             React.createElement("h4", { className: "mb-1 mt-5 font-display text-base font-bold" }, "Upload history"),
             React.createElement(ImportHistory, null)),
         React.createElement(CourseEmailsSection, null),
@@ -11334,8 +11413,8 @@ function OpenRequestModal({ boxerId, onClose }) {
                 notifyUsers(d, b.id, `You’re now classified as an Open boxer (${bouts} bouts).`, 'DASHBOARD');
             }
             else {
-                d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Novice to Open request: ${fullName(b)} (${bouts} bout${bouts === 1 ? '' : 's'}). Needs your approval.`, 'USERS'));
-                notifyUsers(d, 'role:nsoadmin', `Novice to Open request: ${fullName(b)}, ${b.province} (${bouts} bout${bouts === 1 ? '' : 's'}).`, 'USERS');
+                d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Novice to Open request: ${fullName(b)} (${bouts} bout${bouts === 1 ? '' : 's'}). Needs your approval.`, 'APPROVALS'));
+                notifyUsers(d, 'role:nsoadmin', `Novice to Open request: ${fullName(b)}, ${b.province} (${bouts} bout${bouts === 1 ? '' : 's'}).`, 'APPROVALS');
             }
         });
         notify(auto ? `${fullName(b)} is now Open. ${bouts} bouts meets the ${OPEN_BOUTS}-bout guideline.` : `Request sent to ${PROVINCE_INFO[b.province].ptso} and Boxing Canada for approval.`);
@@ -11403,7 +11482,7 @@ function OpenRequestsSection() {
     };
     if (recordId)
         return React.createElement(Section, { title: "Novice to Open requests" },
-            React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members & Approvals" }));
+            React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" }));
     return React.createElement(Section, { title: "Novice to Open requests", sub: `Requests with fewer than ${OPEN_BOUTS} bouts need approval. ${viewer.role === 'ptso' ? `Shows ${PROVINCE_INFO[viewer.province].name} boxers.` : 'Either the boxer’s PTSO or Boxing Canada can decide.'}`, actions: React.createElement(Badge, { tone: pending.length ? 'warn' : 'ok' },
             pending.length,
             " waiting") },
@@ -12151,6 +12230,7 @@ const FR_DICT = {
     "Athlete Record Books": "Carnets des athlètes",
     "PTSO Sanction Approvals": "Approbations de sanctions OPTS",
     "Members & Approvals": "Membres et approbations",
+    "Members": "Membres",
     "National Overview": "Aperçu national",
     "Provincial Overview": "Aperçu provincial",
     "Sanction Approvals": "Approbations de sanctions",
@@ -12870,8 +12950,8 @@ function crNotifyNext(d, r) {
     if (r.status === 'pending_coach')
         notifyUsers(d, c.id, r.type === 'start' ? `${fullName(b)} asked you to be their coach. Accept or decline on My Boxers.` : `${fullName(b)} asked to end your coaching relationship. Please confirm on My Boxers.`, 'BOXERS');
     if (r.status === 'pending_admin') {
-        d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)}.`, 'USERS'));
-        notifyUsers(d, 'role:nsoadmin', `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)} (${b.province}).`, 'USERS');
+        d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)}.`, 'APPROVALS'));
+        notifyUsers(d, 'role:nsoadmin', `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)} (${b.province}).`, 'APPROVALS');
     }
     if (r.status === 'awaiting_guardian')
         queueGuardianAccess(d, b, r.type === 'start' ? (crFromCoach(r) ? `Coach ${fullName(c)} invited ${b.firstName} to train with them.` : `${b.firstName} asked ${fullName(c)} to be their coach.`) : `${b.firstName} asked to end coaching with ${fullName(c)}.`);
@@ -15061,7 +15141,7 @@ function App() {
     const openPending = (data.openRequests || []).filter(r => r.status === 'pending' && (() => { const b = getUser(data, r.boxerId); return b && canDecideOpen(viewer, b); })()).length;
     const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
     const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
-    const tabCountBase = t => t === 'USERS' ? openPending + relUrgent : t === 'BOXERS' && viewer.role === 'coach' ? relCoach : t === 'COACHES' && viewer.role === 'boxer' ? (data.coachRequests || []).filter(r => r.boxerId === viewer.id && (r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).length : t === 'DOCS' && viewer.role === 'nsoadmin' ? (data.docs || []).filter(d => d.status === 'pending').length : t === 'CALENDAR' ? calPendingFor(data, viewer).length : 0;
+    const tabCountBase = t => t === 'APPROVALS' ? openPending + relUrgent + data.users.filter(u => u.status === 'pending' && (viewer.role === 'nsoadmin' || u.province === viewer.province)).length : t === 'BOXERS' && viewer.role === 'coach' ? relCoach : t === 'COACHES' && viewer.role === 'boxer' ? (data.coachRequests || []).filter(r => r.boxerId === viewer.id && (r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).length : t === 'DOCS' && viewer.role === 'nsoadmin' ? (data.docs || []).filter(d => d.status === 'pending').length : t === 'CALENDAR' ? calPendingFor(data, viewer).length : 0;
     // sections other plugins on this website add for this member (WP.links), e.g. Judging practice for judges: links to their pages
     const extLinks = (WP && Array.isArray(WP.links) ? WP.links : []).filter(l => l && l.url && l.label);
     const navTabs = [...tabsFor(viewer), ...extLinks.map((l, i) => 'LINK' + i)];
@@ -15081,7 +15161,9 @@ function App() {
     if (tab === 'MEDICALS')
         main = React.createElement(MedicalConsoleView, null);
     if (tab === 'USERS')
-        main = React.createElement(UsersView, null);
+        main = React.createElement(UsersView, { part: "members" });
+    if (tab === 'APPROVALS')
+        main = React.createElement(UsersView, { part: "approvals" });
     if (tab === 'TRAVEL')
         main = React.createElement(TravelPassView, null);
     if (tab === 'DOCS')
