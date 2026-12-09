@@ -3372,6 +3372,7 @@ function UsersView({ part = 'members' }) {
         React.createElement(AdministratorsSection, null),
         React.createElement(PublicAccessAdmin, null),
         React.createElement(CardsAdminSection, null),
+        React.createElement(BatchPrintSection, null),
         React.createElement(AdminClubManagersSection, null),
         React.createElement(Section, { title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie") },
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
@@ -14799,7 +14800,7 @@ function PrintMaterialsModal({ userId, onClose }) {
                     (pick['0:identity'] || pick['1:identity']) && !addrOk && React.createElement(Banner, { tone: "warn", className: "mb-2" }, "The Trackie record has no full address; the identity sticker will show what there is."),
                     stickerItems.length > 0 && React.createElement(LabelPreview, { items: stickerItems }),
                     React.createElement("div", { className: "mt-3" },
-                        React.createElement(Btn, { variant: "primary", disabled: busy || !stickerItems.length, onClick: () => print(stickerItems, 'stickers', { kind: 'stickers', labels: stickerItems.map(s => `${STICKER_KINDS[s.kind]}${sets.length > 1 ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : ''}`).join(', '), count: stickerItems.length }) },
+                        React.createElement(Btn, { variant: "primary", disabled: busy || !stickerItems.length, onClick: () => print(stickerItems, 'stickers', { kind: 'stickers', memberNo: String(trackieOf(u)['MEMBER #'] || '').trim(), labels: stickerItems.map(s => `${STICKER_KINDS[s.kind]}${sets.length > 1 ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : ''}`).join(', '), count: stickerItems.length }) },
                             "Print ",
                             stickerItems.length,
                             " sticker",
@@ -15006,6 +15007,199 @@ function ScanCardButton() {
         modal);
 }
 /* Administrators: issue, print and replace cards (Members & Approvals). */
+/* ---------- Batch printing of member materials ----------
+   Two ways to choose members: everyone whose materials haven't been printed yet, or every membership bought in
+   Trackie between two dates (REGISTRATION DATE). Cards are printed once per member; Record Book stickers once per
+   membership (the member ID sticker carries the season's Trackie member #); a mailing label goes with each member
+   who gets something. Members come out in the same order in every file (province, then last name), and the
+   label file can put each member's mailing label right before their stickers, ready to pack. Nothing is marked
+   as printed until you confirm the printing worked. */
+const regDateOf = u => String(trackieOf(u)['REGISTRATION DATE'] || '').slice(0, 10);
+const stickersPrintedFor = (u, memberNo) => (u.materials || []).some(m => m.kind === 'stickers' && (!m.memberNo || m.memberNo === memberNo));
+const cardPrintedFor = (u, card) => !!(card && card.printedAt) || (u.materials || []).some(m => m.kind === 'card');
+function BatchPrintSection() {
+    const { data, update, viewer, notify } = useApp();
+    const [open, setOpen] = useState(false);
+    const [mode, setMode] = useState('new');
+    const [from, setFrom] = useState('');
+    const [to, setTo] = useState('');
+    const [prov, setProv] = useState('');
+    const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+    const [skipDone, setSkipDone] = useState(true);
+    const [together, setTogether] = useState(true);
+    const [busy, setBusy] = useState('');
+    const [made, setMade] = useState(null);
+    const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+    const cardsBy = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt)
+        m.set(c.userId, c); }); return m; }, [data.cards]);
+    const plan = useMemo(() => {
+        if (!open)
+            return [];
+        const p = scopeProv || prov;
+        return data.users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && (!p || u.province === p) && isCurrentMember(u)
+            && (mode === 'new' || (from && to && regDateOf(u) >= from && regDateOf(u) <= to)))
+            .map(u => {
+            const memberNo = String(trackieOf(u)['MEMBER #'] || '').trim(), card = cardsBy.get(u.id);
+            const cardDone = cardPrintedFor(u, card), stDone = stickersPrintedFor(u, memberNo);
+            const skip = mode === 'new' || skipDone;
+            const sets = stickerSetsFor(u);
+            const doCard = want.cards && !(skip && cardDone);
+            const stickers = want.stickers && !(skip && stDone) ? sets.flatMap(s => (s.full ? ['club', 'identity', 'member'] : ['member']).map(k => ({ kind: k, book: s.book }))) : [];
+            const something = doCard || stickers.length;
+            const addr = want.address && something && addressOk(memberAddress(u));
+            return { u, memberNo, card, doCard, stickers, addr, noAddr: want.address && something && !addressOk(memberAddress(u)), cardDone, stDone };
+        }).filter(x => x.doCard || x.stickers.length)
+            .sort((a, b) => (a.u.province || '').localeCompare(b.u.province || '') || a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName));
+    }, [open, data.users, cardsBy, mode, from, to, prov, want, skipDone, scopeProv]);
+    const nCards = plan.filter(x => x.doCard).length, nSt = plan.reduce((s, x) => s + x.stickers.length, 0), nAd = plan.filter(x => x.addr).length, nNoAd = plan.filter(x => x.noAddr).length;
+    const already = mode === 'range' && from && to ? data.users.filter(u => regDateOf(u) >= from && regDateOf(u) <= to && (cardPrintedFor(u, cardsBy.get(u.id)) || stickersPrintedFor(u, String(trackieOf(u)['MEMBER #'] || '').trim()))).length : 0;
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = what => `boxing-canada-${what}-${mode === 'range' ? `${from}-to-${to}` : 'new'}-${stamp}`;
+    const labels = async () => {
+        setBusy('labels');
+        try {
+            const items = [];
+            plan.forEach(x => { const f = labelFaceOf(x.u); if (together && x.addr)
+                items.push({ kind: 'address', face: f }); x.stickers.forEach(s => items.push({ kind: s.kind, face: f })); });
+            if (!together)
+                plan.forEach(x => { if (x.addr)
+                    items.push({ kind: 'address', face: labelFaceOf(x.u) }); });
+            const cs = [];
+            for (let i = 0; i < items.length; i += 200) {
+                cs.push(...await renderLabels(items.slice(i, i + 200)));
+                setBusy(`labels ${Math.min(i + 200, items.length)}/${items.length}`);
+                await new Promise(r => setTimeout(r, 0));
+            }
+            downloadBlob(await canvasesPdfBlob(cs, LABEL.wMm, LABEL.hMm), name('labels') + '.pdf');
+            setMade(m => ({ ...(m || {}), labels: items.length }));
+        }
+        catch (e) {
+            notify(e.message, 'bad');
+        }
+        setBusy('');
+    };
+    const cards = async () => {
+        setBusy('cards');
+        try {
+            const need = plan.filter(x => x.doCard && !x.card).map(x => x.u.id);
+            const fresh = new Map(cardsBy);
+            for (let i = 0; i < need.length; i += 500) {
+                setBusy(`cards: issuing ${Math.min(i + 500, need.length)}/${need.length}`);
+                const r = await wpApi('cards/issue', { userIds: need.slice(i, i + 500) });
+                (r.cards || []).forEach(c => fresh.set(c.userId, c));
+            }
+            if (need.length && WP_LISTENERS.resync)
+                WP_LISTENERS.resync();
+            const list = plan.filter(x => x.doCard && fresh.get(x.u.id));
+            // one PDF per 100 cards keeps each file a manageable size for the card printer
+            for (let i = 0; i < list.length; i += 100) {
+                setBusy(`cards ${Math.min(i + 100, list.length)}/${list.length}`);
+                const part = list.slice(i, i + 100), faces = part.map(x => { const c = fresh.get(x.u.id); return cardFaceOf(x.u, c.url || (WP.home + '?mc=' + c.token)); });
+                downloadBlob(await cardsPdfBlob(faces), name('cards') + (list.length > 100 ? `-part${i / 100 + 1}` : '') + '.pdf');
+            }
+            setMade(m => ({ ...(m || {}), cards: list.length, cardIds: list.map(x => fresh.get(x.u.id).id) }));
+        }
+        catch (e) {
+            notify(e.message, 'bad');
+        }
+        setBusy('');
+    };
+    const markPrinted = async () => {
+        setBusy('marking');
+        try {
+            const batch = uid('batch'), at = nowIso();
+            if (made.cardIds && made.cardIds.length)
+                for (let i = 0; i < made.cardIds.length; i += 1000)
+                    await wpApi('cards/printed', { cardIds: made.cardIds.slice(i, i + 1000) });
+            update(d => {
+                plan.forEach(x => {
+                    const u = d.users.find(y => y.id === x.u.id);
+                    if (!u)
+                        return;
+                    const add = [];
+                    if (made.cards && x.doCard)
+                        add.push({ kind: 'card', at, by: viewer.id, batch });
+                    if (made.labels && x.stickers.length)
+                        add.push({ kind: 'stickers', at, by: viewer.id, batch, memberNo: x.memberNo, labels: x.stickers.map(s => STICKER_KINDS[s.kind] + (x.stickers.some(t => t.book !== s.book) ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : '')).join(', '), count: x.stickers.length });
+                    if (made.labels && x.addr)
+                        add.push({ kind: 'address', at, by: viewer.id, batch });
+                    if (add.length)
+                        u.materials = [...(u.materials || []), ...add];
+                });
+            });
+            notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`);
+            setMade(null);
+        }
+        catch (e) {
+            notify(e.message, 'bad');
+        }
+        setBusy('');
+    };
+    const reset = () => setMade(null);
+    return React.createElement(Section, { title: "Batch printing", sub: "Print cards, Record Book stickers and mailing labels for many members at once: everyone not printed yet, or the memberships bought in Trackie between two dates.", actions: React.createElement(Btn, { onClick: () => setOpen(o => !o), "aria-expanded": open }, open ? 'Hide' : 'Open batch printing') }, !open ? null : !WP ? React.createElement(Banner, { tone: "info" }, "Batch printing uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-4" },
+        React.createElement("div", { className: "flex flex-wrap items-end gap-3" },
+            React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['new', 'Not printed yet'], ['range', 'Bought between dates']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setMode(k); reset(); }, className: cx('rounded px-3 py-1.5 text-sm font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
+            mode === 'range' && React.createElement(React.Fragment, null,
+                React.createElement(Field, { label: "From" },
+                    React.createElement("input", { type: "date", className: "field", value: from, onChange: e => { setFrom(e.target.value); reset(); } })),
+                React.createElement(Field, { label: "To" },
+                    React.createElement("input", { type: "date", className: "field", value: to, min: from, onChange: e => { setTo(e.target.value); reset(); } }))),
+            !scopeProv && React.createElement(Field, { label: "Province" },
+                React.createElement("select", { className: "field", value: prov, onChange: e => { setProv(e.target.value); reset(); } },
+                    React.createElement("option", { value: "" }, "All provinces"),
+                    PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name))))),
+        React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" },
+            [['cards', 'Membership cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
+                React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: want[k], onChange: e => { setWant({ ...want, [k]: e.target.checked }); reset(); } }),
+                l)),
+            mode === 'range' && React.createElement("label", { className: "flex items-center gap-1.5" },
+                React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: skipDone, onChange: e => { setSkipDone(e.target.checked); reset(); } }),
+                "Leave out what was already printed",
+                already ? ` (${already} member${already === 1 ? '' : 's'})` : '')),
+        React.createElement("p", { className: "text-xs text-muted" },
+            mode === 'new' ? 'Current members whose card was never printed, or whose stickers weren’t printed for their current membership.' : 'Uses the REGISTRATION DATE of each member’s current Trackie membership.',
+            " Cards are printed once per member; stickers once per membership. Administrators aren\u2019t included."),
+        mode === 'range' && (!from || !to) ? React.createElement("p", { className: "text-sm text-muted" }, "Choose the dates.") : React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Members', plan.length], ['Cards', nCards], ['Stickers', nSt], ['Mailing labels', nAd]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
+                React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, n.toLocaleString()),
+                React.createElement("div", { className: "text-xs text-muted" }, l)))),
+            nNoAd > 0 && React.createElement(Banner, { tone: "warn" },
+                nNoAd,
+                " member",
+                nNoAd === 1 ? ' has' : 's have',
+                " no complete mailing address in Trackie and won\u2019t get a mailing label."),
+            plan.length > 0 && React.createElement("details", { className: "text-sm" },
+                React.createElement("summary", { className: "cursor-pointer font-semibold" },
+                    "See the members (",
+                    plan.length.toLocaleString(),
+                    ")"),
+                React.createElement(Table, { head: ['Member', 'Member #', 'Province', 'Registered', 'Card', 'Stickers', 'Label'] }, plan.slice(0, 200).map(x => React.createElement("tr", { key: x.u.id },
+                    React.createElement(Td, { className: "font-semibold" }, fullName(x.u)),
+                    React.createElement(Td, { className: "tabular-nums" }, x.u.membershipId),
+                    React.createElement(Td, null, x.u.province),
+                    React.createElement(Td, { className: "whitespace-nowrap" }, regDateOf(x.u) ? fmtDate(regDateOf(x.u)) : '—'),
+                    React.createElement(Td, null, x.doCard ? '✓' : x.cardDone ? React.createElement("span", { className: "text-xs text-muted" }, "printed") : ''),
+                    React.createElement(Td, { className: "text-xs" }, x.stickers.length ? x.stickers.map(s => STICKER_KINDS[s.kind]).join(', ') : x.stDone ? React.createElement("span", { className: "text-muted" }, "printed") : ''),
+                    React.createElement(Td, null, x.addr ? '✓' : x.noAddr ? React.createElement("span", { className: "text-xs text-warn" }, "no address") : '')))),
+                plan.length > 200 && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Showing the first 200.")),
+            plan.length > 0 && React.createElement("div", { className: "space-y-2 rounded-md border border-line bg-sunk p-3" },
+                React.createElement("div", { className: "text-sm font-semibold" }, "1. Download the files"),
+                React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    (nSt + nAd) > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: labels }, busy.startsWith('labels') ? `Making labels… ${busy.slice(7)}` : `Labels for the Polono (${(nSt + nAd).toLocaleString()})`),
+                    nCards > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: cards }, busy.startsWith('cards') ? `Making cards… ${busy.slice(busy.indexOf(' ') + 1)}` : `Cards for the Magicard (${nCards.toLocaleString()})`),
+                    (nSt + nAd) > 0 && React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
+                        React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
+                        "Each member\u2019s mailing label right before their stickers")),
+                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order in every file (province, then last name), so cards and labels match up when packing. Large card batches download as several PDFs of 100 cards."),
+                made && React.createElement(React.Fragment, null,
+                    React.createElement("div", { className: "pt-2 text-sm font-semibold" }, "2. When the printing worked, record it"),
+                    React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                        React.createElement(Btn, { variant: "ok", disabled: !!busy, onClick: markPrinted }, busy === 'marking' ? 'Recording…' : `Mark as printed: ${[made.cards ? `${made.cards} cards` : '', made.labels ? `${made.labels} labels` : ''].filter(Boolean).join(', ')}`),
+                        React.createElement("span", { className: "text-xs text-muted" }, "Until you do, these members stay on the \u201Cnot printed yet\u201D list.")))),
+            !plan.length && React.createElement("p", { className: "text-sm text-muted" },
+                "Nothing to print",
+                mode === 'new' ? ': everyone is printed.' : ' for these dates.'))));
+}
 function CardsAdminSection() {
     const { data, viewer, notify } = useApp();
     const [open, setOpen] = useState(false);
