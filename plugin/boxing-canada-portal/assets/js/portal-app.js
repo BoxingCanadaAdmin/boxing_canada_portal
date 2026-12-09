@@ -14036,14 +14036,20 @@ function qrModules(text) {
     return { n, d };
 }
 /* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
-const cardFaceOf = (u, url) => ({ name: fullName(u), type: membershipTypeOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: String(trackieOf(u)['MEMBER #'] || u.membershipId || '').trim(), province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
+/* The member's Trackie person number: the second-last part of their Trackie member #
+   (ON-2026-CH-M-24049-112415 → 24049). Members without a Trackie record show their portal ID. */
+const trackiePersonNo = u => { const p = String(trackieOf(u)['MEMBER #'] || '').trim().split('-'); return p.length >= 6 && /^\d+$/.test(p[p.length - 2]) ? p[p.length - 2] : ''; };
+// Every membership the member holds this season, in the usual order (Senior before Coach, and so on).
+const cardTypesOf = u => { const t = membershipTypesOf(u); return [...t].sort((a, b) => { const ia = MEMBERSHIP_TYPE_ORDER.indexOf(a), ib = MEMBERSHIP_TYPE_ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).join(' + '); };
+const cardFaceOf = (u, url) => ({ name: fullName(u), type: cardTypesOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: trackiePersonNo(u) || u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
 /* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
 function cardSvg(f, logoHref, printer) {
     const { n, d } = qrModules(f.url);
     const qs = 270, qx = 560, qy = 138, sc = qs / (n + 2);
     const fit = (s, max, base) => Math.max(18, Math.min(base, Math.floor(max / (Math.max(1, String(s).length) * 0.56))));
     const clip = (s, k) => (s = String(s || '')).length > k ? s.slice(0, k - 1) + '…' : s;
-    const typeLine = f.type && f.role && f.type.toLowerCase() !== f.role.toLowerCase() ? `${f.type} · ${f.role}` : (f.type || f.role);
+    // The portal role is added only when it says something the memberships don't ("Senior · Boxer", not "Coach · Coach").
+    const typeLine = f.type && f.role && !f.type.toLowerCase().split(' + ').includes(f.role.toLowerCase()) ? `${f.type} · ${f.role}` : (f.type || f.role);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card: ' + f.name)}">
 <defs><clipPath id="cc"><rect width="856" height="540" rx="${printer ? 0 : 30}"/></clipPath></defs>
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/><rect width="856" height="112" fill="#C8102E"/><rect y="112" width="856" height="6" fill="#1B1F27"/>
