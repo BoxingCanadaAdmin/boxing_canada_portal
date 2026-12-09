@@ -14879,23 +14879,48 @@ function MemberCardModal({ userId, onClose }) {
                 React.createElement(Btn, { variant: "primary", disabled: busy || !['approved', 'invited'].includes(u.status), onClick: issue }, "Issue a card"),
                 !['approved', 'invited'].includes(u.status) && React.createElement("p", { className: "text-xs text-muted" }, "Only approved or invited members get cards.")));
 }
+/* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
+function PhoneCardLink({ url }) {
+    const { notify } = useApp();
+    const [qr, setQr] = useState(null);
+    useEffect(() => { let live = true; loadQrLib().then(() => { if (live)
+        setQr(qrModules(url)); }).catch(() => { }); return () => { live = false; }; }, [url]);
+    const copy = async () => { try {
+        await navigator.clipboard.writeText(url);
+        notify('Link copied. Keep it to yourself.');
+    }
+    catch (e) {
+        notify('Couldn’t copy the link.', 'warn');
+    } };
+    return React.createElement("div", { className: "flex flex-wrap items-center gap-4 rounded-lg border border-line bg-sunk p-3" },
+        qr && React.createElement("svg", { viewBox: `-2 -2 ${qr.n + 4} ${qr.n + 4}`, className: "h-28 w-28 shrink-0 rounded bg-white", shapeRendering: "crispEdges", role: "img", "aria-label": "QR code that opens your card on your phone" },
+            React.createElement("path", { d: qr.d, fill: "#000" })),
+        React.createElement("div", { className: "min-w-[12rem] flex-1 text-sm" },
+            React.createElement("div", { className: "font-semibold" }, "Put your card on your phone"),
+            React.createElement("p", { className: "mt-1 text-muted" }, "Scan this with your phone\u2019s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don\u2019t share it."),
+            React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" },
+                React.createElement("a", { className: "inline-flex items-center rounded-md border border-maple bg-maple px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open on this device"),
+                React.createElement(Btn, { size: "sm", variant: "ghost", onClick: copy }, "Copy link"))));
+}
 function MyCardModal({ onClose }) {
     const { data, viewer, notify } = useApp();
     const [card, setCard] = useState(null);
     const [url, setUrl] = useState('');
+    const [phoneUrl, setPhoneUrl] = useState('');
     const [err, setErr] = useState('');
     const [replacing, setReplacing] = useState(false);
     const [showScans, setShowScans] = useState(false);
     const [busy, setBusy] = useState(false);
     const u = getUser(data, viewer.id) || viewer;
     useEffect(() => { if (!WP)
-        return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); }).catch(e => setErr(e.message)); }, []);
+        return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
     const face = url ? cardFaceOf(u, url) : null;
     const replace = async () => { setBusy(true); try {
         await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true });
         const r = await wpApi('cards/mine', {});
         setCard(r.card);
         setUrl(r.url);
+        setPhoneUrl(r.phoneUrl || '');
         setReplacing(false);
         notify('Your old card no longer works. Print or save your new card.');
     }
@@ -14920,6 +14945,7 @@ function MyCardModal({ onClose }) {
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
                 : React.createElement("div", { className: "space-y-4" },
                     React.createElement(MemberCardView, { face: face }),
+                    phoneUrl && React.createElement(PhoneCardLink, { url: phoneUrl }),
                     React.createElement("p", { className: "text-sm text-muted" }, "The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you\u2019re a member."),
                     !replacing ? React.createElement("div", { className: "flex flex-wrap gap-2" },
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setReplacing(true) }, "Lost your card or shared it by mistake?"),

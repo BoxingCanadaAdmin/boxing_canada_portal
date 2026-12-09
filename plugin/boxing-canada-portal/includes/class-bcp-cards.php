@@ -74,6 +74,7 @@ class BCP_Cards {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'scan_page' ), 0 );
+		add_action( 'template_redirect', array( __CLASS__, 'phone_card' ), 0 );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'register_scripts' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'register_scripts' ) );
 		add_action( 'bcp_daily', array( __CLASS__, 'trim_log' ) );
@@ -127,6 +128,27 @@ class BCP_Cards {
 
 	public static function card_url( $token ) {
 		return add_query_arg( 'mc', $token, home_url( '/' ) );
+	}
+
+	/**
+	 * The member's own card on their phone: a private link, different from the QR code on the card,
+	 * so scanning someone's card never opens their phone card. Saved to the home screen it opens
+	 * like an app and keeps working without a connection (see phone_card()).
+	 */
+	public static function phone_key( $token ) {
+		return substr( hash_hmac( 'sha256', 'phone-card|' . strtoupper( $token ), wp_salt( 'auth' ) ), 0, 16 );
+	}
+
+	public static function phone_url( $token ) {
+		return add_query_arg( 'bcpcard', $token . '-' . self::phone_key( $token ), home_url( '/' ) );
+	}
+
+	/** The card from a phone-card link, or null. */
+	public static function card_from_phone_code( $code ) {
+		if ( ! preg_match( '/^([A-Z2-9]{20,40})-([a-f0-9]{16})$/', (string) $code, $m ) || ! hash_equals( self::phone_key( $m[1] ), $m[2] ) ) {
+			return null;
+		}
+		return self::card_for_token( $m[1] );
 	}
 
 	/** Pull a token out of whatever was scanned: a card URL, or the token itself. */
@@ -693,7 +715,7 @@ class BCP_Cards {
 			return self::err( 'bcp_signin', 'Sign in to see your membership card.', 401 );
 		}
 		$card = self::issue( $c['id'], $c['id'] );
-		return array( 'card' => $card, 'url' => self::card_url( $card['token'] ) );
+		return array( 'card' => $card, 'url' => self::card_url( $card['token'] ), 'phoneUrl' => self::phone_url( $card['token'] ) );
 	}
 
 	/** POST cards/issue { userIds: [...] }: cards for members who don't have one yet. */
@@ -832,6 +854,95 @@ class BCP_Cards {
 		$view = is_wp_error( $res ) ? null : ( $scopes ? $res : self::public_answer( $res ) );
 		include BCP_DIR . 'templates/card-scan.php';
 		exit;
+	}
+
+	/* ------------------------------------------------------------------
+	 * The member's card on their phone (?bcpcard=TOKEN-KEY), its web app
+	 * manifest (?bcpcard_manifest=TOKEN-KEY) and its offline worker (?bcpcard_sw=1)
+	 * ------------------------------------------------------------------ */
+
+	public static function phone_card() {
+		if ( isset( $_GET['bcpcard_sw'] ) ) {
+			nocache_headers();
+			header( 'Content-Type: application/javascript; charset=utf-8' );
+			header( 'Service-Worker-Allowed: ' . wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+			echo self::phone_worker(); // phpcs:ignore WordPress.Security.EscapeOutput
+			exit;
+		}
+		$is_manifest = isset( $_GET['bcpcard_manifest'] );
+		if ( ! $is_manifest && ! isset( $_GET['bcpcard'] ) ) {
+			return;
+		}
+		$code = sanitize_text_field( wp_unslash( $is_manifest ? $_GET['bcpcard_manifest'] : $_GET['bcpcard'] ) );
+		$card = self::card_from_phone_code( $code );
+		$site = BCP_Frontend::site_lang();
+		$fr   = isset( $_GET['lang'] ) ? 'fr' === $_GET['lang'] : ( $site ? 'fr' === $site : ( isset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] ) && 0 === stripos( (string) $_SERVER['HTTP_ACCEPT_LANGUAGE'], 'fr' ) ) );
+		if ( $is_manifest ) {
+			if ( ! $card ) {
+				status_header( 404 );
+				exit;
+			}
+			header( 'Content-Type: application/manifest+json; charset=utf-8' );
+			header( 'Cache-Control: no-cache' );
+			echo wp_json_encode( array(
+				'name'             => $fr ? 'Carte de membre Boxe Canada' : 'Boxing Canada membership card',
+				'short_name'       => $fr ? 'Carte BC' : 'BC Card',
+				'start_url'        => add_query_arg( array( 'bcpcard' => $code, 'lang' => $fr ? 'fr' : 'en' ), home_url( '/' ) ),
+				'scope'            => home_url( '/?bcpcard' ),
+				'display'          => 'standalone',
+				'orientation'      => 'portrait',
+				'background_color' => '#F5F6F8',
+				'theme_color'      => '#C8102E',
+				'icons'            => array(
+					array( 'src' => BCP_URL . 'assets/img/card-app-192.png', 'sizes' => '192x192', 'type' => 'image/png' ),
+					array( 'src' => BCP_URL . 'assets/img/card-app-512.png', 'sizes' => '512x512', 'type' => 'image/png' ),
+				),
+			), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+			exit;
+		}
+		nocache_headers();
+		header( 'X-Robots-Tag: noindex, nofollow' );
+		header( 'Referrer-Policy: no-referrer' );
+		$u     = $card ? self::member( $card['userId'] ) : null;
+		$state = ! $card || ! $u ? 'invalid' : ( ! empty( $card['revokedAt'] ) ? 'replaced' : 'ok' );
+		$m     = 'ok' === $state ? self::profile( $u, array( 'identity' ) )['member'] : null;
+		if ( 'invalid' === $state ) {
+			status_header( 404 );
+		}
+		include BCP_DIR . 'templates/card-phone.php';
+		exit;
+	}
+
+	/** Network first so the card is always current; the last copy when there's no connection. */
+	private static function phone_worker() {
+		return <<<'JS'
+const CACHE = 'bc-phone-card-1';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+const cardOf = url => (url.searchParams.get('bcpcard') || '');
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || !url.searchParams.has('bcpcard')) return;
+  const key = url.origin + url.pathname + '?bcpcard=' + cardOf(url) + (url.searchParams.get('lang') === 'fr' ? '&lang=fr' : '');
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await Promise.race([
+        fetch(e.request, { cache: 'no-store' }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000)),
+      ]);
+      if (res.ok) await cache.put(key, res.clone());
+      return res;
+    } catch (err) {
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      // the other language, or any saved card, beats an error page at the door
+      for (const k of await cache.keys()) if (cardOf(new URL(k.url)) === cardOf(url)) return cache.match(k);
+      return new Response('<!doctype html><meta name=viewport content="width=device-width"><p style="font:18px system-ui;padding:24px">No connection, and this card hasn’t been saved on this phone yet. / Pas de connexion, et cette carte n’a pas encore été enregistrée sur ce téléphone.</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
+  })());
+});
+JS;
 	}
 }
 

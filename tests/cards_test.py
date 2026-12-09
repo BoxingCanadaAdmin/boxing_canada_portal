@@ -99,7 +99,7 @@ check(len(admin.docs('s_cards')) == 2, 'the NSO administrator sees every card')
 code, res = coach.call('cards/issue', {'userIds': ['u-b2']})
 check(code == 403, 'a coach cannot issue cards')
 code, res = ptso.call('cards/issue', {'userIds': ['u-b2', 'u-b4', 'u-b1']})
-check(res == {'issued': 1, 'skipped': 1}, 'the PTSO issues for Ontario only, skipping Quebec and members who have one: ' + str(res))
+check({k: res[k] for k in ('issued', 'skipped')} == {'issued': 1, 'skipped': 1} and [c['userId'] for c in res['cards']] == ['u-b2'], 'the PTSO issues for Ontario only, skipping Quebec and members who have one: ' + str(res))
 
 # Browsers can't forge, edit or delete cards.
 c = dict(mine['card'])
