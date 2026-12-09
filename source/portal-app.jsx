@@ -2229,7 +2229,7 @@ function UsersView() {
   const [role, setRole] = useState(''); const [prov, setProv] = useState(''); const [q, setQ] = useState(''); const [stat, setStat] = useState('');
   const [limit, setLimit] = useState(50);
   const [recordId, setRecordId] = useState(null);
-  const [profileId, setProfileId] = useState(null);
+  const [profileId, setProfileId] = useState(null); const [cardId, setCardId] = useState(null);
   const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false);
   const [editUser, setEditUser] = useState(null);
   if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members & Approvals" />;
@@ -2272,7 +2272,7 @@ function UsersView() {
           <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} /><div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td><Badge tone={u.status === 'approved' ? 'ok' : u.status === 'invited' ? 'info' : u.status === 'lapsed' ? 'neutral' : 'bad'}>{u.status === 'approved' ? 'Approved' : u.status === 'invited' ? 'Invited, not yet activated' : u.status === 'lapsed' ? 'Invitation lapsed' : 'Declined'}</Badge></Td>
-          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn>{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
+          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
       </Table>
       {list.length > limit && <div className="mt-2 text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
       </>}
@@ -2281,6 +2281,7 @@ function UsersView() {
     {importing && <TrackieImportModal onClose={() => setImporting(false)} />}
     {heldOpen && <TrackieHeldModal members={scoped} onClose={() => setHeldOpen(false)} />}
     {editUser && <EditUserModal userId={editUser} onClose={() => setEditUser(null)} />}
+    {cardId && <MemberCardModal userId={cardId} onClose={() => setCardId(null)} />}
   </div>;
 }
 
@@ -8776,6 +8777,25 @@ function CardScansList({ userId }) {
   return <Table head={['When', 'Result', 'How', 'By']} isEmpty={!rows.length} empty="This card hasn’t been scanned yet.">
     {rows.map((r, i) => <tr key={i}><Td className="whitespace-nowrap">{new Date(r.at.replace(' ', 'T') + 'Z').toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}</Td><Td>{SCAN_RESULT_LABEL[r.result] || r.result}</Td><Td>{SCAN_VIA_LABEL[r.via] || r.via}</Td><Td>{r.who}</Td></tr>)}
   </Table>;
+}
+/* An administrator opens a member's card from the member directory: see it, save it or print it. */
+function MemberCardModal({ userId, onClose }) {
+  const { data, notify } = useApp();
+  const u = getUser(data, userId);
+  const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
+  const [busy, setBusy] = useState(false);
+  const resync = () => { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); };
+  if (!u) return null;
+  const face = card ? cardFaceOf(u, card.url || (WP.home + '?mc=' + card.token)) : null;
+  const issue = async () => { setBusy(true); try { await wpApi('cards/issue', { userIds: [u.id] }); notify(`Card issued for ${fullName(u)}.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const printed = async layout => { try { await printCards([face], layout); await wpApi('cards/printed', { cardIds: [card.id] }); resync(); } catch (e) { notify(e.message, 'bad'); } };
+  const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
+  return <Modal size="md" title={`${fullName(u)}’s membership card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This member doesn’t have a card yet.'} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printed('sheet8')}>Print on paper</Btn><Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn></>}</>}>
+    {!WP ? <Banner tone="info">Membership cards are issued by the portal server. Try this on the live portal.</Banner>
+      : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Membership cards › Manage cards.</p></>
+      : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited members get cards.</p>}</div>}
+  </Modal>;
 }
 function MyCardModal({ onClose }) {
   const { data, viewer, notify } = useApp();
