@@ -61,6 +61,7 @@ with sync_playwright() as pw:
     p.locator('main').get_by_role('button', name='Review').first.click()
     dd = p.locator('[role="dialog"]').last.inner_text()
     check('different date of birth' in dd and 'Sofia' in dd, 'same name, different date of birth listed for checking')
+    p.wait_for_timeout(400); p.screenshot(path=SHOTS + 'duplicates_table.png')
     check(not errors, 'no page errors: ' + '; '.join(errors[:3]))
     b.close()
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
