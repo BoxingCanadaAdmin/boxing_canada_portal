@@ -3334,6 +3334,7 @@ function UsersView({ part = 'members' }) {
     const [cardId, setCardId] = useState(null);
     const [dupOpen, setDupOpen] = useState(false);
     const [historyId, setHistoryId] = useState(null);
+    const [printId, setPrintId] = useState(null);
     const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
     const [importing, setImporting] = useState(false);
     const [heldOpen, setHeldOpen] = useState(false);
@@ -3444,6 +3445,7 @@ function UsersView({ part = 'members' }) {
                         viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setEditUser(u.id) }, "Edit account"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileId(u.id) }, "Membership record"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setHistoryId(u.id) }, "History"),
+                        React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setPrintId(u.id) }, "Print"),
                         WP && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardId(u.id) }, "Card"),
                         hasRole(u, 'boxer') && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
                 list.length > limit && React.createElement("div", { className: "mt-2 text-center" },
@@ -3457,7 +3459,8 @@ function UsersView({ part = 'members' }) {
         editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }),
         cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }),
         dupOpen && React.createElement(DuplicatesModal, { groups: dupGroups, onClose: () => setDupOpen(false) }),
-        historyId && React.createElement(MembershipHistoryModal, { userId: historyId, onClose: () => setHistoryId(null) }));
+        historyId && React.createElement(MembershipHistoryModal, { userId: historyId, onClose: () => setHistoryId(null) }),
+        printId && React.createElement(PrintMaterialsModal, { userId: printId, onClose: () => setPrintId(null) }));
 }
 /* A member's membership history: every season they appear in (from the season history kept from each Trackie
    import), matched by name and date of birth, by any of their Trackie member #s or person numbers, or by email. */
@@ -14522,6 +14525,311 @@ function CardScansList({ userId }) {
         React.createElement(Td, null, r.who))));
 }
 /* An administrator opens a member's card from the member directory: see it, save it or print it. */
+/* =========================================================
+   Member materials: Record Book stickers and mailing labels on 76 × 25 mm direct-thermal labels
+   (Polono 4x6 printer, black only, 203 dpi, 2 mm safe margin), plus the membership card.
+   Who gets stickers: boxers (Elite, Senior, U19, U17, U15, U13, Initiation, Funbox) and officials. NEED BOXING
+   BOOK “Yes”/“Oui” → all three stickers (club, identity page, member ID); otherwise → the member ID sticker only.
+   A member who is both a boxer and an official gets two sets (one per book). Every print is logged on the
+   member's record (materials) so nothing is printed twice by accident.
+   ========================================================= */
+const LABEL = { wMm: 76, hMm: 25, dpi: 203 };
+LABEL.W = Math.round(LABEL.wMm / 25.4 * LABEL.dpi);
+LABEL.H = Math.round(LABEL.hMm / 25.4 * LABEL.dpi);
+LABEL.M = Math.round(2 / 25.4 * LABEL.dpi);
+const lpt = p => Math.round(p / 72 * LABEL.dpi);
+const STICKER_BOXER_TYPES = ['elite', 'senior', 'youth', 'u19', 'u19 (youth)', 'junior c', 'u17', 'u17 (junior c)', 'junior b', 'u15', 'u15 (junior b)', 'junior a', 'u13', 'u13 (junior a)', 'initiation', 'funbox', 'fun box'];
+const LABEL_SANS = '"Inter", "Helvetica Neue", Helvetica, Arial, sans-serif', LABEL_MONO = '"DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace';
+function stickerSetsFor(u) {
+    const raw = String(trackieOf(u)['MEMBERSHIP TYPE'] || '').split(/\s{2,}/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    const books = [];
+    if (raw.some(x => STICKER_BOXER_TYPES.includes(x)))
+        books.push('boxing');
+    if (raw.includes('official'))
+        books.push('officiating');
+    const full = /^(yes|oui)$/i.test(String(trackieOf(u)['NEED BOXING BOOK'] || '').trim());
+    return books.map(book => ({ book, full }));
+}
+const STICKER_KINDS = { club: 'Club', identity: 'Identity page', member: 'Member ID' };
+const BOOK_LABEL = { boxing: 'Boxing book', officiating: 'Officiating book' };
+function memberAddress(u) {
+    const t = trackieOf(u);
+    const prov = PROV_NAME_TO_CODE[String(t['PROVINCE/TERRITORY/STATE'] || '').toLowerCase()] || String(t['PROVINCE/TERRITORY/STATE'] || '').trim();
+    const pc = String(t['POSTAL CODE'] || '').toUpperCase().replace(/\s+/g, '').replace(/^([A-Z]\d[A-Z])(\d[A-Z]\d)$/, '$1 $2');
+    const country = String(t['COUNTRY'] || '').trim();
+    return { line1: String(t['ADDRESS'] || '').trim(), line2: String(t['ADDRESS 2'] || '').trim(), city: String(t['CITY'] || '').trim(), prov, pc, country };
+}
+const addressOk = a => a.line1 && a.city && a.pc;
+function labelFaceOf(u) {
+    const t = trackieOf(u), a = memberAddress(u);
+    return { name: fullName(u), club: String(t['CLUB NAME'] || u.club || '').trim(), prov: u.province || a.prov || '', dob: u.dob ? dobKey(u.dob) : '', nation: String(t['COUNTRY'] || '').trim(),
+        addr1: [a.line1, a.line2].filter(Boolean).join(', '), addr2: [a.city, a.prov].filter(Boolean).join(' ') + (a.pc ? '  ' + a.pc : ''), memberNo: String(t['MEMBER #'] || u.membershipId || '').trim(), address: a };
+}
+// ---- drawing (canvas, 203 dpi, black only) ----
+function lblCanvas() { const c = document.createElement('canvas'); c.width = LABEL.W; c.height = LABEL.H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.textBaseline = 'alphabetic'; return [c, g]; }
+const lfont = (g, w, px, fam) => { g.font = `${w} ${px}px ${fam || LABEL_SANS}`; };
+function lfit(g, text, w, start, maxw, min, fam) { let px = start; for (; px > min; px--) {
+    lfont(g, w, px, fam);
+    if (g.measureText(text).width <= maxw)
+        break;
+} lfont(g, w, px, fam); return px; }
+function lwrap(g, text, maxw, maxLines) { const words = String(text).split(/\s+/).filter(Boolean); const lines = []; let cur = ''; for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (!cur || g.measureText(t).width <= maxw)
+        cur = t;
+    else {
+        lines.push(cur);
+        cur = w;
+    }
+} if (cur)
+    lines.push(cur); if (lines.some(l => g.measureText(l).width > maxw) || lines.length > maxLines)
+    return null; return lines; }
+function lthreshold(c) { const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data; for (let i = 0; i < d.length; i += 4) {
+    const v = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) < 150 ? 0 : 255;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
+} g.putImageData(im, 0, 0); return c; }
+async function lblLogo() { const src = await cardLogoDataUrl(); if (!src)
+    return null; const img = new Image(); await new Promise(r => { img.onload = r; img.onerror = r; img.src = src; }); return img.width ? img : null; }
+function drawClubSticker(f, logo) {
+    const [c, g] = lblCanvas();
+    const { W, H, M } = LABEL;
+    let x = M;
+    if (logo) {
+        const h = H - 2 * M, w = Math.round(logo.width * h / logo.height);
+        g.drawImage(logo, M, M, w, h);
+        x = M + w + lpt(5);
+    }
+    const maxw = W - x - M;
+    lfont(g, 600, lpt(6.5));
+    g.fillText('CLUB', x, M + lpt(6));
+    const bottomPx = lpt(10), base = H - M - Math.round(bottomPx * 0.24);
+    let y = M + lpt(8);
+    const room = base - bottomPx - lpt(3) - y;
+    let lines = null, px;
+    for (px = lpt(15); px >= lpt(7.5); px--) {
+        lfont(g, 800, px);
+        lines = lwrap(g, f.club || '—', maxw, 3);
+        if (lines && lines.length * Math.round(px * 1.08) <= room)
+            break;
+    }
+    if (!lines) {
+        px = lfit(g, f.club || '—', 800, lpt(7.5), maxw, 10);
+        lines = [f.club || '—'];
+    }
+    lfont(g, 800, px);
+    lines.forEach(l => { y += Math.round(px * 1.0); g.fillText(l, x, y); y += Math.round(px * 0.08); });
+    g.fillRect(x, base - bottomPx - lpt(2), maxw, 2);
+    lfont(g, 700, bottomPx);
+    const pw = g.measureText(f.prov).width;
+    g.fillText(f.prov, W - M - pw, base);
+    lfit(g, f.name, 700, bottomPx, maxw - pw - lpt(4), 12);
+    g.fillText(f.name, x, base);
+    return lthreshold(c);
+}
+function drawIdentitySticker(f) {
+    const [c, g] = lblCanvas();
+    const { W, H, M } = LABEL;
+    const maxw = W - 2 * M;
+    const np = lfit(g, f.name, 800, lpt(11), maxw, 12);
+    g.fillText(f.name, M, M + np * 0.82);
+    let y = M + lpt(12) + lpt(6.5);
+    lfont(g, 600, lpt(6));
+    const lw = t => g.measureText(t).width;
+    let x = M;
+    [['DOB / DDN', f.dob || '—'], ['NATION', f.nation || '—']].forEach(([l, v]) => { lfont(g, 600, lpt(6)); g.fillText(l, x, y); x += lw(l) + lpt(3); lfont(g, 400, lpt(7.5)); g.fillText(v, x, y); x += g.measureText(v).width + lpt(10); });
+    y += lpt(9);
+    lfont(g, 600, lpt(6));
+    g.fillText('ADDRESS', M, y);
+    const ax = M + lw('ADDRESS') + lpt(3), aw = W - M - ax;
+    const room = H - M - (y - lpt(7));
+    let lines = null, px;
+    for (px = lpt(7.5); px >= lpt(5.5); px--) {
+        lfont(g, 400, px);
+        const l1 = lwrap(g, f.addr1 || '—', aw, 3);
+        if (l1 && g.measureText(f.addr2).width <= aw && (l1.length + 1) * Math.round(px * 1.12) <= room) {
+            lines = [...l1, f.addr2];
+            break;
+        }
+    }
+    if (!lines) {
+        lfont(g, 400, lpt(5.5));
+        lines = [f.addr1, f.addr2];
+    }
+    lines.forEach(l => { g.fillText(l, ax, y); y += Math.round(px * 1.12); });
+    return lthreshold(c);
+}
+function drawMemberSticker(f) {
+    const [c, g] = lblCanvas();
+    const { W, H, M } = LABEL;
+    const maxw = W - 2 * M;
+    lfont(g, 600, lpt(6));
+    g.fillText('BOXING CANADA MEMBER / MEMBRE DE BOXE CANADA', M, M + lpt(5));
+    const np = lfit(g, f.name, 800, lpt(14), maxw, 12);
+    g.fillText(f.name, M, M + lpt(8.5) + np * 0.85);
+    const mp = lfit(g, f.memberNo, 700, lpt(13), maxw, 12, LABEL_MONO);
+    g.fillText(f.memberNo, M, H - M - Math.round(mp * 0.22));
+    return lthreshold(c);
+}
+function drawAddressLabel(f) {
+    // Canada Post style: capitals, city, province and postal code on one line, country only when not Canada
+    const [c, g] = lblCanvas();
+    const { W, H, M } = LABEL;
+    const maxw = W - 2 * M;
+    const a = f.address;
+    const lines = [f.name, a.line1, a.line2, [a.city, a.prov].filter(Boolean).join(' ') + (a.pc ? '  ' + a.pc : ''), /^(canada|ca)$/i.test(a.country) || !a.country ? '' : a.country].filter(Boolean).map(s => s.toUpperCase());
+    let px;
+    for (px = lpt(10); px >= lpt(6); px--) {
+        lfont(g, 600, px);
+        if (lines.length * Math.round(px * 1.15) <= H - 2 * M && lines.every(l => g.measureText(l).width <= maxw))
+            break;
+    }
+    const lh = Math.round(px * 1.15);
+    let y = M + Math.round((H - 2 * M - lines.length * lh) / 2) + Math.round(px * 0.85);
+    lines.forEach((l, i) => { lfont(g, i === 0 ? 800 : 600, px); lfit(g, l, i === 0 ? 800 : 600, px, maxw, 10); g.fillText(l, M, y); y += lh; });
+    return lthreshold(c);
+}
+// ---- PDF of label pages (8-bit grey, lossless) ----
+async function canvasesPdfBlob(canvases, wMm, hMm) {
+    const PW = wMm / 25.4 * 72, PH = hMm / 25.4 * 72, enc = new TextEncoder();
+    const parts = [], offsets = [];
+    let len = 0;
+    const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offsets[n] = len; add(`${n} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const pageIds = canvases.map((_, i) => 3 + i * 3);
+    for (let i = 0; i < canvases.length; i++) {
+        const c = canvases[i], W = c.width, H = c.height, px = c.getContext('2d').getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
+        for (let p = 0, q = 0; p < px.length; p += 4)
+            gray[q++] = px[p];
+        const z = await deflateBytes(gray);
+        const pid = pageIds[i], cid = pid + 1, iid = pid + 2;
+        const content = `q ${PW.toFixed(3)} 0 0 ${PH.toFixed(3)} 0 0 cm /Im0 Do Q`;
+        obj(pid, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW.toFixed(3)} ${PH.toFixed(3)}] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`]);
+        obj(cid, [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`]);
+        obj(iid, [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${z.length} >>\nstream\n`, z, '\nendstream']);
+    }
+    obj(1, ['<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>']);
+    obj(2, [`<< /Type /Pages /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] /Count ${canvases.length} >>`]);
+    const total = 3 + canvases.length * 3, xref = len;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let k = 1; k < total; k++)
+        x += String(offsets[k]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+}
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+async function renderLabels(items) {
+    const logo = items.some(i => i.kind === 'club') ? await lblLogo() : null;
+    return items.map(i => i.kind === 'club' ? drawClubSticker(i.face, logo) : i.kind === 'identity' ? drawIdentitySticker(i.face) : i.kind === 'member' ? drawMemberSticker(i.face) : drawAddressLabel(i.face));
+}
+const LABEL_PRINT_STEPS = ['Load the 76 × 25 mm (3 × 1 in) labels in the Polono printer.', 'Open the PDF and choose Print. Pick the Polono printer and set the paper size to 76 × 25 mm (3 × 1 in).', 'Set the scale to Actual size / 100%. Each page is one label.'];
+const logMaterial = (d, userId, entry) => { const u = d.users.find(x => x.id === userId); if (!u)
+    return; u.materials = [...(u.materials || []), { at: nowIso(), ...entry }]; };
+const lastMaterial = (u, test) => [...(u.materials || [])].reverse().find(test);
+function LabelPreview({ items }) {
+    const [urls, setUrls] = useState([]);
+    useEffect(() => { let on = true; renderLabels(items).then(cs => { if (on)
+        setUrls(cs.map(c => c.toDataURL('image/png'))); }); return () => { on = false; }; }, [JSON.stringify(items.map(i => [i.kind, i.face.name, i.face.memberNo, i.face.club, i.face.addr1]))]);
+    return React.createElement("div", { className: "flex flex-wrap gap-2", "data-i18n-skip": "" }, urls.map((u, i) => React.createElement("img", { key: i, src: u, alt: STICKER_KINDS[items[i].kind] || 'Mailing label', className: "w-[228px] rounded border border-line bg-white", style: { imageRendering: 'pixelated' } })));
+}
+function PrintMaterialsModal({ userId, onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const u = getUser(data, userId);
+    const [sel, setSel] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [cardOpen, setCardOpen] = useState(false);
+    if (!u)
+        return null;
+    const f = labelFaceOf(u), sets = stickerSetsFor(u);
+    const defaultSel = () => { const s = {}; sets.forEach((x, i) => { s[i + ':member'] = true; if (x.full) {
+        s[i + ':club'] = true;
+        s[i + ':identity'] = true;
+    } }); return s; };
+    const pick = sel || defaultSel();
+    const stickerItems = [];
+    sets.forEach((x, i) => ['club', 'identity', 'member'].forEach(k => { if (pick[i + ':' + k])
+        stickerItems.push({ kind: k, face: f, book: x.book }); }));
+    const addrOk = addressOk(f.address);
+    const card = (data.cards || []).find(c => c.userId === u.id && !c.revokedAt);
+    const print = async (items, what, entry) => {
+        setBusy(true);
+        try {
+            const cs = await renderLabels(items);
+            downloadBlob(await canvasesPdfBlob(cs, LABEL.wMm, LABEL.hMm), `boxing-canada-${what}-${u.membershipId || 'member'}-${new Date().toISOString().slice(0, 10)}.pdf`);
+            update(d => logMaterial(d, u.id, { by: viewer.id, ...entry }));
+            notify(`${what === 'address-label' ? 'Mailing label' : 'Stickers'} for ${fullName(u)} downloaded and recorded as printed.`);
+        }
+        catch (e) {
+            notify(e.message, 'bad');
+        }
+        setBusy(false);
+    };
+    const lastSt = lastMaterial(u, m => m.kind === 'stickers'), lastAd = lastMaterial(u, m => m.kind === 'address');
+    const book = String(trackieOf(u)['NEED BOXING BOOK'] || '').trim();
+    return React.createElement(Modal, { size: "xl", title: `Print for ${fullName(u)}`, subtitle: `Member # ${u.membershipId || '—'} · ${membershipTypeOf(u)} · ${u.province || ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") },
+        React.createElement("div", { className: "space-y-5" },
+            React.createElement("section", { className: "rounded-md border border-line p-3" },
+                React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
+                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Membership card"),
+                    React.createElement("span", { className: "text-xs text-muted" }, card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet')),
+                React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Every member gets one card. Print a replacement here when a card is lost (or the member can print it on paper from their account)."),
+                React.createElement(Btn, { onClick: () => setCardOpen(true) }, card ? 'Open card to print' : 'Issue and print a card')),
+            React.createElement("section", { className: "rounded-md border border-line p-3" },
+                React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
+                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Record Book stickers"),
+                    React.createElement("span", { className: "text-xs text-muted" }, lastSt ? `Last printed ${fmtDate(lastSt.at.slice(0, 10))}: ${lastSt.labels || ''}` : 'Not printed yet')),
+                !sets.length ? React.createElement("p", { className: "text-sm text-muted" },
+                    fullName(u),
+                    "\u2019s membership (",
+                    membershipTypeOf(u),
+                    ") doesn\u2019t get stickers. Only boxers (Elite, Senior, U19\u2013U13, Initiation, Funbox) and officials do.") : React.createElement(React.Fragment, null,
+                    React.createElement("p", { className: "mb-2 text-sm text-muted" },
+                        "NEED BOXING BOOK in Trackie: ",
+                        React.createElement("b", null, book || 'blank'),
+                        ". ",
+                        sets.length > 1 ? 'Boxer and official: one set for each book. ' : '',
+                        sets[0].full ? 'Entitled to all three stickers.' : 'Entitled to the Member ID sticker only.',
+                        " You can choose any stickers to reprint."),
+                    React.createElement("div", { className: "mb-3 space-y-1" }, sets.map((x, i) => React.createElement("div", { key: i, className: "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
+                        React.createElement("b", { className: "w-36" }, BOOK_LABEL[x.book]),
+                        ['club', 'identity', 'member'].map(k => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
+                            React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: !!pick[i + ':' + k], onChange: e => setSel({ ...pick, [i + ':' + k]: e.target.checked }) }),
+                            STICKER_KINDS[k]))))),
+                    (pick['0:identity'] || pick['1:identity']) && !addrOk && React.createElement(Banner, { tone: "warn", className: "mb-2" }, "The Trackie record has no full address; the identity sticker will show what there is."),
+                    stickerItems.length > 0 && React.createElement(LabelPreview, { items: stickerItems }),
+                    React.createElement("div", { className: "mt-3" },
+                        React.createElement(Btn, { variant: "primary", disabled: busy || !stickerItems.length, onClick: () => print(stickerItems, 'stickers', { kind: 'stickers', labels: stickerItems.map(s => `${STICKER_KINDS[s.kind]}${sets.length > 1 ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : ''}`).join(', '), count: stickerItems.length }) },
+                            "Print ",
+                            stickerItems.length,
+                            " sticker",
+                            stickerItems.length === 1 ? '' : 's',
+                            " (PDF)")))),
+            React.createElement("section", { className: "rounded-md border border-line p-3" },
+                React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
+                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Mailing label"),
+                    React.createElement("span", { className: "text-xs text-muted" }, lastAd ? `Last printed ${fmtDate(lastAd.at.slice(0, 10))}` : '')),
+                addrOk ? React.createElement(React.Fragment, null,
+                    React.createElement("p", { className: "mb-2 text-sm text-muted" }, "The member\u2019s address from Trackie, on the same 76 \u00D7 25 mm label, to mail their card or book."),
+                    React.createElement(LabelPreview, { items: [{ kind: 'address', face: f }] }),
+                    React.createElement("div", { className: "mt-3" },
+                        React.createElement(Btn, { disabled: busy, onClick: () => print([{ kind: 'address', face: f }], 'address-label', { kind: 'address' }) }, "Print mailing label (PDF)")))
+                    : React.createElement("p", { className: "text-sm text-muted" }, "There\u2019s no complete mailing address (street, city and postal code) in this member\u2019s Trackie record.")),
+            React.createElement("details", { className: "text-sm" },
+                React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Printer settings for labels"),
+                React.createElement("ol", { className: "mt-1 list-decimal space-y-0.5 pl-5 text-xs text-muted" }, LABEL_PRINT_STEPS.map((t, i) => React.createElement("li", { key: i }, t)))),
+            (u.materials || []).length > 0 && React.createElement("details", { className: "text-sm" },
+                React.createElement("summary", { className: "cursor-pointer font-semibold" },
+                    "Print history (",
+                    u.materials.length,
+                    ")"),
+                React.createElement("ul", { className: "mt-1 space-y-0.5 text-xs" }, [...u.materials].reverse().map((m, i) => React.createElement("li", { key: i },
+                    fmtStamp(m.at),
+                    ": ",
+                    m.kind === 'address' ? 'Mailing label' : m.kind === 'stickers' ? `Stickers: ${m.labels}` : m.kind,
+                    m.by ? ` · ${(getUser(data, m.by) && fullName(getUser(data, m.by))) || ''}` : ''))))),
+        cardOpen && React.createElement(MemberCardModal, { userId: u.id, onClose: () => setCardOpen(false) }));
+}
 function MemberCardModal({ userId, onClose }) {
     const { data, notify } = useApp();
     const u = getUser(data, userId);
