@@ -282,6 +282,7 @@ function makeSeed() {
     sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
     const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+    out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
     out.cards = []; // membership cards: issued by the server (s_cards), read-only here
     out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
     out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
@@ -522,8 +523,8 @@ function Field({ label, children, hint, className, required }) {
         children,
         hint && React.createElement("span", { className: "mt-1 block text-xs text-muted" }, hint));
 }
-function Section({ title, children, actions, logo, sub, className }) {
-    return React.createElement("section", { className: cx('rounded-lg border border-line bg-surface', className) },
+function Section({ title, children, actions, logo, sub, className, id }) {
+    return React.createElement("section", { id: id, className: cx('rounded-lg border border-line bg-surface', className) },
         React.createElement("div", { className: "flex flex-wrap items-center gap-3 border-b border-line px-4 py-3" },
             logo && React.createElement(BoxingCanadaLogo, { size: "sm" }),
             React.createElement("div", { className: "min-w-0 flex-1" },
@@ -3371,8 +3372,9 @@ function UsersView({ part = 'members' }) {
         viewer.role === 'nsoadmin' && React.createElement(NationalTeamSection, { onOpen: setRecordId }),
         React.createElement(AdministratorsSection, null),
         React.createElement(PublicAccessAdmin, null),
-        React.createElement(CardsAdminSection, null),
+        React.createElement(PrintQueueSection, null),
         React.createElement(BatchPrintSection, null),
+        React.createElement(CardsAdminSection, null),
         React.createElement(AdminClubManagersSection, null),
         React.createElement(Section, { title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie") },
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
@@ -15116,45 +15118,58 @@ function printHtmlDocument(html) {
     setTimeout(() => fr.remove(), 60000);
     return fr;
 }
-function BatchPrintSection() {
-    const { data, update, viewer, notify } = useApp();
-    const [open, setOpen] = useState(false);
-    const [mode, setMode] = useState('new');
-    const [from, setFrom] = useState('');
-    const [to, setTo] = useState('');
-    const [prov, setProv] = useState('');
-    const [want, setWant] = useState({ cards: true, stickers: true, address: true });
-    const [skipDone, setSkipDone] = useState(true);
-    const [together, setTogether] = useState(true);
+/* ---------- Printing member materials: the print queue ----------
+   Every current member whose card or Record Book stickers haven't been printed waits in the queue, grouped by
+   province. A province can be printed whenever it's worth it; nothing should wait more than 7 days (warning) and
+   certainly not 14 (critical). Printing a province goes in packing order: the Batch Shipping Report on Letter
+   paper, then the cards, then the stickers and mailing labels, then "Mark as printed". */
+const PRINT_WARN_DAYS = 7, PRINT_CRIT_DAYS = 14;
+const waitingSince = u => regDateOf(u) || String(u.trackieSyncedAt || '').slice(0, 10) || String(u.createdAt || '').slice(0, 10);
+const localToday = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
+// whole calendar days between the purchase date and today, where the administrator is
+const daysSince = d => { if (!d)
+    return null; const t = Date.parse(d + 'T12:00:00Z'); return isNaN(t) ? null : Math.max(0, Math.round((Date.parse(localToday() + 'T12:00:00Z') - t) / 86400000)); };
+const printTrackFrom = data => ((data.printing || {}).trackFrom) || '';
+const ageTone = days => days == null ? '' : days >= PRINT_CRIT_DAYS ? 'bad' : days >= PRINT_WARN_DAYS ? 'warn' : 'ok';
+const cardsByUser = cards => { const m = new Map(); (cards || []).forEach(c => { if (!c.revokedAt)
+    m.set(c.userId, c); }); return m; };
+/* Who gets what. opts: { prov, from, to (purchase dates; none = the queue), want, skipDone, trackFrom } */
+function buildPrintPlan(users, cardsBy, { prov = '', from = '', to = '', want = { cards: true, stickers: true, address: true }, skipDone = true, trackFrom = '' } = {}) {
+    const range = !!(from || to);
+    return users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && (!prov || u.province === prov) && isCurrentMember(u)
+        && (range ? (regDateOf(u) >= from && regDateOf(u) <= to) : (!trackFrom || !waitingSince(u) || waitingSince(u) >= trackFrom)))
+        .map(u => {
+        const memberNo = String(trackieOf(u)['MEMBER #'] || '').trim(), card = cardsBy.get(u.id);
+        const cardDone = cardPrintedFor(u, card), stDone = stickersPrintedFor(u, memberNo);
+        const doCard = want.cards && !(skipDone && cardDone);
+        const stickers = want.stickers && !(skipDone && stDone) ? stickerSetsFor(u).flatMap(s => (s.full ? ['club', 'identity', 'member'] : ['member']).map(k => ({ kind: k, book: s.book }))) : [];
+        const something = doCard || stickers.length, okAddr = addressOk(memberAddress(u));
+        const since = waitingSince(u);
+        return { u, memberNo, card, doCard, stickers, addr: want.address && something && okAddr, noAddr: want.address && something && !okAddr, cardDone, stDone, since, days: daysSince(since) };
+    }).filter(x => x.doCard || x.stickers.length)
+        .sort((a, b) => (a.u.province || '').localeCompare(b.u.province || '') || a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName));
+}
+const planCounts = plan => ({ members: plan.length, cards: plan.filter(x => x.doCard).length, stickers: plan.reduce((s, x) => s + x.stickers.length, 0), labels: plan.filter(x => x.addr).length, noAddr: plan.filter(x => x.noAddr).length, oldest: plan.reduce((m, x) => x.days != null && x.days > m ? x.days : m, -1) });
+function queueByProvince(plan) {
+    const g = new Map();
+    plan.forEach(x => { const k = x.u.province || ''; if (!g.has(k))
+        g.set(k, []); g.get(k).push(x); });
+    return [...g.entries()].map(([prov, items]) => ({ prov, items, ...planCounts(items) })).sort((a, b) => b.oldest - a.oldest || (PROVINCE_INFO[a.prov] ? PROVINCE_INFO[a.prov].name : 'zz').localeCompare(PROVINCE_INFO[b.prov] ? PROVINCE_INFO[b.prov].name : 'zz'));
+}
+function usePrintQueue(scopeProv) {
+    const { data } = useApp();
+    const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
+    const trackFrom = printTrackFrom(data);
+    return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom]);
+}
+/* Making the files and recording them, shared by the province printing and the purchase-date printing. */
+function useMaterialsPrinter(plan, cardsBy, fileTag) {
+    const { update, viewer, notify } = useApp();
     const [busy, setBusy] = useState('');
-    const [made, setMade] = useState(null);
-    const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
-    const cardsBy = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt)
-        m.set(c.userId, c); }); return m; }, [data.cards]);
-    const plan = useMemo(() => {
-        if (!open)
-            return [];
-        const p = scopeProv || prov;
-        return data.users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && (!p || u.province === p) && isCurrentMember(u)
-            && (mode === 'new' || (from && to && regDateOf(u) >= from && regDateOf(u) <= to)))
-            .map(u => {
-            const memberNo = String(trackieOf(u)['MEMBER #'] || '').trim(), card = cardsBy.get(u.id);
-            const cardDone = cardPrintedFor(u, card), stDone = stickersPrintedFor(u, memberNo);
-            const skip = mode === 'new' || skipDone;
-            const sets = stickerSetsFor(u);
-            const doCard = want.cards && !(skip && cardDone);
-            const stickers = want.stickers && !(skip && stDone) ? sets.flatMap(s => (s.full ? ['club', 'identity', 'member'] : ['member']).map(k => ({ kind: k, book: s.book }))) : [];
-            const something = doCard || stickers.length;
-            const addr = want.address && something && addressOk(memberAddress(u));
-            return { u, memberNo, card, doCard, stickers, addr, noAddr: want.address && something && !addressOk(memberAddress(u)), cardDone, stDone };
-        }).filter(x => x.doCard || x.stickers.length)
-            .sort((a, b) => (a.u.province || '').localeCompare(b.u.province || '') || a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName));
-    }, [open, data.users, cardsBy, mode, from, to, prov, want, skipDone, scopeProv]);
-    const nCards = plan.filter(x => x.doCard).length, nSt = plan.reduce((s, x) => s + x.stickers.length, 0), nAd = plan.filter(x => x.addr).length, nNoAd = plan.filter(x => x.noAddr).length;
-    const already = mode === 'range' && from && to ? data.users.filter(u => regDateOf(u) >= from && regDateOf(u) <= to && (cardPrintedFor(u, cardsBy.get(u.id)) || stickersPrintedFor(u, String(trackieOf(u)['MEMBER #'] || '').trim()))).length : 0;
-    const stamp = new Date().toISOString().slice(0, 10);
-    const name = what => `boxing-canada-${what}-${mode === 'range' ? `${from}-to-${to}` : 'new'}-${stamp}`;
-    const labels = async () => {
+    const [made, setMade] = useState({});
+    const stamp = new Date().toISOString().slice(0, 10), name = what => `boxing-canada-${what}-${fileTag}-${stamp}`;
+    const report = title => { printHtmlDocument(shippingReportHtml(plan, title)); setMade(m => ({ ...m, report: true })); };
+    const labels = async (together) => {
         setBusy('labels');
         try {
             const items = [];
@@ -15170,7 +15185,7 @@ function BatchPrintSection() {
                 await new Promise(r => setTimeout(r, 0));
             }
             downloadBlob(await canvasesPdfBlob(cs, LABEL.wMm, LABEL.hMm), name('labels') + '.pdf');
-            setMade(m => ({ ...(m || {}), labels: items.length }));
+            setMade(m => ({ ...m, labels: items.length }));
         }
         catch (e) {
             notify(e.message, 'bad');
@@ -15183,7 +15198,7 @@ function BatchPrintSection() {
             const need = plan.filter(x => x.doCard && !x.card).map(x => x.u.id);
             const fresh = new Map(cardsBy);
             for (let i = 0; i < need.length; i += 500) {
-                setBusy(`cards: issuing ${Math.min(i + 500, need.length)}/${need.length}`);
+                setBusy(`cards issuing ${Math.min(i + 500, need.length)}/${need.length}`);
                 const r = await wpApi('cards/issue', { userIds: need.slice(i, i + 500) });
                 (r.cards || []).forEach(c => fresh.set(c.userId, c));
             }
@@ -15193,10 +15208,10 @@ function BatchPrintSection() {
             // one PDF per 100 cards keeps each file a manageable size for the card printer
             for (let i = 0; i < list.length; i += 100) {
                 setBusy(`cards ${Math.min(i + 100, list.length)}/${list.length}`);
-                const part = list.slice(i, i + 100), faces = part.map(x => { const c = fresh.get(x.u.id); return cardFaceOf(x.u, c.url || (WP.home + '?mc=' + c.token)); });
+                const faces = list.slice(i, i + 100).map(x => { const c = fresh.get(x.u.id); return cardFaceOf(x.u, c.url || (WP.home + '?mc=' + c.token)); });
                 downloadBlob(await cardsPdfBlob(faces), name('cards') + (list.length > 100 ? `-part${i / 100 + 1}` : '') + '.pdf');
             }
-            setMade(m => ({ ...(m || {}), cards: list.length, cardIds: list.map(x => fresh.get(x.u.id).id) }));
+            setMade(m => ({ ...m, cards: list.length, cardIds: list.map(x => fresh.get(x.u.id).id) }));
         }
         catch (e) {
             notify(e.message, 'bad');
@@ -15227,45 +15242,192 @@ function BatchPrintSection() {
                 });
             });
             notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`);
-            setMade(null);
+            setMade({});
+            return true;
         }
         catch (e) {
             notify(e.message, 'bad');
         }
         setBusy('');
+        return false;
     };
-    const reset = () => setMade(null);
-    return React.createElement(Section, { title: "Batch printing", sub: "Print cards, Record Book stickers and mailing labels for many members at once: everyone not printed yet, or the memberships bought in Trackie between two dates.", actions: React.createElement(Btn, { onClick: () => setOpen(o => !o), "aria-expanded": open }, open ? 'Hide' : 'Open batch printing') }, !open ? null : !WP ? React.createElement(Banner, { tone: "info" }, "Batch printing uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-4" },
+    return { busy, setBusy, made, setMade, report, labels, cards, markPrinted };
+}
+const BusyLabel = (busy, what, idle) => busy.startsWith(what) ? `Making ${what === 'labels' ? 'labels' : 'cards'}… ${busy.replace(/^\S+\s*/, '')}` : idle;
+const WaitAge = ({ days }) => days == null ? React.createElement("span", { className: "text-muted" }, "\u2014") : React.createElement("span", { className: cx('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold tabular-nums', { ok: 'bg-oksoft text-ok', warn: 'bg-warnsoft text-warn', bad: 'bg-maplesoft text-maple' }[ageTone(days)]) },
+    days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`,
+    days >= PRINT_CRIT_DAYS ? ' · overdue' : days >= PRINT_WARN_DAYS ? ' · print soon' : '');
+/* The alert administrators see anywhere in the portal when a province has waited too long. */
+function PrintQueueAlert({ onOpen }) {
+    const { viewer } = useApp();
+    const q = usePrintQueue(viewer.role === 'ptso' ? viewer.province : '');
+    if (!WP || !q.trackFrom)
+        return null;
+    const late = q.groups.filter(g => g.oldest >= PRINT_WARN_DAYS);
+    if (!late.length)
+        return null;
+    const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
+    const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
+    return React.createElement(Banner, { tone: crit.length ? 'bad' : 'warn', className: "mb-4", action: React.createElement(Btn, { size: "sm", variant: crit.length ? 'danger' : 'primary', onClick: onOpen }, "Open the print queue") }, crit.length ? React.createElement(React.Fragment, null,
+        React.createElement("b", null, "Member materials are overdue."),
+        " ",
+        names(crit),
+        ": memberships have waited ",
+        PRINT_CRIT_DAYS,
+        " days or more for their cards or stickers.",
+        late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : '')
+        : React.createElement(React.Fragment, null,
+            React.createElement("b", null, "Time to print member materials."),
+            " ",
+            names(late),
+            ": memberships have waited ",
+            PRINT_WARN_DAYS,
+            " days or more for their cards or stickers."));
+}
+function PrintQueueSection() {
+    const { data, update, viewer } = useApp();
+    const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+    const q = usePrintQueue(scopeProv);
+    const [printing, setPrinting] = useState(null);
+    const [setup, setSetup] = useState(false);
+    const [tf, setTf] = useState('');
+    const isNso = viewer.role === 'nsoadmin';
+    const saveTrackFrom = v => { update(d => { d.printing = { ...(d.printing || {}), trackFrom: v, trackFromSetBy: viewer.id, trackFromSetAt: nowIso() }; }); setSetup(false); };
+    const total = planCounts(q.plan);
+    return React.createElement(Section, { id: "print-queue", title: "Print queue", sub: `Cards, Record Book stickers and mailing labels not printed yet, by province. Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`, actions: isNso && q.trackFrom && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setTf(q.trackFrom); setSetup(true); } },
+            "Tracking since ",
+            fmtDate(q.trackFrom)) },
+        !WP ? React.createElement(Banner, { tone: "info" }, "The print queue uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-3" },
+            (!q.trackFrom || setup) && (isNso ? React.createElement("div", { className: "rounded-md border border-rope bg-ropesoft p-3 text-sm" },
+                React.createElement("div", { className: "font-semibold" }, q.trackFrom ? 'Change the start of tracking' : 'Start tracking from a date'),
+                React.createElement("p", { className: "mt-1" }, "Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don\u2019t fill the queue or trigger alerts. They can still be printed under \u201CPrint by purchase date\u201D or from a member\u2019s Print button."),
+                React.createElement("div", { className: "mt-2 flex flex-wrap items-end gap-2" },
+                    React.createElement(Field, { label: "Track memberships bought on or after" },
+                        React.createElement("input", { type: "date", className: "field", value: tf, onChange: e => setTf(e.target.value) })),
+                    React.createElement(Btn, { variant: "primary", disabled: !tf, onClick: () => saveTrackFrom(tf) }, "Save"),
+                    setup && React.createElement(Btn, { variant: "ghost", onClick: () => setSetup(false) }, "Cancel"))) : React.createElement(Banner, { tone: "info" }, "Boxing Canada hasn\u2019t started the print queue yet.")),
+            q.trackFrom && (!q.groups.length ? React.createElement("p", { className: "text-sm text-muted" },
+                "Nothing waiting: every membership since ",
+                fmtDate(q.trackFrom),
+                " has been printed.") : React.createElement(React.Fragment, null,
+                React.createElement(Table, { head: ['Province', 'Members', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', ''] }, q.groups.map(g => React.createElement("tr", { key: g.prov },
+                    React.createElement(Td, { className: "font-semibold" }, PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'),
+                    React.createElement(Td, { className: "tabular-nums" }, g.members.toLocaleString()),
+                    React.createElement(Td, { className: "tabular-nums" }, g.cards.toLocaleString()),
+                    React.createElement(Td, { className: "tabular-nums" }, g.stickers.toLocaleString()),
+                    React.createElement(Td, { className: "tabular-nums" },
+                        g.labels.toLocaleString(),
+                        g.noAddr ? React.createElement("span", { className: "ml-1 text-xs text-warn" },
+                            "(",
+                            g.noAddr,
+                            " no address)") : null),
+                    React.createElement(Td, null,
+                        React.createElement(WaitAge, { days: g.oldest < 0 ? null : g.oldest })),
+                    React.createElement(Td, { className: "text-right" },
+                        React.createElement(Btn, { size: "sm", variant: ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary', onClick: () => setPrinting(g.prov) }, "Print"))))),
+                q.groups.length > 1 && React.createElement("p", { className: "text-xs text-muted" },
+                    total.members.toLocaleString(),
+                    " members waiting in all: ",
+                    total.cards.toLocaleString(),
+                    " cards, ",
+                    total.stickers.toLocaleString(),
+                    " stickers, ",
+                    total.labels.toLocaleString(),
+                    " mailing labels.")))),
+        printing != null && React.createElement(ProvincePrintModal, { prov: printing, onClose: () => setPrinting(null) }));
+}
+/* Printing one province, in packing order. */
+function ProvincePrintModal({ prov, onClose }) {
+    const { data } = useApp();
+    const q = usePrintQueue(prov);
+    const [plan] = useState(() => q.plan); // fixed when opened: what the report lists is what gets marked
+    const p = useMaterialsPrinter(plan, q.cardsBy, (prov || 'none').toLowerCase());
+    const [together, setTogether] = useState(true);
+    const c = planCounts(plan), name = PROVINCE_INFO[prov] ? PROVINCE_INFO[prov].name : 'No province on record';
+    const step = !p.made.report ? 1 : c.cards && !p.made.cards ? 2 : (c.stickers + c.labels) && !p.made.labels ? 3 : 4;
+    const done = { 1: !!p.made.report, 2: !c.cards || !!p.made.cards, 3: !(c.stickers + c.labels) || !!p.made.labels };
+    const Step = ({ n, title, children, none }) => React.createElement("li", { className: cx('rounded-md border p-3', step === n ? 'border-maple bg-surface shadow-sm' : 'border-line bg-sunk') },
+        React.createElement("div", { className: "flex items-center gap-2 text-sm font-semibold" },
+            React.createElement("span", { className: cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs', done[n] ? 'bg-ok text-white' : step === n ? 'bg-maple text-white' : 'bg-line text-muted') }, done[n] ? '✓' : n),
+            title),
+        React.createElement("div", { className: "mt-2 pl-8 text-sm" }, none || children));
+    const finish = async () => { if (await p.markPrinted())
+        onClose(); };
+    return React.createElement(Modal, { size: "lg", title: `Print materials: ${name}`, subtitle: `${c.members.toLocaleString()} member${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, p.made.cards || p.made.labels ? 'Close without recording' : 'Close'),
+            React.createElement(Btn, { variant: "ok", disabled: !!p.busy || !(p.made.cards || p.made.labels), onClick: finish }, p.busy === 'marking' ? 'Recording…' : 'Mark as printed')) },
+        c.noAddr > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3" },
+            c.noAddr,
+            " member",
+            c.noAddr === 1 ? ' has' : 's have',
+            " no complete mailing address in Trackie and won\u2019t get a mailing label."),
+        React.createElement("ol", { className: "space-y-2" },
+            React.createElement(Step, { n: 1, title: "Batch Shipping Report (Letter paper)" },
+                React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    React.createElement(Btn, { variant: step === 1 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`) }, p.made.report ? 'Print the report again' : 'Print the report'),
+                    React.createElement("span", { className: "text-xs text-muted" }, "Members by category, with a box to tick once each envelope is checked."))),
+            React.createElement(Step, { n: 2, title: "Membership cards (Magicard)", none: !c.cards && React.createElement("span", { className: "text-muted" }, "No cards in this batch.") },
+                React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    React.createElement(Btn, { variant: step === 2 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: p.cards }, BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)),
+                    React.createElement("span", { className: "text-xs text-muted" },
+                        "Print at actual size, one card per page",
+                        c.cards > 100 ? '; files of 100 cards' : '',
+                        "."))),
+            React.createElement(Step, { n: 3, title: "Record Book stickers and mailing labels (Polono)", none: !(c.stickers + c.labels) && React.createElement("span", { className: "text-muted" }, "No stickers or labels in this batch.") },
+                React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    React.createElement(Btn, { variant: step === 3 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.labels(together) }, BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)),
+                    React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
+                        React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
+                        "Each member\u2019s mailing label right before their stickers"))),
+            React.createElement("li", { className: cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk') },
+                React.createElement("div", { className: "font-semibold" }, "4. When everything printed properly, select Mark as printed."),
+                React.createElement("p", { className: "mt-1 text-muted" }, "These members then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again."))),
+        React.createElement("p", { className: "mt-3 text-xs text-muted" }, "The report, the cards and the labels list members in the same order (last name), so they match up when packing."));
+}
+/* Printing by purchase date (Trackie REGISTRATION DATE), for reprints or a catch-up outside the queue. */
+function BatchPrintSection() {
+    const { data, viewer } = useApp();
+    const [open, setOpen] = useState(false);
+    const [from, setFrom] = useState('');
+    const [to, setTo] = useState('');
+    const [prov, setProv] = useState('');
+    const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+    const [skipDone, setSkipDone] = useState(true);
+    const [together, setTogether] = useState(true);
+    const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+    const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
+    const plan = useMemo(() => !open || !from || !to ? [] : buildPrintPlan(data.users, cardsBy, { prov: scopeProv || prov, from, to, want, skipDone }), [open, data.users, cardsBy, from, to, prov, want, skipDone, scopeProv]);
+    const p = useMaterialsPrinter(plan, cardsBy, `${from}-to-${to}`);
+    const c = planCounts(plan);
+    const already = open && from && to ? data.users.filter(u => regDateOf(u) >= from && regDateOf(u) <= to && (!(scopeProv || prov) || u.province === (scopeProv || prov)) && (cardPrintedFor(u, cardsBy.get(u.id)) || stickersPrintedFor(u, String(trackieOf(u)['MEMBER #'] || '').trim()))).length : 0;
+    const reset = () => p.setMade({});
+    return React.createElement(Section, { title: "Print by purchase date", sub: "Print the memberships bought in Trackie between two dates, for example to reprint a week. Day-to-day printing goes through the print queue.", actions: React.createElement(Btn, { onClick: () => setOpen(o => !o), "aria-expanded": open }, open ? 'Hide' : 'Open') }, !open ? null : !WP ? React.createElement(Banner, { tone: "info" }, "Printing uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-4" },
         React.createElement("div", { className: "flex flex-wrap items-end gap-3" },
-            React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['new', 'Not printed yet'], ['range', 'Bought between dates']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setMode(k); reset(); }, className: cx('rounded px-3 py-1.5 text-sm font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
-            mode === 'range' && React.createElement(React.Fragment, null,
-                React.createElement(Field, { label: "From" },
-                    React.createElement("input", { type: "date", className: "field", value: from, onChange: e => { setFrom(e.target.value); reset(); } })),
-                React.createElement(Field, { label: "To" },
-                    React.createElement("input", { type: "date", className: "field", value: to, min: from, onChange: e => { setTo(e.target.value); reset(); } }))),
+            React.createElement(Field, { label: "From" },
+                React.createElement("input", { type: "date", className: "field", value: from, onChange: e => { setFrom(e.target.value); reset(); } })),
+            React.createElement(Field, { label: "To" },
+                React.createElement("input", { type: "date", className: "field", value: to, min: from, onChange: e => { setTo(e.target.value); reset(); } })),
             !scopeProv && React.createElement(Field, { label: "Province" },
                 React.createElement("select", { className: "field", value: prov, onChange: e => { setProv(e.target.value); reset(); } },
                     React.createElement("option", { value: "" }, "All provinces"),
-                    PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name))))),
+                    PROVINCE_CODES.map(k => React.createElement("option", { key: k, value: k }, PROVINCE_INFO[k].name))))),
         React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" },
             [['cards', 'Membership cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: want[k], onChange: e => { setWant({ ...want, [k]: e.target.checked }); reset(); } }),
                 l)),
-            mode === 'range' && React.createElement("label", { className: "flex items-center gap-1.5" },
+            React.createElement("label", { className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: skipDone, onChange: e => { setSkipDone(e.target.checked); reset(); } }),
                 "Leave out what was already printed",
                 already ? ` (${already} member${already === 1 ? '' : 's'})` : '')),
-        React.createElement("p", { className: "text-xs text-muted" },
-            mode === 'new' ? 'Current members whose card was never printed, or whose stickers weren’t printed for their current membership.' : 'Uses the REGISTRATION DATE of each member’s current Trackie membership.',
-            " Cards are printed once per member; stickers once per membership. Administrators aren\u2019t included."),
-        mode === 'range' && (!from || !to) ? React.createElement("p", { className: "text-sm text-muted" }, "Choose the dates.") : React.createElement(React.Fragment, null,
-            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Members', plan.length], ['Cards', nCards], ['Stickers', nSt], ['Mailing labels', nAd]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
+        React.createElement("p", { className: "text-xs text-muted" }, "Uses the REGISTRATION DATE of each member\u2019s current Trackie membership. Cards are printed once per member; stickers once per membership. Administrators aren\u2019t included."),
+        !from || !to ? React.createElement("p", { className: "text-sm text-muted" }, "Choose the dates.") : React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Members', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
                 React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, n.toLocaleString()),
                 React.createElement("div", { className: "text-xs text-muted" }, l)))),
-            nNoAd > 0 && React.createElement(Banner, { tone: "warn" },
-                nNoAd,
+            c.noAddr > 0 && React.createElement(Banner, { tone: "warn" },
+                c.noAddr,
                 " member",
-                nNoAd === 1 ? ' has' : 's have',
+                c.noAddr === 1 ? ' has' : 's have',
                 " no complete mailing address in Trackie and won\u2019t get a mailing label."),
             plan.length > 0 && React.createElement("details", { className: "text-sm" },
                 React.createElement("summary", { className: "cursor-pointer font-semibold" },
@@ -15282,23 +15444,18 @@ function BatchPrintSection() {
                     React.createElement(Td, null, x.addr ? '✓' : x.noAddr ? React.createElement("span", { className: "text-xs text-warn" }, "no address") : '')))),
                 plan.length > 200 && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Showing the first 200.")),
             plan.length > 0 && React.createElement("div", { className: "space-y-2 rounded-md border border-line bg-sunk p-3" },
-                React.createElement("div", { className: "text-sm font-semibold" }, "1. Download the files"),
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    (nSt + nAd) > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: labels }, busy.startsWith('labels') ? `Making labels… ${busy.slice(7)}` : `Labels for the Polono (${(nSt + nAd).toLocaleString()})`),
-                    nCards > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: cards }, busy.startsWith('cards') ? `Making cards… ${busy.slice(busy.indexOf(' ') + 1)}` : `Cards for the Magicard (${nCards.toLocaleString()})`),
-                    React.createElement(Btn, { disabled: !!busy, onClick: () => printHtmlDocument(shippingReportHtml(plan, mode === 'range' ? `Memberships bought ${fmtDate(from)} to ${fmtDate(to)}` : 'Not printed before')) }, `Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`),
-                    (nSt + nAd) > 0 && React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
+                    React.createElement(Btn, { variant: !p.made.report ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.report(`Memberships bought ${fmtDate(from)} to ${fmtDate(to)}`) }, `1. Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`),
+                    c.cards > 0 && React.createElement(Btn, { variant: p.made.report && !p.made.cards ? 'primary' : 'secondary', disabled: !!p.busy, onClick: p.cards }, BusyLabel(p.busy, 'cards', `2. Cards for the Magicard (${c.cards.toLocaleString()})`)),
+                    (c.stickers + c.labels) > 0 && React.createElement(Btn, { variant: p.made.report && (p.made.cards || !c.cards) && !p.made.labels ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.labels(together) }, BusyLabel(p.busy, 'labels', `3. Labels for the Polono (${(c.stickers + c.labels).toLocaleString()})`)),
+                    (c.stickers + c.labels) > 0 && React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
                         "Each member\u2019s mailing label right before their stickers")),
-                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order in every file (province, then last name), so cards and labels match up when packing. The Batch Shipping Report gives each province its own page with a box to tick per member; print it before marking the batch as printed. Large card batches download as several PDFs of 100 cards."),
-                made && React.createElement(React.Fragment, null,
-                    React.createElement("div", { className: "pt-2 text-sm font-semibold" }, "2. When the printing worked, record it"),
-                    React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                        React.createElement(Btn, { variant: "ok", disabled: !!busy, onClick: markPrinted }, busy === 'marking' ? 'Recording…' : `Mark as printed: ${[made.cards ? `${made.cards} cards` : '', made.labels ? `${made.labels} labels` : ''].filter(Boolean).join(', ')}`),
-                        React.createElement("span", { className: "text-xs text-muted" }, "Until you do, these members stay on the \u201Cnot printed yet\u201D list.")))),
-            !plan.length && React.createElement("p", { className: "text-sm text-muted" },
-                "Nothing to print",
-                mode === 'new' ? ': everyone is printed.' : ' for these dates.'))));
+                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards."),
+                (p.made.cards || p.made.labels) && React.createElement("div", { className: "flex flex-wrap items-center gap-2 pt-1" },
+                    React.createElement(Btn, { variant: "ok", disabled: !!p.busy, onClick: p.markPrinted }, p.busy === 'marking' ? 'Recording…' : `4. Mark as printed: ${[p.made.cards ? `${p.made.cards} cards` : '', p.made.labels ? `${p.made.labels} labels` : ''].filter(Boolean).join(', ')}`),
+                    React.createElement("span", { className: "text-xs text-muted" }, "Until you do, these members stay in the print queue."))),
+            !plan.length && React.createElement("p", { className: "text-sm text-muted" }, "Nothing to print for these dates."))));
 }
 function CardsAdminSection() {
     const { data, viewer, notify } = useApp();
@@ -15950,6 +16107,9 @@ function App() {
                             (!WP || WP.testMode) && React.createElement(Badge, { tone: "neutral", className: "ml-auto" },
                                 "Reference date ",
                                 fmtDate(REF_DATE))),
+                        viewer.role === 'nsoadmin' && React.createElement(PrintQueueAlert, { onOpen: () => { const away = tab !== 'USERS'; if (away)
+                                pickTab('USERS'); setTimeout(() => { const el = document.getElementById('print-queue'); if (el)
+                                el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, away ? 400 : 0); } }),
                         main),
                     React.createElement("footer", { className: "border-t border-line bg-surface" },
                         React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted" },
