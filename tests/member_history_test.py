@@ -41,7 +41,10 @@ with sync_playwright() as pw:
     p.get_by_role('button', name='Import from Trackie').click()
     dlg = p.locator('[role="dialog"]').last
     dlg.locator('input[type=file][accept=".csv,text/csv"]').set_input_files(csv); p.wait_for_timeout(800)
-    dlg.get_by_role('button', name=re.compile(r'^Import')).click(); p.wait_for_timeout(2500)
+    dlg.get_by_role('button', name=re.compile(r'^Import')).click()
+    p.wait_for_selector('text=Import complete', timeout=30000)
+    check('2. Saving to the server' in p.locator('[role="dialog"]').last.inner_text(), 'import shows its progress steps')
+    p.locator('[role="dialog"]').last.get_by_role('button', name='Done').click(); p.wait_for_timeout(500)
     seasons = {s['year']: s for s in json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_seasons")));').strip())}
     s26 = seasons.get('2026', {}).get('members', {})
     liam_keys = [k for k in s26 if 'liam' in k]

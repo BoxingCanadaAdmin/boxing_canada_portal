@@ -1206,8 +1206,8 @@ const trackiePersonNo = u => personNoOf(trackieOf(u)['MEMBER #']);
 const isMemberNo = v => /^\d{1,7}$/.test(String(v || ''));
 // A new member's number: their Trackie person number if no one has it yet; otherwise the server assigns one
 // (in the demo, the next number from 900001).
-function newMemberNo(users, trackieNo) {
-  const used = new Set(users.map(u => String(u.membershipId || '')));
+function newMemberNo(users, trackieNo, usedSet) {
+  const used = usedSet || new Set(users.map(u => String(u.membershipId || '')));
   if (trackieNo && !used.has(trackieNo)) return trackieNo;
   if (WP) return '';
   let n = 900001; while (used.has(String(n))) n++; return String(n);
@@ -1216,12 +1216,25 @@ const dobKey = v => String(v || '').slice(0, 10);
 const nameDobKey = (first, last, dob) => dobKey(dob) ? pdName(`${first || ''} ${last || ''}`) + '|' + dobKey(dob) : '';
 // The portal member a Trackie row belongs to: same Trackie member #, then the same person number, then the
 // same email, then the same name and date of birth (only when exactly one member matches).
-function findTrackieMember(users, r) {
+// Lookup tables over all members, built once per import so matching thousands of rows stays fast.
+function memberIndex(users) {
+  const ix = { m: new Map(), no: new Map(), pn: new Map(), em: new Map(), nd: new Map(), used: new Set() };
+  ix.add = u => {
+    const t = trackieOf(u), m = String(t['MEMBER #'] || '').trim(), pn = personNoOf(m), em = (u.email || '').toLowerCase(), nd = nameDobKey(u.firstName, u.lastName, u.dob);
+    if (m && !ix.m.has(m)) ix.m.set(m, u);
+    if (u.membershipId) { if (!ix.no.has(String(u.membershipId))) ix.no.set(String(u.membershipId), u); ix.used.add(String(u.membershipId)); }
+    if (pn && !ix.pn.has(pn)) ix.pn.set(pn, u);
+    if (em && !ix.em.has(em)) ix.em.set(em, u);
+    if (nd) ix.nd.set(nd, [...(ix.nd.get(nd) || []), u]);
+  };
+  users.forEach(ix.add);
+  return ix;
+}
+function findTrackieMember(users, r, ix) {
+  ix = ix || memberIndex(users);
   const m = String(r['MEMBER #'] || '').trim(), pn = personNoOf(m), em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
-  return (m && users.find(u => trackieOf(u)['MEMBER #'] === m))
-    || (pn && (users.find(u => u.membershipId === pn) || users.find(u => trackiePersonNo(u) === pn)))
-    || (em && users.find(u => (u.email || '').toLowerCase() === em))
-    || (() => { const k = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); if (!k) return null; const hits = users.filter(u => nameDobKey(u.firstName, u.lastName, u.dob) === k); return hits.length === 1 ? hits[0] : null; })();
+  const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); const ndHits = nd ? ix.nd.get(nd) || [] : [];
+  return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || (em && ix.em.get(em)) || (ndHits.length === 1 ? ndHits[0] : null);
 }
 /* ---------- Membership seasons ----------
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
@@ -3449,7 +3462,10 @@ function TrackieHeldModal({ members, onClose }) {
   </Modal>;
 }
 function TrackieImportModal({ onClose }) {
-  const { data, update, viewer, notify } = useApp();
+  const { data, update, viewer, notify, saving } = useApp();
+  const [phase, setPhase] = useState('pick'); const [result, setResult] = useState(null); const [saveMax, setSaveMax] = useState(0); const [grace, setGrace] = useState(false);
+  useEffect(() => { if (phase === 'saving') setSaveMax(m => Math.max(m, saving)); }, [saving, phase]);
+  useEffect(() => { if (phase !== 'saving') return; const t = setTimeout(() => setGrace(true), 2500); return () => clearTimeout(t); }, [phase]);
   const [rows, setRows] = useState(null);
   const [fileName, setFileName] = useState('');
   const [createNew, setCreateNew] = useState(true);
@@ -3467,12 +3483,13 @@ function TrackieImportModal({ onClose }) {
   const provOf = r => { const p = (r['PTSO'] || '').toUpperCase(); if (PROVINCE_INFO[p]) return p; return PROV_NAME_TO_CODE[(r['PROVINCE/TERRITORY/STATE'] || '').toLowerCase()] || ''; };
   const scoped = rows ? rows.filter(r => viewer.role === 'nsoadmin' || provOf(r) === viewer.province) : [];
   const skipped = rows ? rows.length - scoped.length : 0;
-  const findUser = r => findTrackieMember(data.users, r);
-  const matched = scoped.filter(findUser), fresh = scoped.filter(r => !findUser(r));
+  const [matched, fresh] = useMemo(() => { const ix = memberIndex(data.users); const m = [], f = []; scoped.forEach(r => (findTrackieMember(data.users, r, ix) ? m : f).push(r)); return [m, f]; }, [rows, data.users]);
   // Every role the Trackie memberships give (Senior + Coach → boxer and coach); the main role is coach, then official, then boxer.
   const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
   const roleFrom = t => rolesFrom(t)[0];
-  const run = () => {
+  const run = async () => {
+    setPhase('working'); await new Promise(r => setTimeout(r, 60)); // let “Importing…” show before the work starts
+    const t0 = performance.now();
     let created = 0, heldCount = 0, pastOnly = 0, updated = 0;
     const latestSeason = data.users.reduce((m, x) => { const y = seasonOfRow(trackieOf(x)); return y > m ? y : m; }, '');
     update(d => {
@@ -3492,8 +3509,9 @@ function TrackieImportModal({ onClose }) {
           doc.members[k] = ([type, provOf(r) || '', String(r['GENDER'] || '').toUpperCase().startsWith('F') ? 'F' : String(r['GENDER'] || '').toUpperCase().startsWith('N') ? 'X' : 'M', ids]);
           doc.updatedAt = nowIso(); });
       }
+      const ix = memberIndex(d.users);
       scoped.forEach(r => {
-        const u = findTrackieMember(d.users, r);
+        const u = findTrackieMember(d.users, r, ix);
         // A row for an older season than the member's record (an old export) is kept for history only.
         if (u && seasonOfRow(r) && seasonOfRow(trackieOf(u)) && seasonOfRow(r) < seasonOfRow(trackieOf(u))) { pastOnly++; return; }
         if (!u && r['NSO EXPIRY'] && String(r['NSO EXPIRY']).slice(0, 10) < REF_DATE) { pastOnly++; return; } // a lapsed membership: no new account
@@ -3522,15 +3540,27 @@ function TrackieImportModal({ onClose }) {
         if (!createNew) return;
         const roles = rolesFrom(r['MEMBERSHIP TYPE']), role = roles[0];
         const prov = provOf(r) || viewer.province || 'ON';
-        d.users.push({ id: uid('u'), firstName: r['FIRST NAME'] || (r['FULL NAME'] || '').split(' ')[0] || 'Member', lastName: r['LAST NAME'] || '', role, gender: r['GENDER'] === 'F' ? 'F' : 'M', dob: (r['DATE OF BIRTH'] || '2000-01-01').slice(0, 10), province: prov, email: r['INDIVIDUAL EMAIL'] || '', membershipId: newMemberNo(d.users, personNoOf(r['MEMBER #'])), password: testMode ? 'Password123!' : '', status: testMode ? 'approved' : 'invited', selectedCoachIds: [], club: r['CLUB NAME'] || '', nccp: r['NCCP #'] || '', trackie: r, trackieSyncedAt: nowIso(), certs: {}, evaluatorPrograms: [] });
-        const nu = d.users[d.users.length - 1]; if (roles.length > 1) nu.roles = roles;
+        d.users.push({ id: uid('u'), firstName: r['FIRST NAME'] || (r['FULL NAME'] || '').split(' ')[0] || 'Member', lastName: r['LAST NAME'] || '', role, gender: r['GENDER'] === 'F' ? 'F' : 'M', dob: (r['DATE OF BIRTH'] || '2000-01-01').slice(0, 10), province: prov, email: r['INDIVIDUAL EMAIL'] || '', membershipId: newMemberNo(d.users, personNoOf(r['MEMBER #']), ix.used), password: testMode ? 'Password123!' : '', status: testMode ? 'approved' : 'invited', selectedCoachIds: [], club: r['CLUB NAME'] || '', nccp: r['NCCP #'] || '', trackie: r, trackieSyncedAt: nowIso(), certs: {}, evaluatorPrograms: [] });
+        const nu = d.users[d.users.length - 1]; if (roles.length > 1) nu.roles = roles; ix.add(nu);
         if (nu.email && !testMode) queueActivation(d, nu); markInterestJoined(d, nu.email);
         created++;
       });
     });
     notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
-    onClose();
+    setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, secs: (performance.now() - t0) / 1000 });
+    setPhase('saving');
   };
+  if (phase !== 'pick') {
+    const left = WP ? saving : 0, pct = saveMax ? Math.round((1 - left / saveMax) * 100) : 0, done = phase === 'saving' && !left && (!WP || saveMax > 0 || grace);
+    return <Modal size="md" title={phase === 'working' ? 'Importing from Trackie…' : done ? 'Import complete' : 'Saving the import…'} subtitle={fileName} onClose={phase === 'working' ? () => {} : onClose}
+      footer={<Btn variant="primary" disabled={phase === 'working'} onClick={onClose}>{done ? 'Done' : phase === 'working' ? 'Working…' : 'Close (saving continues)'}</Btn>}>
+      <ol className="space-y-3 text-sm">
+        <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⏳' : '✅'}</span><div><b>1. Matching {scoped.length.toLocaleString()} rows to members</b>{phase === 'working' ? <div className="text-muted">This takes a few seconds for a large file; the page may pause briefly.</div> : result && <div className="text-muted">Done in {result.secs.toFixed(1)} s: {result.updated.toLocaleString()} member{result.updated === 1 ? '' : 's'} updated{createNew ? `, ${result.created.toLocaleString()} added` : ''}{result.pastOnly ? `, ${result.pastOnly.toLocaleString()} row${result.pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only` : ''}.{result.heldCount ? ` ${result.heldCount} field${result.heldCount === 1 ? '' : 's'} changed in the portal kept for review.` : ''}</div>}</div></li>
+        <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⬜' : done ? '✅' : '⏳'}</span><div className="flex-1"><b>2. Saving to the server</b>
+          {phase === 'saving' && (done ? <div className="text-muted">All changes saved.</div> : <><div className="mt-1 h-2 overflow-hidden rounded-full bg-sunk" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-rope transition-all" style={{ width: pct + '%' }} /></div><div className="mt-1 text-muted tabular-nums">{left.toLocaleString()} change{left === 1 ? '' : 's'} left to save{saveMax ? ` of ${saveMax.toLocaleString()}` : ''}. Keep this page open until it finishes.</div></>)}</div></li>
+      </ol>
+    </Modal>;
+  }
   return <Modal size="lg" title="Import Members from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!scoped.length} onClick={run}>Import {scoped.length ? (createNew ? scoped.length : matched.length) : ''} member{scoped.length === 1 ? '' : 's'}</Btn></>}>
     <div className="space-y-3">
@@ -9312,7 +9342,7 @@ function App() {
   if (!viewer || !role) return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={{ data, update, viewer: PUBLIC_VIEWER, notify, go: () => {}, nav: {}, clearNav: () => {}, openActivation, openGuardian }}>{NoteStack}{(shared.phase === 'connecting' || shared.phase === 'seeding') && <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30" role="status"><div className="rounded-lg border border-line bg-surface px-5 py-4 text-sm font-semibold shadow-xl">{shared.phase === 'seeding' ? 'Setting up the shared test data…' : 'Connecting to the shared test data…'}</div></div>}<SharedStatusBar shared={shared} /><PublicPortal data={data} onSignIn={id => { setActivationCode(''); setPublicTab('signin'); switchUser(id); }} onRegister={register} tab={publicTab} setTab={setPublicTab} activationCode={activationCode} guardianCode={guardianCode} /></AppCtx.Provider></LogoCtx.Provider></LangCtx.Provider>;
 
   const restoreData = obj => { const d = migrateData(structuredClone(obj)); if (!d) return false; if (!LS.set(DATA_KEY, JSON.stringify(d)) && shared.phase !== 'live') return false; commit(d); if (!getUser(d, userId)) signOut(); return true; };
-  const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
+  const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData, saving: shared.saving || 0 };
   const approvedUsers = data.users.filter(u => u.status === 'approved');
   const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
   const tabCount = t => t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
