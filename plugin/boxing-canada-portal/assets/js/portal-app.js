@@ -3648,8 +3648,73 @@ const DEMO_CARDS = [
     { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and member approvals.' },
     { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all members.' }
 ];
+/* Signing in with a membership card: scan it (camera, or a USB scanner typing into the box), then prove it's you
+   with your password or a code emailed to you. A card alone never signs anyone in. */
+function CardSignIn({ initialCode, onCancel }) {
+    const [code, setCode] = useState(initialCode || '');
+    const [who, setWho] = useState(null);
+    const [pw, setPw] = useState('');
+    const [sent, setSent] = useState('');
+    const [ecode, setEcode] = useState('');
+    const [err, setErr] = useState('');
+    const [busy, setBusy] = useState(false);
+    const call = (step, extra) => wpApi('cards/signin', { code, step, ...extra });
+    const lookup = c => { const v = (c || code).trim(); if (!v)
+        return; setCode(v); setBusy(true); setErr(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+    useEffect(() => { if (initialCode)
+        lookup(initialCode); }, []); // eslint-disable-line
+    const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
+    const email = () => { setBusy(true); setErr(''); call('email').then(r => { setSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+    const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => { try {
+        history.replaceState(null, '', window.location.pathname);
+    }
+    catch (e) { } window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
+    return React.createElement("div", { className: "space-y-3", "aria-live": "polite" },
+        err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
+        !who ? React.createElement(React.Fragment, null,
+            React.createElement("p", { className: "text-sm text-muted" }, "Scan the QR code on your membership card. You\u2019ll then confirm it\u2019s you with your password or a code sent to your email."),
+            React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: scan }, busy ? 'Checking the card…' : 'Scan my card with the camera'),
+            React.createElement(Field, { label: "Or scan with a USB scanner, or paste the card link" },
+                React.createElement("input", { className: "field", value: code, onChange: e => setCode(e.target.value), onKeyDown: e => e.key === 'Enter' && lookup(), placeholder: "https://\u2026?mc=\u2026", "aria-label": "Card code" })),
+            code.trim() && React.createElement(Btn, { className: "w-full", disabled: busy, onClick: () => lookup() }, "Continue")) : React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "rounded-md border border-ok bg-oksoft px-3 py-2 text-sm" },
+                React.createElement("span", { className: "text-muted" }, "Card of"),
+                " ",
+                React.createElement("b", { "data-i18n-skip": "" },
+                    who.firstName,
+                    " ",
+                    who.lastInitial,
+                    ".")),
+            !sent ? React.createElement(React.Fragment, null,
+                React.createElement(Field, { label: "Password" },
+                    React.createElement("input", { type: "password", className: "field", autoFocus: true, autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && pw && finish({ password: pw }) })),
+                React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy || !pw, onClick: () => finish({ password: pw }) }, "Sign in"),
+                who.canEmail && React.createElement("button", { type: "button", className: "w-full text-center text-sm font-semibold text-rope underline", disabled: busy, onClick: email },
+                    "No password? Email me a sign-in code (",
+                    who.email,
+                    ")")) : React.createElement(React.Fragment, null,
+                React.createElement("p", { className: "text-sm" },
+                    "We sent a 6-digit code to ",
+                    React.createElement("b", null, sent),
+                    ". It works for 10 minutes."),
+                React.createElement(Field, { label: "Sign-in code" },
+                    React.createElement("input", { className: "field tracking-[0.3em]", autoFocus: true, inputMode: "numeric", autoComplete: "one-time-code", maxLength: 6, value: ecode, onChange: e => setEcode(e.target.value.replace(/\D/g, '')), onKeyDown: e => e.key === 'Enter' && ecode.length === 6 && finish({ emailCode: ecode }) })),
+                React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy || ecode.length !== 6, onClick: () => finish({ emailCode: ecode }) }, "Sign in"),
+                React.createElement("div", { className: "flex justify-between text-xs" },
+                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: email, disabled: busy }, "Send a new code"),
+                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => { setSent(''); setEcode(''); } }, "Use my password instead"))),
+            React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted underline", onClick: () => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); } }, "Not your card? Scan another")),
+        React.createElement(Btn, { variant: "ghost", className: "w-full", onClick: onCancel }, "Sign in with email and password instead"));
+}
 function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     const [tab, setTab] = useState('signin');
+    const cardParam = (() => { try {
+        return new URLSearchParams(window.location.search).get('cardsignin') || '';
+    }
+    catch (e) {
+        return '';
+    } })();
+    const [byCard, setByCard] = useState(!!(WP && cardParam));
     const [ident, setIdent] = useState('');
     const [pw, setPw] = useState('');
     const [err, setErr] = useState('');
@@ -3737,12 +3802,20 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                 React.createElement("div", { className: "space-y-3 p-4" },
                     err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
                     info && !err && React.createElement(Banner, { tone: "info", onClose: () => setInfo('') }, info),
-                    tab === 'signin' ? React.createElement(React.Fragment, null,
+                    tab === 'signin' && byCard ? React.createElement(CardSignIn, { initialCode: cardParam, onCancel: () => setByCard(false) }) : tab === 'signin' ? React.createElement(React.Fragment, null,
                         React.createElement(Field, { label: "Email address or Boxing Canada Membership ID" },
                             React.createElement("input", { className: "field", autoComplete: "username", placeholder: "BC-2025-8821", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Field, { label: "Password" },
                             React.createElement("input", { type: "password", className: "field", autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Btn, { variant: "primary", className: "w-full", onClick: () => signIn(ident, pw) }, "Sign in"),
+                        WP && React.createElement(React.Fragment, null,
+                            React.createElement("div", { className: "flex items-center gap-2 text-xs text-muted" },
+                                React.createElement("span", { className: "h-px flex-1 bg-line" }),
+                                "or",
+                                React.createElement("span", { className: "h-px flex-1 bg-line" })),
+                            React.createElement(Btn, { className: "w-full", onClick: () => { setErr(''); setInfo(''); setByCard(true); } },
+                                React.createElement("span", { "aria-hidden": "true" }, "\u25A3"),
+                                " Sign in with my membership card")),
                         WP ? React.createElement("p", { className: "flex flex-wrap justify-between gap-2 text-xs text-muted" },
                             WP.testMode ? React.createElement("span", null, "Demo password for every account: Password123!") : React.createElement("span", null),
                             React.createElement("a", { className: "font-semibold text-rope underline", href: WP.lostPassword }, "Forgot your password?")) : React.createElement("p", { className: "text-xs text-muted" }, "Demo password for every account: Password123!")) : React.createElement(React.Fragment, null,
@@ -14914,8 +14987,8 @@ async function cardPng(face) {
     return new Promise(res => c.toBlob(res, 'image/png'));
 }
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const SCAN_RESULT_LABEL = { current: 'Current', expired: 'Expired', pending: 'Pending', inactive: 'Inactive', revoked: 'Cancelled card', unknown: 'Unknown card', bad_code: 'Not a card' };
-const SCAN_VIA_LABEL = { page: 'Phone camera', portal: 'Portal scanner', app: 'Connected app', plugin: 'Website plugin' };
+const SCAN_RESULT_LABEL = { signin: 'Signed in', current: 'Current', expired: 'Expired', pending: 'Pending', inactive: 'Inactive', revoked: 'Cancelled card', unknown: 'Unknown card', bad_code: 'Not a card' };
+const SCAN_VIA_LABEL = { signin: 'Card sign-in', page: 'Phone camera', portal: 'Portal scanner', app: 'Connected app', plugin: 'Website plugin' };
 function CardScansList({ userId }) {
     const [rows, setRows] = useState(null);
     const [err, setErr] = useState('');
