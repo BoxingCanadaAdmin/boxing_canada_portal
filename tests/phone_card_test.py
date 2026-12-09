@@ -1,0 +1,60 @@
+"""My card › Put your card on your phone: a private link that saves to the home screen and opens offline."""
+import json, os, re, subprocess, sys
+from playwright.sync_api import sync_playwright
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
+SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
+def wp(code): return subprocess.run(['php', WPCLI, code], capture_output=True, text=True, check=True).stdout
+fails = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok: fails.append(msg)
+wp('BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins(); global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_%login%\'");')
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    ctx = b.new_context(viewport={'width': 1360, 'height': 900})
+    r = ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'liam.tremblay@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'}); assert r.ok, r.text()
+    p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
+    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(800)
+    p.get_by_role('button', name='My card').click(); p.wait_for_timeout(1500)
+    dlg = p.get_by_role('dialog')
+    check('Put your card on your phone' in dlg.inner_text(), 'My card offers the phone card')
+    check(dlg.get_by_role('img', name=re.compile('opens your card on your phone')).count() == 1, 'with a QR code to scan with the phone')
+    link = dlg.get_by_role('link', name='Open on this device').get_attribute('href')
+    card_url = wp('echo BCP_Cards::card_url(BCP_Cards::active_card_of("u-b1")["token"]);').strip()
+    check('bcpcard=' in link and link.split('bcpcard=')[1].split('-')[0] not in card_url.split('mc=')[0] and link != card_url, 'the phone link differs from the QR code on the card')
+    p.screenshot(path=SHOTS + 'phone_card_mycard.png')
+    # ---- on an iPhone, signed out ----
+    iphone = b.new_context(**pw.devices['iPhone 13'])
+    q = iphone.new_page(); q.goto(link); q.wait_for_timeout(800)
+    t = q.inner_text('body')
+    check('Liam Tremblay' in t and 'Current member' in t or 'Liam Tremblay' in t, 'the card shows the member without signing in: ' + t[:80].replace('\n', ' | '))
+    check(q.locator('#qr svg').count() == 1, 'the card shows the QR code')
+    qr_text = q.locator('#qr').get_attribute('data-text')
+    check(qr_text == card_url, 'the QR code is the card’s own code, so scanning works as usual')
+    check(q.locator('#i-ios').is_visible() and 'Add to Home Screen' in q.locator('#i-ios').inner_text(), 'iPhone: Add to Home Screen steps')
+    q.screenshot(path=SHOTS + 'phone_card_iphone.png', full_page=True)
+    man = q.locator('link[rel=manifest]').get_attribute('href')
+    m = iphone.request.get(man if man.startswith('http') else BASE + man).json()
+    check(m['display'] == 'standalone' and 'bcpcard=' in m['start_url'] and len(m['icons']) == 2, 'web app manifest: opens full screen at the card')
+    fr = iphone.new_page(); fr.goto(link + '&lang=fr'); check('Membre en règle' in fr.inner_text('body') or 'Ma carte' in fr.title(), 'in French')
+    bad = iphone.request.get(link[:-3] + 'abc'); check(bad.status == 404, 'a changed link doesn’t open anything')
+    scan = iphone.new_page(); scan.goto(card_url); check('Liam' not in scan.inner_text('body') or 'Membership card check' in scan.title(), 'scanning the card QR still opens the public check page')
+    # ---- Android: offline ----
+    andr = b.new_context(**pw.devices['Pixel 7'])
+    a = andr.new_page(); a.goto(link); a.wait_for_function('navigator.serviceWorker && navigator.serviceWorker.ready.then(() => true)', timeout=10000)
+    a.reload(); a.wait_for_timeout(800)
+    check(a.evaluate('!!navigator.serviceWorker.controller'), 'the offline helper is installed')
+    check(a.locator('#i-android').is_visible(), 'Android: add-to-home-screen help')
+    andr.set_offline(True); a.reload(); a.wait_for_timeout(800)
+    t = a.inner_text('body')
+    check('Liam Tremblay' in t and a.locator('#qr svg').count() == 1, 'opens with no connection')
+    check('saved copy on this phone' in t, 'and says it is the saved copy')
+    andr.set_offline(False)
+    # ---- replacing the card turns the old phone link off ----
+    p.get_by_role('button', name=re.compile('Lost your card')).click(); p.get_by_role('button', name='Replace my card').click(); p.wait_for_timeout(1500)
+    new_link = p.get_by_role('dialog').get_by_role('link', name='Open on this device').get_attribute('href')
+    check(new_link != link, 'a replaced card gets a new phone link')
+    a.reload(); a.wait_for_timeout(600); check('This card was replaced' in a.inner_text('body'), 'the old phone card says it was replaced')
+    check(not errs, 'no page errors ' + '; '.join(errs[:2]))
+    b.close()
+print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)

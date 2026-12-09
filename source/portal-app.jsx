@@ -9148,14 +9148,29 @@ function MemberCardModal({ userId, onClose }) {
       : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited members get cards.</p>}</div>}
   </Modal>;
 }
+/* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
+function PhoneCardLink({ url }) {
+  const { notify } = useApp();
+  const [qr, setQr] = useState(null);
+  useEffect(() => { let live = true; loadQrLib().then(() => { if (live) setQr(qrModules(url)); }).catch(() => {}); return () => { live = false; }; }, [url]);
+  const copy = async () => { try { await navigator.clipboard.writeText(url); notify('Link copied. Keep it to yourself.'); } catch (e) { notify('Couldn’t copy the link.', 'warn'); } };
+  return <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-sunk p-3">
+    {qr && <svg viewBox={`-2 -2 ${qr.n + 4} ${qr.n + 4}`} className="h-28 w-28 shrink-0 rounded bg-white" shapeRendering="crispEdges" role="img" aria-label="QR code that opens your card on your phone"><path d={qr.d} fill="#000" /></svg>}
+    <div className="min-w-[12rem] flex-1 text-sm">
+      <div className="font-semibold">Put your card on your phone</div>
+      <p className="mt-1 text-muted">Scan this with your phone’s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don’t share it.</p>
+      <div className="mt-2 flex flex-wrap gap-2"><a className="inline-flex items-center rounded-md border border-maple bg-maple px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110" href={url} target="_blank" rel="noopener noreferrer">Open on this device</a><Btn size="sm" variant="ghost" onClick={copy}>Copy link</Btn></div>
+    </div>
+  </div>;
+}
 function MyCardModal({ onClose }) {
   const { data, viewer, notify } = useApp();
-  const [card, setCard] = useState(null); const [url, setUrl] = useState(''); const [err, setErr] = useState('');
+  const [card, setCard] = useState(null); const [url, setUrl] = useState(''); const [phoneUrl, setPhoneUrl] = useState(''); const [err, setErr] = useState('');
   const [replacing, setReplacing] = useState(false); const [showScans, setShowScans] = useState(false); const [busy, setBusy] = useState(false);
   const u = getUser(data, viewer.id) || viewer;
-  useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); }).catch(e => setErr(e.message)); }, []);
+  useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
   const face = url ? cardFaceOf(u, url) : null;
-  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title="My membership card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
     footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
@@ -9164,6 +9179,7 @@ function MyCardModal({ onClose }) {
       : !face ? <p className="text-sm text-muted">Getting your card…</p>
       : <div className="space-y-4">
         <MemberCardView face={face} />
+        {phoneUrl && <PhoneCardLink url={phoneUrl} />}
         <p className="text-sm text-muted">The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.</p>
         {!replacing ? <div className="flex flex-wrap gap-2"><Btn size="sm" variant="ghost" onClick={() => setReplacing(true)}>Lost your card or shared it by mistake?</Btn><Btn size="sm" variant="ghost" onClick={() => setShowScans(s => !s)}>{showScans ? 'Hide' : 'Who has checked my card'}</Btn></div>
           : <Banner tone="warn" action={<><Btn size="sm" onClick={() => setReplacing(false)}>Keep this card</Btn><Btn size="sm" variant="danger" disabled={busy} onClick={replace}>Replace my card</Btn></>}>Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.</Banner>}
