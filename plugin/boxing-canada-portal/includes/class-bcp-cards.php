@@ -705,6 +705,7 @@ class BCP_Cards {
 		$ids = array_slice( (array) $req->get_param( 'userIds' ), 0, 12000 );
 		$n   = 0;
 		$skipped = 0;
+		$cards   = array();
 		foreach ( $ids as $id ) {
 			$id = (string) $id;
 			if ( ! self::admin_scope_ok( $id ) || ! self::member( $id ) ) {
@@ -712,11 +713,12 @@ class BCP_Cards {
 				continue;
 			}
 			if ( ! self::active_card_of( $id ) ) {
-				self::issue( $id, $c['id'] );
+				$card    = self::issue( $id, $c['id'] );
+				$cards[] = array( 'id' => $card['id'], 'userId' => $id, 'token' => $card['token'], 'url' => self::card_url( $card['token'] ) );
 				$n++;
 			}
 		}
-		return array( 'issued' => $n, 'skipped' => $skipped );
+		return array( 'issued' => $n, 'skipped' => $skipped, 'cards' => $cards );
 	}
 
 	/** POST cards/revoke { cardId, reason, reissue }: cancel a card (lost, stolen, damaged) and usually issue a new one. */

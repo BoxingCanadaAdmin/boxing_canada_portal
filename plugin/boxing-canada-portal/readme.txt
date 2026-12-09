@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.42
+Stable tag: 0.5.43
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.43 =
+* Members > Batch printing: cards, Record Book stickers and mailing labels for many members at once. Choose everyone not printed yet, or the memberships bought in Trackie between two dates (REGISTRATION DATE). Province filter, counts and member list first; labels grouped per member; cards in PDFs of 100; a separate "Mark as printed" step once printing worked.
 
 = 0.5.26 =
 * Fix: importing a large older season from Trackie (for example 2022, about 9,000 members) said "A file was too large" and didn't save that season's history. Records up to the server's 2 MB limit are now saved whole.
