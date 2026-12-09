@@ -5424,45 +5424,119 @@ function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, mem
 /* ---------- Officials certificates: Letter landscape, one page per official, bilingual ---------- */
 const CERT = { wIn: 11, hIn: 8.5, dpi: 300 };
 const certImage = src => new Promise(res => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
-async function certFonts() { try { await Promise.all(['800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 20px Barlow', '600 20px Barlow'].map(f => document.fonts.load(f))); } catch (e) {} }
+async function certFonts() {
+  try {
+    const base = (cardAssets().fonts || '').replace(/\/?$/, '/');
+    if (base !== '/' && ![...document.fonts].some(f => f.family.replace(/"/g, '') === 'BCP Script')) {
+      const faces = [
+        new FontFace('BCP Script', `url(${base}great-vibes-latin-400-normal.woff2)`, { unicodeRange: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122' }),
+        new FontFace('BCP Script', `url(${base}great-vibes-latin-ext-400-normal.woff2)`, { unicodeRange: 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+A720-A7FF' })
+      ];
+      await Promise.all(faces.map(f => f.load().then(ff => document.fonts.add(ff)).catch(() => {})));
+    }
+    await Promise.all(['800 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 20px Barlow', '600 20px Barlow', '400 40px "BCP Script"'].map(f => document.fonts.load(f, 'AÉéßñ')));
+  } catch (e) {}
+}
+/* A modern certificate: a dark side panel with the logo and a red and gold sash, the text set left on a fine
+   guilloché background, the official's name in script, the levels as red badges, and a gold seal. */
 function certificateCanvas(c, logo) {
-  const W = CERT.wIn * CERT.dpi, H = CERT.hIn * CERT.dpi, u = CERT.dpi / 72; // 1 point
+  const D = CERT.dpi, W = CERT.wIn * D, H = CERT.hIn * D, u = D / 72;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  const RED = '#C8102E', INK = '#1B1F27', MUTED = '#5A5F6B', GOLD = '#A8862E';
-  const COND = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', SANS = 'Barlow, "Helvetica Neue", Arial, sans-serif', SERIF = 'Georgia, "Times New Roman", serif';
-  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  // frame: a red rule, a thin ink rule inside it, and red corner blocks
-  const m = 0.42 * CERT.dpi;
-  g.strokeStyle = RED; g.lineWidth = 9 * u; g.strokeRect(m, m, W - 2 * m, H - 2 * m);
-  g.strokeStyle = INK; g.lineWidth = 1.2 * u; const m2 = m + 14 * u; g.strokeRect(m2, m2, W - 2 * m2, H - 2 * m2);
-  g.fillStyle = RED; const cs = 30 * u; [[m, m], [W - m - cs, m], [m, H - m - cs], [W - m - cs, H - m - cs]].forEach(([x, y]) => g.fillRect(x, y, cs, cs));
-  const cx = W / 2; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  const text = (s, font, color, y, maxW) => { g.font = font; g.fillStyle = color; let size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]); const maxw = maxW || W - 2 * m2 - 80 * u; while (g.measureText(s).width > maxw && size > 10) { size *= 0.95; g.font = font.replace(/\d+(?:\.\d+)?px/, size + 'px'); } g.fillText(s, cx, y); };
-  let y = m2 + 20 * u;
-  if (logo) { const lh = 78 * u, lw = lh * logo.width / logo.height; g.drawImage(logo, cx - lw / 2, y, lw, lh); y += lh + 22 * u; } else y += 40 * u;
-  text('BOXING CANADA  ·  BOXE CANADA', `600 ${13 * u}px ${COND}`, RED, y); y += 38 * u;
-  text('Certificate of Qualification', `800 ${38 * u}px ${COND}`, INK, y); y += 26 * u;
-  text('Certificat de qualification', `600 ${20 * u}px ${COND}`, MUTED, y); y += 38 * u;
-  text('This certifies that  ·  Ceci certifie que', `500 ${12 * u}px ${SANS}`, MUTED, y); y += 46 * u;
-  text(c.name, `italic 700 ${44 * u}px ${SERIF}`, INK, y); y += 14 * u;
-  g.strokeStyle = GOLD; g.lineWidth = 1.5 * u; g.beginPath(); g.moveTo(cx - 230 * u, y); g.lineTo(cx + 230 * u, y); g.stroke(); y += 28 * u;
-  text('has successfully completed the officials course and is qualified as', `500 ${12 * u}px ${SANS}`, MUTED, y); y += 17 * u;
-  text('a complété avec succès le cours d’officiel et est qualifié(e) comme', `500 ${12 * u}px ${SANS}`, MUTED, y); y += 36 * u;
-  text(c.levels.join('  ·  '), `800 ${28 * u}px ${COND}`, RED, y); y += 22 * u;
-  if (c.levelsFr && c.levelsFr.join() !== c.levels.join()) { text(c.levelsFr.join('  ·  '), `600 ${16 * u}px ${COND}`, MUTED, y); y += 20 * u; }
-  y += 6 * u;
-  text(`Course completed  ·  Cours complété :  ${c.dateEn}  ·  ${c.dateFr}`, `600 ${13 * u}px ${SANS}`, INK, y);
-  // signatures
-  const sy = H - m2 - 58 * u, sw = 200 * u;
-  [[W * 0.27, c.instructor ? `${c.instructor}` : '', 'Course instructor  ·  Instructeur du cours'], [W * 0.73, '', 'Boxing Canada  ·  Boxe Canada']].forEach(([x, nm, role]) => {
-    g.strokeStyle = INK; g.lineWidth = 1 * u; g.beginPath(); g.moveTo(x - sw / 2, sy); g.lineTo(x + sw / 2, sy); g.stroke();
-    g.textAlign = 'center';
-    if (nm) { g.font = `600 ${12 * u}px ${SANS}`; g.fillStyle = INK; g.fillText(nm, x, sy + 17 * u); }
-    g.font = `500 ${10 * u}px ${SANS}`; g.fillStyle = MUTED; g.fillText(role, x, sy + (nm ? 32 : 17) * u);
+  const RED = '#C8102E', RED2 = '#8E0B20', INK = '#141A24', INK2 = '#26303F', MUTED = '#5A6170';
+  const COND = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', SANS = 'Barlow, "Helvetica Neue", Arial, sans-serif';
+  const SCRIPT = '"BCP Script", "Brush Script MT", Georgia, serif';
+  const gold = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#8A6A22'); gr.addColorStop(0.28, '#E8D18A'); gr.addColorStop(0.5, '#B8923A'); gr.addColorStop(0.72, '#F1DE9C'); gr.addColorStop(1, '#8A6A22'); return gr; };
+  const spaced = (s, font, color, x, y, track, align = 'left') => { g.font = font; g.fillStyle = color; const chars = [...s]; const w = chars.reduce((t, ch) => t + g.measureText(ch).width, 0) + track * (chars.length - 1); let px = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x; g.textAlign = 'left'; chars.forEach(ch => { g.fillText(ch, px, y); px += g.measureText(ch).width + track; }); return w; };
+  const fit = (s, font, maxW) => { let size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]); g.font = font; while (g.measureText(s).width > maxW && size > 8) { size *= 0.96; g.font = font.replace(/\d+(?:\.\d+)?px/, size + 'px'); } return g.font; };
+  // background: warm white with a fine guilloché pattern
+  g.fillStyle = '#FFFEFB'; g.fillRect(0, 0, W, H);
+  g.save(); g.strokeStyle = 'rgba(168,134,46,0.10)'; g.lineWidth = 0.6 * u;
+  for (let k = 0; k < 46; k++) { g.beginPath(); for (let t = 0; t <= W; t += 6 * u) { const y = H * 0.12 + k * 15 * u + Math.sin(t / (52 * u) + k * 0.35) * 9 * u + Math.sin(t / (17 * u)) * 2.2 * u; t ? g.lineTo(t, y) : g.moveTo(t, y); } g.stroke(); }
+  g.restore();
+  // big faint glove-and-leaf watermark (the logo) behind the text
+  if (logo) { g.save(); g.globalAlpha = 0.045; const wh = H * 0.86, ww = wh * logo.width / logo.height; g.drawImage(logo, W * 0.66 - ww / 2, H * 0.07, ww, wh); g.restore(); }
+  // side panel
+  const PW = 2.9 * D;
+  const pg = g.createLinearGradient(0, 0, PW, H); pg.addColorStop(0, INK2); pg.addColorStop(1, INK); g.fillStyle = pg; g.fillRect(0, 0, PW, H);
+  // red sash with gold edges, crossing the panel
+  g.save(); g.beginPath(); g.rect(0, 0, PW, H); g.clip();
+  const sash = (off, wdt, fill) => { g.beginPath(); g.moveTo(0, H * 0.62 + off); g.lineTo(PW, H * 0.42 + off); g.lineTo(PW, H * 0.42 + off + wdt); g.lineTo(0, H * 0.62 + off + wdt); g.closePath(); g.fillStyle = fill; g.fill(); };
+  sash(-4 * u, 4 * u, gold(0, 0, PW, H)); const rg = g.createLinearGradient(0, 0, PW, 0); rg.addColorStop(0, RED2); rg.addColorStop(1, RED); sash(0, 58 * u, rg); sash(58 * u, 4 * u, gold(0, 0, PW, H));
+  sash(80 * u, 1.2 * u, 'rgba(232,209,138,0.55)'); sash(-14 * u, 1.2 * u, 'rgba(232,209,138,0.55)');
+  g.restore();
+  g.fillStyle = gold(PW, 0, PW, H); g.fillRect(PW - 3 * u, 0, 3 * u, H);
+  // logo medallion
+  const mx = PW / 2, my = 1.55 * D, mr = 0.95 * D;
+  g.beginPath(); g.arc(mx, my, mr + 6 * u, 0, Math.PI * 2); g.fillStyle = gold(mx - mr, my - mr, mx + mr, my + mr); g.fill(); g.lineWidth = 1 * u; g.strokeStyle = '#7A5C1C'; g.stroke();
+  g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+  if (logo) { const lh = mr * 1.45, lw = lh * logo.width / logo.height; g.drawImage(logo, mx - lw / 2, my - lh / 2 - 2 * u, lw, lh); }
+  spaced('BOXING CANADA', `700 ${17 * u}px ${COND}`, '#fff', mx, my + mr + 38 * u, 3 * u, 'center');
+  spaced('BOXE CANADA', `600 ${12 * u}px ${COND}`, '#C9CED8', mx, my + mr + 56 * u, 3 * u, 'center');
+  spaced('OFFICIALS PROGRAM', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
+  spaced('PROGRAMME DES OFFICIELS', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
+  const yr = (c.date || new Date().toISOString()).slice(0, 4);
+  g.font = `800 ${46 * u}px ${COND}`; g.textAlign = 'center'; g.lineWidth = 1.2 * u; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.strokeText(yr, mx, H - 0.6 * D);
+  // content
+  const X = PW + 0.62 * D, R = W - 0.62 * D, CW = R - X;
+  let y = 1.0 * D;
+  spaced('CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION', `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
+  y += 56 * u;
+  g.font = `800 ${56 * u}px ${COND}`; g.fillStyle = INK; g.textAlign = 'left'; g.fillText('Certificate', X, y);
+  const cwid = g.measureText('Certificate ').width;
+  g.font = `600 ${28 * u}px ${COND}`; g.fillStyle = RED; g.fillText('/ Certificat', X + cwid, y);
+  y += 44 * u;
+  g.font = `500 ${11.5 * u}px ${SANS}`; g.fillStyle = MUTED; g.fillText('This certifies that  ·  Ceci certifie que', X, y);
+  y += 72 * u;
+  g.font = fit(c.name, `400 ${66 * u}px ${SCRIPT}`, CW); g.fillStyle = INK; g.fillText(c.name, X - 2 * u, y);
+  y += 16 * u;
+  g.fillStyle = gold(X, y, X + CW * 0.8, y); g.fillRect(X, y, CW * 0.8, 2 * u);
+  g.beginPath(); g.arc(X + CW * 0.8 + 6 * u, y + 1 * u, 3 * u, 0, Math.PI * 2); g.fill();
+  y += 34 * u;
+  g.font = `500 ${11.5 * u}px ${SANS}`; g.fillStyle = INK2; g.fillText('has successfully completed the officials course and is qualified as', X, y);
+  y += 16 * u; g.fillStyle = MUTED; g.fillText('a complété avec succès le cours d’officiel et est qualifié(e) comme', X, y);
+  y += 28 * u;
+  // level badges
+  let bx = X; const bh = 34 * u;
+  c.levels.forEach((lv, i) => {
+    g.font = `700 ${17 * u}px ${COND}`; const label = lv.toUpperCase(); let tw = 0; [...label].forEach(ch => { tw += g.measureText(ch).width + 1.4 * u; });
+    const bw = tw + 30 * u;
+    if (bx + bw > R) return;
+    const grd = g.createLinearGradient(bx, y, bx, y + bh); grd.addColorStop(0, RED); grd.addColorStop(1, RED2);
+    g.beginPath(); g.roundRect ? g.roundRect(bx, y, bw, bh, bh / 2) : g.rect(bx, y, bw, bh); g.fillStyle = grd; g.fill();
+    g.lineWidth = 1.4 * u; g.strokeStyle = gold(bx, y, bx + bw, y + bh); g.stroke();
+    spaced(label, `700 ${17 * u}px ${COND}`, '#fff', bx + 15 * u, y + bh / 2 + 6 * u, 1.4 * u);
+    bx += bw + 10 * u;
   });
-  g.font = `500 ${8.5 * u}px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'center';
-  g.fillText([c.memberNo ? `Member # ${c.memberNo}` : '', c.course ? `${c.course} course` : '', c.location || ''].filter(Boolean).join('   ·   '), cx, H - m2 - 10 * u);
+  if (c.levelsFr && c.levelsFr.join() !== c.levels.join()) { g.font = `600 ${11 * u}px ${COND}`; g.fillStyle = MUTED; g.fillText(c.levelsFr.join('  ·  '), X, y + bh + 15 * u); y += 15 * u; }
+  y += bh + 44 * u;
+  // details
+  const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
+  const colW = CW / 3;
+  cols.forEach(([k, v], i) => { const cx2 = X + i * colW; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, y, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 14 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, y + 18 * u); });
+  // signatures
+  const sy = H - 1.0 * D, sw = 2.15 * D;
+  [[X, c.instructor, 'COURSE INSTRUCTOR  ·  INSTRUCTEUR DU COURS'], [X + sw + 0.45 * D, '', 'BOXING CANADA  ·  BOXE CANADA']].forEach(([x, nm, role]) => {
+    g.fillStyle = INK; g.fillRect(x, sy, sw, 1 * u);
+    if (nm) { g.font = fit(nm, `600 ${11.5 * u}px ${SANS}`, sw); g.textAlign = 'left'; g.fillText(nm, x, sy + 16 * u); }
+    spaced(role, `600 ${7.5 * u}px ${COND}`, MUTED, x, sy + (nm ? 30 : 16) * u, 1.3 * u);
+  });
+  if (c.memberNo) { g.font = `500 ${8 * u}px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`Member # ${c.memberNo}`, R, H - 0.32 * D); }
+  // gold seal with ribbons, bottom right
+  const sx = R - 0.8 * D, syc = H - 1.62 * D, sr = 0.66 * D;
+  g.save();
+  [[-0.35, RED], [0.35, RED2]].forEach(([a, col]) => { g.save(); g.translate(sx, syc); g.rotate(a); g.beginPath(); g.moveTo(-17 * u, 0); g.lineTo(17 * u, 0); g.lineTo(17 * u, sr + 46 * u); g.lineTo(0, sr + 34 * u); g.lineTo(-17 * u, sr + 46 * u); g.closePath(); g.fillStyle = col; g.fill(); g.restore(); });
+  g.beginPath(); const teeth = 44; for (let k = 0; k <= teeth * 2; k++) { const ang = k / (teeth * 2) * Math.PI * 2, rr = k % 2 ? sr : sr * 1.07; const px = sx + Math.cos(ang) * rr, py = syc + Math.sin(ang) * rr; k ? g.lineTo(px, py) : g.moveTo(px, py); } g.closePath();
+  g.shadowColor = 'rgba(0,0,0,0.25)'; g.shadowBlur = 8 * u; g.shadowOffsetY = 2 * u; g.fillStyle = gold(sx - sr, syc - sr, sx + sr, syc + sr); g.fill(); g.shadowColor = 'transparent';
+  g.beginPath(); g.arc(sx, syc, sr * 0.83, 0, Math.PI * 2); g.lineWidth = 1.2 * u; g.strokeStyle = 'rgba(110,80,20,0.7)'; g.stroke();
+  g.beginPath(); g.arc(sx, syc, sr * 0.6, 0, Math.PI * 2); g.stroke();
+  // circular text
+  const ring = '★ BOXING CANADA ★ BOXE CANADA ', rr2 = sr * 0.715; g.font = `700 ${8.6 * u}px ${COND}`; g.fillStyle = '#5A4210'; g.textAlign = 'center';
+  const total = [...ring].reduce((t, ch) => t + g.measureText(ch).width + 1.2 * u, 0); let ang = -Math.PI / 2 - (total / rr2) / 2;
+  [...ring + ring.slice(0, 0)].forEach(ch => { const w = g.measureText(ch).width + 1.2 * u; ang += w / 2 / rr2; g.save(); g.translate(sx + Math.cos(ang) * rr2, syc + Math.sin(ang) * rr2); g.rotate(ang + Math.PI / 2); g.fillText(ch, 0, 3 * u); g.restore(); ang += w / 2 / rr2; });
+  g.font = `800 ${10 * u}px ${COND}`; g.fillStyle = '#4A360C'; g.fillText('OFFICIAL', sx, syc - 4 * u); g.fillText('OFFICIEL', sx, syc + 9 * u);
+  g.font = `800 ${9 * u}px ${COND}`; g.fillText(yr, sx, syc + 22 * u);
+  g.restore();
   return cv;
 }
 // One page per canvas, as JPEG (small files, sharp at 300 dpi).
@@ -7552,9 +7626,12 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
     (cols.s_logos || new Map()).forEach((body, id) => { d.logos[id] = body; });
     return d;
   };
+  const inflight = new Set(); // one write per document at a time, so two saves of the same record can't arrive out of order
   const pump = () => {
     while (running < maxRunning && queue.size) {
-      const [path, body] = queue.entries().next().value; queue.delete(path);
+      let next = null; for (const e of queue) { if (!inflight.has(e[0])) { next = e; break; } }
+      if (!next) break;
+      const [path, body] = next; queue.delete(path); inflight.add(path);
       running++;
       const ref = db.doc(path);
       const op = body === null ? ref.delete() : ref.set(body);
@@ -7563,7 +7640,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
         if (code === 'resource_exhausted' || code === 'unavailable') { if (!queue.has(path)) queue.set(path, body); setTimeout(pump, 1500 + Math.random() * 1500); }
         else if (code === 'invalid_argument') onStatus({ readOnly: true });
         else if (code === 'quota_exceeded') warn('The shared test database is full. Delete some test records or reset the data.');
-      }).finally(() => { running--; onStatus({ saving: queue.size + running }); if (!queue.size && !running && pendingRemote) applyRemote(); pump(); });
+      }).finally(() => { running--; inflight.delete(path); onStatus({ saving: queue.size + running }); if (!queue.size && !running && pendingRemote) applyRemote(); pump(); });
     }
     onStatus({ saving: queue.size + running });
   };
@@ -9885,7 +9962,7 @@ function wpSetGuardian(code) { if (WP_GUARDIAN.code === code) return; WP_GUARDIA
 /* Same interface as the claude.ai shared database, backed by the plugin's REST API. */
 function makeWpDb({ onDenied, onOffline }) {
   const docs = {}, subs = {};
-  let since = 0, scope = '', timer = null, stopped = false, inflight = null, queue = [], flushT = null, failures = 0;
+  let since = 0, scope = '', timer = null, stopped = false, inflight = null, queue = [], flushT = null, failures = 0, writeGen = 0, writing = 0;
   const snap = col => { const m = docs[col] || new Map(); const list = [...m.entries()].map(([id, d]) => ({ id, exists: true, data: () => d })); return { docs: list, size: list.length, empty: !list.length, metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => [] }; };
   const emit = col => (subs[col] || []).forEach(s => { try { s.next(snap(col)); } catch (e) { console.error(e); } });
   const apply = res => {
@@ -9900,9 +9977,12 @@ function makeWpDb({ onDenied, onOffline }) {
     if (stopped) return Promise.resolve();
     if (inflight) return inflight;
     const s = force ? 0 : since;
-    inflight = wpApi('sync?since=' + s + '&scope=' + encodeURIComponent(scope)).then(res => { failures = 0; apply(res); onOffline(false); })
+    // A save sent while this request was on its way may not be in the answer: then the answer is older than
+    // what's on screen, and applying it would undo the save until the next poll. Ask again instead.
+    const gen = writeGen; let stale = false;
+    inflight = wpApi('sync?since=' + s + '&scope=' + encodeURIComponent(scope)).then(res => { failures = 0; if (gen !== writeGen || writing) { stale = true; return; } apply(res); onOffline(false); })
       .catch(e => { failures++; if (failures >= 2) onOffline(true); })
-      .finally(() => { inflight = null; schedule(failures ? Math.min(30000, 3000 * failures) : null); });
+      .finally(() => { inflight = null; if (stale && force) { since = 0; } schedule(stale ? 250 : failures ? Math.min(30000, 3000 * failures) : null); });
     return inflight;
   };
   WP_LISTENERS.resync = () => { since = 0; scope = ''; poll(true); };
@@ -9915,14 +9995,18 @@ function makeWpDb({ onDenied, onOffline }) {
     sendBatch(batch);
   };
   const sendBatch = batch => {
-    wpApi('write', { ops: batch.map(b => ({ c: b.c, id: b.id, data: b.data })) }).then(res => {
-      let denied = null;
+    writeGen++; writing++;
+    wpApi('write', { ops: batch.map(b => ({ c: b.c, id: b.id, data: b.data })) }).finally(() => { writing--; writeGen++; }).then(res => {
+      let denied = null; const saved = new Set();
       res.results.forEach((r, i) => {
         const b = batch[i];
-        if (r.status === 'ok') { const m = docs[b.c] || (docs[b.c] = new Map()); if (r.data) m.set(b.id, r.data); else m.delete(b.id); b.resolve(); }
+        if (r.status === 'ok') { const m = docs[b.c] || (docs[b.c] = new Map()); if (r.data) m.set(b.id, r.data); else m.delete(b.id); saved.add(b.c); b.resolve(); }
         else if (r.status === 'skip') b.resolve();
         else { denied = r.message || 'You don’t have permission to make that change.'; const e = new Error(denied); e.code = 'permission_denied'; b.reject(e); }
       });
+      // pass the saved records on at once: otherwise a later update of another collection would rebuild the data
+      // from the copy held before this save, and the change would seem to disappear until the next poll
+      saved.forEach(c => emit(c));
       if (denied) { onDenied(denied); poll(true); }
     }).catch(e => { const err = new Error(e.message); err.code = e.status === 403 ? 'permission_denied' : 'unavailable'; batch.forEach(b => b.reject(err)); if (err.code === 'permission_denied') { onDenied(e.message); poll(true); } });
   };

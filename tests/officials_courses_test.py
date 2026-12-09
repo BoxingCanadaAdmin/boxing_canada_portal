@@ -49,8 +49,10 @@ with sync_playwright() as pw:
     check(not user('u-o1').get('offQuals'), 'nothing given before recording')
     sec.get_by_role('button', name='Continue').click(); dlg = p.get_by_role('dialog'); p.wait_for_timeout(400)
     check(dlg.locator('tbody tr').count() == 3, 'reopens with the 3 officials')
-    dlg.get_by_role('button', name='Record qualifications').click(); p.wait_for_timeout(400)
-    check('Give Level 2 Referee and Level 2 Judge to 2 officials' in dlg.inner_text(), 'confirms before recording')
+    dlg.get_by_role('button', name='Record qualifications').click()
+    try: p.wait_for_selector('text=This can’t be undone here', timeout=8000)
+    except Exception: pass
+    check('Give Level 2 Referee and Level 2 Judge to 2 officials' in dlg.inner_text(), 'confirms before recording: ' + dlg.inner_text()[-400:].replace('\n', ' | '))
     dlg.get_by_role('button', name='Record', exact=True).click(); p.wait_for_timeout(2000)
     o1, o2, o3 = user('u-o1'), user('u-o2'), user('u-o3')
     check(set((o1.get('offQuals') or {}).keys()) == {'lv-l2r', 'lv-l2j'} and o1['certs']['prog-official'] == 'lv-l2j', f'Owen holds Referee 2 and Judge 2 ({o1.get("certs")})')

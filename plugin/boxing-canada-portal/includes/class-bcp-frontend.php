@@ -105,6 +105,7 @@ class BCP_Frontend {
 				'jsqr'    => BCP_URL . 'assets/js/vendor/jsQR.js?ver=1.4.0',
 				'scanner' => BCP_URL . 'assets/js/card-scanner.js?ver=' . BCP_VERSION,
 				'logo'    => BCP_URL . 'assets/img/icon.png',
+				'fonts'   => BCP_URL . 'assets/fonts/',
 			),
 		);
 	}
