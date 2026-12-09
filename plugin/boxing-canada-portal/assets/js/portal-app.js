@@ -15043,6 +15043,79 @@ function ScanCardButton() {
 const regDateOf = u => String(trackieOf(u)['REGISTRATION DATE'] || '').slice(0, 10);
 const stickersPrintedFor = (u, memberNo) => (u.materials || []).some(m => m.kind === 'stickers' && (!m.memberNo || m.memberNo === memberNo));
 const cardPrintedFor = (u, card) => !!(card && card.printedAt) || (u.materials || []).some(m => m.kind === 'card');
+/* Batch Shipping Report: one or more Letter pages per province, members grouped by membership category with a
+   count per category, each with a box to tick once their envelope has everything. Three columns of about
+   80 lines fit 200+ members on a page. Printed through the browser's print dialog (or saved as PDF there). */
+const SHIP_ROWS = 80, SHIP_COLS = 3;
+function shippingReportHtml(plan, title) {
+    const esc = xmlEsc, today = new Date().toLocaleDateString('en-CA', { dateStyle: 'long' });
+    const typeRank = t => { const i = MEMBERSHIP_TYPE_ORDER.indexOf(String(t).split(' + ')[0]); return i < 0 ? 99 : i; };
+    const byProv = new Map();
+    plan.forEach(x => { const k = x.u.province || ''; if (!byProv.has(k))
+        byProv.set(k, []); byProv.get(k).push(x); });
+    const provs = [...byProv.keys()].sort((a, b) => (PROVINCE_INFO[a] ? PROVINCE_INFO[a].name : 'zzz').localeCompare(PROVINCE_INFO[b] ? PROVINCE_INFO[b].name : 'zzz'));
+    const contents = x => [x.doCard ? 'C' : '', x.stickers.length ? 'S' + x.stickers.length : '', x.addr ? 'L' : ''].filter(Boolean).join(' ');
+    const pages = [];
+    provs.forEach(code => {
+        const list = byProv.get(code), name = PROVINCE_INFO[code] ? PROVINCE_INFO[code].name : 'No province on record';
+        const cats = new Map();
+        list.forEach(x => { const c = cardTypesOf(x.u) || 'Other'; if (!cats.has(c))
+            cats.set(c, []); cats.get(c).push(x); });
+        const order = [...cats.keys()].sort((a, b) => typeRank(a) - typeRank(b) || a.localeCompare(b));
+        // one flat list of lines; a category heading never ends a column, and a category that runs on repeats its heading
+        const lines = [];
+        order.forEach(c => { const m = cats.get(c).sort((a, b) => a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName)); lines.push({ head: c, n: m.length }); m.forEach(x => lines.push({ x, cat: c })); });
+        const cols = [];
+        let col = [];
+        lines.forEach(l => {
+            if (col.length === SHIP_ROWS || (l.head && col.length >= SHIP_ROWS - 1)) {
+                cols.push(col);
+                col = [];
+            }
+            if (!col.length && l.x)
+                col.push({ head: l.cat, cont: true });
+            col.push(l);
+        });
+        if (col.length)
+            cols.push(col);
+        const per = SHIP_COLS, np = Math.max(1, Math.ceil(cols.length / per));
+        for (let i = 0; i < np; i++)
+            pages.push({ name, list, order, cats, cols: cols.slice(i * per, i * per + per), no: i + 1, of: np });
+    });
+    const line = l => l.head ? `<div class="h">${esc(l.head)}${l.cont ? ' <i>(continued)</i>' : ` <b>${l.n}</b>`}</div>`
+        : `<div class="r"><span class="b"></span><span class="n">${esc(l.x.u.lastName + ', ' + l.x.u.firstName)}</span><span class="id">${esc(l.x.memberNo || l.x.u.membershipId || '')}</span><span class="c">${contents(l.x)}</span></div>`;
+    const body = pages.map(pg => `<section class="page">
+<header><div class="t"><div class="k">Boxing Canada · Batch Shipping Report</div><div class="p">${esc(pg.name)}</div></div>
+<div class="m"><div>${esc(title)}</div><div>Printed ${esc(today)} · Page ${pg.no} of ${pg.of}</div></div></header>
+${pg.no === 1 ? `<div class="sum"><b>${pg.list.length} member${pg.list.length === 1 ? '' : 's'}</b>${pg.order.map(c => ` · ${esc(c)}: <b>${pg.cats.get(c).length}</b>`).join('')}</div>
+<div class="sign"><span>Packed by ____________________</span><span>Checked by ____________________</span><span>Shipped on ______________</span><span class="leg">C = card · S3 = 3 stickers · L = mailing label</span></div>` : ''}
+<div class="cols">${pg.cols.map(c => `<div class="col">${c.map(line).join('')}</div>`).join('')}</div></section>`).join('');
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Batch Shipping Report</title><style>
+@page{size:letter;margin:0.35in}*{box-sizing:border-box;margin:0;padding:0}body{font:7pt/1 Helvetica,Arial,sans-serif;color:#000}
+.page{break-after:page;page-break-after:always;height:10.2in;overflow:hidden;display:flex;flex-direction:column}.page:last-child{break-after:auto;page-break-after:auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:4px}
+.k{font-size:8pt;font-weight:bold;text-transform:uppercase;letter-spacing:.05em}.p{font-size:16pt;font-weight:bold;margin-top:2px}.m{text-align:right;font-size:8pt;line-height:1.35}
+.sum{font-size:8pt;line-height:1.4;margin-top:5px}.sign{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:8pt;margin:6px 0 2px}.leg{margin-left:auto;color:#333}
+.cols{display:grid;grid-template-columns:repeat(${SHIP_COLS},1fr);column-gap:0.16in;margin-top:5px;flex:1}
+.col{min-width:0}.h{font-weight:bold;font-size:7.5pt;height:0.11in;line-height:0.11in;background:#e6e6e6;padding:0 3px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h i{font-weight:normal}
+.r{display:flex;align-items:center;gap:3px;height:0.11in;border-bottom:0.5px solid #ccc;white-space:nowrap}
+.b{flex:none;width:7.5pt;height:7.5pt;border:0.8px solid #000}.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.id{flex:none;font-size:6.3pt;font-variant-numeric:tabular-nums}.c{flex:none;width:0.27in;text-align:right;font-size:5.8pt;color:#333}
+</style></head><body>${body}</body></html>`;
+}
+function printHtmlDocument(html) {
+    const fr = document.createElement('iframe');
+    fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); }, 200);
+    setTimeout(() => fr.remove(), 60000);
+    return fr;
+}
 function BatchPrintSection() {
     const { data, update, viewer, notify } = useApp();
     const [open, setOpen] = useState(false);
@@ -15213,10 +15286,11 @@ function BatchPrintSection() {
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     (nSt + nAd) > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: labels }, busy.startsWith('labels') ? `Making labels… ${busy.slice(7)}` : `Labels for the Polono (${(nSt + nAd).toLocaleString()})`),
                     nCards > 0 && React.createElement(Btn, { variant: "primary", disabled: !!busy, onClick: cards }, busy.startsWith('cards') ? `Making cards… ${busy.slice(busy.indexOf(' ') + 1)}` : `Cards for the Magicard (${nCards.toLocaleString()})`),
+                    React.createElement(Btn, { disabled: !!busy, onClick: () => printHtmlDocument(shippingReportHtml(plan, mode === 'range' ? `Memberships bought ${fmtDate(from)} to ${fmtDate(to)}` : 'Not printed before')) }, `Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`),
                     (nSt + nAd) > 0 && React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
                         "Each member\u2019s mailing label right before their stickers")),
-                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order in every file (province, then last name), so cards and labels match up when packing. Large card batches download as several PDFs of 100 cards."),
+                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order in every file (province, then last name), so cards and labels match up when packing. The Batch Shipping Report gives each province its own page with a box to tick per member; print it before marking the batch as printed. Large card batches download as several PDFs of 100 cards."),
                 made && React.createElement(React.Fragment, null,
                     React.createElement("div", { className: "pt-2 text-sm font-semibold" }, "2. When the printing worked, record it"),
                     React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
