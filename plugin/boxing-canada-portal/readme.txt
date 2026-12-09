@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.53
+Stable tag: 0.5.54
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.54 =
+* Phone card: a "My membership" box under the status with the expiry date, the current membership categories and the membership history by season (from the imported Trackie seasons).
+* Phone card: step-by-step instructions for Android (Chrome and Samsung Internet) as well as iPhone. The steps for the phone in hand come first; the other phone's steps are folded underneath.
 
 = 0.5.53 =
 * NSO Uploads > Executive Director's signature: upload a scan or phone photo of the Executive Director / CEO's signature with their name and title (English and French). The paper is removed and the signature cropped in the browser. Only NSO administrators can change it; members can't see it.

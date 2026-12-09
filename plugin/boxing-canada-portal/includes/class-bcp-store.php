@@ -222,6 +222,9 @@ class BCP_Store {
 		} elseif ( null !== $data ) {
 			$wpdb->insert( $t, array_merge( array( 'coll' => $coll, 'doc_id' => $doc_id ), $row ) );
 		}
+		if ( 's_seasons' === $coll ) {
+			update_option( 'bcp_seasons_rev', (string) $rev, false ); // members' cached season history is stale now
+		}
 		// Keep the in-memory copy of this collection current instead of discarding it: reloading and
 		// decoding every member record after each save made large imports take minutes.
 		if ( isset( self::$cache[ $coll ] ) ) {

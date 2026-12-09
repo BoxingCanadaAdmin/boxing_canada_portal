@@ -350,6 +350,90 @@ class BCP_Cards {
 	 *
 	 * @return array member (nested) and fields (flat, for filling in forms).
 	 */
+	/** A Trackie member # (PROV-YEAR-TYPE-G-PERSON-TXN): the person number, which stays the same every season. */
+	private static function person_no( $member_no ) {
+		$p = explode( '-', trim( (string) $member_no ) );
+		$n = count( $p ) >= 6 ? $p[ count( $p ) - 2 ] : '';
+		return preg_match( '/^\d{1,6}$/', $n ) ? ltrim( $n, '0' ) : '';
+	}
+
+	private static function pd_name( $s ) {
+		return trim( preg_replace( '/[^a-z]+/', ' ', strtolower( remove_accents( (string) $s ) ) ) );
+	}
+
+	/**
+	 * A member's seasons, from the season history kept from Trackie imports (same matching as the portal's
+	 * Membership history): person number, member #, name and date of birth, or email. Newest first.
+	 * Cached for a few hours: the history only changes when an administrator imports a season.
+	 *
+	 * @return array[] [ 'year' => '2026', 'types' => [...], 'province' => 'ON' ]
+	 */
+	public static function membership_history( $u ) {
+		$t     = self::trackie( $u );
+		$no    = isset( $t['MEMBER #'] ) ? trim( (string) $t['MEMBER #'] ) : '';
+		$cache = 'bcp_mhist_' . md5( $u['id'] . '|' . $no . '|' . get_option( 'bcp_seasons_rev', '' ) );
+		$hit   = get_transient( $cache );
+		if ( is_array( $hit ) ) {
+			return $hit;
+		}
+		$dob  = isset( $u['dob'] ) ? substr( (string) $u['dob'], 0, 10 ) : '';
+		$keys = array_filter( array( $no, isset( $u['email'] ) ? strtolower( (string) $u['email'] ) : '', $dob ? 'n:' . self::pd_name( $u['firstName'] . ' ' . $u['lastName'] ) . '|' . $dob : '' ) );
+		$tdob = isset( $t['DATE OF BIRTH'] ) ? substr( (string) $t['DATE OF BIRTH'], 0, 10 ) : '';
+		if ( $tdob && ( ! empty( $t['FIRST NAME'] ) || ! empty( $t['LAST NAME'] ) ) ) {
+			$keys[] = 'n:' . self::pd_name( ( isset( $t['FIRST NAME'] ) ? $t['FIRST NAME'] : '' ) . ' ' . ( isset( $t['LAST NAME'] ) ? $t['LAST NAME'] : '' ) ) . '|' . $tdob;
+		}
+		$keys = array_flip( $keys );
+		$pns  = array();
+		$pn_list = array( isset( $u['membershipId'] ) ? (string) $u['membershipId'] : '', self::person_no( $no ) );
+		foreach ( ( isset( $u['legacyIds'] ) && is_array( $u['legacyIds'] ) ? $u['legacyIds'] : array() ) as $l ) {
+			$pn_list[] = self::person_no( $l );
+		}
+		foreach ( $pn_list as $x ) {
+			if ( preg_match( '/^\d{1,7}$/', $x ) ) {
+				$pns[ ltrim( $x, '0' ) ] = true;
+			}
+		}
+		$rows = array();
+		BCP_Store::each(
+			's_seasons',
+			function ( $id, $doc ) use ( &$rows, $keys, $pns ) {
+				if ( empty( $doc['members'] ) || ! is_array( $doc['members'] ) ) {
+					return;
+				}
+				$types = array();
+				$provs = array();
+				foreach ( $doc['members'] as $k => $v ) {
+					$hit = isset( $keys[ $k ] ) || ( '' !== self::person_no( $k ) && isset( $pns[ self::person_no( $k ) ] ) );
+					if ( ! $hit && ! empty( $v[3] ) ) {
+						foreach ( explode( ' ', (string) $v[3] ) as $m ) {
+							if ( isset( $keys[ $m ] ) || ( '' !== self::person_no( $m ) && isset( $pns[ self::person_no( $m ) ] ) ) ) {
+								$hit = true;
+								break;
+							}
+						}
+					}
+					if ( $hit ) {
+						$types = array_merge( $types, self::split_types( isset( $v[0] ) ? $v[0] : '' ) );
+						if ( ! empty( $v[1] ) ) {
+							$provs[] = $v[1];
+						}
+					}
+				}
+				if ( $types || $provs ) {
+					$rows[] = array( 'year' => (string) $doc['year'], 'types' => array_values( array_unique( $types ) ), 'province' => implode( ', ', array_unique( $provs ) ) );
+				}
+			},
+			1
+		);
+		$cy = isset( $t['SEASON YEAR'] ) ? substr( trim( (string) $t['SEASON YEAR'] ), 0, 4 ) : '';
+		if ( preg_match( '/^\d{4}$/', $cy ) && ! in_array( $cy, wp_list_pluck( $rows, 'year' ), true ) ) {
+			$rows[] = array( 'year' => $cy, 'types' => self::split_types( isset( $t['MEMBERSHIP TYPE'] ) ? $t['MEMBERSHIP TYPE'] : '' ), 'province' => isset( $u['province'] ) ? $u['province'] : '' );
+		}
+		usort( $rows, function ( $a, $b ) { return strcmp( $b['year'], $a['year'] ); } );
+		set_transient( $cache, $rows, 6 * HOUR_IN_SECONDS );
+		return $rows;
+	}
+
 	public static function profile( $u, $scopes ) {
 		$scopes = array_unique( array_merge( array( 'membership' ), (array) $scopes ) );
 		$t      = self::trackie( $u );
@@ -1011,6 +1095,7 @@ class BCP_Cards {
 		$u     = $card ? self::member( $card['userId'] ) : null;
 		$state = ! $card || ! $u ? 'invalid' : ( ! empty( $card['revokedAt'] ) ? 'replaced' : 'ok' );
 		$m     = 'ok' === $state ? self::profile( $u, array( 'identity' ) )['member'] : null;
+		$history = 'ok' === $state ? self::membership_history( $u ) : array();
 		if ( 'invalid' === $state ) {
 			status_header( 404 );
 		}

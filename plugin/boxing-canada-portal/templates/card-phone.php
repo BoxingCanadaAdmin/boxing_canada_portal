@@ -87,6 +87,18 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 .box li { margin:3px 0; }
 .btn { display:inline-block; margin-top:8px; background:var(--maple); color:#fff; border:0; border-radius:10px; padding:12px 18px; font:inherit; font-weight:700; cursor:pointer; }
 .share { display:inline-block; vertical-align:-3px; width:18px; height:18px; }
+.box h3 { margin:14px 0 6px; font-size:15px; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; margin:0; font-size:15px; align-items:baseline; }
+.kv dt { color:var(--muted); }
+.kv dd { margin:0; font-weight:700; }
+.chip { display:inline-block; margin:0 6px 4px 0; padding:3px 10px; border-radius:999px; background:#FDECEE; color:#8A1020; font-weight:700; font-size:14px; }
+.muted { color:var(--muted); font-weight:400; }
+.hist { width:100%; border-collapse:collapse; font-size:14px; }
+.hist th { text-align:left; color:var(--muted); font-weight:600; border-bottom:1px solid var(--line); padding:4px 6px 4px 0; }
+.hist td { border-bottom:1px solid var(--line); padding:6px 6px 6px 0; vertical-align:top; }
+.hist td.yr { font-weight:700; font-variant-numeric:tabular-nums; }
+.box details { margin-top:10px; }
+.box summary { cursor:pointer; font-weight:600; color:#1D4E89; }
 .foot { margin-top:18px; text-align:center; font-size:14px; }
 .foot a { color:#1D4E89; font-weight:600; text-decoration:none; margin:0 8px; }
 [hidden] { display:none !important; }
@@ -120,16 +132,53 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 	</div>
 	<p class="updated" id="updated" data-at="<?php echo esc_attr( gmdate( 'c' ) ); ?>"></p>
 
+	<div class="box mem">
+		<h2><?php $e( $t( 'My membership', 'Mon adhésion' ) ); ?></h2>
+		<dl class="kv">
+			<dt><?php $e( $t( 'Expires', 'Expire le' ) ); ?></dt>
+			<dd><?php echo ! empty( $m['expiresOn'] ) ? esc_html( wp_date( $fr ? 'j F Y' : 'F j, Y', strtotime( $m['expiresOn'] . ' 12:00' ) ) ) : '<span class="muted">' . esc_html( $t( 'Not on record', 'Non indiqué' ) ) . '</span>'; ?></dd>
+			<dt><?php $e( $t( 'Categories', 'Catégories' ) ); ?></dt>
+			<dd><?php foreach ( (array) $m['membershipTypes'] as $ty ) : ?><span class="chip"><?php $e( $ty ); ?></span><?php endforeach; ?></dd>
+		</dl>
+		<h3><?php $e( $t( 'Membership history', 'Historique des adhésions' ) ); ?></h3>
+		<?php if ( $history ) : ?>
+		<table class="hist">
+			<thead><tr><th><?php $e( $t( 'Season', 'Saison' ) ); ?></th><th><?php $e( $t( 'Categories', 'Catégories' ) ); ?></th><th><?php $e( $t( 'Prov.', 'Prov.' ) ); ?></th></tr></thead>
+			<tbody>
+			<?php foreach ( $history as $h ) : ?>
+				<tr><td class="yr"><?php $e( $h['year'] ); ?></td><td><?php $e( $h['types'] ? implode( ' + ', $h['types'] ) : '—' ); ?></td><td><?php $e( $h['province'] ? $h['province'] : '—' ); ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php else : ?>
+		<p class="muted"><?php $e( $t( 'No earlier seasons on record yet.', 'Aucune saison antérieure enregistrée pour l’instant.' ) ); ?></p>
+		<?php endif; ?>
+	</div>
+
 	<div class="box" id="install" hidden>
 		<h2><?php $e( $t( 'Keep your card on your phone', 'Gardez votre carte sur votre téléphone' ) ); ?></h2>
-		<div id="i-ios" hidden><?php $e( $t( 'Add it to your home screen: it opens like an app, even without a connection.', 'Ajoutez-la à votre écran d’accueil : elle s’ouvre comme une application, même sans connexion.' ) ); ?>
-			<ol><li><?php $e( $t( 'Tap Share', 'Touchez Partager' ) ); ?> <svg class="share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> <?php $e( $t( 'in Safari (at the bottom or top of the screen).', 'dans Safari (en bas ou en haut de l’écran).' ) ); ?></li>
-			<li><?php $e( $t( 'Choose “Add to Home Screen”. You may need to scroll down.', 'Choisissez « Sur l’écran d’accueil ». Il faudra peut-être faire défiler.' ) ); ?></li>
-			<li><?php $e( $t( 'Tap “Add”.', 'Touchez « Ajouter ».' ) ); ?></li></ol></div>
-		<div id="i-android" hidden><?php $e( $t( 'Add it to your home screen: it opens like an app, even without a connection.', 'Ajoutez-la à votre écran d’accueil : elle s’ouvre comme une application, même sans connexion.' ) ); ?>
-			<div><button type="button" class="btn" id="i-btn" hidden><?php $e( $t( 'Add to home screen', 'Ajouter à l’écran d’accueil' ) ); ?></button></div>
-			<ol id="i-steps"><li><?php $e( $t( 'Open the browser menu ⋮ (top right).', 'Ouvrez le menu du navigateur ⋮ (en haut à droite).' ) ); ?></li><li><?php $e( $t( 'Choose “Add to Home screen” or “Install app”.', 'Choisissez « Ajouter à l’écran d’accueil » ou « Installer l’application ».' ) ); ?></li></ol></div>
-		<div id="i-desktop" hidden><?php $e( $t( 'Open this link on your phone, then add the card to your home screen. It opens like an app, even without a connection.', 'Ouvrez ce lien sur votre téléphone, puis ajoutez la carte à votre écran d’accueil. Elle s’ouvre comme une application, même sans connexion.' ) ); ?></div>
+		<p><?php $e( $t( 'Add it to your home screen: it opens like an app, even without a connection.', 'Ajoutez-la à votre écran d’accueil : elle s’ouvre comme une application, même sans connexion.' ) ); ?></p>
+		<div id="i-android-btn" hidden><button type="button" class="btn" id="i-btn"><?php $e( $t( 'Add to home screen', 'Ajouter à l’écran d’accueil' ) ); ?></button></div>
+		<section id="i-android" class="how">
+			<h3><?php $e( $t( 'Android phone', 'Téléphone Android' ) ); ?></h3>
+			<p class="muted"><?php $e( $t( 'In Chrome:', 'Dans Chrome :' ) ); ?></p>
+			<ol>
+				<li><?php $e( $t( 'Tap the menu ⋮ at the top right.', 'Touchez le menu ⋮ en haut à droite.' ) ); ?></li>
+				<li><?php $e( $t( 'Tap “Add to home screen”. (It may say “Install app”.)', 'Touchez « Ajouter à l’écran d’accueil ». (Il peut être écrit « Installer l’application ».)' ) ); ?></li>
+				<li><?php $e( $t( 'Tap “Install” or “Add”, then “Add” again if asked to place it.', 'Touchez « Installer » ou « Ajouter », puis encore « Ajouter » s’il faut choisir l’emplacement.' ) ); ?></li>
+			</ol>
+			<p class="muted"><?php $e( $t( 'In Samsung Internet: tap the menu ☰ at the bottom, then “Add page to”, then “Home screen”.', 'Dans Samsung Internet : touchez le menu ☰ en bas, puis « Ajouter la page à », puis « Écran d’accueil ».' ) ); ?></p>
+			<p class="muted"><?php $e( $t( 'The card then appears on your home screen as “BC Card”, with the Boxing Canada logo.', 'La carte apparaît ensuite sur votre écran d’accueil sous le nom « Carte BC », avec le logo de Boxe Canada.' ) ); ?></p>
+		</section>
+		<section id="i-ios" class="how">
+			<h3><?php $e( $t( 'iPhone or iPad', 'iPhone ou iPad' ) ); ?></h3>
+			<ol>
+				<li><?php $e( $t( 'Tap Share', 'Touchez Partager' ) ); ?> <svg class="share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> <?php $e( $t( 'in Safari (at the bottom or top of the screen).', 'dans Safari (en bas ou en haut de l’écran).' ) ); ?></li>
+				<li><?php $e( $t( 'Choose “Add to Home Screen”. You may need to scroll down.', 'Choisissez « Sur l’écran d’accueil ». Il faudra peut-être faire défiler.' ) ); ?></li>
+				<li><?php $e( $t( 'Tap “Add”.', 'Touchez « Ajouter ».' ) ); ?></li>
+			</ol>
+		</section>
+		<p id="i-desktop" class="muted" hidden><?php $e( $t( 'On a computer? Open this link on your phone, then follow the steps for your phone.', 'Sur un ordinateur? Ouvrez ce lien sur votre téléphone, puis suivez les étapes pour votre téléphone.' ) ); ?></p>
 	</div>
 	<div class="box"><?php $e( $t( 'This link is your own card: keep it to yourself. If your phone is lost, sign in to the portal and replace your card under My card; this link then stops working.', 'Ce lien est votre propre carte : gardez-le pour vous. Si vous perdez votre téléphone, connectez-vous au portail et remplacez votre carte sous Ma carte; ce lien cessera alors de fonctionner.' ) ); ?></div>
 <?php elseif ( 'replaced' === $state ) : ?>
@@ -172,11 +221,20 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 	var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 	if (standalone) return;
 	var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
-	document.getElementById('install').hidden = false;
-	document.getElementById(ios ? 'i-ios' : android ? 'i-android' : 'i-desktop').hidden = false;
+	var box = document.getElementById('install'); box.hidden = false;
+	// the steps for this phone first; the other phone's steps folded underneath
+	var mine = document.getElementById(ios ? 'i-ios' : 'i-android'), other = document.getElementById(ios ? 'i-android' : 'i-ios');
+	if (!ios && !android) document.getElementById('i-desktop').hidden = false;
+	if (ios || android) {
+		box.insertBefore(mine, other);
+		var d = document.createElement('details'), sm = document.createElement('summary');
+		sm.textContent = (FR ? 'Instructions pour ' : 'Instructions for ') + other.querySelector('h3').textContent;
+		other.querySelector('h3').hidden = true;
+		d.appendChild(sm); box.insertBefore(d, other); d.appendChild(other);
+	}
 	var prompt = null, btn = document.getElementById('i-btn');
-	window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; btn.hidden = false; document.getElementById('i-steps').hidden = true; });
-	btn.addEventListener('click', function () { if (prompt) { prompt.prompt(); prompt = null; btn.hidden = true; } });
+	window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; document.getElementById('i-android-btn').hidden = false; });
+	btn.addEventListener('click', function () { if (prompt) { prompt.prompt(); prompt = null; document.getElementById('i-android-btn').hidden = true; } });
 	window.addEventListener('appinstalled', function () { document.getElementById('install').hidden = true; });
 })();
 </script>
