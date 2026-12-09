@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.44
+Stable tag: 0.5.45
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.45 =
+* Members > Batch printing > Batch Shipping Report: a Letter page per province listing every member in the batch by membership category (with a count per category), name, full Trackie member #, what goes in the envelope (card, stickers, label) and a tick box. Three columns fit 200+ members on a page, with Packed by / Checked by / Shipped on lines.
 
 = 0.5.44 =
 * My card › Put your card on your phone: a private link (different from the card's QR code) that opens the member's card on their phone. Saved to the home screen it opens like an app and still works with no connection. Step-by-step help for iPhone and Android, English and French. Replacing a card turns the old phone link off.
