@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.49
+Stable tag: 0.5.50
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.50 =
+* Officials certificates: once an officials course is recorded, print a bilingual certificate (Letter, landscape) for every official who completed it, or for one official. It shows the Boxing Canada logo, the official's name, the level(s) the course gave, the course date, and signature lines for the instructor and Boxing Canada.
 
 = 0.5.49 =
 * Officials Programs > Officials courses: record who completed an officiating course. Choose the instructor (looked up in the portal, or typed if they aren't a member), the course (Judge 1, Referee 2, Referee 2 / Judge 2 ... Referee 4 / Judge 4, from the officials pathway), the date and province, then add the officials by name, member # or email. Courses save as you go; "Record qualifications" gives each official who completed it the course's levels.

@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     check(not user('u-o1').get('offQuals'), 'nothing given before recording')
     sec.get_by_role('button', name='Continue').click(); dlg = p.get_by_role('dialog'); p.wait_for_timeout(400)
     check(dlg.locator('tbody tr').count() == 3, 'reopens with the 3 officials')
-    dlg.get_by_role('button', name='Record qualifications').click()
+    dlg.get_by_role('button', name='Record qualifications').click(); p.wait_for_timeout(400)
     check('Give Level 2 Referee and Level 2 Judge to 2 officials' in dlg.inner_text(), 'confirms before recording')
     dlg.get_by_role('button', name='Record', exact=True).click(); p.wait_for_timeout(2000)
     o1, o2, o3 = user('u-o1'), user('u-o2'), user('u-o3')
@@ -57,6 +57,18 @@ with sync_playwright() as pw:
     check(set((o2.get('offQuals') or {}).keys()) == {'lv-l2r', 'lv-l2j'} and o2['offQuals']['lv-l2r']['at'] == '2026-11-28', 'Nadia gets Referee 2, dated the course day')
     check(not o3.get('offQuals'), 'an official who didn’t complete gets nothing')
     check(any('Officials course: Referee 2 / Judge 2' in h.get('note', '') for h in o1.get('certHistory', [])), 'logged in the level history')
+    # certificates, right after recording
+    check(dlg.get_by_role('button', name='Print certificates (2)').count() == 1, 'certificates offered for the 2 who completed')
+    with p.expect_download(timeout=60000) as d: dlg.get_by_role('button', name='Print certificates (2)').click()
+    pdf = SHOTS + 'officials_certificates.pdf'; d.value.save_as(pdf)
+    info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout
+    check('Pages:           2' in info and re.search(r'Page size:\s+792 x 612 pts', info) is not None, 'one Letter landscape page per official: ' + ' '.join(l for l in info.splitlines() if l.startswith(('Pages', 'Page size'))))
+    check(os.path.getsize(pdf) < 3_000_000, f'reasonable file size ({os.path.getsize(pdf) // 1024} KB)')
+    subprocess.run(['pdftoppm', '-png', '-r', '60', '-f', '1', '-l', '1', pdf, SHOTS + 'officials_certificate'], check=True)
+    with p.expect_download(timeout=60000) as d: dlg.locator('tr', has_text='Nadia Scorecard').get_by_role('button', name='Certificate').click()
+    check('nadia-scorecard' in d.value.suggested_filename, 'one official’s certificate: ' + d.value.suggested_filename)
+    check(dlg.locator('tr', has_text='Theo Absent').get_by_role('button', name='Certificate').count() == 0, 'no certificate for someone who didn’t complete')
+    dlg.get_by_role('button', name='Done').click(); p.wait_for_timeout(300)
     sec.get_by_role('button', name=re.compile(r'^Recorded')).click(); p.wait_for_timeout(300)
     check('Recorded' in sec.inner_text() and 'Iris Instructeur' in sec.inner_text(), 'listed as recorded with the instructor')
     # a member can't give themselves qualifications

@@ -8732,6 +8732,144 @@ function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, mem
             q.trim(),
             "\u201D.")));
 }
+/* ---------- Officials certificates: Letter landscape, one page per official, bilingual ---------- */
+const CERT = { wIn: 11, hIn: 8.5, dpi: 300 };
+const certImage = src => new Promise(res => { if (!src)
+    return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+async function certFonts() { try {
+    await Promise.all(['800 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 20px Barlow', '600 20px Barlow'].map(f => document.fonts.load(f)));
+}
+catch (e) { } }
+function certificateCanvas(c, logo) {
+    const W = CERT.wIn * CERT.dpi, H = CERT.hIn * CERT.dpi, u = CERT.dpi / 72; // 1 point
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d');
+    const RED = '#C8102E', INK = '#1B1F27', MUTED = '#5A5F6B', GOLD = '#A8862E';
+    const COND = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', SANS = 'Barlow, "Helvetica Neue", Arial, sans-serif', SERIF = 'Georgia, "Times New Roman", serif';
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, W, H);
+    // frame: a red rule, a thin ink rule inside it, and red corner blocks
+    const m = 0.42 * CERT.dpi;
+    g.strokeStyle = RED;
+    g.lineWidth = 9 * u;
+    g.strokeRect(m, m, W - 2 * m, H - 2 * m);
+    g.strokeStyle = INK;
+    g.lineWidth = 1.2 * u;
+    const m2 = m + 14 * u;
+    g.strokeRect(m2, m2, W - 2 * m2, H - 2 * m2);
+    g.fillStyle = RED;
+    const cs = 30 * u;
+    [[m, m], [W - m - cs, m], [m, H - m - cs], [W - m - cs, H - m - cs]].forEach(([x, y]) => g.fillRect(x, y, cs, cs));
+    const cx = W / 2;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    const text = (s, font, color, y, maxW) => { g.font = font; g.fillStyle = color; let size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]); const maxw = maxW || W - 2 * m2 - 80 * u; while (g.measureText(s).width > maxw && size > 10) {
+        size *= 0.95;
+        g.font = font.replace(/\d+(?:\.\d+)?px/, size + 'px');
+    } g.fillText(s, cx, y); };
+    let y = m2 + 20 * u;
+    if (logo) {
+        const lh = 78 * u, lw = lh * logo.width / logo.height;
+        g.drawImage(logo, cx - lw / 2, y, lw, lh);
+        y += lh + 22 * u;
+    }
+    else
+        y += 40 * u;
+    text('BOXING CANADA  ·  BOXE CANADA', `600 ${13 * u}px ${COND}`, RED, y);
+    y += 38 * u;
+    text('Certificate of Qualification', `800 ${38 * u}px ${COND}`, INK, y);
+    y += 26 * u;
+    text('Certificat de qualification', `600 ${20 * u}px ${COND}`, MUTED, y);
+    y += 38 * u;
+    text('This certifies that  ·  Ceci certifie que', `500 ${12 * u}px ${SANS}`, MUTED, y);
+    y += 46 * u;
+    text(c.name, `italic 700 ${44 * u}px ${SERIF}`, INK, y);
+    y += 14 * u;
+    g.strokeStyle = GOLD;
+    g.lineWidth = 1.5 * u;
+    g.beginPath();
+    g.moveTo(cx - 230 * u, y);
+    g.lineTo(cx + 230 * u, y);
+    g.stroke();
+    y += 28 * u;
+    text('has successfully completed the officials course and is qualified as', `500 ${12 * u}px ${SANS}`, MUTED, y);
+    y += 17 * u;
+    text('a complété avec succès le cours d’officiel et est qualifié(e) comme', `500 ${12 * u}px ${SANS}`, MUTED, y);
+    y += 36 * u;
+    text(c.levels.join('  ·  '), `800 ${28 * u}px ${COND}`, RED, y);
+    y += 22 * u;
+    if (c.levelsFr && c.levelsFr.join() !== c.levels.join()) {
+        text(c.levelsFr.join('  ·  '), `600 ${16 * u}px ${COND}`, MUTED, y);
+        y += 20 * u;
+    }
+    y += 6 * u;
+    text(`Course completed  ·  Cours complété :  ${c.dateEn}  ·  ${c.dateFr}`, `600 ${13 * u}px ${SANS}`, INK, y);
+    // signatures
+    const sy = H - m2 - 58 * u, sw = 200 * u;
+    [[W * 0.27, c.instructor ? `${c.instructor}` : '', 'Course instructor  ·  Instructeur du cours'], [W * 0.73, '', 'Boxing Canada  ·  Boxe Canada']].forEach(([x, nm, role]) => {
+        g.strokeStyle = INK;
+        g.lineWidth = 1 * u;
+        g.beginPath();
+        g.moveTo(x - sw / 2, sy);
+        g.lineTo(x + sw / 2, sy);
+        g.stroke();
+        g.textAlign = 'center';
+        if (nm) {
+            g.font = `600 ${12 * u}px ${SANS}`;
+            g.fillStyle = INK;
+            g.fillText(nm, x, sy + 17 * u);
+        }
+        g.font = `500 ${10 * u}px ${SANS}`;
+        g.fillStyle = MUTED;
+        g.fillText(role, x, sy + (nm ? 32 : 17) * u);
+    });
+    g.font = `500 ${8.5 * u}px ${SANS}`;
+    g.fillStyle = MUTED;
+    g.textAlign = 'center';
+    g.fillText([c.memberNo ? `Member # ${c.memberNo}` : '', c.course ? `${c.course} course` : '', c.location || ''].filter(Boolean).join('   ·   '), cx, H - m2 - 10 * u);
+    return cv;
+}
+// One page per canvas, as JPEG (small files, sharp at 300 dpi).
+async function jpegPagesPdfBlob(canvases, wIn, hIn) {
+    const PW = wIn * 72, PH = hIn * 72, enc = new TextEncoder();
+    const parts = [];
+    const offsets = [];
+    let len = 0;
+    const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offsets[n] = len; add(`${n} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const n = canvases.length, pageIds = canvases.map((_, i) => 3 + i * 3);
+    for (let i = 0; i < n; i++) {
+        const cv = canvases[i];
+        const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer());
+        const pid = pageIds[i], cid = pid + 1, iid = pid + 2, content = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+        obj(pid, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${iid} 0 R >> >> /Contents ${cid} 0 R >>`]);
+        obj(cid, [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`]);
+        obj(iid, [`<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream']);
+    }
+    obj(1, ['<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>']);
+    obj(2, [`<< /Type /Pages /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] /Count ${n} >>`]);
+    const total = 3 + n * 3, xref = len;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let k = 1; k < total; k++)
+        x += String(offsets[k]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+}
+const certDate = (d, lang) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString(lang === 'fr' ? 'fr-CA' : 'en-CA', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+function certFor(data, course, u) {
+    const prog = offProgram(data), lv = id => (prog.levels || []).find(l => l.id === id);
+    const ins = course.instructorId ? getUser(data, course.instructorId) : null;
+    return { name: fullName(u), memberNo: u.membershipId || '', levels: course.levels.map(id => lvName(lv(id))), levelsFr: course.levels.map(id => lvName(lv(id), 'fr')), dateEn: certDate(course.date, 'en'), dateFr: certDate(course.date, 'fr'), instructor: ins ? fullName(ins) : course.instructorName || '', course: course.name, location: [course.location, course.province].filter(Boolean).join(', ') };
+}
+async function officialsCertificatesPdf(data, course, users) {
+    await certFonts();
+    const logo = await certImage(await cardLogoDataUrl());
+    const canvases = users.map(u => certificateCanvas(certFor(data, course, u), logo));
+    return jpegPagesPdfBlob(canvases, CERT.wIn, CERT.hIn);
+}
 function OfficialsCoursesSection() {
     const { data, update, viewer } = useApp();
     const [open, setOpen] = useState(null);
@@ -8762,6 +8900,7 @@ function OfficialsCourseModal({ id, onClose }) {
     const [extName, setExtName] = useState(false);
     const [confirmDel, setConfirmDel] = useState(false);
     const [confirmRec, setConfirmRec] = useState(false);
+    const [certBusy, setCertBusy] = useState('');
     if (!c)
         return null;
     const prog = offProgram(data), types = offCourseTypes(prog);
@@ -8773,12 +8912,21 @@ function OfficialsCourseModal({ id, onClose }) {
     const step = !(c.instructorId || c.instructorName) ? 1 : !c.typeKey ? 2 : 3;
     const ready = (c.instructorId || c.instructorName) && c.typeKey && c.date && officials.length > 0;
     const qualRank = u => { const q = offQualsOf(data, u); return Object.keys(q).length; };
+    const passed = officials.filter(o => o.result !== 'incomplete');
+    const certs = async (users, tag) => { setCertBusy(tag); try {
+        downloadBlob(await officialsCertificatesPdf(data, c, users), `boxing-canada-certificate${users.length === 1 ? '-' + fullName(users[0]).toLowerCase().replace(/[^a-z0-9]+/g, '-') : 's-' + (c.name || 'course').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${c.date || 'course'}.pdf`);
+    }
+    catch (e) {
+        notify(e.message, 'bad');
+    } setCertBusy(''); };
     const record = () => { let n = 0; update(d => { const x = (d.offCourses || []).find(y => y.id === id); if (!x)
-        return; n = applyOffCourse(d, x, viewer.id); x.status = 'recorded'; x.recordedAt = nowIso(); x.recordedBy = viewer.id; }); notify(`${c.name} recorded: ${officials.filter(o => o.result !== 'incomplete').length} official${officials.length === 1 ? '' : 's'} updated.`); setConfirmRec(false); onClose(); };
+        return; n = applyOffCourse(d, x, viewer.id); x.status = 'recorded'; x.recordedAt = nowIso(); x.recordedBy = viewer.id; }); notify(`${c.name} recorded: ${officials.filter(o => o.result !== 'incomplete').length} official${officials.length === 1 ? '' : 's'} updated. You can print their certificates now.`); setConfirmRec(false); };
     const H = ({ n, children }) => React.createElement("h4", { className: "flex items-center gap-2 font-display text-base font-bold" },
         React.createElement("span", { className: cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs text-white', step > n || done ? 'bg-ok' : step === n ? 'bg-maple' : 'bg-line text-muted') }, step > n || done ? '✓' : n),
         children);
-    return React.createElement(Modal, { size: "xl", title: c.name ? `${c.name} course` : 'New officials course', subtitle: done ? `Recorded ${fmtStamp(c.recordedAt)} by ${fullName(getUser(data, c.recordedBy) || {})}. Qualifications were added to each official.` : 'Saved as you go. Record it when the list of officials is complete.', onClose: onClose, footer: done ? React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") : React.createElement(React.Fragment, null, confirmDel ? React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "xl", title: c.name ? `${c.name} course` : 'New officials course', subtitle: done ? `Recorded ${fmtStamp(c.recordedAt)} by ${fullName(getUser(data, c.recordedBy) || {})}. Qualifications were added to each official.` : 'Saved as you go. Record it when the list of officials is complete.', onClose: onClose, footer: done ? React.createElement(React.Fragment, null,
+            passed.length > 0 && React.createElement(Btn, { disabled: !!certBusy, onClick: () => certs(passed.map(o => o.u), 'certificates') }, certBusy === 'certificates' ? 'Making certificates…' : `Print certificates (${passed.length})`),
+            React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done")) : React.createElement(React.Fragment, null, confirmDel ? React.createElement(React.Fragment, null,
             React.createElement("span", { className: "mr-auto text-sm" }, "Delete this course? Nothing was recorded yet."),
             React.createElement(Btn, { onClick: () => setConfirmDel(false) }, "Keep"),
             React.createElement(Btn, { variant: "danger", onClick: () => { update(d => { d.offCourses = (d.offCourses || []).filter(y => y.id !== id); }); onClose(); } }, "Delete course")) : React.createElement(React.Fragment, null,
@@ -8841,7 +8989,7 @@ function OfficialsCourseModal({ id, onClose }) {
                         React.createElement(Td, null, done ? (o.result === 'incomplete' ? React.createElement(Badge, { tone: "warn" }, "Didn\u2019t complete") : React.createElement(Badge, { tone: "ok" }, "Completed")) : React.createElement("select", { className: "field w-auto py-1 text-sm", value: o.result, onChange: e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, result: e.target.value } : x) }), "aria-label": `Result for ${fullName(o.u)}` },
                             React.createElement("option", { value: "pass" }, "Completed"),
                             React.createElement("option", { value: "incomplete" }, "Didn\u2019t complete"))),
-                        React.createElement(Td, { className: "text-right" }, !done && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => set({ officials: c.officials.filter(x => x.userId !== o.userId) }) }, "Remove")));
+                        React.createElement(Td, { className: "text-right" }, !done ? React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => set({ officials: c.officials.filter(x => x.userId !== o.userId) }) }, "Remove") : o.result !== 'incomplete' && React.createElement(Btn, { size: "xs", variant: "ghost", disabled: !!certBusy, onClick: () => certs([o.u], o.userId) }, certBusy === o.userId ? 'Making…' : 'Certificate')));
                 }))),
             React.createElement(Field, { label: "Notes (optional)" },
                 React.createElement("textarea", { rows: 2, className: "field", disabled: done, value: c.notes, onChange: e => set({ notes: e.target.value }), placeholder: "For example, where the list came from" })),
