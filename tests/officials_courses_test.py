@@ -1,0 +1,67 @@
+"""Officials Programs › Officials courses: instructor, course, officials looked up in the portal, then record qualifications."""
+import json, os, re, subprocess, sys
+from playwright.sync_api import sync_playwright
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
+SHOTS = os.path.join(HERE, 'screenshots') + '/'
+def php(code): return subprocess.run(['php', WPCLI, code], capture_output=True, text=True, check=True).stdout
+# fictional officials: an instructor with Referee 4, two officials, one already at Judge 2
+php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
+    ' $mk=function($id,$f,$l,$prov,$extra){ BCP_Store::put("s_users",$id,array_merge(array("id"=>$id,"firstName"=>$f,"lastName"=>$l,"role"=>"official","status"=>"approved","province"=>$prov,"email"=>strtolower($f).".".strtolower($l)."@example.ca","trackie"=>array("NSO EXPIRY"=>"2027-12-31")),$extra)); };'
+    ' $mk("u-oi","Iris","Instructeur","QC",array("certs"=>array("prog-official"=>"lv-l4r"))); $mk("u-o1","Owen","Ringside","QC",array()); $mk("u-o2","Nadia","Scorecard","ON",array("certs"=>array("prog-official"=>"lv-l2j"))); $mk("u-o3","Theo","Absent","QC",array());')
+fails = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok: fails.append(msg)
+def user(i): return json.loads(php(f'echo wp_json_encode(BCP_Store::get("s_users","{i}"));'))
+with sync_playwright() as pw:
+    b = pw.chromium.launch(); ctx = b.new_context(viewport={'width': 1400, 'height': 1000})
+    ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
+    p.locator('nav[aria-label="Sections"] button', has_text='Officials Programs').first.click(); p.wait_for_timeout(800)
+    sec = p.locator('section', has=p.get_by_role('heading', name='Officials courses'))
+    check(sec.count() == 1, 'Officials courses on the Officials Programs tab')
+    sec.get_by_role('button', name='New course').click(); p.wait_for_timeout(500)
+    dlg = p.get_by_role('dialog')
+    # 1. instructor
+    dlg.get_by_placeholder(re.compile('Find the instructor')).fill('iris inst')
+    dlg.get_by_role('list', name='Matching members').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(400)
+    check('Iris Instructeur' in dlg.inner_text() and 'Referee 4' in dlg.inner_text(), 'instructor found and shown with their level')
+    # 2. course
+    opts = dlg.locator('select', has=p.locator('option', has_text='Choose the course')).locator('option').all_inner_texts()
+    print(opts)
+    check('Judge 1' in opts and 'Referee 2 / Judge 2' in opts and 'Referee 4 / Judge 4' in opts and 'Judge 3' in opts, 'course list: single levels and referee/judge pairs')
+    dlg.locator('select', has=p.locator('option', has_text='Choose the course')).select_option(label='Referee 2 / Judge 2')
+    dlg.get_by_label('Date completed').fill('2026-11-28'); p.wait_for_timeout(300)
+    check('Gives: Level 2 Referee and Level 2 Judge' in dlg.inner_text(), 'shows which qualifications the course gives')
+    check(dlg.get_by_role('button', name='Record qualifications').is_disabled(), 'can’t record without officials')
+    # 3. officials
+    add = dlg.get_by_placeholder(re.compile('Add an official'))
+    for name in ['owen ring', 'scorecard', 'theo absent']:
+        add.fill(name); dlg.get_by_role('list', name='Matching members').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(300)
+    add.fill('ringside'); p.wait_for_timeout(200)
+    check('No members match' in dlg.get_by_role('list', name='Matching members').inner_text(), 'an official already on the course isn’t offered again')
+    add.fill('')
+    dlg.get_by_label('Result for Theo Absent').select_option('incomplete')
+    p.screenshot(path=SHOTS + 'officials_course.png')
+    dlg.get_by_role('button', name='Save and close').click(); p.wait_for_timeout(1200)
+    check('Referee 2 / Judge 2' in sec.inner_text() and 'Not recorded yet' in sec.inner_text(), 'saved as a course being built')
+    check(not user('u-o1').get('offQuals'), 'nothing given before recording')
+    sec.get_by_role('button', name='Continue').click(); dlg = p.get_by_role('dialog'); p.wait_for_timeout(400)
+    check(dlg.locator('tbody tr').count() == 3, 'reopens with the 3 officials')
+    dlg.get_by_role('button', name='Record qualifications').click()
+    check('Give Level 2 Referee and Level 2 Judge to 2 officials' in dlg.inner_text(), 'confirms before recording')
+    dlg.get_by_role('button', name='Record', exact=True).click(); p.wait_for_timeout(2000)
+    o1, o2, o3 = user('u-o1'), user('u-o2'), user('u-o3')
+    check(set((o1.get('offQuals') or {}).keys()) == {'lv-l2r', 'lv-l2j'} and o1['certs']['prog-official'] == 'lv-l2j', f'Owen holds Referee 2 and Judge 2 ({o1.get("certs")})')
+    check(set((o2.get('offQuals') or {}).keys()) == {'lv-l2r', 'lv-l2j'} and o2['offQuals']['lv-l2r']['at'] == '2026-11-28', 'Nadia gets Referee 2, dated the course day')
+    check(not o3.get('offQuals'), 'an official who didn’t complete gets nothing')
+    check(any('Officials course: Referee 2 / Judge 2' in h.get('note', '') for h in o1.get('certHistory', [])), 'logged in the level history')
+    sec.get_by_role('button', name=re.compile(r'^Recorded')).click(); p.wait_for_timeout(300)
+    check('Recorded' in sec.inner_text() and 'Iris Instructeur' in sec.inner_text(), 'listed as recorded with the instructor')
+    # a member can't give themselves qualifications
+    r = php('$c=array("role"=>"official","id"=>"u-o3","province"=>"QC","club"=>"","clubBoxers"=>array()); $old=BCP_Store::get("s_users","u-o3"); $new=$old; $new["offQuals"]=array("lv-l4r"=>array("at"=>"2026-01-01")); $r=BCP_Access::write("s_users","u-o3",$old,$new,$c); echo empty($r[1]["offQuals"]) ? "kept out" : "allowed";')
+    check(r.strip() == 'kept out', 'members can’t change their own qualifications')
+    check(not errors, 'no page errors ' + '; '.join(errors[:2]))
+    b.close()
+print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
