@@ -598,6 +598,9 @@ class BCP_Access {
 			return $ok( $new );
 		}
 
+		if ( 's_signatures' === $coll ) {
+			return $deny( 'Only Boxing Canada administrators can change signatures.' );
+		}
 		if ( 's_importReview' === $coll || 's_seasons' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators match imported records.' );
 		}
