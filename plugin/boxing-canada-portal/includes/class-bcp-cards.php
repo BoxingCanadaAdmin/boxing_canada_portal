@@ -748,14 +748,22 @@ class BCP_Cards {
 		if ( ! $u ) {
 			return self::err( 'bcp_card', 'This card isn’t linked to a member any more.', 404 );
 		}
-		$wp = BCP_Accounts::wp_user_for( $u );
+		$wp    = BCP_Accounts::wp_user_for( $u );
+		$email = isset( $u['email'] ) && is_email( $u['email'] ) ? $u['email'] : '';
 		if ( ! $wp || in_array( $u['status'], array( 'invited', 'lapsed' ), true ) ) {
-			return self::err( 'bcp_not_activated', 'This membership hasn’t been activated yet. Use the code in your welcome email under “Activate My Account”.', 403 );
+			// Not activated yet: offer to email a new activation link to the address on file (shown masked).
+			if ( 'activate' === $step && $email ) {
+				if ( self::signin_limited( 'activate|' . $card['id'], 3 ) ) {
+					return self::err( 'bcp_limit', 'An activation email was already sent several times. Check your email (and junk mail), or wait 15 minutes.', 429 );
+				}
+				BCP_REST::send_activation( $u );
+				return array( 'sent' => true, 'email' => self::mask_email( $email ) );
+			}
+			return new WP_Error( 'bcp_not_activated', $email ? 'Your portal account hasn’t been activated yet. We can email you a new activation link.' : 'Your portal account hasn’t been activated yet, and there’s no email address on your membership. Ask your PTSO to add your email, then try again.', array( 'status' => 403, 'canResend' => (bool) $email, 'email' => self::mask_email( $email ), 'firstName' => $u['firstName'] ) );
 		}
 		if ( 'approved' !== $u['status'] ) {
 			return self::err( 'bcp_status', 'pending' === $u['status'] ? 'Your account is waiting for approval by a PTSO or Boxing Canada administrator.' : 'This account isn’t active. Contact your PTSO.', 403 );
 		}
-		$email = isset( $u['email'] ) && is_email( $u['email'] ) ? $u['email'] : '';
 		if ( 'lookup' === $step ) {
 			return array( 'firstName' => $u['firstName'], 'lastInitial' => mb_substr( (string) $u['lastName'], 0, 1 ), 'email' => self::mask_email( $email ), 'canEmail' => '' !== $email );
 		}

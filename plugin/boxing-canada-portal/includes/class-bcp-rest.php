@@ -538,14 +538,24 @@ class BCP_REST {
 		}
 		$u = BCP_Store::find( 's_users', function ( $x ) use ( $email ) { return in_array( $x['status'], array( 'invited', 'lapsed' ), true ) && strtolower( (string) $x['email'] ) === $email; } );
 		if ( $u ) {
-			$code            = BCP_Accounts::new_code();
-			$u['status']     = 'invited';
-			$u['activation'] = array( 'code' => $code, 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
-			BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
-			$link = self::portal_url() . '#activate-' . $code;
-			self::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => 'Welcome to Boxing Canada: activate your portal account', 'body' => "Hi {$u['firstName']},\n\nHere is a new code to activate your Boxing Canada portal account.\n\nActivation link: $link\nOr go to the portal, choose “Activate My Account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada" ) );
+			self::send_activation( $u );
 		}
 		return array( 'ok' => true, 'message' => $msg );
+	}
+
+	/** A fresh activation code for a member who hasn't activated yet, emailed to them (the email settings apply). */
+	public static function send_activation( $u ) {
+		$code            = BCP_Accounts::new_code();
+		$u['status']     = 'invited';
+		$u['activation'] = array( 'code' => $code, 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
+		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		$link = self::portal_url() . '#activate-' . $code;
+		$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
+		$body = $fr
+			? "Bonjour {$u['firstName']},\n\nVoici un nouveau code pour activer votre compte du portail de Boxe Canada.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
+			: "Hi {$u['firstName']},\n\nHere is a new code to activate your Boxing Canada portal account.\n\nActivation link: $link\nOr go to the portal, choose “Activate My Account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada";
+		self::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $fr ? 'Boxe Canada : activez votre compte du portail' : 'Welcome to Boxing Canada: activate your portal account', 'body' => $body ) );
+		return true;
 	}
 
 	/* ------------------------------------------------------------------ Parents & guardians */

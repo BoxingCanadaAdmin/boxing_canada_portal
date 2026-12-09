@@ -16,6 +16,43 @@ class BCP_Frontend {
 		add_action( 'template_redirect', array( __CLASS__, 'standalone' ), 1 );
 		add_filter( 'show_admin_bar', array( __CLASS__, 'admin_bar' ) );
 		add_action( 'admin_init', array( __CLASS__, 'keep_members_out_of_dashboard' ) );
+		// "Forgot your password?" from the portal: back to the portal, signed in, once the new password is set
+		add_action( 'lostpassword_post', array( __CLASS__, 'remember_reset_from_portal' ), 10, 2 );
+		add_action( 'after_password_reset', array( __CLASS__, 'back_to_portal_after_reset' ), 99, 1 );
+	}
+
+	private static function from_portal( $url ) {
+		$portal = BCP_REST::portal_url();
+		$url    = (string) $url;
+		return '' !== $url && ( 0 === strpos( $url, $portal ) || 0 === strpos( $url, untrailingslashit( $portal ) ) );
+	}
+
+	/** The portal's "Forgot your password?" link carries redirect_to = the portal: remember it for this person. */
+	public static function remember_reset_from_portal( $errors, $user = null ) {
+		$to = isset( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : ''; // phpcs:ignore WordPress.Security
+		if ( $user instanceof WP_User && ( ! is_wp_error( $errors ) || ! $errors->has_errors() ) && self::from_portal( $to ) ) {
+			update_user_meta( $user->ID, 'bcp_reset_return', time() );
+		}
+	}
+
+	/** After setting a new password from a portal reset: sign in and go straight back to the portal. */
+	public static function back_to_portal_after_reset( $user ) {
+		if ( ! $user instanceof WP_User ) {
+			return;
+		}
+		$at = (int) get_user_meta( $user->ID, 'bcp_reset_return', true );
+		if ( ! $at ) {
+			return; // didn't start from the portal (for example the Committees site): WordPress as usual
+		}
+		delete_user_meta( $user->ID, 'bcp_reset_return' );
+		if ( $at < time() - 3 * DAY_IN_SECONDS ) {
+			return;
+		}
+		wp_clear_auth_cookie();
+		wp_set_current_user( $user->ID );
+		wp_set_auth_cookie( $user->ID, true, is_ssl() );
+		wp_safe_redirect( add_query_arg( 'pwreset', '1', BCP_REST::portal_url() ) );
+		exit;
 	}
 
 	private static function is_portal_page() {
