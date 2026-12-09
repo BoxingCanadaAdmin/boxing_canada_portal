@@ -21,7 +21,7 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
