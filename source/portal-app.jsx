@@ -273,6 +273,7 @@ function makeSeed() {
   sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
   const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+  out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
   out.offCourses = []; // officials courses (recorded by administrators)
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
@@ -5470,7 +5471,7 @@ function certificateCanvas(c, logo) {
   const mx = PW / 2, my = 1.55 * D, mr = 0.95 * D;
   g.beginPath(); g.arc(mx, my, mr + 6 * u, 0, Math.PI * 2); g.fillStyle = gold(mx - mr, my - mr, mx + mr, my + mr); g.fill(); g.lineWidth = 1 * u; g.strokeStyle = '#7A5C1C'; g.stroke();
   g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
-  if (logo) { const lh = mr * 1.45, lw = lh * logo.width / logo.height; g.drawImage(logo, mx - lw / 2, my - lh / 2 - 2 * u, lw, lh); }
+  if (logo) { g.save(); g.beginPath(); g.arc(mx, my, mr - 2 * u, 0, Math.PI * 2); g.clip(); const side = mr * 1.3, lw = logo.width >= logo.height ? side : side * logo.width / logo.height, lh = logo.width >= logo.height ? side * logo.height / logo.width : side; g.drawImage(logo, mx - lw / 2, my - lh / 2, lw, lh); g.restore(); }
   spaced('BOXING CANADA', `700 ${17 * u}px ${COND}`, '#fff', mx, my + mr + 38 * u, 3 * u, 'center');
   spaced('BOXE CANADA', `600 ${12 * u}px ${COND}`, '#C9CED8', mx, my + mr + 56 * u, 3 * u, 'center');
   spaced('OFFICIALS PROGRAM', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
@@ -5511,16 +5512,17 @@ function certificateCanvas(c, logo) {
   if (c.levelsFr && c.levelsFr.join() !== c.levels.join()) { g.font = `600 ${11 * u}px ${COND}`; g.fillStyle = MUTED; g.fillText(c.levelsFr.join('  ·  '), X, y + bh + 15 * u); y += 15 * u; }
   y += bh + 44 * u;
   // details
-  const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
-  const colW = CW / 3;
-  cols.forEach(([k, v], i) => { const cx2 = X + i * colW; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, y, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 14 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, y + 18 * u); });
+  const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
+  const colW = CW * 0.5;
+  cols.forEach(([k, v], i) => { const cx2 = X + (i % 2) * colW, ry = y + Math.floor(i / 2) * 42 * u; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, ry, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 18 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, ry + 18 * u); });
   // signatures
-  const sy = H - 1.0 * D, sw = 2.15 * D;
-  [[X, c.instructor, 'COURSE INSTRUCTOR  ·  INSTRUCTEUR DU COURS'], [X + sw + 0.45 * D, '', 'BOXING CANADA  ·  BOXE CANADA']].forEach(([x, nm, role]) => {
-    g.fillStyle = INK; g.fillRect(x, sy, sw, 1 * u);
-    if (nm) { g.font = fit(nm, `600 ${11.5 * u}px ${SANS}`, sw); g.textAlign = 'left'; g.fillText(nm, x, sy + 16 * u); }
-    spaced(role, `600 ${7.5 * u}px ${COND}`, MUTED, x, sy + (nm ? 30 : 16) * u, 1.3 * u);
-  });
+  const sy = H - 0.95 * D, sw = 2.7 * D, sx0 = X;
+  if (c.sigImage) { const sh = 0.62 * D, k = Math.min(sh / c.sigImage.height, (sw - 10 * u) / c.sigImage.width); const iw = c.sigImage.width * k, ih = c.sigImage.height * k; g.drawImage(c.sigImage, sx0 + 6 * u, sy - ih + 6 * u, iw, ih); }
+  g.fillStyle = INK; g.fillRect(sx0, sy, sw, 1 * u);
+  g.textAlign = 'left';
+  if (c.sigName) { g.font = fit(c.sigName, `600 ${11.5 * u}px ${SANS}`, sw); g.fillStyle = INK; g.fillText(c.sigName, sx0, sy + 16 * u); }
+  const sigRole = [c.sigTitleEn, c.sigTitleFr].filter(Boolean).join('  ·  ');
+  spaced((sigRole ? sigRole + '  ·  ' : '') + 'BOXING CANADA', `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sy + (c.sigName ? 30 : 16) * u, 1.1 * u);
   if (c.memberNo) { g.font = `500 ${8 * u}px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`Member # ${c.memberNo}`, R, H - 0.32 * D); }
   // gold seal with ribbons, bottom right
   const sx = R - 0.8 * D, syc = H - 1.62 * D, sr = 0.66 * D;
@@ -5567,12 +5569,13 @@ const certDate = (d, lang) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString(
 function certFor(data, course, u) {
   const prog = offProgram(data), lv = id => (prog.levels || []).find(l => l.id === id);
   const ins = course.instructorId ? getUser(data, course.instructorId) : null;
-  return { name: fullName(u), memberNo: u.membershipId || '', levels: course.levels.map(id => lvName(lv(id))), levelsFr: course.levels.map(id => lvName(lv(id), 'fr')), dateEn: certDate(course.date, 'en'), dateFr: certDate(course.date, 'fr'), instructor: ins ? fullName(ins) : course.instructorName || '', course: course.name, location: [course.location, course.province].filter(Boolean).join(', ') };
+  return { name: fullName(u), memberNo: u.membershipId || '', levels: course.levels.map(id => lvName(lv(id))), levelsFr: course.levels.map(id => lvName(lv(id), 'fr')), dateEn: certDate(course.date, 'en'), dateFr: certDate(course.date, 'fr'), instructor: ins ? fullName(ins) : course.instructorName || '', sigName: (signatureOf(data) || {}).name || '', sigTitleEn: (signatureOf(data) || {}).titleEn || '', sigTitleFr: (signatureOf(data) || {}).titleFr || '', course: course.name, location: [course.location, course.province].filter(Boolean).join(', ') };
 }
 async function officialsCertificatesPdf(data, course, users) {
   await certFonts();
   const logo = await certImage(await cardLogoDataUrl());
-  const canvases = users.map(u => certificateCanvas(certFor(data, course, u), logo));
+  const sig = signatureOf(data), sigImage = sig ? await certImage(sig.image) : null;
+  const canvases = users.map(u => certificateCanvas({ ...certFor(data, course, u), sigImage }, logo));
   return jpegPagesPdfBlob(canvases, CERT.wIn, CERT.hIn);
 }
 function OfficialsCoursesSection() {
@@ -6402,6 +6405,79 @@ function ImportHistory({ kinds, limit = 15 }) {
   </Table>;
 }
 /* ---------- NSO Uploads: every weekly report in one place, and matching what didn't match ---------- */
+/* The Executive Director / CEO's signature, for certificates and other documents. The photo or scan is
+   cleaned up in the browser: the paper turns transparent, the ink is kept, and the image is cropped to it. */
+const ED_TITLE = { en: 'Executive Director & CEO', fr: 'Directeur général et chef de la direction' };
+const signatureOf = (d, id = 'ed') => (d.signatures || []).find(x => x.id === id && x.image) || null;
+async function cleanSignatureImage(file) {
+  const url = await readFileAsDataUrl(file);
+  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That file isn’t an image the browser can read. Use a PNG or JPG.')); i.src = url; });
+  const scale = Math.min(1, 2400 / Math.max(im.width, im.height));
+  const w = Math.max(1, Math.round(im.width * scale)), h = Math.max(1, Math.round(im.height * scale));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h), a = px.data;
+  // the paper's brightness, from the image edges, so off-white paper and phone photos work
+  let sum = 0, n = 0; for (let x = 0; x < w; x += 4) { [0, h - 1].forEach(y => { const i = (y * w + x) * 4; sum += (a[i] + a[i + 1] + a[i + 2]) / 3 * (a[i + 3] / 255) + 255 * (1 - a[i + 3] / 255); n++; }); }
+  const bg = Math.max(120, Math.min(250, sum / Math.max(1, n))), ink = bg - 70;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, lum = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
+    let t = lum >= bg - 18 ? 0 : lum <= ink ? 1 : (bg - 18 - lum) / (bg - 18 - ink);
+    t *= a[i + 3] / 255;
+    if (t < 0.06) { a[i + 3] = 0; continue; }
+    // dark ink, keeping blue ink blue
+    const blue = a[i + 2] > a[i] + 25; a[i] = blue ? 20 : 17; a[i + 1] = blue ? 40 : 22; a[i + 2] = blue ? 110 : 30; a[i + 3] = Math.round(255 * Math.min(1, t * 1.15));
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) throw new Error('No signature found in that image. Sign in dark ink on white paper and try again.');
+  g.putImageData(px, 0, 0);
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(1, 1200 / cw);
+  const out = document.createElement('canvas'); out.width = Math.round(cw * k); out.height = Math.round(ch * k);
+  out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+function SignatureSection() {
+  const { data, update, viewer, notify } = useApp();
+  const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
+  const [f, setF] = useState(() => ({ name: cur.name || '', titleEn: cur.titleEn || ED_TITLE.en, titleFr: cur.titleFr || ED_TITLE.fr }));
+  const [img, setImg] = useState(null); const [busy, setBusy] = useState(false); const [confirmDel, setConfirmDel] = useState(false);
+  useEffect(() => { if (cur.name && !f.name) setF({ name: cur.name, titleEn: cur.titleEn || ED_TITLE.en, titleFr: cur.titleFr || ED_TITLE.fr }); }, [cur.name]); // eslint-disable-line
+  const shown = img || cur.image || '';
+  const pick = async e => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return; setBusy(true); try { setImg(await cleanSignatureImage(file)); } catch (err) { notify(err.message, 'bad'); } setBusy(false); };
+  const save = () => {
+    if (!f.name.trim()) { notify('Enter the name printed under the signature.', 'warn'); return; }
+    if (!shown) { notify('Upload the signature first.', 'warn'); return; }
+    update(d => { d.signatures = (d.signatures || []).filter(x => x.id !== 'ed'); d.signatures.push({ id: 'ed', image: shown, name: f.name.trim(), titleEn: f.titleEn.trim(), titleFr: f.titleFr.trim(), uploadedAt: img ? nowIso() : (cur.uploadedAt || nowIso()), uploadedBy: img ? viewer.id : (cur.uploadedBy || viewer.id), updatedAt: nowIso() }); });
+    setImg(null); notify('Signature saved. New certificates will use it.');
+  };
+  const changed = !!img || f.name !== (cur.name || '') || f.titleEn !== (cur.titleEn || ED_TITLE.en) || f.titleFr !== (cur.titleFr || ED_TITLE.fr);
+  return <Section title="Executive Director’s signature" sub="Printed on officials’ certificates and other Boxing Canada documents. Sign in dark ink on white paper, then upload a scan or a phone photo: the paper is removed and the signature cropped. Only Boxing Canada administrators can change it.">
+    <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Name"><input className="field" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="First and last name" /></Field>
+          <Field label="Title (English)"><input className="field" value={f.titleEn} onChange={e => setF({ ...f, titleEn: e.target.value })} /></Field>
+          <Field label="Title (French)"><input className="field" value={f.titleFr} onChange={e => setF({ ...f, titleFr: e.target.value })} /></Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-semibold hover:bg-sunk"><input type="file" accept="image/*" className="sr-only" onChange={pick} aria-label="Upload the signature" />{busy ? 'Reading…' : shown ? 'Upload a new signature' : 'Upload the signature'}</label>
+          <Btn variant="primary" disabled={!changed || busy} onClick={save}>Save</Btn>
+          {cur.image && !confirmDel && <Btn variant="ghost" onClick={() => setConfirmDel(true)}>Remove</Btn>}
+          {confirmDel && <><span className="text-sm">Remove the signature? Certificates will have a blank line to sign by hand.</span><Btn size="sm" onClick={() => setConfirmDel(false)}>Keep</Btn><Btn size="sm" variant="danger" onClick={() => { update(d => { d.signatures = (d.signatures || []).filter(x => x.id !== 'ed'); }); setConfirmDel(false); setImg(null); notify('Signature removed.'); }}>Remove signature</Btn></>}
+        </div>
+        {cur.updatedAt && <p className="text-xs text-muted">Last changed {fmtStamp(cur.updatedAt)} by {fullName(getUser(data, cur.uploadedBy) || {}) || 'an administrator'}.</p>}
+        {img && <p className="text-xs font-semibold text-warn">Not saved yet: check the preview, then select Save.</p>}
+      </div>
+      <div className="rounded-md border border-line bg-white p-4" aria-label="Signature preview">
+        <div className="flex h-24 items-end justify-center">{shown ? <img src={shown} alt="Signature" className="max-h-24 max-w-full object-contain" /> : <span className="pb-2 text-sm text-muted">No signature yet</span>}</div>
+        <div className="mt-1 border-t border-ink pt-1 text-center text-sm font-semibold">{f.name || 'Name'}</div>
+        <div className="text-center text-[11px] text-muted">{[f.titleEn, f.titleFr].filter(Boolean).join(' · ')} · Boxing Canada</div>
+      </div>
+    </div>
+  </Section>;
+}
 function NsoUploadsView() {
   const { data, go } = useApp();
   const { onFiles, modals } = useReportImport();
@@ -6429,6 +6505,7 @@ function NsoUploadsView() {
       <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
       <ImportHistory />
     </Section>
+    <SignatureSection />
     <ImportReviewSection />
     {modals}
   </div>;

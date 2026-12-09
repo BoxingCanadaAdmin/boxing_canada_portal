@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.52
+Stable tag: 0.5.53
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.53 =
+* NSO Uploads > Executive Director's signature: upload a scan or phone photo of the Executive Director / CEO's signature with their name and title (English and French). The paper is removed and the signature cropped in the browser. Only NSO administrators can change it; members can't see it.
+* Officials certificates: the Boxing Canada signature line uses that signature, name and title. The instructor is now listed with the course details instead of on a signature line. The logo sits fully inside its circle.
 
 = 0.5.52 =
 * Officials certificates redesigned: dark side panel with the logo in a gold medallion and a red and gold sash, the official's name in script, the levels as red badges, course details, signature lines and a gold seal. Includes the Great Vibes font (SIL Open Font License).

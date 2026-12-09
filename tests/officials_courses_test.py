@@ -3,6 +3,12 @@ import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'
+import math, tempfile
+from PIL import Image, ImageDraw
+SIGIMG = os.path.join(tempfile.mkdtemp(), 'signature.png')  # a made-up scribble on off-white paper
+_im = Image.new('RGB', (1600, 700), (236, 232, 224)); _d = ImageDraw.Draw(_im)
+_d.line([(150 + t * 1.25, 380 + math.sin(t / 38) * 110 * math.exp(-t / 900) + math.sin(t / 9) * 28) for t in range(1000)], fill=(25, 30, 90), width=9)
+_d.line([(300, 520), (1300, 470)], fill=(25, 30, 90), width=6); _im.save(SIGIMG)
 def php(code): return subprocess.run(['php', WPCLI, code], capture_output=True, text=True, check=True).stdout
 # fictional officials: an instructor with Referee 4, two officials, one already at Judge 2
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
@@ -18,6 +24,19 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
+    # the Executive Director's signature (NSO Uploads)
+    p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click(); p.wait_for_timeout(800)
+    sig = p.locator('section', has=p.get_by_role('heading', name='Executive Director’s signature'))
+    check(sig.count() == 1, 'signature upload on NSO Uploads')
+    sig.get_by_label('Upload the signature').set_input_files(SIGIMG); p.wait_for_timeout(1200)
+    sig.locator('label', has_text='Name').locator('input').fill('Alex Example')
+    sig.get_by_role('button', name='Save').click(); p.wait_for_timeout(1500)
+    sd = json.loads(php('echo wp_json_encode(BCP_Store::get("s_signatures","ed"));'))
+    check(sd and sd['name'] == 'Alex Example' and sd['image'].startswith('data:image/png') and sd['titleEn'] == 'Executive Director & CEO', 'signature saved with name and title')
+    r = php('$c=array("role"=>"ptso","id"=>"u-p1","province"=>"ON","club"=>"","clubBoxers"=>array()); $r=BCP_Access::write("s_signatures","ed",null,array("id"=>"ed","image"=>"x"),$c); echo $r[0];')
+    check(r.strip() == 'deny', 'a PTSO can’t change the signature')
+    r = php('$c=array("role"=>"boxer","id"=>"u-b1","province"=>"ON","club"=>"","clubBoxers"=>array()); echo BCP_Access::read("s_signatures","ed",BCP_Store::get("s_signatures","ed"),$c) ? "seen" : "hidden";')
+    check(r.strip() == 'hidden', 'members can’t see the signature')
     p.locator('nav[aria-label="Sections"] button', has_text='Officials Programs').first.click(); p.wait_for_timeout(800)
     sec = p.locator('section', has=p.get_by_role('heading', name='Officials courses'))
     check(sec.count() == 1, 'Officials courses on the Officials Programs tab')
