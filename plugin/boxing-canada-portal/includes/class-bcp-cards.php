@@ -619,6 +619,111 @@ class BCP_Cards {
 		$r( '/cards/revoke', 'POST', 'rest_revoke' );
 		$r( '/cards/printed', 'POST', 'rest_printed' );
 		$r( '/cards/scans', 'GET', 'rest_scans' );
+		$r( '/cards/signin', 'POST', 'rest_signin' );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Signing in with a membership card. The card says who you are; you still prove it's you, with your
+	 * password or a 6-digit code emailed to you, because a card (or a photo of it) can be in other hands.
+	 * POST cards/signin { code, step: 'lookup' | 'email' | 'finish', password?, emailCode? }
+	 * ------------------------------------------------------------------ */
+
+	private static function signin_limited( $what, $max ) {
+		$key = 'bcp_cardsignin_' . md5( $what );
+		$n   = (int) get_transient( $key );
+		set_transient( $key, $n + 1, 15 * MINUTE_IN_SECONDS );
+		return $n >= $max;
+	}
+
+	private static function mask_email( $email ) {
+		$email = (string) $email;
+		$at    = strpos( $email, '@' );
+		if ( false === $at ) {
+			return '';
+		}
+		$name = substr( $email, 0, $at );
+		$dom  = substr( $email, $at + 1 );
+		$dot  = strrpos( $dom, '.' );
+		return substr( $name, 0, 1 ) . str_repeat( '•', max( 2, min( 6, strlen( $name ) - 1 ) ) ) . '@' . substr( $dom, 0, 1 ) . '•••' . ( false !== $dot ? substr( $dom, $dot ) : '' );
+	}
+
+	public static function rest_signin( WP_REST_Request $req ) {
+		$ip   = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+		$step = sanitize_key( (string) $req->get_param( 'step' ) );
+		if ( self::signin_limited( 'ip|' . $ip, 40 ) ) {
+			return self::err( 'bcp_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
+		}
+		$card = self::card_for_token( self::token_from( (string) $req->get_param( 'code' ) ) );
+		if ( ! $card ) {
+			return self::err( 'bcp_card', 'This isn’t a Boxing Canada membership card.', 404 );
+		}
+		if ( ! empty( $card['revokedAt'] ) ) {
+			return self::err( 'bcp_card_replaced', 'This card was replaced and can’t be used to sign in. Use your newest card, or sign in with your email and password.', 403 );
+		}
+		$u = self::member( $card['userId'] );
+		if ( ! $u ) {
+			return self::err( 'bcp_card', 'This card isn’t linked to a member any more.', 404 );
+		}
+		$wp = BCP_Accounts::wp_user_for( $u );
+		if ( ! $wp || in_array( $u['status'], array( 'invited', 'lapsed' ), true ) ) {
+			return self::err( 'bcp_not_activated', 'This membership hasn’t been activated yet. Use the code in your welcome email under “Activate My Account”.', 403 );
+		}
+		if ( 'approved' !== $u['status'] ) {
+			return self::err( 'bcp_status', 'pending' === $u['status'] ? 'Your account is waiting for approval by a PTSO or Boxing Canada administrator.' : 'This account isn’t active. Contact your PTSO.', 403 );
+		}
+		$email = isset( $u['email'] ) && is_email( $u['email'] ) ? $u['email'] : '';
+		if ( 'lookup' === $step ) {
+			return array( 'firstName' => $u['firstName'], 'lastInitial' => mb_substr( (string) $u['lastName'], 0, 1 ), 'email' => self::mask_email( $email ), 'canEmail' => '' !== $email );
+		}
+		$code_key = 'bcp_cardcode_' . $card['id'];
+		if ( 'email' === $step ) {
+			if ( ! $email ) {
+				return self::err( 'bcp_no_email', 'There’s no email address on your account. Sign in with your password, or ask your PTSO to add your email.', 400 );
+			}
+			if ( self::signin_limited( 'email|' . $card['id'], 3 ) ) {
+				return self::err( 'bcp_limit', 'A code was already sent several times. Check your email (and junk mail), or wait 15 minutes.', 429 );
+			}
+			$code = str_pad( (string) wp_rand( 0, 999999 ), 6, '0', STR_PAD_LEFT );
+			set_transient( $code_key, array( 'hash' => wp_hash_password( $code ), 'tries' => 0 ), 10 * MINUTE_IN_SECONDS );
+			$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
+			$body = $fr
+				? "Bonjour {$u['firstName']},\n\nVotre code de connexion au portail de Boxe Canada est : {$code}\n\nIl est valide pendant 10 minutes. Si vous n’avez pas essayé de vous connecter avec votre carte de membre, ignorez ce courriel et remplacez votre carte sous Ma carte.\n\nBoxe Canada"
+				: "Hi {$u['firstName']},\n\nYour Boxing Canada portal sign-in code is: {$code}\n\nIt works for 10 minutes. If you didn’t try to sign in with your membership card, ignore this email and replace your card under My card.\n\nBoxing Canada";
+			BCP_REST::send_mail( array( 'to' => $email, 'userId' => $u['id'], 'kind' => 'card_signin', 'subject' => $fr ? 'Votre code de connexion Boxe Canada' : 'Your Boxing Canada sign-in code', 'body' => $body ) );
+			return array( 'sent' => true, 'email' => self::mask_email( $email ) );
+		}
+		if ( 'finish' !== $step ) {
+			return self::err( 'bcp_step', 'Unknown step.', 400 );
+		}
+		if ( self::signin_limited( 'finish|' . $card['id'], 8 ) ) {
+			return self::err( 'bcp_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
+		}
+		$pass  = (string) $req->get_param( 'password' );
+		$ecode = preg_replace( '/\D/', '', (string) $req->get_param( 'emailCode' ) );
+		$ok    = false;
+		if ( '' !== $pass ) {
+			$ok = wp_check_password( $pass, $wp->user_pass, $wp->ID );
+		} elseif ( '' !== $ecode ) {
+			$saved = get_transient( $code_key );
+			if ( is_array( $saved ) && $saved['tries'] < 5 ) {
+				$ok = wp_check_password( $ecode, $saved['hash'] );
+				if ( $ok ) {
+					delete_transient( $code_key );
+				} else {
+					$saved['tries']++;
+					set_transient( $code_key, $saved, 10 * MINUTE_IN_SECONDS );
+				}
+			}
+		}
+		if ( ! $ok ) {
+			return self::err( 'bcp_login', '' !== $pass ? 'That password isn’t right.' : 'That code isn’t right, or it has expired. Ask for a new one.', 403 );
+		}
+		wp_clear_auth_cookie();
+		wp_set_current_user( $wp->ID );
+		wp_set_auth_cookie( $wp->ID, true, is_ssl() );
+		do_action( 'wp_login', $wp->user_login, $wp );
+		self::log( $card['id'], $u['id'], 'signin', 'signin', 'Signed in to the portal (' . ( '' !== $pass ? 'password' : 'emailed code' ) . ')' );
+		return array( 'ok' => true, 'userId' => $u['id'] );
 	}
 
 	private static function err( $code, $msg, $status ) {

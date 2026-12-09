@@ -173,6 +173,7 @@ $bcp_site_head = (bool) has_action( 'bcp_site_header' );
 	<p class="foot">
 		<?php $e( $t( 'Checked ', 'Vérifié le ' ) . wp_date( $fr ? 'j F Y, H \h i' : 'F j, Y, g:i a' ) ); ?>.
 		<?php if ( $self ) : ?><br><?php $e( $t( 'This is your own card.', 'C’est votre propre carte.' ) ); ?><?php endif; ?>
+		<?php if ( ! $self && ! is_user_logged_in() && ! is_wp_error( $res ) && $m ) : ?><br><?php $e( $t( 'Is this your card? ', 'C’est votre carte? ' ) ); ?><a href="<?php echo esc_url( add_query_arg( 'cardsignin', rawurlencode( isset( $_GET['mc'] ) ? sanitize_text_field( wp_unslash( $_GET['mc'] ) ) : '' ), $portal ) ); ?>"><?php $e( $t( 'Sign in to the portal with it', 'Connectez-vous au portail avec elle' ) ); ?></a>.<?php endif; ?>
 		<?php if ( ! $scopes && ! $self && ! is_wp_error( $res ) ) : ?><br><?php $e( $t( 'Officials, medical staff and administrators: ', 'Officiels, personnel médical et administrateurs : ' ) ); ?><a href="<?php echo esc_url( $portal ); ?>"><?php $e( $t( 'sign in to the portal', 'connectez-vous au portail' ) ); ?></a><?php $e( $t( ', then scan again for the full details.', ', puis numérisez de nouveau pour voir tous les détails.' ) ); ?><?php endif; ?>
 	</p>
 </div>

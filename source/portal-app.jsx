@@ -2450,8 +2450,46 @@ const DEMO_CARDS = [
   { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and member approvals.' },
   { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all members.' }
 ];
+/* Signing in with a membership card: scan it (camera, or a USB scanner typing into the box), then prove it's you
+   with your password or a code emailed to you. A card alone never signs anyone in. */
+function CardSignIn({ initialCode, onCancel }) {
+  const [code, setCode] = useState(initialCode || ''); const [who, setWho] = useState(null);
+  const [pw, setPw] = useState(''); const [sent, setSent] = useState(''); const [ecode, setEcode] = useState('');
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const call = (step, extra) => wpApi('cards/signin', { code, step, ...extra });
+  const lookup = c => { const v = (c || code).trim(); if (!v) return; setCode(v); setBusy(true); setErr(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  useEffect(() => { if (initialCode) lookup(initialCode); }, []); // eslint-disable-line
+  const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
+  const email = () => { setBusy(true); setErr(''); call('email').then(r => { setSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => { try { history.replaceState(null, '', window.location.pathname); } catch (e) {} window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  return <div className="space-y-3" aria-live="polite">
+    {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+    {!who ? <>
+      <p className="text-sm text-muted">Scan the QR code on your membership card. You’ll then confirm it’s you with your password or a code sent to your email.</p>
+      <Btn variant="primary" className="w-full" disabled={busy} onClick={scan}>{busy ? 'Checking the card…' : 'Scan my card with the camera'}</Btn>
+      <Field label="Or scan with a USB scanner, or paste the card link"><input className="field" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && lookup()} placeholder="https://…?mc=…" aria-label="Card code" /></Field>
+      {code.trim() && <Btn className="w-full" disabled={busy} onClick={() => lookup()}>Continue</Btn>}
+    </> : <>
+      <div className="rounded-md border border-ok bg-oksoft px-3 py-2 text-sm"><span className="text-muted">Card of</span> <b data-i18n-skip="">{who.firstName} {who.lastInitial}.</b></div>
+      {!sent ? <>
+        <Field label="Password"><input type="password" className="field" autoFocus autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && pw && finish({ password: pw })} /></Field>
+        <Btn variant="primary" className="w-full" disabled={busy || !pw} onClick={() => finish({ password: pw })}>Sign in</Btn>
+        {who.canEmail && <button type="button" className="w-full text-center text-sm font-semibold text-rope underline" disabled={busy} onClick={email}>No password? Email me a sign-in code ({who.email})</button>}
+      </> : <>
+        <p className="text-sm">We sent a 6-digit code to <b>{sent}</b>. It works for 10 minutes.</p>
+        <Field label="Sign-in code"><input className="field tracking-[0.3em]" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={ecode} onChange={e => setEcode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => e.key === 'Enter' && ecode.length === 6 && finish({ emailCode: ecode })} /></Field>
+        <Btn variant="primary" className="w-full" disabled={busy || ecode.length !== 6} onClick={() => finish({ emailCode: ecode })}>Sign in</Btn>
+        <div className="flex justify-between text-xs"><button type="button" className="font-semibold text-rope underline" onClick={email} disabled={busy}>Send a new code</button><button type="button" className="font-semibold text-rope underline" onClick={() => { setSent(''); setEcode(''); }}>Use my password instead</button></div>
+      </>}
+      <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); }}>Not your card? Scan another</button>
+    </>}
+    <Btn variant="ghost" className="w-full" onClick={onCancel}>Sign in with email and password instead</Btn>
+  </div>;
+}
 function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const [tab, setTab] = useState('signin');
+  const cardParam = (() => { try { return new URLSearchParams(window.location.search).get('cardsignin') || ''; } catch (e) { return ''; } })();
+  const [byCard, setByCard] = useState(!!(WP && cardParam));
   const [ident, setIdent] = useState(''); const [pw, setPw] = useState('');
   const [err, setErr] = useState(''); const [info, setInfo] = useState('');
   const [r, setR] = useState({ firstName: '', lastName: '', role: 'boxer', province: 'ON', dob: '', gender: 'M', email: '', password: '', coachId: '' });
@@ -2503,10 +2541,12 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
         <div className="space-y-3 p-4">
           {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
-          {tab === 'signin' ? <>
+          {tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
             <Field label="Email address or Boxing Canada Membership ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Field label="Password"><input type="password" className="field" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Btn variant="primary" className="w-full" onClick={() => signIn(ident, pw)}>Sign in</Btn>
+            {WP && <><div className="flex items-center gap-2 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+            <Btn className="w-full" onClick={() => { setErr(''); setInfo(''); setByCard(true); }}><span aria-hidden="true">▣</span> Sign in with my membership card</Btn></>}
             {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<a className="font-semibold text-rope underline" href={WP.lostPassword}>Forgot your password?</a></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
           </> : <>
             <div className="grid grid-cols-2 gap-3">
@@ -9169,8 +9209,8 @@ async function cardPng(face) {
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const SCAN_RESULT_LABEL = { current: 'Current', expired: 'Expired', pending: 'Pending', inactive: 'Inactive', revoked: 'Cancelled card', unknown: 'Unknown card', bad_code: 'Not a card' };
-const SCAN_VIA_LABEL = { page: 'Phone camera', portal: 'Portal scanner', app: 'Connected app', plugin: 'Website plugin' };
+const SCAN_RESULT_LABEL = { signin: 'Signed in', current: 'Current', expired: 'Expired', pending: 'Pending', inactive: 'Inactive', revoked: 'Cancelled card', unknown: 'Unknown card', bad_code: 'Not a card' };
+const SCAN_VIA_LABEL = { signin: 'Card sign-in', page: 'Phone camera', portal: 'Portal scanner', app: 'Connected app', plugin: 'Website plugin' };
 function CardScansList({ userId }) {
   const [rows, setRows] = useState(null); const [err, setErr] = useState('');
   useEffect(() => { wpApi('cards/scans?userId=' + encodeURIComponent(userId)).then(r => setRows(r.scans || [])).catch(e => setErr(e.message)); }, [userId]);

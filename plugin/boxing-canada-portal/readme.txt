@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.50
+Stable tag: 0.5.51
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.51 =
+* Sign in with your membership card: on the sign-in screen, scan your card (camera, USB scanner or pasted link), then confirm it's you with your password or a 6-digit code emailed to you. A card alone never signs anyone in. Scanning your own card with a phone camera offers "Sign in to the portal with it". Replaced cards can't be used; each sign-in appears in the card's scan history.
 
 = 0.5.50 =
 * Officials certificates: once an officials course is recorded, print a bilingual certificate (Letter, landscape) for every official who completed it, or for one official. It shows the Boxing Canada logo, the official's name, the level(s) the course gave, the course date, and signature lines for the instructor and Boxing Canada.
