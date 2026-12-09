@@ -8742,6 +8742,7 @@ function EvalAdminView({ kind = 'coach' }) {
             })),
             !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Members.")),
         kind === 'coach' && React.createElement(NccpAdminSection, { province: prov }),
+        kind === 'coach' && !ro && React.createElement(CourseEmailsSection, null),
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
             React.createElement("div", { className: "space-y-4" }, progs.map(p => ro ? React.createElement(ProgramReadOnly, { key: p.id, prog: p }) : React.createElement(ProgramEditor, { key: p.id, prog: p })))),
         review && React.createElement(AssignModal, { req: review, onClose: () => setReview(null) }),
@@ -9962,7 +9963,6 @@ function NsoUploadsView() {
                     React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Trackie imports are in Members \u203A Import from Trackie, where new members can be added and differences reviewed."))),
             React.createElement("h4", { className: "mb-1 mt-5 font-display text-base font-bold" }, "Upload history"),
             React.createElement(ImportHistory, null)),
-        React.createElement(CourseEmailsSection, null),
         React.createElement(ImportReviewSection, null),
         modals);
 }

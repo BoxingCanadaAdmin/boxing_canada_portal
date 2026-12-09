@@ -5362,6 +5362,7 @@ function EvalAdminView({ kind = 'coach' }) {
       {!ro && <p className="mt-2 text-xs text-muted">To change someone’s certified level, use Edit account in Members.</p>}
     </Section>
     {kind === 'coach' && <NccpAdminSection province={prov} />}
+    {kind === 'coach' && !ro && <CourseEmailsSection />}
     <Section title={kind === 'coach' ? 'Coaching pathway' : 'Officials pathway'} sub={ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.'}>
       <div className="space-y-4">{progs.map(p => ro ? <ProgramReadOnly key={p.id} prog={p} /> : <ProgramEditor key={p.id} prog={p} />)}</div>
     </Section>
@@ -6094,7 +6095,6 @@ function NsoUploadsView() {
       <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
       <ImportHistory />
     </Section>
-    <CourseEmailsSection />
     <ImportReviewSection />
     {modals}
   </div>;

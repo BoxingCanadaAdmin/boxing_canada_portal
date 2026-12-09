@@ -99,7 +99,10 @@ with sync_playwright() as pw:
     p.locator('[role="dialog"]').last.get_by_role('button', name='Done').click(); p.wait_for_timeout(300)
 
     # edit the text, then the change shows in preview
-    sec = p.locator('section', has_text='Course Completion Emails').first
+    check(p.locator('section', has=p.get_by_role('heading', name='Course Completion Emails')).count() == 0, 'not on NSO Uploads any more')
+    p.locator('nav[aria-label="Sections"] button', has_text='Coach Programs').first.click(); p.wait_for_timeout(800)
+    sec = p.locator('section', has=p.get_by_role('heading', name='Course Completion Emails'))
+    check(sec.count() == 1, 'Course Completion Emails is on the Coach Programs tab')
     sec.get_by_role('button', name='Edit email text').click()
     tm = p.locator('[role="dialog"]').last
     body = tm.locator('textarea')
