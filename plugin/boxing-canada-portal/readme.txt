@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.45
+Stable tag: 0.5.46
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.46 =
+* Members > Print queue: every unprinted card, Record Book sticker and mailing label, grouped by province, with how long the oldest membership has waited. Print a province when it's worth it: in packing order (Batch Shipping Report on Letter paper, then cards, then stickers and labels), then Mark as printed.
+* Alerts for NSO administrators anywhere in the portal: a warning once a province has waited 7 days, a red alert at 14 days.
+* Tracking starts from a date Boxing Canada chooses, so memberships shipped before the portal took over don't fill the queue.
+* The date-range printing is now "Print by purchase date", for reprints and catch-ups.
 
 = 0.5.45 =
 * Members > Batch printing > Batch Shipping Report: a Letter page per province listing every member in the batch by membership category (with a count per category), name, full Trackie member #, what goes in the envelope (card, stickers, label) and a tick box. Three columns fit 200+ members on a page, with Packed by / Checked by / Shipped on lines.

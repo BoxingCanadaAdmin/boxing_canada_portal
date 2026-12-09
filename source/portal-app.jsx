@@ -273,6 +273,7 @@ function makeSeed() {
   sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
   const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
+  out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
   out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
   out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
@@ -460,8 +461,8 @@ function Field({ label, children, hint, className, required }) {
     {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
   </label>;
 }
-function Section({ title, children, actions, logo, sub, className }) {
-  return <section className={cx('rounded-lg border border-line bg-surface', className)}>
+function Section({ title, children, actions, logo, sub, className, id }) {
+  return <section id={id} className={cx('rounded-lg border border-line bg-surface', className)}>
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
       {logo && <BoxingCanadaLogo size="sm" />}
       <div className="min-w-0 flex-1">
@@ -2302,8 +2303,9 @@ function UsersView({ part = 'members' }) {
     {viewer.role === 'nsoadmin' && <NationalTeamSection onOpen={setRecordId} />}
     <AdministratorsSection />
     <PublicAccessAdmin />
-    <CardsAdminSection />
+    <PrintQueueSection />
     <BatchPrintSection />
+    <CardsAdminSection />
     <AdminClubManagersSection />
     <Section title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn>}>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
@@ -9315,38 +9317,53 @@ function printHtmlDocument(html) {
   setTimeout(() => fr.remove(), 60000);
   return fr;
 }
-function BatchPrintSection() {
-  const { data, update, viewer, notify } = useApp();
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState('new'); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  const [prov, setProv] = useState(''); const [want, setWant] = useState({ cards: true, stickers: true, address: true });
-  const [skipDone, setSkipDone] = useState(true); const [together, setTogether] = useState(true);
-  const [busy, setBusy] = useState(''); const [made, setMade] = useState(null);
-  const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
-  const cardsBy = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt) m.set(c.userId, c); }); return m; }, [data.cards]);
-  const plan = useMemo(() => {
-    if (!open) return [];
-    const p = scopeProv || prov;
-    return data.users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && (!p || u.province === p) && isCurrentMember(u)
-      && (mode === 'new' || (from && to && regDateOf(u) >= from && regDateOf(u) <= to)))
-      .map(u => {
-        const memberNo = String(trackieOf(u)['MEMBER #'] || '').trim(), card = cardsBy.get(u.id);
-        const cardDone = cardPrintedFor(u, card), stDone = stickersPrintedFor(u, memberNo);
-        const skip = mode === 'new' || skipDone;
-        const sets = stickerSetsFor(u);
-        const doCard = want.cards && !(skip && cardDone);
-        const stickers = want.stickers && !(skip && stDone) ? sets.flatMap(s => (s.full ? ['club', 'identity', 'member'] : ['member']).map(k => ({ kind: k, book: s.book }))) : [];
-        const something = doCard || stickers.length;
-        const addr = want.address && something && addressOk(memberAddress(u));
-        return { u, memberNo, card, doCard, stickers, addr, noAddr: want.address && something && !addressOk(memberAddress(u)), cardDone, stDone };
-      }).filter(x => x.doCard || x.stickers.length)
-      .sort((a, b) => (a.u.province || '').localeCompare(b.u.province || '') || a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName));
-  }, [open, data.users, cardsBy, mode, from, to, prov, want, skipDone, scopeProv]);
-  const nCards = plan.filter(x => x.doCard).length, nSt = plan.reduce((s, x) => s + x.stickers.length, 0), nAd = plan.filter(x => x.addr).length, nNoAd = plan.filter(x => x.noAddr).length;
-  const already = mode === 'range' && from && to ? data.users.filter(u => regDateOf(u) >= from && regDateOf(u) <= to && (cardPrintedFor(u, cardsBy.get(u.id)) || stickersPrintedFor(u, String(trackieOf(u)['MEMBER #'] || '').trim()))).length : 0;
-  const stamp = new Date().toISOString().slice(0, 10);
-  const name = what => `boxing-canada-${what}-${mode === 'range' ? `${from}-to-${to}` : 'new'}-${stamp}`;
-  const labels = async () => {
+/* ---------- Printing member materials: the print queue ----------
+   Every current member whose card or Record Book stickers haven't been printed waits in the queue, grouped by
+   province. A province can be printed whenever it's worth it; nothing should wait more than 7 days (warning) and
+   certainly not 14 (critical). Printing a province goes in packing order: the Batch Shipping Report on Letter
+   paper, then the cards, then the stickers and mailing labels, then "Mark as printed". */
+const PRINT_WARN_DAYS = 7, PRINT_CRIT_DAYS = 14;
+const waitingSince = u => regDateOf(u) || String(u.trackieSyncedAt || '').slice(0, 10) || String(u.createdAt || '').slice(0, 10);
+const localToday = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
+// whole calendar days between the purchase date and today, where the administrator is
+const daysSince = d => { if (!d) return null; const t = Date.parse(d + 'T12:00:00Z'); return isNaN(t) ? null : Math.max(0, Math.round((Date.parse(localToday() + 'T12:00:00Z') - t) / 86400000)); };
+const printTrackFrom = data => ((data.printing || {}).trackFrom) || '';
+const ageTone = days => days == null ? '' : days >= PRINT_CRIT_DAYS ? 'bad' : days >= PRINT_WARN_DAYS ? 'warn' : 'ok';
+const cardsByUser = cards => { const m = new Map(); (cards || []).forEach(c => { if (!c.revokedAt) m.set(c.userId, c); }); return m; };
+/* Who gets what. opts: { prov, from, to (purchase dates; none = the queue), want, skipDone, trackFrom } */
+function buildPrintPlan(users, cardsBy, { prov = '', from = '', to = '', want = { cards: true, stickers: true, address: true }, skipDone = true, trackFrom = '' } = {}) {
+  const range = !!(from || to);
+  return users.filter(u => ['approved', 'invited'].includes(u.status) && !['ptso', 'nsoadmin'].includes(u.role) && (!prov || u.province === prov) && isCurrentMember(u)
+    && (range ? (regDateOf(u) >= from && regDateOf(u) <= to) : (!trackFrom || !waitingSince(u) || waitingSince(u) >= trackFrom)))
+    .map(u => {
+      const memberNo = String(trackieOf(u)['MEMBER #'] || '').trim(), card = cardsBy.get(u.id);
+      const cardDone = cardPrintedFor(u, card), stDone = stickersPrintedFor(u, memberNo);
+      const doCard = want.cards && !(skipDone && cardDone);
+      const stickers = want.stickers && !(skipDone && stDone) ? stickerSetsFor(u).flatMap(s => (s.full ? ['club', 'identity', 'member'] : ['member']).map(k => ({ kind: k, book: s.book }))) : [];
+      const something = doCard || stickers.length, okAddr = addressOk(memberAddress(u));
+      const since = waitingSince(u);
+      return { u, memberNo, card, doCard, stickers, addr: want.address && something && okAddr, noAddr: want.address && something && !okAddr, cardDone, stDone, since, days: daysSince(since) };
+    }).filter(x => x.doCard || x.stickers.length)
+    .sort((a, b) => (a.u.province || '').localeCompare(b.u.province || '') || a.u.lastName.localeCompare(b.u.lastName) || a.u.firstName.localeCompare(b.u.firstName));
+}
+const planCounts = plan => ({ members: plan.length, cards: plan.filter(x => x.doCard).length, stickers: plan.reduce((s, x) => s + x.stickers.length, 0), labels: plan.filter(x => x.addr).length, noAddr: plan.filter(x => x.noAddr).length, oldest: plan.reduce((m, x) => x.days != null && x.days > m ? x.days : m, -1) });
+function queueByProvince(plan) {
+  const g = new Map(); plan.forEach(x => { const k = x.u.province || ''; if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
+  return [...g.entries()].map(([prov, items]) => ({ prov, items, ...planCounts(items) })).sort((a, b) => b.oldest - a.oldest || (PROVINCE_INFO[a.prov] ? PROVINCE_INFO[a.prov].name : 'zz').localeCompare(PROVINCE_INFO[b.prov] ? PROVINCE_INFO[b.prov].name : 'zz'));
+}
+function usePrintQueue(scopeProv) {
+  const { data } = useApp();
+  const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
+  const trackFrom = printTrackFrom(data);
+  return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom]);
+}
+/* Making the files and recording them, shared by the province printing and the purchase-date printing. */
+function useMaterialsPrinter(plan, cardsBy, fileTag) {
+  const { update, viewer, notify } = useApp();
+  const [busy, setBusy] = useState(''); const [made, setMade] = useState({});
+  const stamp = new Date().toISOString().slice(0, 10), name = what => `boxing-canada-${what}-${fileTag}-${stamp}`;
+  const report = title => { printHtmlDocument(shippingReportHtml(plan, title)); setMade(m => ({ ...m, report: true })); };
+  const labels = async together => {
     setBusy('labels');
     try {
       const items = [];
@@ -9354,7 +9371,7 @@ function BatchPrintSection() {
       if (!together) plan.forEach(x => { if (x.addr) items.push({ kind: 'address', face: labelFaceOf(x.u) }); });
       const cs = []; for (let i = 0; i < items.length; i += 200) { cs.push(...await renderLabels(items.slice(i, i + 200))); setBusy(`labels ${Math.min(i + 200, items.length)}/${items.length}`); await new Promise(r => setTimeout(r, 0)); }
       downloadBlob(await canvasesPdfBlob(cs, LABEL.wMm, LABEL.hMm), name('labels') + '.pdf');
-      setMade(m => ({ ...(m || {}), labels: items.length }));
+      setMade(m => ({ ...m, labels: items.length }));
     } catch (e) { notify(e.message, 'bad'); }
     setBusy('');
   };
@@ -9363,16 +9380,16 @@ function BatchPrintSection() {
     try {
       const need = plan.filter(x => x.doCard && !x.card).map(x => x.u.id);
       const fresh = new Map(cardsBy);
-      for (let i = 0; i < need.length; i += 500) { setBusy(`cards: issuing ${Math.min(i + 500, need.length)}/${need.length}`); const r = await wpApi('cards/issue', { userIds: need.slice(i, i + 500) }); (r.cards || []).forEach(c => fresh.set(c.userId, c)); }
+      for (let i = 0; i < need.length; i += 500) { setBusy(`cards issuing ${Math.min(i + 500, need.length)}/${need.length}`); const r = await wpApi('cards/issue', { userIds: need.slice(i, i + 500) }); (r.cards || []).forEach(c => fresh.set(c.userId, c)); }
       if (need.length && WP_LISTENERS.resync) WP_LISTENERS.resync();
       const list = plan.filter(x => x.doCard && fresh.get(x.u.id));
       // one PDF per 100 cards keeps each file a manageable size for the card printer
       for (let i = 0; i < list.length; i += 100) {
         setBusy(`cards ${Math.min(i + 100, list.length)}/${list.length}`);
-        const part = list.slice(i, i + 100), faces = part.map(x => { const c = fresh.get(x.u.id); return cardFaceOf(x.u, c.url || (WP.home + '?mc=' + c.token)); });
+        const faces = list.slice(i, i + 100).map(x => { const c = fresh.get(x.u.id); return cardFaceOf(x.u, c.url || (WP.home + '?mc=' + c.token)); });
         downloadBlob(await cardsPdfBlob(faces), name('cards') + (list.length > 100 ? `-part${i / 100 + 1}` : '') + '.pdf');
       }
-      setMade(m => ({ ...(m || {}), cards: list.length, cardIds: list.map(x => fresh.get(x.u.id).id) }));
+      setMade(m => ({ ...m, cards: list.length, cardIds: list.map(x => fresh.get(x.u.id).id) }));
     } catch (e) { notify(e.message, 'bad'); }
     setBusy('');
   };
@@ -9386,44 +9403,126 @@ function BatchPrintSection() {
         if (made.labels && x.stickers.length) add.push({ kind: 'stickers', at, by: viewer.id, batch, memberNo: x.memberNo, labels: x.stickers.map(s => STICKER_KINDS[s.kind] + (x.stickers.some(t => t.book !== s.book) ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : '')).join(', '), count: x.stickers.length });
         if (made.labels && x.addr) add.push({ kind: 'address', at, by: viewer.id, batch });
         if (add.length) u.materials = [...(u.materials || []), ...add]; }); });
-      notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`); setMade(null);
+      notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`); setMade({});
+      return true;
     } catch (e) { notify(e.message, 'bad'); }
     setBusy('');
+    return false;
   };
-  const reset = () => setMade(null);
-  return <Section title="Batch printing" sub="Print cards, Record Book stickers and mailing labels for many members at once: everyone not printed yet, or the memberships bought in Trackie between two dates." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Open batch printing'}</Btn>}>
-    {!open ? null : !WP ? <Banner tone="info">Batch printing uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-4">
+  return { busy, setBusy, made, setMade, report, labels, cards, markPrinted };
+}
+const BusyLabel = (busy, what, idle) => busy.startsWith(what) ? `Making ${what === 'labels' ? 'labels' : 'cards'}… ${busy.replace(/^\S+\s*/, '')}` : idle;
+const WaitAge = ({ days }) => days == null ? <span className="text-muted">—</span> : <span className={cx('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold tabular-nums', { ok: 'bg-oksoft text-ok', warn: 'bg-warnsoft text-warn', bad: 'bg-maplesoft text-maple' }[ageTone(days)])}>{days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`}{days >= PRINT_CRIT_DAYS ? ' · overdue' : days >= PRINT_WARN_DAYS ? ' · print soon' : ''}</span>;
+/* The alert administrators see anywhere in the portal when a province has waited too long. */
+function PrintQueueAlert({ onOpen }) {
+  const { viewer } = useApp();
+  const q = usePrintQueue(viewer.role === 'ptso' ? viewer.province : '');
+  if (!WP || !q.trackFrom) return null;
+  const late = q.groups.filter(g => g.oldest >= PRINT_WARN_DAYS);
+  if (!late.length) return null;
+  const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
+  const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
+  return <Banner tone={crit.length ? 'bad' : 'warn'} className="mb-4" action={<Btn size="sm" variant={crit.length ? 'danger' : 'primary'} onClick={onOpen}>Open the print queue</Btn>}>
+    {crit.length ? <><b>Member materials are overdue.</b> {names(crit)}: memberships have waited {PRINT_CRIT_DAYS} days or more for their cards or stickers.{late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : ''}</>
+      : <><b>Time to print member materials.</b> {names(late)}: memberships have waited {PRINT_WARN_DAYS} days or more for their cards or stickers.</>}
+  </Banner>;
+}
+function PrintQueueSection() {
+  const { data, update, viewer } = useApp();
+  const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+  const q = usePrintQueue(scopeProv);
+  const [printing, setPrinting] = useState(null); const [setup, setSetup] = useState(false); const [tf, setTf] = useState('');
+  const isNso = viewer.role === 'nsoadmin';
+  const saveTrackFrom = v => { update(d => { d.printing = { ...(d.printing || {}), trackFrom: v, trackFromSetBy: viewer.id, trackFromSetAt: nowIso() }; }); setSetup(false); };
+  const total = planCounts(q.plan);
+  return <Section id="print-queue" title="Print queue" sub={`Cards, Record Book stickers and mailing labels not printed yet, by province. Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`}
+    actions={isNso && q.trackFrom && <Btn size="sm" variant="ghost" onClick={() => { setTf(q.trackFrom); setSetup(true); }}>Tracking since {fmtDate(q.trackFrom)}</Btn>}>
+    {!WP ? <Banner tone="info">The print queue uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-3">
+      {(!q.trackFrom || setup) && (isNso ? <div className="rounded-md border border-rope bg-ropesoft p-3 text-sm">
+        <div className="font-semibold">{q.trackFrom ? 'Change the start of tracking' : 'Start tracking from a date'}</div>
+        <p className="mt-1">Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don’t fill the queue or trigger alerts. They can still be printed under “Print by purchase date” or from a member’s Print button.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2"><Field label="Track memberships bought on or after"><input type="date" className="field" value={tf} onChange={e => setTf(e.target.value)} /></Field><Btn variant="primary" disabled={!tf} onClick={() => saveTrackFrom(tf)}>Save</Btn>{setup && <Btn variant="ghost" onClick={() => setSetup(false)}>Cancel</Btn>}</div>
+      </div> : <Banner tone="info">Boxing Canada hasn’t started the print queue yet.</Banner>)}
+      {q.trackFrom && (!q.groups.length ? <p className="text-sm text-muted">Nothing waiting: every membership since {fmtDate(q.trackFrom)} has been printed.</p> : <>
+        <Table head={['Province', 'Members', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
+          {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td><Td className="tabular-nums">{g.cards.toLocaleString()}</Td><Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
+        </Table>
+        {q.groups.length > 1 && <p className="text-xs text-muted">{total.members.toLocaleString()} members waiting in all: {total.cards.toLocaleString()} cards, {total.stickers.toLocaleString()} stickers, {total.labels.toLocaleString()} mailing labels.</p>}
+      </>)}
+    </div>}
+    {printing != null && <ProvincePrintModal prov={printing} onClose={() => setPrinting(null)} />}
+  </Section>;
+}
+/* Printing one province, in packing order. */
+function ProvincePrintModal({ prov, onClose }) {
+  const { data } = useApp();
+  const q = usePrintQueue(prov);
+  const [plan] = useState(() => q.plan); // fixed when opened: what the report lists is what gets marked
+  const p = useMaterialsPrinter(plan, q.cardsBy, (prov || 'none').toLowerCase());
+  const [together, setTogether] = useState(true);
+  const c = planCounts(plan), name = PROVINCE_INFO[prov] ? PROVINCE_INFO[prov].name : 'No province on record';
+  const step = !p.made.report ? 1 : c.cards && !p.made.cards ? 2 : (c.stickers + c.labels) && !p.made.labels ? 3 : 4;
+  const done = { 1: !!p.made.report, 2: !c.cards || !!p.made.cards, 3: !(c.stickers + c.labels) || !!p.made.labels };
+  const Step = ({ n, title, children, none }) => <li className={cx('rounded-md border p-3', step === n ? 'border-maple bg-surface shadow-sm' : 'border-line bg-sunk')}>
+    <div className="flex items-center gap-2 text-sm font-semibold"><span className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs', done[n] ? 'bg-ok text-white' : step === n ? 'bg-maple text-white' : 'bg-line text-muted')}>{done[n] ? '✓' : n}</span>{title}</div>
+    <div className="mt-2 pl-8 text-sm">{none || children}</div></li>;
+  const finish = async () => { if (await p.markPrinted()) onClose(); };
+  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} member${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
+    footer={<><Btn onClick={onClose}>{p.made.cards || p.made.labels ? 'Close without recording' : 'Close'}</Btn><Btn variant="ok" disabled={!!p.busy || !(p.made.cards || p.made.labels)} onClick={finish}>{p.busy === 'marking' ? 'Recording…' : 'Mark as printed'}</Btn></>}>
+    {c.noAddr > 0 && <Banner tone="warn" className="mb-3">{c.noAddr} member{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
+    <ol className="space-y-2">
+      <Step n={1} title="Batch Shipping Report (Letter paper)"><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 1 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`)}>{p.made.report ? 'Print the report again' : 'Print the report'}</Btn><span className="text-xs text-muted">Members by category, with a box to tick once each envelope is checked.</span></div></Step>
+      <Step n={2} title="Membership cards (Magicard)" none={!c.cards && <span className="text-muted">No cards in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
+      <Step n={3} title="Record Book stickers and mailing labels (Polono)" none={!(c.stickers + c.labels) && <span className="text-muted">No stickers or labels in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 3 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)}</Btn><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each member’s mailing label right before their stickers</label></div></Step>
+      <li className={cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk')}><div className="font-semibold">4. When everything printed properly, select Mark as printed.</div><p className="mt-1 text-muted">These members then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again.</p></li>
+    </ol>
+    <p className="mt-3 text-xs text-muted">The report, the cards and the labels list members in the same order (last name), so they match up when packing.</p>
+  </Modal>;
+}
+/* Printing by purchase date (Trackie REGISTRATION DATE), for reprints or a catch-up outside the queue. */
+function BatchPrintSection() {
+  const { data, viewer } = useApp();
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  const [prov, setProv] = useState(''); const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+  const [skipDone, setSkipDone] = useState(true); const [together, setTogether] = useState(true);
+  const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
+  const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
+  const plan = useMemo(() => !open || !from || !to ? [] : buildPrintPlan(data.users, cardsBy, { prov: scopeProv || prov, from, to, want, skipDone }), [open, data.users, cardsBy, from, to, prov, want, skipDone, scopeProv]);
+  const p = useMaterialsPrinter(plan, cardsBy, `${from}-to-${to}`);
+  const c = planCounts(plan);
+  const already = open && from && to ? data.users.filter(u => regDateOf(u) >= from && regDateOf(u) <= to && (!(scopeProv || prov) || u.province === (scopeProv || prov)) && (cardPrintedFor(u, cardsBy.get(u.id)) || stickersPrintedFor(u, String(trackieOf(u)['MEMBER #'] || '').trim()))).length : 0;
+  const reset = () => p.setMade({});
+  return <Section title="Print by purchase date" sub="Print the memberships bought in Trackie between two dates, for example to reprint a week. Day-to-day printing goes through the print queue." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Open'}</Btn>}>
+    {!open ? null : !WP ? <Banner tone="info">Printing uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="inline-flex rounded-md border border-line p-0.5">{[['new', 'Not printed yet'], ['range', 'Bought between dates']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); reset(); }} className={cx('rounded px-3 py-1.5 text-sm font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
-        {mode === 'range' && <><Field label="From"><input type="date" className="field" value={from} onChange={e => { setFrom(e.target.value); reset(); }} /></Field><Field label="To"><input type="date" className="field" value={to} min={from} onChange={e => { setTo(e.target.value); reset(); }} /></Field></>}
-        {!scopeProv && <Field label="Province"><select className="field" value={prov} onChange={e => { setProv(e.target.value); reset(); }}><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></Field>}
+        <Field label="From"><input type="date" className="field" value={from} onChange={e => { setFrom(e.target.value); reset(); }} /></Field><Field label="To"><input type="date" className="field" value={to} min={from} onChange={e => { setTo(e.target.value); reset(); }} /></Field>
+        {!scopeProv && <Field label="Province"><select className="field" value={prov} onChange={e => { setProv(e.target.value); reset(); }}><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
         {[['cards', 'Membership cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
-        {mode === 'range' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} member${already === 1 ? '' : 's'})` : ''}</label>}
+        <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} member${already === 1 ? '' : 's'})` : ''}</label>
       </div>
-      <p className="text-xs text-muted">{mode === 'new' ? 'Current members whose card was never printed, or whose stickers weren’t printed for their current membership.' : 'Uses the REGISTRATION DATE of each member’s current Trackie membership.'} Cards are printed once per member; stickers once per membership. Administrators aren’t included.</p>
-      {mode === 'range' && (!from || !to) ? <p className="text-sm text-muted">Choose the dates.</p> : <>
+      <p className="text-xs text-muted">Uses the REGISTRATION DATE of each member’s current Trackie membership. Cards are printed once per member; stickers once per membership. Administrators aren’t included.</p>
+      {!from || !to ? <p className="text-sm text-muted">Choose the dates.</p> : <>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4">
-          {[['Members', plan.length], ['Cards', nCards], ['Stickers', nSt], ['Mailing labels', nAd]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
+          {[['Members', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
-        {nNoAd > 0 && <Banner tone="warn">{nNoAd} member{nNoAd === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
+        {c.noAddr > 0 && <Banner tone="warn">{c.noAddr} member{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
         {plan.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">See the members ({plan.length.toLocaleString()})</summary>
           <Table head={['Member', 'Member #', 'Province', 'Registered', 'Card', 'Stickers', 'Label']}>{plan.slice(0, 200).map(x => <tr key={x.u.id}><Td className="font-semibold">{fullName(x.u)}</Td><Td className="tabular-nums">{x.u.membershipId}</Td><Td>{x.u.province}</Td><Td className="whitespace-nowrap">{regDateOf(x.u) ? fmtDate(regDateOf(x.u)) : '—'}</Td><Td>{x.doCard ? '✓' : x.cardDone ? <span className="text-xs text-muted">printed</span> : ''}</Td><Td className="text-xs">{x.stickers.length ? x.stickers.map(s => STICKER_KINDS[s.kind]).join(', ') : x.stDone ? <span className="text-muted">printed</span> : ''}</Td><Td>{x.addr ? '✓' : x.noAddr ? <span className="text-xs text-warn">no address</span> : ''}</Td></tr>)}</Table>
           {plan.length > 200 && <p className="mt-1 text-xs text-muted">Showing the first 200.</p>}</details>}
         {plan.length > 0 && <div className="space-y-2 rounded-md border border-line bg-sunk p-3">
-          <div className="text-sm font-semibold">1. Download the files</div>
           <div className="flex flex-wrap items-center gap-2">
-            {(nSt + nAd) > 0 && <Btn variant="primary" disabled={!!busy} onClick={labels}>{busy.startsWith('labels') ? `Making labels… ${busy.slice(7)}` : `Labels for the Polono (${(nSt + nAd).toLocaleString()})`}</Btn>}
-            {nCards > 0 && <Btn variant="primary" disabled={!!busy} onClick={cards}>{busy.startsWith('cards') ? `Making cards… ${busy.slice(busy.indexOf(' ') + 1)}` : `Cards for the Magicard (${nCards.toLocaleString()})`}</Btn>}
-            <Btn disabled={!!busy} onClick={() => printHtmlDocument(shippingReportHtml(plan, mode === 'range' ? `Memberships bought ${fmtDate(from)} to ${fmtDate(to)}` : 'Not printed before'))}>{`Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`}</Btn>
-            {(nSt + nAd) > 0 && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each member’s mailing label right before their stickers</label>}
+            <Btn variant={!p.made.report ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Memberships bought ${fmtDate(from)} to ${fmtDate(to)}`)}>{`1. Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`}</Btn>
+            {c.cards > 0 && <Btn variant={p.made.report && !p.made.cards ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', `2. Cards for the Magicard (${c.cards.toLocaleString()})`)}</Btn>}
+            {(c.stickers + c.labels) > 0 && <Btn variant={p.made.report && (p.made.cards || !c.cards) && !p.made.labels ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', `3. Labels for the Polono (${(c.stickers + c.labels).toLocaleString()})`)}</Btn>}
+            {(c.stickers + c.labels) > 0 && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each member’s mailing label right before their stickers</label>}
           </div>
-          <p className="text-xs text-muted">Members are in the same order in every file (province, then last name), so cards and labels match up when packing. The Batch Shipping Report gives each province its own page with a box to tick per member; print it before marking the batch as printed. Large card batches download as several PDFs of 100 cards.</p>
-          {made && <><div className="pt-2 text-sm font-semibold">2. When the printing worked, record it</div>
-            <div className="flex flex-wrap items-center gap-2"><Btn variant="ok" disabled={!!busy} onClick={markPrinted}>{busy === 'marking' ? 'Recording…' : `Mark as printed: ${[made.cards ? `${made.cards} cards` : '', made.labels ? `${made.labels} labels` : ''].filter(Boolean).join(', ')}`}</Btn><span className="text-xs text-muted">Until you do, these members stay on the “not printed yet” list.</span></div></>}
+          <p className="text-xs text-muted">Members are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards.</p>
+          {(p.made.cards || p.made.labels) && <div className="flex flex-wrap items-center gap-2 pt-1"><Btn variant="ok" disabled={!!p.busy} onClick={p.markPrinted}>{p.busy === 'marking' ? 'Recording…' : `4. Mark as printed: ${[p.made.cards ? `${p.made.cards} cards` : '', p.made.labels ? `${p.made.labels} labels` : ''].filter(Boolean).join(', ')}`}</Btn><span className="text-xs text-muted">Until you do, these members stay in the print queue.</span></div>}
         </div>}
-        {!plan.length && <p className="text-sm text-muted">Nothing to print{mode === 'new' ? ': everyone is printed.' : ' for these dates.'}</p>}
+        {!plan.length && <p className="text-sm text-muted">Nothing to print for these dates.</p>}
       </>}
     </div>}
   </Section>;
@@ -9795,6 +9894,7 @@ function App() {
         {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{viewer.membershipId}, {PROVINCE_INFO[viewer.province].name}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
+        {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { const away = tab !== 'USERS'; if (away) pickTab('USERS'); setTimeout(() => { const el = document.getElementById('print-queue'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, away ? 400 : 0); }} />}
         {main}
       </main>
       <footer className="border-t border-line bg-surface">
