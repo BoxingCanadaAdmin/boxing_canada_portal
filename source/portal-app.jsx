@@ -5623,6 +5623,7 @@ function mergeNccp(store, rows, kind) {
    version per course and language. Each email is sent individually and logged on the coach's Locker
    record, so nobody gets it twice.
    ========================================================= */
+const COURSE_MAIL_DAYS = 60;
 const COURSE_MAIL = { IB: { tpl: 'courseIB', name: 'Instruction Beginner', nameFr: 'Instruction – Débutants' }, CI: { tpl: 'courseCI', name: 'Competition Introduction', nameFr: 'Compétition – Introduction' } };
 // Which course a Locker workshop is. Evaluations and other contexts aren't courses.
 function courseOfEvent(e) {
@@ -5971,7 +5972,8 @@ function useReportImport() {
   const { data, update, viewer, notify } = useApp();
   const [pdResult, setPdResult] = useState(null);
   const [csspResult, setCsspResult] = useState(null);
-  const [newCourses, setNewCourses] = useState(0);
+  const [courseNews, setCourseNews] = useState(null); // { fresh, pending } after Locker imports
+  const [courseMailOpen, setCourseMailOpen] = useState(false);
   const [lockerResult, setLockerResult] = useState(null);
   const onFiles = async e => {
     const files = Array.from(e.target.files || []); e.target.value = '';
@@ -6015,18 +6017,22 @@ function useReportImport() {
         return;
       }
       const rows = all.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
-      let promoted = 0, fresh = 0, added = 0;
-      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); added = res.added; if (before) { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - 60 * DAY).toISOString().slice(0, 10); fresh = courseCompletions(d).filter(c => !before.has(c.key) && !c.mail && c.date >= cut).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
-      if (fresh) setNewCourses(n => n + fresh);
+      let promoted = 0, fresh = 0, added = 0, pending = 0;
+      update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); added = res.added; { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - COURSE_MAIL_DAYS * DAY).toISOString().slice(0, 10); const waiting = courseCompletions(d).filter(c => !c.mail && c.date >= cut); pending = waiting.length; if (before) fresh = waiting.filter(c => !before.has(c.key)).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
+      setCourseNews(n => ({ fresh: ((n && n.fresh) || 0) + fresh, pending }));
       setLockerResult(r => [...(r || []), { fileName: f.name, kind, rows: rows.length, coaches: new Set(rows.map(r => r['Nccp#'])).size, added, promoted }]);
       notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
   };
   const modals = <>
-    {lockerResult && !newCourses && <Modal size="md" title="Imported from The Locker" onClose={() => setLockerResult(null)} footer={<Btn variant="primary" onClick={() => setLockerResult(null)}>Done</Btn>}>
+    {lockerResult && !courseMailOpen && <Modal size="md" title="Imported from The Locker" onClose={() => { setLockerResult(null); setCourseNews(null); }} footer={courseNews && courseNews.pending > 0 ? <><Btn onClick={() => { setLockerResult(null); setCourseNews(null); }}>Not now</Btn><Btn variant="primary" onClick={() => setCourseMailOpen(true)}>Choose who gets the email</Btn></> : <Btn variant="primary" onClick={() => { setLockerResult(null); setCourseNews(null); }}>Done</Btn>}>
       <ul className="space-y-2 text-sm">{lockerResult.map((x, i) => <li key={i} className="rounded-md border border-line p-3"><div className="font-semibold">{x.fileName}</div><div className="text-muted">{IMPORT_KIND_LABEL[x.kind]}: {x.rows.toLocaleString()} rows for {x.coaches.toLocaleString()} coaches, {x.added.toLocaleString()} new or changed.{x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : ''}</div></li>)}</ul>
       <p className="mt-3 text-xs text-muted">The changes save in the background. Keep this page open until the “Saving…” notice in the bottom corner goes away; the file then appears in Upload history.</p>
+      {courseNews && courseNews.pending > 0 && <div className="mt-3 rounded-md border border-ok bg-oksoft p-3 text-sm" role="status">
+        <div className="font-semibold">Send congratulations emails?</div>
+        <p className="mt-1">{courseNews.pending} coach{courseNews.pending === 1 ? '' : 'es'} completed the Boxing Canada Instruction Beginner or Competition Introduction course in the last {COURSE_MAIL_DAYS} days and {courseNews.pending === 1 ? 'hasn’t' : 'haven’t'} had the congratulations email yet{courseNews.fresh ? ` (${courseNews.fresh} new in this upload)` : ''}. Choose who gets it: you see each email before it goes, and nobody gets it twice.</p>
+      </div>}
     </Modal>}
-    {newCourses > 0 && <Modal size="xl" title={`${newCourses} new course completion${newCourses === 1 ? '' : 's'}`} subtitle="From the Events – Detail report you just uploaded. Choose who gets the congratulations email." onClose={() => { setNewCourses(0); setLockerResult(null); }} footer={<Btn variant="primary" onClick={() => { setNewCourses(0); setLockerResult(null); }}>Done</Btn>}>
+    {courseMailOpen && <Modal size="xl" title="Course completion emails" subtitle="Coaches who completed Instruction Beginner or Competition Introduction and haven’t been emailed. Select who gets the congratulations email, or mark the ones already contacted." onClose={() => { setCourseMailOpen(false); setLockerResult(null); setCourseNews(null); }} footer={<Btn variant="primary" onClick={() => { setCourseMailOpen(false); setLockerResult(null); setCourseNews(null); }}>Done</Btn>}>
       <CourseEmailsSection />
     </Modal>}
     {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>

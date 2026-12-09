@@ -43,7 +43,16 @@ with sync_playwright() as pw:
     p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click()
     p.wait_for_timeout(800)
     p.locator('label', has_text='Upload Locker reports').locator('input[type=file]').set_input_files(csv)
-    p.wait_for_selector('text=new course completion', timeout=10000)
+    p.wait_for_selector('text=Send congratulations emails?', timeout=10000)
+    t0 = p.locator('[role="dialog"]').last.inner_text()
+    check('2 coaches completed' in t0 and '(2 new in this upload)' in t0, 'the import result offers the congratulations emails: ' + t0[-260:].replace('\n', ' '))
+    p.locator('[role="dialog"]').last.get_by_role('button', name='Not now').click(); p.wait_for_timeout(400)
+    # importing again (nothing new) still offers the ones not emailed yet
+    p.locator('label', has_text='Upload Locker reports').locator('input[type=file]').set_input_files(csv)
+    p.wait_for_selector('text=Send congratulations emails?', timeout=10000)
+    t1 = p.locator('[role="dialog"]').last.inner_text()
+    check('2 coaches completed' in t1 and 'new in this upload' not in t1, 'a later import still offers the coaches not emailed yet')
+    p.locator('[role="dialog"]').last.get_by_role('button', name='Choose who gets the email').click(); p.wait_for_timeout(500)
     dlg = p.locator('[role="dialog"]').last
     txt = dlg.inner_text()
     check('Tyler Okafor' in txt and 'Julie Tremblay' in txt, 'new IB and CI completions listed')
@@ -83,6 +92,11 @@ with sync_playwright() as pw:
     p.wait_for_timeout(300)
     check('No course completions waiting' in dlg.inner_text(), 'list empty after sending')
     dlg.get_by_role('button', name='Done').click()
+    p.wait_for_timeout(500)
+    p.locator('label', has_text='Upload Locker reports').locator('input[type=file]').set_input_files(csv)
+    p.wait_for_selector('text=Imported from The Locker', timeout=10000); p.wait_for_timeout(500)
+    check('Send congratulations emails?' not in p.locator('[role="dialog"]').last.inner_text(), 'once emailed, a later import doesn’t offer them again')
+    p.locator('[role="dialog"]').last.get_by_role('button', name='Done').click(); p.wait_for_timeout(300)
 
     # edit the text, then the change shows in preview
     sec = p.locator('section', has_text='Course Completion Emails').first
