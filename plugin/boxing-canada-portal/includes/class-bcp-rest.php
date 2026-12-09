@@ -557,7 +557,7 @@ class BCP_REST {
 		if ( ! $mid || ! $email || self::too_many_attempts( 'guardian' . $mid ) ) {
 			return array( 'ok' => true, 'message' => $msg );
 		}
-		$b = BCP_Store::find( 's_users', function ( $u ) use ( $mid ) { return BCP_Access::has_role( $u, 'boxer' ) && strtoupper( (string) $u['membershipId'] ) === $mid; } );
+		$b = BCP_Store::find( 's_users', function ( $u ) use ( $mid ) { return BCP_Access::has_role( $u, 'boxer' ) && ( strtoupper( (string) $u['membershipId'] ) === $mid || ( isset( $u['legacyIds'] ) && in_array( $mid, array_map( 'strtoupper', (array) $u['legacyIds'] ), true ) ) ); } );
 		if ( $b && strtolower( self::guardian_email( $b ) ) === $email ) {
 			$code = self::issue_guardian_code( $b );
 			$link = self::portal_url() . '#guardian-' . $code;

@@ -21,7 +21,7 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
@@ -639,7 +639,11 @@ class BCP_Access {
 				return array( 'skip', null, '' );
 
 			case 's_users':
-				return self::write_user( $old, $new, $c );
+				$r = self::write_user( $old, $new, $c );
+				if ( 'ok' === $r[0] && is_array( $r[1] ) ) {
+					$r[1] = BCP_Accounts::ensure_member_no( $r[1], $old );
+				}
+				return $r;
 
 			case 's_annualMedicals':
 			case 's_ringsideExams':

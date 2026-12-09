@@ -1553,6 +1553,39 @@ function rolesForMembershipTypes(types) {
 }
 const membershipTypesOf = u => { const t = splitMembershipTypes(trackieOf(u)['MEMBERSHIP TYPE']); return t.length ? t : [ROLE_TYPE_FALLBACK[u.role] || 'Other']; };
 const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
+/* ---------- Member numbers ----------
+   Every member has one permanent Boxing Canada member number, digits only (membershipId), printed on their
+   card: their Trackie person number the first time the portal sees one (24049 in ON-2026-CH-M-24049-112415),
+   kept even if Trackie later gives them another. Members with no Trackie record get one from 900001 up.
+   The server hands numbers out; older IDs (BC-2026-1234) stay in legacyIds so members can still sign in. */
+const personNoOf = memberNo => { const p = String(memberNo || '').trim().split('-'); const n = p.length >= 6 ? p[p.length - 2] : ''; return /^\d{1,6}$/.test(n) ? n.replace(/^0+/, '') : ''; };
+const trackiePersonNo = u => personNoOf(trackieOf(u)['MEMBER #']);
+const isMemberNo = v => /^\d{1,7}$/.test(String(v || ''));
+// A new member's number: their Trackie person number if no one has it yet; otherwise the server assigns one
+// (in the demo, the next number from 900001).
+function newMemberNo(users, trackieNo) {
+    const used = new Set(users.map(u => String(u.membershipId || '')));
+    if (trackieNo && !used.has(trackieNo))
+        return trackieNo;
+    if (WP)
+        return '';
+    let n = 900001;
+    while (used.has(String(n)))
+        n++;
+    return String(n);
+}
+const dobKey = v => String(v || '').slice(0, 10);
+const nameDobKey = (first, last, dob) => dobKey(dob) ? pdName(`${first || ''} ${last || ''}`) + '|' + dobKey(dob) : '';
+// The portal member a Trackie row belongs to: same Trackie member #, then the same person number, then the
+// same email, then the same name and date of birth (only when exactly one member matches).
+function findTrackieMember(users, r) {
+    const m = String(r['MEMBER #'] || '').trim(), pn = personNoOf(m), em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+    return (m && users.find(u => trackieOf(u)['MEMBER #'] === m))
+        || (pn && (users.find(u => u.membershipId === pn) || users.find(u => trackiePersonNo(u) === pn)))
+        || (em && users.find(u => (u.email || '').toLowerCase() === em))
+        || (() => { const k = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); if (!k)
+            return null; const hits = users.filter(u => nameDobKey(u.firstName, u.lastName, u.dob) === k); return hits.length === 1 ? hits[0] : null; })();
+}
 /* ---------- Membership seasons ----------
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
    records who held which membership in each season, so past seasons can still be counted after members renew. */
@@ -3268,6 +3301,8 @@ function UsersView() {
     const [recordId, setRecordId] = useState(null);
     const [profileId, setProfileId] = useState(null);
     const [cardId, setCardId] = useState(null);
+    const [dupOpen, setDupOpen] = useState(false);
+    const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
     const [importing, setImporting] = useState(false);
     const [heldOpen, setHeldOpen] = useState(false);
     const [editUser, setEditUser] = useState(null);
@@ -3278,7 +3313,7 @@ function UsersView() {
     const scoped = data.users.filter(u => u.status !== 'pending' && (!scopeProv || u.province === scopeProv));
     const term = q.trim().toLowerCase();
     const searching = term.length >= 2 || role || prov || stat;
-    const list = !searching ? [] : scoped.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!stat || u.status === stat) && (!term || (fullName(u) + ' ' + u.membershipId + ' ' + u.email + ' ' + (u.club || '') + ' ' + (trackieOf(u)['MEMBER #'] || '') + ' ' + nccpOf(u)).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const list = !searching ? [] : scoped.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!stat || u.status === stat) && (!term || (fullName(u) + ' ' + u.membershipId + ' ' + (u.legacyIds || []).join(' ') + ' ' + u.email + ' ' + (u.club || '') + ' ' + (trackieOf(u)['MEMBER #'] || '') + ' ' + nccpOf(u)).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const roleCounts = Object.keys(ROLES).map(k => [k, scoped.filter(u => u.role === k && u.status === 'approved').length]).filter(x => x[1]);
     const setStatus = (u, status) => { update(d => { d.users.find(x => x.id === u.id).status = status; }); notify(status === 'approved' ? `${fullName(u)} approved. They can now sign in.` : `${fullName(u)}’s registration declined.`, status === 'approved' ? 'ok' : 'warn'); };
     return React.createElement("div", { className: "space-y-5" },
@@ -3319,6 +3354,11 @@ function UsersView() {
                 scoped.some(u => u.status === 'invited') && React.createElement("button", { type: "button", onClick: () => { setStat('invited'); setLimit(50); }, className: "text-muted hover:text-ink" },
                     React.createElement("b", { className: "tabular-nums text-ink" }, scoped.filter(u => u.status === 'invited').length),
                     " awaiting activation")),
+            viewer.role === 'nsoadmin' && dupGroups.length > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3", action: React.createElement(Btn, { size: "sm", onClick: () => setDupOpen(true) }, "Review") },
+                dupGroups.length,
+                " possible duplicate account",
+                dupGroups.length === 1 ? '' : 's',
+                ": the same Trackie person number, or the same name and date of birth."),
             (() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3", action: React.createElement(Btn, { size: "sm", onClick: () => setHeldOpen(true) }, "Review") },
                 n,
                 " field",
@@ -3352,7 +3392,7 @@ function UsersView() {
                     " found",
                     list.length > limit ? `, showing the first ${limit}` : '',
                     "."),
-                React.createElement(Table, { head: ['Member', 'Membership ID', 'Role', 'Province', 'Status', ''], isEmpty: !list.length, empty: "No members match." }, list.slice(0, limit).map(u => React.createElement("tr", { key: u.id },
+                React.createElement(Table, { head: ['Member', 'Member #', 'Role', 'Province', 'Status', ''], isEmpty: !list.length, empty: "No members match." }, list.slice(0, limit).map(u => React.createElement("tr", { key: u.id },
                     React.createElement(Td, { className: "font-semibold" },
                         React.createElement("span", { "aria-hidden": "true" }, ROLES[u.role].emoji),
                         " ",
@@ -3380,7 +3420,94 @@ function UsersView() {
         importing && React.createElement(TrackieImportModal, { onClose: () => setImporting(false) }),
         heldOpen && React.createElement(TrackieHeldModal, { members: scoped, onClose: () => setHeldOpen(false) }),
         editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }),
-        cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }));
+        cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }),
+        dupOpen && React.createElement(DuplicatesModal, { groups: dupGroups, onClose: () => setDupOpen(false) }));
+}
+/* Possible duplicate accounts: two portal accounts with the same Trackie person number, or the same name and
+   date of birth (usually a renewal under a new email). The NSO keeps one and merges the other into it: the
+   newer Trackie record and the other account's member numbers carry over, and the other account is removed.
+   Only accounts that were never activated can be merged away, so no one's activity is lost. */
+function duplicateGroups(users) {
+    const groups = new Map();
+    const add = (k, u) => { if (!k)
+        return; const g = groups.get(k) || []; if (!g.includes(u))
+        g.push(u); groups.set(k, g); };
+    users.filter(u => !['declined'].includes(u.status)).forEach(u => { add('p:' + trackiePersonNo(u), trackiePersonNo(u) ? u : null); add('n:' + nameDobKey(u.firstName, u.lastName, u.dob), nameDobKey(u.firstName, u.lastName, u.dob) ? u : null); });
+    const seen = new Set(), out = [];
+    groups.forEach(g => {
+        g = g.filter(Boolean);
+        if (g.length < 2)
+            return;
+        const key = g.map(u => u.id).sort().join(',');
+        if (seen.has(key))
+            return;
+        seen.add(key);
+        if (g.every((a, i) => g.every((b, j) => i === j || (a.notDuplicateOf || []).includes(b.id) || (b.notDuplicateOf || []).includes(a.id))))
+            return;
+        out.push(g);
+    });
+    return out;
+}
+function DuplicatesModal({ groups, onClose }) {
+    const { update, viewer, notify } = useApp();
+    const [keep, setKeep] = useState({});
+    const seasonY = u => seasonOfRow(trackieOf(u)) || '';
+    const keepOf = (g, i) => keep[i] || ([...g].sort((a, b) => (b.status === 'approved') - (a.status === 'approved') || seasonY(b).localeCompare(seasonY(a)))[0].id);
+    const merge = (g, i) => {
+        const kid = keepOf(g, i), others = g.filter(u => u.id !== kid);
+        if (others.some(u => u.status === 'approved')) {
+            notify('An activated account can’t be merged away. Keep the activated account instead.', 'warn');
+            return;
+        }
+        update(d => {
+            const k = d.users.find(u => u.id === kid);
+            if (!k)
+                return;
+            others.forEach(o0 => {
+                const o = d.users.find(u => u.id === o0.id);
+                if (!o)
+                    return;
+                if (seasonOfRow(trackieOf(o)) > seasonOfRow(trackieOf(k))) {
+                    k.trackie = o.trackie;
+                    k.trackieSyncedAt = o.trackieSyncedAt;
+                }
+                if (!k.email && o.email)
+                    k.email = o.email;
+                if (!k.nccp && o.nccp)
+                    k.nccp = o.nccp;
+                k.legacyIds = [...new Set([...(k.legacyIds || []), ...(o.legacyIds || []), ...(o.membershipId && o.membershipId !== k.membershipId ? [o.membershipId] : [])])];
+                k.mergeLog = [...(k.mergeLog || []), { at: nowIso(), by: viewer.id, from: o.id, name: fullName(o), email: o.email || '', memberNo: o.membershipId || '' }];
+            });
+            d.users = d.users.filter(u => !others.some(o => o.id === u.id));
+        });
+        notify(`Merged into ${fullName(g.find(u => u.id === kid))}.`);
+    };
+    const dismiss = g => update(d => g.forEach(u0 => { const u = d.users.find(x => x.id === u0.id); if (u)
+        u.notDuplicateOf = [...new Set([...(u.notDuplicateOf || []), ...g.filter(x => x.id !== u.id).map(x => x.id)])]; }));
+    return React.createElement(Modal, { size: "xl", title: "Possible duplicate accounts", subtitle: "Accounts with the same Trackie person number, or the same name and date of birth. Keep one and merge the other into it, or mark them as different people.", onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") }, !groups.length ? React.createElement("p", { className: "text-sm text-muted" }, "No possible duplicates.") : React.createElement("div", { className: "space-y-3" }, groups.map((g, i) => {
+        const kid = keepOf(g, i);
+        const blocked = g.some(u => u.id !== kid && u.status === 'approved');
+        return React.createElement("div", { key: g.map(u => u.id).join(), className: "rounded-md border border-line p-3" },
+            React.createElement("ul", { className: "space-y-1.5" }, g.map(u => React.createElement("li", { key: u.id },
+                React.createElement("label", { className: "flex flex-wrap items-baseline gap-x-2 text-sm" },
+                    React.createElement("input", { type: "radio", className: "h-4 w-4 self-center", name: 'keep' + i, checked: kid === u.id, onChange: () => setKeep({ ...keep, [i]: u.id }) }),
+                    React.createElement("b", null, fullName(u)),
+                    React.createElement("span", { className: "text-muted" },
+                        "#",
+                        u.membershipId || '—',
+                        " \u00B7 ",
+                        u.email || 'no email',
+                        " \u00B7 born ",
+                        u.dob ? fmtDate(u.dob) : '—',
+                        " \u00B7 Trackie ",
+                        trackieOf(u)['MEMBER #'] || '—'),
+                    React.createElement(Badge, { tone: u.status === 'approved' ? 'ok' : 'neutral' }, u.status === 'approved' ? 'Activated' : u.status === 'invited' ? 'Not activated' : u.status),
+                    kid === u.id && React.createElement(Badge, { tone: "info" }, "Keep"))))),
+            React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" },
+                React.createElement(Btn, { size: "sm", variant: "primary", disabled: blocked, onClick: () => merge(g, i) }, "Merge into the kept account"),
+                React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => dismiss(g) }, "Different people"),
+                blocked && React.createElement("span", { className: "text-xs text-muted" }, "Keep the activated account to merge.")));
+    })));
 }
 /* =========================================================
    Login & registration (AuthPortalView)
@@ -5026,7 +5153,7 @@ function TrackieImportModal({ onClose }) {
         return p; return PROV_NAME_TO_CODE[(r['PROVINCE/TERRITORY/STATE'] || '').toLowerCase()] || ''; };
     const scoped = rows ? rows.filter(r => viewer.role === 'nsoadmin' || provOf(r) === viewer.province) : [];
     const skipped = rows ? rows.length - scoped.length : 0;
-    const findUser = r => data.users.find(u => (r['MEMBER #'] && trackieOf(u)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && u.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
+    const findUser = r => findTrackieMember(data.users, r);
     const matched = scoped.filter(findUser), fresh = scoped.filter(r => !findUser(r));
     // Every role the Trackie memberships give (Senior + Coach → boxer and coach); the main role is coach, then official, then boxer.
     const rolesFrom = t => rolesForMembershipTypes(splitMembershipTypes(t));
@@ -5057,7 +5184,7 @@ function TrackieImportModal({ onClose }) {
                 });
             }
             scoped.forEach(r => {
-                const u = d.users.find(x => (r['MEMBER #'] && trackieOf(x)['MEMBER #'] === r['MEMBER #']) || (r['INDIVIDUAL EMAIL'] && x.email.toLowerCase() === r['INDIVIDUAL EMAIL'].toLowerCase()));
+                const u = findTrackieMember(d.users, r);
                 // A row for an older season than the member's record (an old export) is kept for history only.
                 if (u && seasonOfRow(r) && seasonOfRow(trackieOf(u)) && seasonOfRow(r) < seasonOfRow(trackieOf(u))) {
                     pastOnly++;
@@ -5115,7 +5242,7 @@ function TrackieImportModal({ onClose }) {
                     return;
                 const roles = rolesFrom(r['MEMBERSHIP TYPE']), role = roles[0];
                 const prov = provOf(r) || viewer.province || 'ON';
-                d.users.push({ id: uid('u'), firstName: r['FIRST NAME'] || (r['FULL NAME'] || '').split(' ')[0] || 'Member', lastName: r['LAST NAME'] || '', role, gender: r['GENDER'] === 'F' ? 'F' : 'M', dob: (r['DATE OF BIRTH'] || '2000-01-01').slice(0, 10), province: prov, email: r['INDIVIDUAL EMAIL'] || '', membershipId: ID_PREFIX[role] + String(1000 + Math.floor(Math.random() * 9000)), password: testMode ? 'Password123!' : '', status: testMode ? 'approved' : 'invited', selectedCoachIds: [], club: r['CLUB NAME'] || '', nccp: r['NCCP #'] || '', trackie: r, trackieSyncedAt: nowIso(), certs: {}, evaluatorPrograms: [] });
+                d.users.push({ id: uid('u'), firstName: r['FIRST NAME'] || (r['FULL NAME'] || '').split(' ')[0] || 'Member', lastName: r['LAST NAME'] || '', role, gender: r['GENDER'] === 'F' ? 'F' : 'M', dob: (r['DATE OF BIRTH'] || '2000-01-01').slice(0, 10), province: prov, email: r['INDIVIDUAL EMAIL'] || '', membershipId: newMemberNo(d.users, personNoOf(r['MEMBER #'])), password: testMode ? 'Password123!' : '', status: testMode ? 'approved' : 'invited', selectedCoachIds: [], club: r['CLUB NAME'] || '', nccp: r['NCCP #'] || '', trackie: r, trackieSyncedAt: nowIso(), certs: {}, evaluatorPrograms: [] });
                 const nu = d.users[d.users.length - 1];
                 if (roles.length > 1)
                     nu.roles = roles;
@@ -5149,7 +5276,7 @@ function TrackieImportModal({ onClose }) {
                     " row",
                     skipped === 1 ? '' : 's',
                     " from other provinces will be skipped."),
-                React.createElement("p", { className: "text-sm text-muted" }, "Members are matched by Trackie MEMBER #, then by email. Matched members get their Trackie record refreshed; nothing else on their portal account changes."),
+                React.createElement("p", { className: "text-sm text-muted" }, "Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email, then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes."),
                 React.createElement("label", { className: "flex items-start gap-2 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: createNew, onChange: e => setCreateNew(e.target.checked) }),
                     React.createElement("span", null,
@@ -10144,7 +10271,7 @@ function AddAdminModal({ onClose }) {
         }
         const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
         update(d => {
-            const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: ID_PREFIX[kind] + String(1000 + Math.floor(Math.random() * 9000)), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
+            const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
             d.users.push(u);
             queueAdminActivation(d, u);
         });
@@ -10999,7 +11126,7 @@ function EditUserModal({ userId, onClose }) {
                     React.createElement("input", { type: "email", className: "field", value: f.email, onChange: e => set('email', e.target.value) })),
                 React.createElement(Field, { label: "Phone" },
                     React.createElement("input", { type: "tel", className: "field", value: f.phone || '', onChange: e => set('phone', e.target.value) })),
-                React.createElement(Field, { label: "Boxing Canada membership ID" },
+                React.createElement(Field, { label: "Member # (permanent Boxing Canada member number)" },
                     React.createElement("input", { className: "field", value: f.membershipId, onChange: e => set('membershipId', e.target.value) })),
                 React.createElement(Field, { label: "Role" },
                     React.createElement("select", { className: "field", value: f.role, onChange: e => set('role', e.target.value) }, Object.entries(ROLES).map(([k, r]) => React.createElement("option", { key: k, value: k },
@@ -14036,12 +14163,9 @@ function qrModules(text) {
     return { n, d };
 }
 /* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
-/* The member's Trackie person number: the second-last part of their Trackie member #
-   (ON-2026-CH-M-24049-112415 → 24049). Members without a Trackie record show their portal ID. */
-const trackiePersonNo = u => { const p = String(trackieOf(u)['MEMBER #'] || '').trim().split('-'); return p.length >= 6 && /^\d+$/.test(p[p.length - 2]) ? p[p.length - 2] : ''; };
 // Every membership the member holds this season, in the usual order (Senior before Coach, and so on).
 const cardTypesOf = u => { const t = membershipTypesOf(u); return [...t].sort((a, b) => { const ia = MEMBERSHIP_TYPE_ORDER.indexOf(a), ib = MEMBERSHIP_TYPE_ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).join(' + '); };
-const cardFaceOf = (u, url) => ({ name: fullName(u), type: cardTypesOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: trackiePersonNo(u) || u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
+const cardFaceOf = (u, url) => ({ name: fullName(u), type: cardTypesOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
 /* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
 function cardSvg(f, logoHref, printer) {
     const { n, d } = qrModules(f.url);
@@ -14058,7 +14182,7 @@ function cardSvg(f, logoHref, printer) {
 <text x="124" y="94" fill="#fff" font-size="21" letter-spacing="1.5">BOXE CANADA · MEMBER / MEMBRE</text>
 <text x="40" y="196" fill="#1B1F27" font-size="${fit(f.name, 500, 44)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="242" fill="#C8102E" font-size="${fit(typeLine, 500, 27)}" font-weight="700">${xmlEsc(clip(typeLine, 40))}</text>
-<text x="40" y="300" fill="#5A5F6B" font-size="18" letter-spacing="1">MEMBERSHIP ID / N° DE MEMBRE</text>
+<text x="40" y="300" fill="#5A5F6B" font-size="18" letter-spacing="1">MEMBER # / N° DE MEMBRE</text>
 <text x="40" y="338" fill="#1B1F27" font-size="${Math.max(16, Math.min(31, Math.floor(500 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
 <text x="40" y="386" fill="#5A5F6B" font-size="18" letter-spacing="1">PROVINCE / CLUB</text>
 <text x="40" y="420" fill="#1B1F27" font-size="25" font-weight="700">${xmlEsc(clip(f.province, 34))}</text>
@@ -14902,7 +15026,7 @@ function App() {
             return;
         const id = uid('u');
         const num = String(Math.floor(1000 + Math.random() * 9000));
-        const u = { id, firstName: r.firstName.trim(), lastName: r.lastName.trim(), role: r.role, gender: r.gender, dob: r.dob, province: r.province, email: r.email.trim(), membershipId: ID_PREFIX[r.role] + num, password: r.password, status: 'approved', selectedCoachIds: [], club: r.coachId ? (getUser(data, r.coachId) || {}).club : '' };
+        const u = { id, firstName: r.firstName.trim(), lastName: r.lastName.trim(), role: r.role, gender: r.gender, dob: r.dob, province: r.province, email: r.email.trim(), membershipId: newMemberNo(dataRef.current.users, ''), password: r.password, status: 'approved', selectedCoachIds: [], club: r.coachId ? (getUser(data, r.coachId) || {}).club : '' };
         if (r.role === 'medical')
             u.honorific = 'Dr.';
         update(d => { d.users.push(u); if (r.role === 'boxer' && r.coachId)

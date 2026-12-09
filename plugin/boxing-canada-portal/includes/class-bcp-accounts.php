@@ -53,7 +53,8 @@ class BCP_Accounts {
 		return BCP_Store::find(
 			's_users',
 			function ( $u ) use ( $login ) {
-				return strtolower( (string) ( isset( $u['email'] ) ? $u['email'] : '' ) ) === $login || strtolower( (string) ( isset( $u['membershipId'] ) ? $u['membershipId'] : '' ) ) === $login;
+				return strtolower( (string) ( isset( $u['email'] ) ? $u['email'] : '' ) ) === $login || strtolower( (string) ( isset( $u['membershipId'] ) ? $u['membershipId'] : '' ) ) === $login
+					|| ( isset( $u['legacyIds'] ) && is_array( $u['legacyIds'] ) && in_array( $login, array_map( 'strtolower', $u['legacyIds'] ), true ) );
 			}
 		);
 	}
@@ -144,12 +145,130 @@ class BCP_Accounts {
 	}
 
 	/** New membership ID for a role. */
+	/* ---------- Member numbers ----------
+	   Every member has one permanent Boxing Canada member number, digits only, printed on their card
+	   (membershipId). It is the member's Trackie person number (24049 in ON-2026-CH-M-24049-112415) the first
+	   time the portal sees one, and it never changes after that, even if Trackie gives them a new one.
+	   Members with no Trackie record get a number from 900001 up, well above Trackie's. Older IDs
+	   (BC-2026-1234, BC-COA-1234) are kept in legacyIds so members can still sign in with them. */
+	const MEMBER_NO_START = 900001;
+
+	public static function is_member_no( $v ) {
+		return is_string( $v ) && preg_match( '/^\d{1,7}$/', $v );
+	}
+
+	/** The Trackie person number in a member's Trackie record, or ''. */
+	public static function trackie_person_no( $u ) {
+		$m = isset( $u['trackie']['MEMBER #'] ) ? trim( (string) $u['trackie']['MEMBER #'] ) : '';
+		$p = explode( '-', $m );
+		$n = count( $p ) >= 6 ? $p[ count( $p ) - 2 ] : '';
+		return preg_match( '/^\d{1,6}$/', $n ) ? ltrim( $n, '0' ) : '';
+	}
+
+	/** Member numbers already in use (this request's view, updated as numbers are handed out). */
+	private static $used_nos = null;
+	private static function used_nos() {
+		if ( null === self::$used_nos ) {
+			self::$used_nos = array();
+			foreach ( BCP_Store::all( 's_users' ) as $id => $u ) {
+				if ( is_array( $u ) && isset( $u['membershipId'] ) && self::is_member_no( $u['membershipId'] ) ) {
+					self::$used_nos[ $u['membershipId'] ] = isset( $u['id'] ) ? $u['id'] : $id;
+				}
+			}
+		}
+		return self::$used_nos;
+	}
+
+	/** The next number for a member without a Trackie person number. */
+	public static function next_portal_no() {
+		$used = self::used_nos();
+		$n    = max( self::MEMBER_NO_START, (int) get_option( 'bcp_member_no_next', self::MEMBER_NO_START ) );
+		while ( isset( $used[ (string) $n ] ) ) {
+			$n++;
+		}
+		update_option( 'bcp_member_no_next', $n + 1, false );
+		return (string) $n;
+	}
+
+	/**
+	 * Give a member record its permanent number if it doesn't have one yet. An existing number never changes
+	 * (administrators can still correct it in Edit account). Returns the record.
+	 */
+	public static function ensure_member_no( $doc, $old = null ) {
+		if ( ! is_array( $doc ) ) {
+			return $doc;
+		}
+		$used = self::used_nos();
+		$cur  = isset( $doc['membershipId'] ) ? (string) $doc['membershipId'] : '';
+		if ( $old && isset( $old['membershipId'] ) && self::is_member_no( (string) $old['membershipId'] ) && $cur !== $old['membershipId'] && ! ( self::is_member_no( $cur ) && ! isset( $used[ $cur ] ) ) ) {
+			$doc['membershipId'] = $old['membershipId']; // keep the permanent number
+			$cur                 = $old['membershipId'];
+		}
+		if ( self::is_member_no( $cur ) && ( ! isset( $used[ $cur ] ) || $used[ $cur ] === $doc['id'] ) ) {
+			self::$used_nos[ $cur ] = $doc['id'];
+			return $doc;
+		}
+		if ( '' !== $cur && ! self::is_member_no( $cur ) ) {
+			$legacy = isset( $doc['legacyIds'] ) && is_array( $doc['legacyIds'] ) ? $doc['legacyIds'] : array();
+			if ( ! in_array( $cur, $legacy, true ) ) {
+				$legacy[] = $cur;
+			}
+			$doc['legacyIds'] = $legacy;
+		}
+		$t                   = self::trackie_person_no( $doc );
+		$no                  = ( '' !== $t && ! isset( $used[ $t ] ) ) ? $t : self::next_portal_no();
+		$doc['membershipId'] = $no;
+		self::$used_nos[ $no ] = $doc['id'];
+		return $doc;
+	}
+
+	/** One-time renumbering of every member (members with a Trackie record first, so they keep Trackie's number). */
+	public static function assign_member_numbers() {
+		if ( get_option( 'bcp_member_nos_done' ) ) {
+			return 0;
+		}
+		// Runs in short slices across requests (about 10 seconds each), one request at a time, until done.
+		if ( get_transient( 'bcp_member_nos_running' ) ) {
+			return 0;
+		}
+		set_transient( 'bcp_member_nos_running', 1, 60 );
+		$start = microtime( true );
+		$all = BCP_Store::all( 's_users' );
+		uasort(
+			$all,
+			function ( $a, $b ) {
+				$ta = is_array( $a ) && '' !== self::trackie_person_no( $a );
+				$tb = is_array( $b ) && '' !== self::trackie_person_no( $b );
+				if ( $ta !== $tb ) {
+					return $ta ? -1 : 1;
+				}
+				$sa = is_array( $a ) && 'approved' === $a['status'];
+				$sb = is_array( $b ) && 'approved' === $b['status'];
+				return $sa === $sb ? 0 : ( $sa ? -1 : 1 );
+			}
+		);
+		$n = 0;
+		foreach ( $all as $id => $u ) {
+			if ( ! is_array( $u ) || self::is_member_no( isset( $u['membershipId'] ) ? (string) $u['membershipId'] : '' ) ) {
+				continue;
+			}
+			if ( microtime( true ) - $start > 10 ) {
+				delete_transient( 'bcp_member_nos_running' );
+				return $n; // carry on in the next request
+			}
+			$new = self::ensure_member_no( $u );
+			if ( $new !== $u ) {
+				BCP_Store::put( 's_users', $id, $new );
+				$n++;
+			}
+		}
+		update_option( 'bcp_member_nos_done', time(), false );
+		delete_transient( 'bcp_member_nos_running' );
+		return $n;
+	}
+
 	public static function new_membership_id( $role ) {
-		$prefix = isset( self::ID_PREFIX[ $role ] ) ? self::ID_PREFIX[ $role ] : 'BC-';
-		do {
-			$id = $prefix . wp_rand( 1000, 99999 );
-		} while ( self::find_member( $id ) );
-		return $id;
+		return self::next_portal_no();
 	}
 
 	public static function new_code( $len = 8 ) {
