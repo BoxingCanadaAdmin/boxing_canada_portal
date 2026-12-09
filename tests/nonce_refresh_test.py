@@ -13,7 +13,7 @@ with sync_playwright() as pw:
     st = p.evaluate("fetch(window.BCP_WP.rest+'sync?since=0',{headers:{'X-WP-Nonce':'0123456789'}}).then(r=>r.json()).then(j=>j.code)")
     check(st == 'rest_cookie_invalid_nonce', f'an expired token is refused ({st})')
     old = p.evaluate("window.BCP_WP.nonce = '0123456789'")
-    p.locator('nav[aria-label="Sections"] button', has_text='Members & Approvals').first.click(); p.wait_for_timeout(800)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
     # make a change: add an administrator (saves a user and an email)
     p.get_by_role('button', name='Add administrator').click()
     dlg = p.locator('[role="dialog"]').last
