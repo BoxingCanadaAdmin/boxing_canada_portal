@@ -2458,14 +2458,22 @@ function CardSignIn({ initialCode, onCancel }) {
   const [pw, setPw] = useState(''); const [sent, setSent] = useState(''); const [ecode, setEcode] = useState('');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const call = (step, extra) => wpApi('cards/signin', { code, step, ...extra });
-  const lookup = c => { const v = (c || code).trim(); if (!v) return; setCode(v); setBusy(true); setErr(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  const [inactive, setInactive] = useState(null); const [actSent, setActSent] = useState('');
+  const lookup = c => { const v = (c || code).trim(); if (!v) return; setCode(v); setBusy(true); setErr(''); setInactive(null); setActSent(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { if (e.code === 'bcp_not_activated') setInactive({ message: e.message, ...(e.data || {}) }); else setErr(e.message); setBusy(false); }); };
+  const resendActivation = () => { setBusy(true); setErr(''); call('activate').then(r => { setActSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
   useEffect(() => { if (initialCode) lookup(initialCode); }, []); // eslint-disable-line
   const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
   const email = () => { setBusy(true); setErr(''); call('email').then(r => { setSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
   const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => { try { history.replaceState(null, '', window.location.pathname); } catch (e) {} window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
   return <div className="space-y-3" aria-live="polite">
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
-    {!who ? <>
+    {inactive ? <div className="space-y-3 rounded-md border border-warn bg-warnsoft p-3 text-sm" role="status">
+      <div className="font-semibold">{inactive.firstName ? `${inactive.firstName}, your` : 'Your'} portal account isn’t activated yet</div>
+      {actSent ? <p>We sent a new activation email to <b>{actSent}</b>. Open the link in it, or choose “Activate My Account” and enter the code from the email. Check your junk mail if it isn’t there in a few minutes.</p>
+        : <><p>{inactive.message}</p>
+          {inactive.canResend && <Btn variant="primary" className="w-full" disabled={busy} onClick={resendActivation}>{busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`}</Btn>}</>}
+      <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => { setInactive(null); setActSent(''); setCode(''); }}>Scan another card</button>
+    </div> : !who ? <>
       <p className="text-sm text-muted">Scan the QR code on your membership card. You’ll then confirm it’s you with your password or a code sent to your email.</p>
       <Btn variant="primary" className="w-full" disabled={busy} onClick={scan}>{busy ? 'Checking the card…' : 'Scan my card with the camera'}</Btn>
       <Field label="Or scan with a USB scanner, or paste the card link"><input className="field" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && lookup()} placeholder="https://…?mc=…" aria-label="Card code" /></Field>
@@ -10029,7 +10037,7 @@ function wpApi(path, body, method, retried) {
   return fetch(WP.rest + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
     .then(async r => { let j = null; try { j = await r.json(); } catch (e) {}
       if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce()) return wpApi(path, body, method, true);
-      if (!r.ok) { const err = new Error(j && j.code === 'rest_cookie_invalid_nonce' ? 'Your sign-in has expired. Reload the page (your last change wasn’t saved).' : (j && j.message) || ('The portal server returned an error (' + r.status + ').')); err.code = (j && j.code) || r.status; err.status = r.status; throw err; } return j; });
+      if (!r.ok) { const err = new Error(j && j.code === 'rest_cookie_invalid_nonce' ? 'Your sign-in has expired. Reload the page (your last change wasn’t saved).' : (j && j.message) || ('The portal server returned an error (' + r.status + ').')); err.code = (j && j.code) || r.status; err.status = r.status; err.data = (j && j.data) || null; throw err; } return j; });
 }
 const wpLogin = (login, password) => wpApi('login', { login, password });
 const wpLogout = () => wpApi('logout', {}).catch(() => {}).then(() => { try { window.location.hash = ''; } catch (e) {} window.location.reload(); });
@@ -10202,6 +10210,8 @@ function App() {
     return () => { cancelled = true; if (stop) stop(); };
   }, []);
   const notify = useCallback((msg, tone = 'ok', action) => { const id = uid('n'); setNotes(n => [...n.slice(-2), { id, msg, tone, action }]); setTimeout(() => setNotes(n => n.filter(x => x.id !== id)), 7000); }, []);
+  // back from "Forgot your password?": the new password is set and the member is signed in
+  useEffect(() => { try { const q = new URLSearchParams(window.location.search); if (q.get('pwreset') === '1') { q.delete('pwreset'); history.replaceState(null, '', window.location.pathname + (q.toString() ? '?' + q : '') + window.location.hash); setTimeout(() => notify('Your new password is saved, and you’re signed in.'), 800); } } catch (e) {} }, []); // eslint-disable-line
   // A member with several roles uses the portal as one of them at a time (switched at the top).
   const [actingAs, setActingAs] = useState(() => WP ? (WP.activeRole || null) : (LS.get('bc-acting-as') || null));
   const member = userId ? getUser(data, userId) : null;

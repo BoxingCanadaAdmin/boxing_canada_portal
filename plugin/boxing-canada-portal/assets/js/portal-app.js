@@ -3660,8 +3660,14 @@ function CardSignIn({ initialCode, onCancel }) {
     const [err, setErr] = useState('');
     const [busy, setBusy] = useState(false);
     const call = (step, extra) => wpApi('cards/signin', { code, step, ...extra });
+    const [inactive, setInactive] = useState(null);
+    const [actSent, setActSent] = useState('');
     const lookup = c => { const v = (c || code).trim(); if (!v)
-        return; setCode(v); setBusy(true); setErr(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+        return; setCode(v); setBusy(true); setErr(''); setInactive(null); setActSent(''); wpApi('cards/signin', { code: v, step: 'lookup' }).then(r => { setWho(r); setBusy(false); }).catch(e => { if (e.code === 'bcp_not_activated')
+        setInactive({ message: e.message, ...(e.data || {}) });
+    else
+        setErr(e.message); setBusy(false); }); };
+    const resendActivation = () => { setBusy(true); setErr(''); call('activate').then(r => { setActSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
     useEffect(() => { if (initialCode)
         lookup(initialCode); }, []); // eslint-disable-line
     const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
@@ -3672,7 +3678,18 @@ function CardSignIn({ initialCode, onCancel }) {
     catch (e) { } window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
     return React.createElement("div", { className: "space-y-3", "aria-live": "polite" },
         err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-        !who ? React.createElement(React.Fragment, null,
+        inactive ? React.createElement("div", { className: "space-y-3 rounded-md border border-warn bg-warnsoft p-3 text-sm", role: "status" },
+            React.createElement("div", { className: "font-semibold" },
+                inactive.firstName ? `${inactive.firstName}, your` : 'Your',
+                " portal account isn\u2019t activated yet"),
+            actSent ? React.createElement("p", null,
+                "We sent a new activation email to ",
+                React.createElement("b", null, actSent),
+                ". Open the link in it, or choose \u201CActivate My Account\u201D and enter the code from the email. Check your junk mail if it isn\u2019t there in a few minutes.")
+                : React.createElement(React.Fragment, null,
+                    React.createElement("p", null, inactive.message),
+                    inactive.canResend && React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: resendActivation }, busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`)),
+            React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted underline", onClick: () => { setInactive(null); setActSent(''); setCode(''); } }, "Scan another card")) : !who ? React.createElement(React.Fragment, null,
             React.createElement("p", { className: "text-sm text-muted" }, "Scan the QR code on your membership card. You\u2019ll then confirm it\u2019s you with your password or a code sent to your email."),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: scan }, busy ? 'Checking the card…' : 'Scan my card with the camera'),
             React.createElement(Field, { label: "Or scan with a USB scanner, or paste the card link" },
@@ -16410,6 +16427,7 @@ function wpApi(path, body, method, retried) {
             const err = new Error(j && j.code === 'rest_cookie_invalid_nonce' ? 'Your sign-in has expired. Reload the page (your last change wasn’t saved).' : (j && j.message) || ('The portal server returned an error (' + r.status + ').'));
             err.code = (j && j.code) || r.status;
             err.status = r.status;
+            err.data = (j && j.data) || null;
             throw err;
         }
         return j;
@@ -16683,6 +16701,16 @@ function App() {
             stop(); };
     }, []);
     const notify = useCallback((msg, tone = 'ok', action) => { const id = uid('n'); setNotes(n => [...n.slice(-2), { id, msg, tone, action }]); setTimeout(() => setNotes(n => n.filter(x => x.id !== id)), 7000); }, []);
+    // back from "Forgot your password?": the new password is set and the member is signed in
+    useEffect(() => { try {
+        const q = new URLSearchParams(window.location.search);
+        if (q.get('pwreset') === '1') {
+            q.delete('pwreset');
+            history.replaceState(null, '', window.location.pathname + (q.toString() ? '?' + q : '') + window.location.hash);
+            setTimeout(() => notify('Your new password is saved, and you’re signed in.'), 800);
+        }
+    }
+    catch (e) { } }, []); // eslint-disable-line
     // A member with several roles uses the portal as one of them at a time (switched at the top).
     const [actingAs, setActingAs] = useState(() => WP ? (WP.activeRole || null) : (LS.get('bc-acting-as') || null));
     const member = userId ? getUser(data, userId) : null;

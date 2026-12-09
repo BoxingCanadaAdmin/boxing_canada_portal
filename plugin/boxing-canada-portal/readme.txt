@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.54
+Stable tag: 0.5.55
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.55 =
+* Sign in with a card: a member whose account isn't activated yet gets "Email me a new activation link" (to the address on their membership, shown masked) instead of a dead end. The email follows the email settings.
+* "Forgot your password?" from the portal now comes back to the portal: once the new password is set, the member is signed in and taken to the portal, not to another page on the website.
 
 = 0.5.54 =
 * Phone card: a "My membership" box under the status with the expiry date, the current membership categories and the membership history by season (from the imported Trackie seasons).
