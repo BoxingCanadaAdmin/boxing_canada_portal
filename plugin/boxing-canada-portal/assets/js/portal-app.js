@@ -3267,6 +3267,7 @@ function UsersView() {
     const [limit, setLimit] = useState(50);
     const [recordId, setRecordId] = useState(null);
     const [profileId, setProfileId] = useState(null);
+    const [cardId, setCardId] = useState(null);
     const [importing, setImporting] = useState(false);
     const [heldOpen, setHeldOpen] = useState(false);
     const [editUser, setEditUser] = useState(null);
@@ -3368,6 +3369,7 @@ function UsersView() {
                     React.createElement(Td, { className: "text-right" },
                         viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setEditUser(u.id) }, "Edit account"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileId(u.id) }, "Membership record"),
+                        WP && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardId(u.id) }, "Card"),
                         hasRole(u, 'boxer') && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
                 list.length > limit && React.createElement("div", { className: "mt-2 text-center" },
                     React.createElement(Btn, { size: "sm", onClick: () => setLimit(l => l + 100) },
@@ -3377,7 +3379,8 @@ function UsersView() {
         profileId && React.createElement(MembershipProfileModal, { userId: profileId, onClose: () => setProfileId(null) }),
         importing && React.createElement(TrackieImportModal, { onClose: () => setImporting(false) }),
         heldOpen && React.createElement(TrackieHeldModal, { members: scoped, onClose: () => setHeldOpen(false) }),
-        editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }));
+        editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }),
+        cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }));
 }
 /* =========================================================
    Login & registration (AuthPortalView)
@@ -14211,6 +14214,55 @@ function CardScansList({ userId }) {
         React.createElement(Td, null, SCAN_RESULT_LABEL[r.result] || r.result),
         React.createElement(Td, null, SCAN_VIA_LABEL[r.via] || r.via),
         React.createElement(Td, null, r.who))));
+}
+/* An administrator opens a member's card from the member directory: see it, save it or print it. */
+function MemberCardModal({ userId, onClose }) {
+    const { data, notify } = useApp();
+    const u = getUser(data, userId);
+    const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
+    const [busy, setBusy] = useState(false);
+    const resync = () => { if (WP_LISTENERS.resync)
+        WP_LISTENERS.resync(); };
+    if (!u)
+        return null;
+    const face = card ? cardFaceOf(u, card.url || (WP.home + '?mc=' + card.token)) : null;
+    const issue = async () => { setBusy(true); try {
+        await wpApi('cards/issue', { userIds: [u.id] });
+        notify(`Card issued for ${fullName(u)}.`);
+        resync();
+    }
+    catch (e) {
+        notify(e.message, 'bad');
+    } setBusy(false); };
+    const printed = async (layout) => { try {
+        await printCards([face], layout);
+        await wpApi('cards/printed', { cardIds: [card.id] });
+        resync();
+    }
+    catch (e) {
+        notify(e.message, 'bad');
+    } };
+    const savePng = async () => { try {
+        const b = await cardPng(face);
+        const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b);
+        notify(r.msg, r.ok ? 'ok' : 'warn');
+    }
+    catch (e) {
+        notify(e.message, 'bad');
+    } };
+    return React.createElement(Modal, { size: "md", title: `${fullName(u)}’s membership card`, subtitle: card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This member doesn’t have a card yet.', onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Close"),
+            face && React.createElement(React.Fragment, null,
+                React.createElement(Btn, { onClick: savePng }, "Save image"),
+                React.createElement(Btn, { onClick: () => printed('sheet8') }, "Print on paper"),
+                React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Membership cards are issued by the portal server. Try this on the live portal.")
+        : face ? React.createElement(React.Fragment, null,
+            React.createElement(MemberCardView, { face: face }),
+            React.createElement("p", { className: "mt-3 text-xs text-muted" }, "To replace a lost card or see its scans, use Membership cards \u203A Manage cards."))
+            : React.createElement("div", { className: "space-y-3 text-sm" },
+                React.createElement("p", null, "Issue a card to show, print or send it. The card keeps working when they renew."),
+                React.createElement(Btn, { variant: "primary", disabled: busy || !['approved', 'invited'].includes(u.status), onClick: issue }, "Issue a card"),
+                !['approved', 'invited'].includes(u.status) && React.createElement("p", { className: "text-xs text-muted" }, "Only approved or invited members get cards.")));
 }
 function MyCardModal({ onClose }) {
     const { data, viewer, notify } = useApp();
