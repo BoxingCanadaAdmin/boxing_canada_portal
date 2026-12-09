@@ -14033,7 +14033,7 @@ function qrModules(text) {
     return { n, d };
 }
 /* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
-const cardFaceOf = (u, url) => ({ name: fullName(u), type: membershipTypeOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
+const cardFaceOf = (u, url) => ({ name: fullName(u), type: membershipTypeOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: String(trackieOf(u)['MEMBER #'] || u.membershipId || '').trim(), province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
 /* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
 function cardSvg(f, logoHref, printer) {
     const { n, d } = qrModules(f.url);
@@ -14050,7 +14050,7 @@ function cardSvg(f, logoHref, printer) {
 <text x="40" y="196" fill="#1B1F27" font-size="${fit(f.name, 500, 44)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="242" fill="#C8102E" font-size="${fit(typeLine, 500, 27)}" font-weight="700">${xmlEsc(clip(typeLine, 40))}</text>
 <text x="40" y="300" fill="#5A5F6B" font-size="18" letter-spacing="1">MEMBERSHIP ID / N° DE MEMBRE</text>
-<text x="40" y="338" fill="#1B1F27" font-size="31" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
+<text x="40" y="338" fill="#1B1F27" font-size="${Math.max(16, Math.min(31, Math.floor(500 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
 <text x="40" y="386" fill="#5A5F6B" font-size="18" letter-spacing="1">PROVINCE / CLUB</text>
 <text x="40" y="420" fill="#1B1F27" font-size="25" font-weight="700">${xmlEsc(clip(f.province, 34))}</text>
 <text x="40" y="452" fill="#1B1F27" font-size="22">${xmlEsc(clip(f.club, 38))}</text>
