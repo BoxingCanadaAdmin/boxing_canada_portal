@@ -64,10 +64,9 @@ TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
 TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
-/* Sections Boxing Canada isn't ready to open yet: hidden from everyone except NSO Administrators (set on NSO Uploads › Hidden sections). */
-const HIDEABLE_TABS = [['EVENTS', 'Competition Events', 'Events, entries, bouts and pre-bout checks (My Events for boxers, Assigned Events & Bouts for officials).'], ['SANCTIONS', 'Sanction requests and approvals', 'Event Sanction Requests for coaches and officials, Sanction Approvals for PTSOs.'], ['SAFESPORT', 'Safe Sport', 'The Safe Sport page every member sees.'], ['DOCS', 'Documents and Document Library', 'The document library.'], ['TRAVEL', 'International Travel Passes', ''], ['CALENDAR', 'Calendar', '']];
-const hiddenTabs = () => (WP && Array.isArray(WP.hiddenTabs) ? WP.hiddenTabs : []);
-const tabHidden = (v, t) => !!v && v.role !== 'nsoadmin' && hiddenTabs().includes(t);
+/* Who sees which section is set in WordPress (Boxing Canada > Settings > Sections by type of access): WP.hiddenTabs = { role: [sections hidden for it] }. */
+const hiddenTabs = role => (WP && WP.hiddenTabs && Array.isArray(WP.hiddenTabs[role]) ? WP.hiddenTabs[role] : []);
+const tabHidden = (v, t) => !!v && hiddenTabs(v.role).includes(t);
 // Medical practitioner examinations: recorded and signed by Medical Officials (and PTSO Administrators). NSO Administrators can view but not change them.
 const canClinical = u => u && (u.role === 'medical' || u.role === 'ptso');
 const ID_PREFIX = { boxer: 'BC-2026-', coach: 'BC-COA-', official: 'BC-OFF-', medical: 'BC-MED-', ptso: 'BC-PTSO-', nsoadmin: 'BC-NSO-' };
@@ -5854,7 +5853,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB')) base.splice(1, 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR')) { const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -6566,16 +6565,6 @@ async function cleanSignatureImage(file) {
   out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
   return out.toDataURL('image/png');
 }
-function HiddenSectionsSection() {
-  const { notify } = useApp();
-  const [sel, setSel] = useState(() => hiddenTabs().slice()); const [busy, setBusy] = useState(false);
-  const changed = sel.slice().sort().join() !== hiddenTabs().slice().sort().join();
-  const save = () => { setBusy(true); wpApi('settings/hidden-tabs', { tabs: sel }).then(r => { WP.hiddenTabs = r.tabs; setSel(r.tabs.slice()); notify(r.tabs.length ? `Saved. ${r.tabs.length} section${r.tabs.length === 1 ? ' is' : 's are'} hidden from everyone except NSO Administrators.` : 'Saved. Every section is open to the members it is meant for.'); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
-  return <Section tab="Hidden sections" title="Sections not open yet" sub="Hide parts of the portal that Boxing Canada isn’t ready to use. A hidden section disappears for members, coaches, officials, medical officials and PTSO Administrators; NSO Administrators still see everything. Members see the change the next time they open the portal."
-    actions={WP ? <Btn variant="primary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Btn> : null}>
-    {!WP ? <p className="text-sm text-muted">Available on the website.</p> : <ul className="divide-y divide-line rounded-md border border-line">{HIDEABLE_TABS.map(([k, label, note]) => { const on = sel.includes(k); return <li key={k}><label className="flex cursor-pointer items-start gap-3 px-3 py-2"><input type="checkbox" className="mt-1" checked={on} onChange={() => setSel(p => on ? p.filter(x => x !== k) : [...p, k])} /><span className="flex-1"><span className="font-semibold">{label}</span>{note && <span className="block text-xs text-muted">{note}</span>}</span><Badge tone={on ? 'warn' : 'ok'}>{on ? 'Hidden' : 'Open'}</Badge></label></li>; })}</ul>}
-  </Section>;
-}
 function SignatureSection() {
   const { data, update, viewer, notify } = useApp();
   const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
@@ -6644,7 +6633,6 @@ function NsoUploadsView() {
       <ImportHistory />
     </Section>
     <SignatureSection />
-    <HiddenSectionsSection />
     <ImportReviewSection />
     {modals}
   </div>;

@@ -1,9 +1,9 @@
-"""Sections not open yet are hidden from everyone except NSO Administrators."""
+"""Sections by type of access: a grid in the WordPress settings decides which sections each type of member sees."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
-php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); update_option("bcp_hidden_tabs", array("EVENTS","SANCTIONS","SAFESPORT","DOCS"), false); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
+php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); update_option("bcp_hidden_tabs", array("EVENTS","SANCTIONS","SAFESPORT","DOCS"), false); require_once ABSPATH."wp-admin/includes/user.php"; $u=get_user_by("login","grid.admin"); if($u) wp_delete_user($u->ID); wp_insert_user(array("user_login"=>"grid.admin","user_email"=>"grid.admin@example.ca","user_pass"=>"GridAdmin123!","role"=>"administrator")); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -32,20 +32,35 @@ try:
         ctx.close()
         ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca'); allerrs += e; t = tabs(p); print('NSO', t)
         check(all(any(y.startswith(x) for y in t) for x in ['Competition Events', 'Sanction Approvals', 'Safe Sport', 'Document Library']), 'NSO Administrators still see everything')
-        p.locator('nav[aria-label="Sections"]').get_by_role('button', name='NSO Uploads').click(); p.wait_for_timeout(500)
-        p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Hidden sections').click(); p.wait_for_timeout(400)
-        sec = p.locator('section', has_text='Sections not open yet').first
-        check(sec.get_by_text('Hidden', exact=True).count() == 4, 'the Hidden sections page shows the four hidden sections')
-        sec.locator('label', has_text='Safe Sport').locator('input').uncheck(); sec.get_by_role('button', name='Save').click(); p.wait_for_timeout(1200)
-        check(php('echo json_encode(BCP_REST::hidden_tabs());').strip() == '["EVENTS","SANCTIONS","DOCS"]', 'opening Safe Sport is saved')
         ctx.close()
-        ctx, p, e = open_as(b, 'marc.belanger@example.ca'); t = tabs(p)
-        check('Safe Sport' in t and 'Competition Events' not in t, 'and coaches see Safe Sport again, the rest stays hidden')
-        r = ctx.request.post(BASE + '/wp-json/bcp/v1/settings/hidden-tabs', data=json.dumps({'tabs': []}), headers={'Content-Type': 'application/json', 'X-WP-Nonce': p.evaluate('BCP_WP.nonce')})
-        check(r.status == 403, 'only NSO Administrators can change it')
+        # the grid in the WordPress settings
+        ctx = b.new_context(viewport={'width': 1500, 'height': 900}); p = ctx.new_page()
+        p.goto(BASE + '/wp-login.php'); p.fill('#user_login', 'grid.admin'); p.fill('#user_pass', 'GridAdmin123!'); p.click('#wp-submit'); p.wait_for_timeout(1500)
+        p.goto(BASE + '/wp-admin/admin.php?page=bcp'); p.wait_for_timeout(800)
+        g = p.locator('table.bcp-grid')
+        check(g.locator('tbody tr').count() == 6 and g.locator('thead th').count() == 20, 'the settings page has a grid: six types of access, nineteen sections')
+        box = lambda role, tab: g.locator('input[name="show[%s][%s]"]' % (role, tab))
+        check(not box('coach', 'EVENTS').is_checked() and box('coach', 'CALENDAR').is_checked() and box('nsoadmin', 'EVENTS').is_checked(), 'it starts from what was hidden before (hidden from everyone except NSO Administrators)')
+        check(box('boxer', 'USERS').count() == 0 and box('ptso', 'USERS').count() == 1, 'a section a type of member never has shows a dash, not a box')
+        p.screenshot(path='/tmp/grid.png', full_page=False, clip=None) if False else g.screenshot(path='/tmp/grid.png')
+        box('coach', 'SAFESPORT').check(); box('coach', 'CALENDAR').uncheck(); box('nsoadmin', 'SSPROG').uncheck()
+        p.get_by_role('button', name='Save sections').click(); p.wait_for_timeout(1500)
+        check('Sections saved' in p.inner_text('body') and box('coach', 'SAFESPORT').is_checked() and not box('coach', 'CALENDAR').is_checked(), 'changes are saved and shown again')
         ctx.close()
+        ctx, p, e = open_as(b, 'marc.belanger@example.ca'); t = tabs(p); print('coach', t)
+        check('Safe Sport' in t and not any(x.startswith('Calendar') for x in t) and 'Competition Events' not in t, 'the coach now sees Safe Sport, no Calendar, and still no Competition Events')
+        ctx.close()
+        ctx, p, e = open_as(b, 'liam.tremblay@example.ca'); t = tabs(p); print('boxer', t)
+        check(any(x.startswith('Calendar') for x in t) and 'Safe Sport' not in t, 'each type of access is separate: the boxer keeps the Calendar and still has no Safe Sport')
+        ctx.close()
+        ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca'); t = tabs(p)
+        check(not any(x.startswith('Safe Sport Programs') for x in t) and any(x.startswith('NSO Uploads') for x in t), 'NSO Administrators have a row too')
+        check(p.get_by_text('Sections not open yet').count() == 0, 'the old Hidden sections page is gone from NSO Uploads')
+        ctx.close()
+        allh = json.loads(php('echo json_encode(BCP_REST::save_tab_access(array("medical"=>BCP_REST::ROLE_TABS["medical"])));'))
+        check(allh['medical'] and 'ORGS' not in allh['medical'], 'a type of access can’t be left with nothing at all')
         check(not allerrs, 'no page errors ' + '; '.join(allerrs[:2]))
         b.close()
 finally:
-    php('update_option("bcp_hidden_tabs", array(), false);')  # other tests use every section
+    php('update_option("bcp_hidden_tabs", array(), false); delete_option("bcp_tab_access"); require_once ABSPATH."wp-admin/includes/user.php"; $u=get_user_by("login","grid.admin"); if($u) wp_delete_user($u->ID);')  # other tests use every section
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
