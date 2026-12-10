@@ -31,9 +31,74 @@ class BCP_REST {
 		$r( '/activate/check', 'POST', 'activate_check' );
 		$r( '/activate', 'POST', 'activate' );
 		$r( '/activate/resend', 'POST', 'activate_resend' );
+		$r( '/password/forgot', 'POST', 'password_forgot' );
+		$r( '/password/reset', 'POST', 'password_reset' );
 		$r( '/guardian/request', 'POST', 'guardian_request' );
 		$r( '/admin/password', 'POST', 'admin_password' );
 		$r( '/committees', 'GET', 'committees' );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Password reset inside the portal (no WordPress login pages).
+	 * WordPress still makes the key and sends its usual reset email; the link in it opens the portal.
+	 * ------------------------------------------------------------------ */
+	private static $portal_reset = false;
+
+	public static function password_forgot( WP_REST_Request $req ) {
+		$login = trim( (string) $req->get_param( 'login' ) );
+		$done  = array( 'ok' => true, 'message' => 'If that email or membership ID belongs to an account, we’ve sent an email with a link to choose a new password. Check your junk mail if it doesn’t arrive in a few minutes.' );
+		if ( '' === $login ) {
+			return self::err( 'bcp_login', 'Enter your email or membership ID.' );
+		}
+		if ( self::too_many_attempts( 'reset|' . $login ) ) {
+			return self::err( 'bcp_login_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
+		}
+		$doc = BCP_Accounts::find_member( $login );
+		$wp  = $doc ? BCP_Accounts::wp_user_for( $doc ) : get_user_by( is_email( $login ) ? 'email' : 'login', $login );
+		if ( ! $wp && $doc && in_array( $doc['status'], array( 'invited', 'lapsed' ), true ) && ! empty( $doc['email'] ) ) {
+			self::send_activation( $doc ); // not activated yet: a new activation email is what they need
+			return $done;
+		}
+		if ( $wp ) {
+			self::$portal_reset = true;
+			add_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99, 4 );
+			retrieve_password( $wp->user_login );
+			remove_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99 );
+			self::$portal_reset = false;
+		}
+		return $done; // the same answer either way, so nobody can test which addresses have accounts
+	}
+
+	public static function reset_message( $message, $key, $user_login, $user ) {
+		if ( ! self::$portal_reset ) {
+			return $message;
+		}
+		$doc  = BCP_Accounts::portal_user_for_wp( $user->ID );
+		$fr   = $doc && isset( $doc['lang'] ) && 'fr' === $doc['lang'];
+		$name = $doc ? $doc['firstName'] : $user->display_name;
+		$link = add_query_arg( array( 'pwkey' => rawurlencode( $key ), 'pwlogin' => rawurlencode( $user_login ) ), self::portal_url() );
+		return $fr
+			? "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada"
+			: "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada";
+	}
+
+	public static function password_reset( WP_REST_Request $req ) {
+		$key   = (string) $req->get_param( 'key' );
+		$login = (string) $req->get_param( 'login' );
+		$pass  = (string) $req->get_param( 'password' );
+		$user  = check_password_reset_key( $key, $login );
+		if ( is_wp_error( $user ) ) {
+			return self::err( 'bcp_reset_key', 'This password link has expired or was already used. Ask for a new one with “Forgot your password?”.', 403 );
+		}
+		if ( strlen( $pass ) < 8 ) {
+			return self::err( 'bcp_weak', 'Use at least 8 characters.' );
+		}
+		reset_password( $user, $pass );
+		wp_clear_auth_cookie();
+		wp_set_current_user( $user->ID );
+		wp_set_auth_cookie( $user->ID, true, is_ssl() );
+		do_action( 'wp_login', $user->user_login, $user );
+		return array( 'ok' => true );
 	}
 
 	private static function guardian_header( $req ) {
@@ -363,7 +428,7 @@ class BCP_REST {
 		}
 		if ( ! $doc || ! $wp || ! wp_check_password( $pass, $wp->user_pass, $wp->ID ) ) {
 			if ( $doc && ! $wp && in_array( $doc['status'], array( 'invited', 'lapsed' ), true ) ) {
-				return self::err( 'bcp_not_activated', 'This membership hasn’t been activated yet. Use the code in your welcome email under “Activate My Account”.', 403 );
+				return new WP_Error( 'bcp_not_activated', 'Your portal account hasn’t been activated yet. Use the link or code in your welcome email, or ask for a new one.', array( 'status' => 403, 'canResend' => ! empty( $doc['email'] ) ) );
 			}
 			return self::err( 'bcp_login', $bad, 403 );
 		}
@@ -533,6 +598,10 @@ class BCP_REST {
 	public static function activate_resend( WP_REST_Request $req ) {
 		$email = strtolower( sanitize_email( (string) $req->get_param( 'email' ) ) );
 		$msg   = 'If that email belongs to a new member, a fresh activation code is on its way. Check your inbox and spam folder.';
+		if ( ! $email ) { // a membership ID from the sign-in box
+			$m = BCP_Accounts::find_member( (string) $req->get_param( 'email' ) );
+			$email = $m && ! empty( $m['email'] ) ? strtolower( (string) $m['email'] ) : '';
+		}
 		if ( ! $email || self::too_many_attempts( 'resend' . $email ) ) {
 			return array( 'ok' => true, 'message' => $msg );
 		}

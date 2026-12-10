@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
-    p.goto(BASE + '/portal/')
+    p.goto(BASE + '/portal/?subtabs=off')
     p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     p.wait_for_timeout(1200)
     p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click()
@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     # a PTSO can't send these
     ctx.clear_cookies()
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'claire.vance@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
-    p = ctx.new_page(); p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
+    p = ctx.new_page(); p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     n0 = len(maillog())
     p.evaluate("""fetch(window.BCP_WP.rest+'write',{method:'POST',headers:{'X-WP-Nonce':window.BCP_WP.nonce,'Content-Type':'application/json'},body:JSON.stringify({ops:[{c:'s_outbox',id:'mail-x1',data:{id:'mail-x1',kind:'coach_course',to:'victim@example.com',subject:'hi',body:'spam',_nso:1}}]})}).then(r=>r.json())""")
     p.wait_for_timeout(500)

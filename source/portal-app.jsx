@@ -1,5 +1,5 @@
 
-const { useState, useEffect, useMemo, useRef, useCallback, createContext, useContext } = React;
+const { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, createContext, useContext } = React;
 
 /* =========================================================
    Dates & helpers (reference date fixed for the demo)
@@ -463,8 +463,92 @@ function Field({ label, children, hint, className, required }) {
     {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
   </label>;
 }
-function Section({ title, children, actions, logo, sub, className, id }) {
-  return <section id={id} className={cx('rounded-lg border border-line bg-surface', className)}>
+/* ---------- Sub-tabs ----------
+   Every top-level Section in a tab registers itself with the tab's SubTabsHost, which shows them one at a time
+   behind a row of sub-tabs instead of one long page. Sections inside another Section or inside a window stay
+   where they are. A tab with a single Section shows no sub-tab row. */
+const SubTabCtx = React.createContext(null);
+const subTabSlug = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const subTabStore = { get: k => { try { return sessionStorage.getItem('bcp.subtab.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { sessionStorage.setItem('bcp.subtab.' + k, v); } catch (e) {} } };
+// Open a tab on a given sub-tab (by Section id or title), for links like "Open the print queue".
+// Bring the sub-tab holding an element into view (for "go to" links that land on a hidden sub-tab).
+function revealSubTab(el) { const panel = el && el.closest && el.closest('[role=tabpanel]'); if (panel && panel.hidden) window.dispatchEvent(new CustomEvent('bcp-subtab-reveal', { detail: panel.id })); }
+function openSubTab(tabKey, sectionId) { subTabStore.set(tabKey, sectionId); window.dispatchEvent(new CustomEvent('bcp-subtab', { detail: { tab: tabKey, id: sectionId } })); }
+/* A page from another plugin on this website (for example the Ring's Judging practice), shown inside the portal:
+   the portal's header and tabs stay, and the page takes the portal's fonts and colours. It's the same website,
+   so the portal can restyle the page in the frame; its own top bar (with links back) is hidden. */
+const EMBED_CSS = `
+html,body{background:#F5F6F8 !important;font-family:Barlow,"Helvetica Neue",Arial,sans-serif !important;color:#1B1F27}
+.btm-app-bar{display:none !important}
+h1,h2,h3,.rj-title,.btm-app h1,.btm-app h2{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif !important;font-weight:700 !important;letter-spacing:0}
+button,input,select,textarea{font-family:inherit !important}
+`;
+function EmbeddedPage({ link, lang }) {
+  const ref = useRef(null); const [ready, setReady] = useState(false);
+  const url = (() => { try { const u = new URL(link.url, window.location.href); u.searchParams.set('embed', '1'); if (lang) u.searchParams.set('lang', lang); return u.toString(); } catch (e) { return link.url; } })();
+  const style = () => {
+    try {
+      const doc = ref.current && ref.current.contentDocument; if (!doc || !doc.head) return;
+      if (!doc.getElementById('bcp-embed-css')) {
+        const f = doc.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap'; doc.head.appendChild(f);
+        const st = doc.createElement('style'); st.id = 'bcp-embed-css'; st.textContent = EMBED_CSS; doc.head.appendChild(st);
+      }
+      // links that would leave the frame for the portal or the website open in the whole window
+      doc.querySelectorAll('a[href]').forEach(a => { if (!a.target && !/remote-judging|judging-analysis/.test(a.getAttribute('href') || '')) a.target = '_top'; });
+    } catch (e) {}
+    setReady(true);
+  };
+  return <div className="-mx-4 -mb-6 sm:mx-0">
+    {!ready && <p className="px-4 py-6 text-sm text-muted">Loading {link.label}…</p>}
+    <iframe ref={ref} src={url} title={link.label} onLoad={style} className="block w-full rounded-lg border border-line bg-bg" style={{ height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    <p className="mt-1 px-4 text-right text-xs text-muted sm:px-0"><a className="underline" href={link.url} target="_blank" rel="noopener">Open in its own window</a></p>
+  </div>;
+}
+function SubTabsHost({ tabKey, children }) {
+  const [items, setItems] = useState([]);
+  const [active, setActive] = useState(() => subTabStore.get(tabKey));
+  const register = useCallback((id, label, ref, order = 0) => {
+    setItems(list => { const i = list.findIndex(x => x.ref === ref); if (i >= 0) { if (list[i].id === id && list[i].label === label && list[i].order === order) return list; const n = list.slice(); n[i] = { id, label, ref, order }; return n; } return [...list, { id, label, ref, order }]; });
+    return () => setItems(list => list.filter(x => x.ref !== ref));
+  }, []);
+  // keep the sub-tab row just under the portal's sticky header (and the website's own header, if any)
+  useLayoutEffect(() => { const hd = document.querySelector('header.sticky'); if (!hd || typeof ResizeObserver === 'undefined') return; const set = () => { const top = parseFloat(getComputedStyle(hd).top) || 0; document.documentElement.style.setProperty('--bcp-header-h', (hd.offsetHeight + top) + 'px'); }; set(); const ro = new ResizeObserver(set); ro.observe(hd); return () => ro.disconnect(); }, []);
+  useEffect(() => { const h = e => { if (e.detail && e.detail.tab === tabKey) setActive(e.detail.id); }; window.addEventListener('bcp-subtab', h); return () => window.removeEventListener('bcp-subtab', h); }, [tabKey]);
+  useEffect(() => { const h = e => { if (items.some(x => x.id === e.detail)) { setActive(e.detail); subTabStore.set(tabKey, e.detail); } }; window.addEventListener('bcp-subtab-reveal', h); return () => window.removeEventListener('bcp-subtab-reveal', h); }, [tabKey, items]);
+  const sorted = useMemo(() => items.slice().sort((a, b) => (a.order - b.order) || ((a.ref.current && b.ref.current && (a.ref.current.compareDocumentPosition(b.ref.current) & Node.DOCUMENT_POSITION_PRECEDING)) ? 1 : -1)), [items]);
+  const current = sorted.some(x => x.id === active) ? active : (sorted[0] || {}).id;
+  const pick = id => { setActive(id); subTabStore.set(tabKey, id); try { window.scrollTo({ top: 0 }); } catch (e) {} };
+  // ?subtabs=off shows every section on one page (used by the automated tests; stays for the browser tab)
+  const off = (() => { try { if (/[?&]subtabs=off\b/.test(window.location.search)) sessionStorage.setItem('bcp.subtabs.off', '1'); return sessionStorage.getItem('bcp.subtabs.off') === '1'; } catch (e) { return false; } })();
+  const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1 }), [register, current, sorted.length, off]);
+  const onKey = e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b) b.focus(); }, 0); };
+  return <SubTabCtx.Provider value={value}>
+    {!off && sorted.length > 1 && <div className="sticky z-20 -mx-4 mb-4 border-b border-line bg-bg/95 px-4 pt-1 backdrop-blur" style={{ top: 'var(--bcp-header-h, 0px)' }}>
+      <div role="tablist" aria-label="Sections" onKeyDown={onKey} className="flex gap-1 overflow-x-auto">
+        {sorted.map(x => { const on = x.id === current; return <button key={x.id} id={'subtab-' + x.id} type="button" role="tab" aria-selected={on} aria-controls={x.id} tabIndex={on ? 0 : -1} onClick={() => pick(x.id)}
+          className={cx('-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink')}>{x.label}</button>; })}
+      </div>
+    </div>}
+    {children}
+  </SubTabCtx.Provider>;
+}
+/* A sub-tab without a card around it, for pages that are lists rather than cards. */
+function SubPanel({ title, children, className, id }) {
+  const st = useContext(SubTabCtx); const ref = useRef(null);
+  const sid = id || 's-' + subTabSlug(title); const register = st && st.register;
+  useLayoutEffect(() => (register ? register(sid, title, ref, 0) : undefined), [register, sid, title]);
+  const hide = !!(st && st.multi && st.active !== sid);
+  return <div ref={ref} id={sid} hidden={hide} role={st && st.multi ? 'tabpanel' : undefined} aria-labelledby={st && st.multi ? 'subtab-' + sid : undefined} className={className}>{children}</div>;
+}
+function Section({ title, children, actions, logo, sub, className, id, tab, tabOrder = 0 }) {
+  const st = useContext(SubTabCtx);
+  const ref = useRef(null);
+  const label = tab || (typeof title === 'string' ? title : '');
+  const sid = id || (label ? 's-' + subTabSlug(label) : '');
+  const register = st && st.register;
+  useLayoutEffect(() => (register && sid ? register(sid, label, ref, tabOrder) : undefined), [register, sid, label, tabOrder]);
+  const hide = !!(st && st.multi && sid && st.active !== sid);
+  return <SubTabCtx.Provider value={null}><section ref={ref} id={sid || undefined} hidden={hide} role={st && st.multi && sid ? 'tabpanel' : undefined} aria-labelledby={st && st.multi && sid ? 'subtab-' + sid : undefined} className={cx('rounded-lg border border-line bg-surface', className)}>
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
       {logo && <BoxingCanadaLogo size="sm" />}
       <div className="min-w-0 flex-1">
@@ -474,7 +558,7 @@ function Section({ title, children, actions, logo, sub, className, id }) {
       {actions}
     </div>
     <div className="p-4">{children}</div>
-  </section>;
+  </section></SubTabCtx.Provider>;
 }
 function YesNo({ value, onChange, disabled, expect }) {
   const flagged = value && expect && value !== expect;
@@ -534,7 +618,7 @@ function Modal({ title, subtitle, onClose, children, footer, size = 'lg' }) {
         </div>
         <Btn variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Btn>
       </div>
-      <div className="px-4 py-4">{children}</div>
+      <div className="px-4 py-4"><SubTabCtx.Provider value={null}>{children}</SubTabCtx.Provider></div>
       {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
     </div>
   </div>;
@@ -1301,27 +1385,28 @@ function MembershipBreakdown({ province }) {
   </li>)}{showTotal && <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 border-t border-line pt-1 text-sm font-semibold"><span>Total registrations</span><span /><span className="text-right tabular-nums">{rows.reduce((a, r) => a + r[1], 0).toLocaleString()}</span></li>}</ul>;
   const where = province ? PROVINCE_INFO[province].name : 'Canada';
   const Tile = ({ n, label, note, big }) => <div className={cx('rounded-md border p-3', big ? 'border-rope bg-ropesoft' : 'border-line')}><div className={cx('font-display font-extrabold tabular-nums', big ? 'text-4xl' : 'text-3xl')}>{n.toLocaleString()}</div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-muted">{note}</div></div>;
-  return <><Section logo title={(season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : '')} sub="Members are individual people. Registrations are what they registered for (Senior, Coach, Official…): a member can hold more than one, so there are more registrations than members. Categories come from each member’s Trackie membership type; members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which members to show"><option value="current">All current members</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()} members)` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
+  return <><Section tab="Members and registrations" logo title={(season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : '')} sub="Members are individual people. Registrations are what they registered for (Senior, Coach, Official…): a member can hold more than one, so there are more registrations than members. Categories come from each member’s Trackie membership type; members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which members to show"><option value="current">All current members</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()} members)` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
       <Tile big n={members.length} label={`Members · ${where}`} note="Individual people" />
       <Tile n={regs} label="Registrations" note="All categories together" />
       <Tile n={multi.length} label="Members with more than one registration" note={members.length ? `${Math.round(multi.length / members.length * 100)}% of members` : '—'} />
     </div>
-    <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]')}>
+    <div>
       <div>
         <div className="mb-2 flex items-baseline justify-between"><h4 className="font-display text-lg font-bold">Registrations by category</h4><span className="text-xs text-muted">Percentages are of registrations</span></div>
         <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-sunk" role="img" aria-label="Share of registrations by category">{national.filter(r => r[1]).map(([t, n]) => <span key={t} title={`${t}: ${n}`} style={{ width: `${n / Math.max(1, regs) * 100}%`, background: color(t) }} />)}</div>
         <Bars rows={national} max={natMax} total={regs} showTotal />
       </div>
-      {!province && <div>
-        <h4 className="mb-2 font-display text-lg font-bold">By province and territory</h4>
-        <div className="grid gap-3 sm:grid-cols-2">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
+    </div>
+  </Section>
+  {!province && <Section tab="By province" title={'Members and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`)} sub="Members and their registrations by category in each province and territory.">
+      <div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
           <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="whitespace-nowrap tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">members · {pr.toLocaleString()} registrations</span></span></div>
           {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, pr) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
         </div>)}</div>
-      </div>}
-    </div>
-  </Section>
+      </div>
+  </Section>}
   <GenderBalance members={members} types={types} province={province} /></>;
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
@@ -1349,7 +1434,7 @@ function GenderBalance({ members, types, province }) {
   const Stack = ({ n, total, tall }) => <span className="relative block"><span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span><span aria-hidden="true" title={`Goal: ${GENDER_GOAL}% women by 2035`} className={cx('absolute border-l-2 border-dashed border-ink', tall ? '-top-1 -bottom-1' : '-top-0.5 -bottom-0.5')} style={{ left: `${GENDER_GOAL}%` }} /></span>;
   const Legend = () => <div className="flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-1.5 font-semibold"><span className="inline-block h-3 border-l-2 border-dashed border-ink" />Goal: {GENDER_GOAL}% women by 2035</span>{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
   const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-  return <Section title="Gender Balance by Registration Category" sub={`The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
+  return <Section tab="Gender balance" title="Gender Balance by Registration Category" sub={`The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
     <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
       <div>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} members</span>{scope && !province && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
@@ -1754,7 +1839,7 @@ function ClassRequestsSection() {
   data.events.forEach(ev => (ev.classRequests || []).forEach(r => items.push({ ev, r })));
   items.sort((a, b) => ((a.r.status === 'pending' ? 0 : 1) - (b.r.status === 'pending' ? 0 : 1)) || b.r.requestedAt.localeCompare(a.r.requestedAt));
   const pending = items.filter(x => x.r.status === 'pending').length;
-  return <Section title="Age Group & Weight Class Requests" sub="Requests from TD/Supervisors to add a category or weight class to an approved event." actions={<Badge tone={pending ? 'warn' : 'ok'}>{pending} pending</Badge>}>
+  return <Section tab="Age & weight requests" title="Age Group & Weight Class Requests" sub="Requests from TD/Supervisors to add a category or weight class to an approved event." actions={<Badge tone={pending ? 'warn' : 'ok'}>{pending} pending</Badge>}>
     <ClassRequestsTable items={items} showEvent />
   </Section>;
 }
@@ -1923,7 +2008,7 @@ function EventsView() {
       setOpen(s => new Set([...s, id])); setHl(id); clearNav();
       if (ev && ev.date < cutoff) setOpenYears(s => new Set([...s, ev.date.slice(0, 4)]));
       if (ev && ev.date < REF_DATE && ev.date >= cutoff) setShowRecent(true);
-      setTimeout(() => { const el = document.getElementById('event-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+      setTimeout(() => { const el = document.getElementById('event-' + id); if (el) { revealSubTab(el); setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } }, 80);
       setTimeout(() => setHl(null), 2600);
     }
   }, [nav.focusEventId]);
@@ -1950,15 +2035,15 @@ function EventsView() {
       {viewer.role === 'official' && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={mine} onChange={e => setMine(e.target.checked)} />Only events I’m assigned to</label>}
       {isAdmin(viewer) && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>}
     </div>
-    <section className="space-y-3">
+    <SubPanel title={`Current and upcoming (${current.length})`} id="ev-current" className="space-y-3">
       <GroupHead title={viewer.role === 'boxer' ? 'My Current and Upcoming Events' : 'Current and Upcoming Events'} sub={viewer.role === 'boxer' ? 'Only events you’re registered in, today and later, soonest first. To find other events, see the Calendar.' : 'Today and later, soonest first.'} list={current} />
       {current.length ? current.map(card) : <p className="text-sm text-muted">No current or upcoming events.</p>}
-    </section>
-    <section className="space-y-3">
+    </SubPanel>
+    <SubPanel title={`Recently completed (${recent.length})`} id="ev-recent" className="space-y-3">
       <GroupHead title={viewer.role === 'boxer' ? 'My Recently Completed Events' : 'Recently Completed Events'} sub={`${viewer.role === 'boxer' ? 'Events you were registered in, completed' : 'Completed'} in the last 3 months (since ${fmtDate(cutoff)}), most recent first.`} list={recent} extra={<Btn size="xs" variant="ghost" onClick={() => setShowRecent(v => !v)}>{showRecent ? 'Hide list' : 'Show list'}</Btn>} />
       {showRecent && (recent.length ? recent.map(card) : <p className="text-sm text-muted">No events completed in the last 3 months.</p>)}
-    </section>
-    <section className="space-y-3">
+    </SubPanel>
+    <SubPanel title={`Archive (${archived.length})`} id="ev-archive" className="space-y-3">
       <div><h3 className="font-display text-xl font-bold">Archive <span className="text-base font-semibold text-muted">({archived.length})</span></h3><p className="text-xs text-muted">{viewer.role === 'boxer' ? 'Your events' : 'Events'} completed more than 3 months ago move here automatically, grouped by year.</p></div>
       {years.length ? <div className="space-y-2">{years.map(y => { const list = archived.filter(e => e.date.startsWith(y)); const isOpen = openYears.has(y); return <div key={y} className="rounded-lg border border-line bg-surface">
         <button type="button" aria-expanded={isOpen} onClick={() => setOpenYears(s => { const n = new Set(s); n.has(y) ? n.delete(y) : n.add(y); return n; })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-sunk">
@@ -1968,7 +2053,7 @@ function EventsView() {
         </button>
         {isOpen && <div className="space-y-3 border-t border-line p-3">{list.map(card)}</div>}
       </div>; })}</div> : <p className="text-sm text-muted">Nothing archived yet.</p>}
-    </section>
+    </SubPanel>
     {modal && modal.kind === 'create' && <CreateEventModal onClose={() => setModal(null)} />}
     {modal && modal.kind === 'pre' && <PreBoutQuestionnaireModal eventId={modal.eventId} boxerId={modal.boxerId} onClose={() => setModal(null)} />}
     {modal && modal.kind === 'scat' && <ScatToolModal boxerId={modal.boxerId} contextDefault={modal.eventName ? `Competition requirement: ${modal.eventName}` : ''} onClose={() => setModal(null)} />}
@@ -2309,7 +2394,7 @@ function UsersView({ part = 'members' }) {
     <BatchPrintSection />
     <CardsAdminSection />
     <AdminClubManagersSection />
-    <Section title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn>}>
+    <Section tab="Member directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn>}>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
       {viewer.role === 'nsoadmin' && dupGroups.length > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setDupOpen(true)}>Review</Btn>}>{dupGroups.length} possible duplicate account{dupGroups.length === 1 ? '' : 's'}: the same Trackie person number, the same name and date of birth, or the same name in one province with different dates of birth.</Banner>}
       {(() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setHeldOpen(true)}>Review</Btn>}>{n} field{n === 1 ? '' : 's'} changed in the portal {n === 1 ? 'has' : 'have'} a different value in the last Trackie import. The portal value was kept; choose which to keep.</Banner>; })()}
@@ -2495,10 +2580,37 @@ function CardSignIn({ initialCode, onCancel }) {
     <Btn variant="ghost" className="w-full" onClick={onCancel}>Sign in with email and password instead</Btn>
   </div>;
 }
+/* "Forgot your password?" without leaving the portal: ask for the email, then choose the new password from the
+   link in the email (it opens the portal with ?pwkey=…&pwlogin=…). */
+function PasswordHelp({ mode, params, initialLogin, onDone }) {
+  const [login, setLogin] = useState(initialLogin || ''); const [p1, setP1] = useState(''); const [p2, setP2] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState('');
+  const ask = () => { if (!login.trim()) { setErr('Enter your email or membership ID.'); return; } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
+  const save = () => { if (p1.length < 8) { setErr('Use at least 8 characters.'); return; } if (p1 !== p2) { setErr('The two passwords don’t match.'); return; } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(() => { try { history.replaceState(null, '', window.location.pathname + '?pwreset=1'); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); }); };
+  return <div className="space-y-3" aria-live="polite">
+    {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+    {mode === 'reset' ? <>
+      <h3 className="font-display text-lg font-bold">Choose a new password</h3>
+      <Field label="New password"><input type="password" className="field" autoFocus autoComplete="new-password" value={p1} onChange={e => setP1(e.target.value)} /></Field>
+      <Field label="New password again"><input type="password" className="field" autoComplete="new-password" value={p2} onChange={e => setP2(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} /></Field>
+      <p className="text-xs text-muted">At least 8 characters.</p>
+      <Btn variant="primary" className="w-full" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save and sign in'}</Btn>
+    </> : sent ? <Banner tone="ok">{sent}</Banner> : <>
+      <h3 className="font-display text-lg font-bold">Forgot your password?</h3>
+      <p className="text-sm text-muted">Enter your email or Boxing Canada membership ID. We’ll email you a link to choose a new password.</p>
+      <Field label="Email address or membership ID"><input className="field" autoFocus value={login} onChange={e => setLogin(e.target.value)} onKeyDown={e => e.key === 'Enter' && ask()} /></Field>
+      <Btn variant="primary" className="w-full" disabled={busy} onClick={ask}>{busy ? 'Sending…' : 'Email me a link'}</Btn>
+    </>}
+    <Btn variant="ghost" className="w-full" onClick={onDone}>Back to sign in</Btn>
+  </div>;
+}
 function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const [tab, setTab] = useState('signin');
   const cardParam = (() => { try { return new URLSearchParams(window.location.search).get('cardsignin') || ''; } catch (e) { return ''; } })();
   const [byCard, setByCard] = useState(!!(WP && cardParam));
+  const resetParams = (() => { try { const q = new URLSearchParams(window.location.search); return q.get('pwkey') && q.get('pwlogin') ? { key: q.get('pwkey'), login: q.get('pwlogin') } : null; } catch (e) { return null; } })();
+  const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : ''); // '' | 'forgot' | 'reset'
+  const [canResend, setCanResend] = useState(false);
   const [ident, setIdent] = useState(''); const [pw, setPw] = useState('');
   const [err, setErr] = useState(''); const [info, setInfo] = useState('');
   const [r, setR] = useState({ firstName: '', lastName: '', role: 'boxer', province: 'ON', dob: '', gender: 'M', email: '', password: '', coachId: '' });
@@ -2508,7 +2620,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     if (WP) {
       if (!identifier.trim() || !password) { setErr('Enter your email or membership ID and your password.'); return; }
       setBusy(true); setErr(''); setInfo('');
-      wpLogin(identifier.trim(), password).then(() => { try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); });
+      wpLogin(identifier.trim(), password).then(() => { try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
       return;
     }
     const id = identifier.trim().toLowerCase();
@@ -2550,13 +2662,14 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
         <div className="space-y-3 p-4">
           {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
-          {tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
+          {tab === 'signin' && pwMode ? <PasswordHelp mode={pwMode} params={resetParams} initialLogin={ident} onDone={() => { setPwMode(''); try { history.replaceState(null, '', window.location.pathname); } catch (e) {} }} /> : tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
             <Field label="Email address or Boxing Canada Membership ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Field label="Password"><input type="password" className="field" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Btn variant="primary" className="w-full" onClick={() => signIn(ident, pw)}>Sign in</Btn>
+            {WP && canResend && <Btn className="w-full" disabled={busy} onClick={() => { setBusy(true); wpApi('activate/resend', { email: ident.trim() }).then(r => { setBusy(false); setCanResend(false); setErr(''); setInfo((r && r.message) || 'We sent a new activation email.'); }).catch(e => { setBusy(false); setErr(e.message); }); }}>Email me a new activation link</Btn>}
             {WP && <><div className="flex items-center gap-2 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
             <Btn className="w-full" onClick={() => { setErr(''); setInfo(''); setByCard(true); }}><span aria-hidden="true">▣</span> Sign in with my membership card</Btn></>}
-            {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<a className="font-semibold text-rope underline" href={WP.lostPassword}>Forgot your password?</a></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
+            {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<button type="button" className="font-semibold text-rope underline" onClick={() => { setErr(''); setInfo(''); setPwMode('forgot'); }}>Forgot your password?</button></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
           </> : <>
             <div className="grid grid-cols-2 gap-3">
               <Field label="First name"><input className="field" value={r.firstName} onChange={e => setRF('firstName', e.target.value)} /></Field>
@@ -3135,7 +3248,7 @@ function DocumentLibraryView() {
   const all = docs.filter(d => (!src || (src === 'national' ? d.scope === 'national' : d.scope === src)) && (!aud || d.audience.includes(aud)) && (!stat || d.status === stat));
   const provs = [...new Set(docs.filter(d => d.scope !== 'national').map(d => d.scope))].sort();
   return <div className="space-y-4">
-    <Section logo title="PTSO Documents Awaiting Approval" sub="PTSO uploads are published to their members only after you approve them." actions={<Badge tone={pending.length ? 'warn' : 'ok'}>{pending.length} waiting</Badge>}>
+    <Section tab="Awaiting approval" logo title="PTSO Documents Awaiting Approval" sub="PTSO uploads are published to their members only after you approve them." actions={<Badge tone={pending.length ? 'warn' : 'ok'}>{pending.length} waiting</Badge>}>
       <DocAdminTable docs={pending} mode="pending" />
     </Section>
     <Section title="All Documents" sub="Every document in the system, from Boxing Canada and every PTSO." actions={<Btn variant="primary" onClick={() => setUpload(true)}>Upload a Document</Btn>}>
@@ -3394,7 +3507,7 @@ function CalendarView() {
   const listItems = shown.filter(e => (e.endDate || e.startDate) >= first && e.startDate <= addDays(cells[cells.length - 1], 0)).sort((a, b) => a.startDate.localeCompare(b.startDate) || (a.startTime || '').localeCompare(b.startTime || ''));
   const Chip = ({ e }) => { const pend = calStatus(e).key === 'pending'; return <button type="button" onClick={() => setOpen(e)} title={`${e.title} (${e.type}${pend ? ', awaiting approval' : ''})`} style={{ borderLeftColor: CAL_TYPES[e.type] }} className={cx('block w-full truncate rounded-sm border-l-[3px] px-1 py-0.5 text-left text-[11px] leading-tight hover:bg-ropesoft', pend ? 'border-dashed bg-warnsoft italic' : 'bg-sunk')}>{e.startTime && e.startDate === e.startDate ? <span className="tabular-nums text-muted">{e.startTime} </span> : null}{e.title}</button>; };
   return <div className="space-y-4">
-    {pending.length > 0 && <Section title="Events awaiting your approval" sub={viewer.role === 'ptso' ? `Events in ${PROVINCE_INFO[viewer.province].name} need your approval and Boxing Canada’s.` : 'Every calendar event needs Boxing Canada approval. Provincial events also need their PTSO.'} actions={<Badge tone="warn">{pending.length} waiting</Badge>}>
+    {pending.length > 0 && <Section tab="Awaiting approval" title="Events awaiting your approval" sub={viewer.role === 'ptso' ? `Events in ${PROVINCE_INFO[viewer.province].name} need your approval and Boxing Canada’s.` : 'Every calendar event needs Boxing Canada approval. Provincial events also need their PTSO.'} actions={<Badge tone="warn">{pending.length} waiting</Badge>}>
       <Table head={['Event', 'Type', 'Where', 'Dates', 'Submitted by', 'Status', '']}>
         {pending.map(e => { const st = calStatus(e); return <tr key={e.id} className="bg-warnsoft"><Td className="font-semibold">{e.title}</Td><Td><span className="inline-flex items-center gap-1.5"><TypeDot type={e.type} />{e.type}</span></Td><Td>{calWhere(e)}</Td><Td className="whitespace-nowrap">{calDates(e)}</Td><Td>{nameOf(data, e.createdBy)}</Td><Td><Badge tone={st.tone}>{st.label}</Badge></Td><Td className="text-right"><Btn size="sm" variant="primary" onClick={() => setOpen(e)}>Review</Btn></Td></tr>; })}
       </Table>
@@ -5179,7 +5292,7 @@ function IntakeSection() {
   const list = showAll ? items : open;
   const dismiss = i => { update(d => { const x = d.evalIntake.find(y => y.id === i.id); x.status = 'dismissed'; x.notes = [...(x.notes || []), `Dismissed by ${fullName(viewer)} on ${fmtDate(REF_DATE)}.`]; }); notify('Order dismissed. Refund it in Square if needed.', 'info'); };
   const SL = INTAKE_STATUS;
-  return <Section logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" onClick={() => setTestReq(true)}>Create a test request</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
+  return <Section tab="Square orders" logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" onClick={() => setTestReq(true)}>Create a test request</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
     <OrderDropZone onPasteText={t => setPaste(t)} />
     <Table head={['Received', 'Coach (from the email)', 'Level', 'Order', 'Status', '']} isEmpty={!list.length} empty={showAll ? 'No orders received yet.' : 'Nothing to review. New orders that can’t be matched appear here.'}>
       {list.map(i => { const p = i.parsed || {}; const [tone, label] = SL[i.status] || ['neutral', i.status]; return <tr key={i.id} className={['unmatched', 'review'].includes(i.status) ? 'bg-warnsoft' : ''}>
@@ -5682,7 +5795,7 @@ function EvalAdminView({ kind = 'coach' }) {
     {kind === 'coach' && <EvalStats reqs={reqs.filter(r => !r.test)} />}
     {kind === 'coach' && !ro && <CardTasks compact />}
     {kind === 'coach' && !ro && <IntakeSection />}
-    <Section logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
+    <Section tab="Waiting for an evaluator" logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
       <Table head={['Member', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
         {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}{r.test && <Badge tone="warn" className="ml-1">Test</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <><Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn><Btn size="sm" variant="ghost" onClick={() => setRemoveReq(r)}>Remove</Btn></>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
       </Table>
@@ -5690,7 +5803,7 @@ function EvalAdminView({ kind = 'coach' }) {
     {!ro && locker.length > 0 && <Section title="Certified: enter in The Locker" sub="Evaluations certified in the portal that aren’t marked as entered in The Locker yet. Create the evaluation event in The Locker, then mark it here." actions={<Badge tone="warn">{locker.length}</Badge>}>
       <Table head={['Coach', 'NCCP #', 'Level', 'Certified', 'Evaluator', '']}>{locker.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id}><Td className="font-semibold">{fullName(c)}</Td><Td>{reqNccp(data, r)}</Td><Td>{levelName(data, r.programId, r.levelId)}</Td><Td>{fmtDate(r.outcome.date)}</Td><Td>{nameOf(data, r.outcome.by)}</Td><Td className="text-right"><Btn size="xs" variant="primary" onClick={() => { update(d => { const x = d.evalRequests.find(y => y.id === r.id); x.lockerEntry = { by: viewer.id, at: nowIso() }; x.history = [...(x.history || []), { id: uid('h'), at: nowIso(), by: viewer.id, text: 'Evaluation entered in The Locker' }]; }); notify(`${fullName(c)}: marked as entered in The Locker.`); }}>Entered in The Locker</Btn></Td></tr>; })}</Table>
     </Section>}
-    <Section title={`All ${who} evaluations`} actions={<div className="flex flex-wrap gap-2">{kind === 'coach' && <select className="field w-auto" value={lvf} onChange={e => setLvf(e.target.value)} aria-label="Level"><option value="">All levels</option>{(progs[0] || { levels: [] }).levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select>}<select className="field w-auto" value={stat} onChange={e => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(EVAL_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>}>
+    <Section tab="All evaluations" title={`All ${who} evaluations`} actions={<div className="flex flex-wrap gap-2">{kind === 'coach' && <select className="field w-auto" value={lvf} onChange={e => setLvf(e.target.value)} aria-label="Level"><option value="">All levels</option>{(progs[0] || { levels: [] }).levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select>}<select className="field w-auto" value={stat} onChange={e => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(EVAL_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>}>
       <Table head={['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" onRemove={ro ? null : setRemoveReq} />)}</Table>
     </Section>
     <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Members who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
@@ -6119,7 +6232,7 @@ function CourseEmailsSection({ autoOpenAfter }) {
   const undo = c => update(d => { const r = d.nccp.records[c.no]; if (r && r.courseMail) { delete r.courseMail[c.eventId]; } });
   const allOn = rows.length > 0 && rows.every(c => sel[c.key]);
   const howLabel = { nccp: 'Member (NCCP #)', name: 'Member (matched by name)', entered: 'Entered here' };
-  return <Section logo title="Course Completion Emails" sub="Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker’s Events – Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once."
+  return <Section tab="Course emails" logo title="Course Completion Emails" sub="Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker’s Events – Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once."
     actions={<Btn onClick={() => setTpl(true)}>Edit email text</Btn>}>
     <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
       <div className="inline-flex rounded-md border border-line p-0.5">{[['todo', `To send (${todo.length})`], ['sent', `Sent (${all.filter(c => c.mail && !c.mail.skipped).length})`], ['skipped', `Not sending (${all.filter(c => c.mail && c.mail.skipped).length})`]].map(([k, l]) => <button key={k} type="button" onClick={() => { setShow(k); setSel({}); }} className={cx('rounded px-3 py-1 text-xs font-semibold', show === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
@@ -6461,7 +6574,7 @@ function SignatureSection() {
     setImg(null); notify('Signature saved. New certificates will use it.');
   };
   const changed = !!img || f.name !== (cur.name || '') || f.titleEn !== (cur.titleEn || ED_TITLE.en) || f.titleFr !== (cur.titleFr || ED_TITLE.fr);
-  return <Section title="Executive Director’s signature" sub="Printed on officials’ certificates and other Boxing Canada documents. Sign in dark ink on white paper, then upload a scan or a phone photo: the paper is removed and the signature cropped. Only Boxing Canada administrators can change it.">
+  return <Section tab="Signature" title="Executive Director’s signature" sub="Printed on officials’ certificates and other Boxing Canada documents. Sign in dark ink on white paper, then upload a scan or a phone photo: the paper is removed and the signature cropped. Only Boxing Canada administrators can change it.">
     <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -6532,7 +6645,7 @@ function SafeSportProgramsView() {
   const toMatch = (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length;
   const Num = ({ people, title }) => <button type="button" disabled={!people.length} onClick={() => open(title, people)} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted">{people.length.toLocaleString()}</button>;
   return <div className="space-y-4">
-    <Section logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current members, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
+    <Section tab="Summary" logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current members, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
       <div className={cx('mb-3 rounded-md border p-3 text-sm', lastCssp && Date.now() - Date.parse(lastCssp.at) < 7 * DAY ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft')}>
         {lastCssp ? <>Last Sport Integrity Canada report: <b>{lastCssp.fileName}</b>, imported {fmtStamp(lastCssp.at)} ({(lastCssp.rows || 0).toLocaleString()} people, {(lastCssp.people || 0).toLocaleString()} matched to members). Upload it every week.</> : <b>The Sport Integrity Canada report hasn’t been imported yet. Upload it with the button above (the “Online Course Activities” .xlsx file, as received).</b>}
         {toMatch > 0 && <> <button type="button" className="font-semibold text-rope underline" onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a member</button>.</>}
@@ -6541,11 +6654,13 @@ function SafeSportProgramsView() {
         {groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return <tr key={g}><Td className="font-semibold">{g}<div className="text-xs font-normal text-muted">{ppl.length.toLocaleString()} members</div></Td>{cols.map(([k, l]) => <Td key={k} className="p-0"><Num people={by(k)} title={`${g}: ${l}`} /></Td>)}<Td className="text-right font-bold tabular-nums">{ppl.length ? Math.round(done / ppl.length * 100) : 0}%</Td></tr>; })}
       </Table>
       <p className="mt-1 text-xs text-muted">Click a number to see the members. “Completed” counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).</p>
-      <h4 className="mb-1 mt-5 font-display text-base font-bold">By province and territory</h4>
+    </Section>
+    <Section tab="By province" title="By province and territory" sub="Current members and their Safe Sport education, by province or territory.">
       <Table head={['Province or territory', 'Current members', 'Completed', 'In progress', 'Not on record', '%']}>
         {PROVINCE_CODES.map(c => { const ppl = current.filter(u => u.province === c); if (!ppl.length) return null; const done = ppl.filter(u => ['cssp', 'locker'].includes(state(u))), prog = ppl.filter(u => state(u) === 'progress'), none = ppl.filter(u => state(u) === 'none'); return <tr key={c}><Td className="font-semibold">{PROVINCE_INFO[c].name}</Td><Td className="text-right tabular-nums">{ppl.length.toLocaleString()}</Td><Td className="p-0"><Num people={done} title={`${PROVINCE_INFO[c].name}: completed`} /></Td><Td className="p-0"><Num people={prog} title={`${PROVINCE_INFO[c].name}: in progress`} /></Td><Td className="p-0"><Num people={none} title={`${PROVINCE_INFO[c].name}: not on record`} /></Td><Td className="text-right font-bold tabular-nums">{Math.round(done.length / ppl.length * 100)}%</Td></tr>; })}
       </Table>
-      <h4 className="mb-1 mt-5 font-display text-base font-bold">Sport Integrity Canada uploads</h4>
+    </Section>
+    <Section tab="Uploads" title="Sport Integrity Canada uploads" sub="The reports imported so far, newest first.">
       <ImportHistory kinds={['cssp']} limit={10} />
     </Section>
     {list && <Modal size="xl" title={list.title} subtitle={`${list.people.length.toLocaleString()} member${list.people.length === 1 ? '' : 's'}`} onClose={() => setList(null)} footer={<Btn variant="primary" onClick={() => setList(null)}>Close</Btn>}>
@@ -6585,7 +6700,7 @@ function NccpAdminSection({ province }) {
     <div className={cx('font-display text-2xl font-extrabold tabular-nums', tone === 'warn' && 'text-warn')}>{value}</div><div className="text-sm font-semibold leading-tight">{label}</div>{sub && <div className="text-xs text-muted">{sub}</div>}<div className="mt-1 text-[11px] font-semibold text-rope">View coaches ›</div>
   </button>;
   const Cell = ({ list, title }) => <button type="button" disabled={!list.length} onClick={() => open(title, `${list.length} of ${coaches.length} current coach members`, list.map(u => ({ u })))} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted"><b>{list.length}</b> <span className="text-xs text-muted">{pct(list.length, coaches.length)}</span></button>;
-  return <Section title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && viewer.role === 'nsoadmin' && <Btn variant="primary" onClick={() => go('UPLOADS')}>Upload reports in NSO Uploads</Btn>}>
+  return <Section tab="NCCP (The Locker)" title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && viewer.role === 'nsoadmin' && <Btn variant="primary" onClick={() => go('UPLOADS')}>Upload reports in NSO Uploads</Btn>}>
     {!province && <NccpUploadStatus />}
     {province && (store.imports || []).length > 0 && <p className="mb-3 text-xs text-muted">Locker data last imported by Boxing Canada on {fmtStamp(store.imports[0].at)}.</p>}
     <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -9188,7 +9303,7 @@ function SafeSportView() {
       {viewer.role !== 'public' && <div className="mt-3 rounded-md bg-sunk px-3 py-2 text-sm">{cssp ? <><b>You may be in scope.</b> If you haven’t been contacted about Safe Sport 2025, ask Boxing Canada.</> : <>Based on your role, you probably aren’t required to take Safe Sport 2025, but anyone can take Safe Sport training.</>}{no && <div className="mt-1">Your latest Safe Sport module in The Locker: {ss ? <b>{ss.level}, {fmtDate(ss.date)}</b> : <span className="font-semibold text-warn">none on record</span>}.</div>}</div>}
     </Section>
 
-    <Section title="Taking part without barriers or stress" sub="What you can expect, and what you can ask for, wherever you box.">
+    <Section tab="No barriers" title="Taking part without barriers or stress" sub="What you can expect, and what you can ask for, wherever you box.">
       <div className="grid gap-3 md:grid-cols-2">
         {[
           ['Know your rights', 'You have the right to a safe, respectful environment, to say no, to ask questions and to speak up without punishment. Coaches and officials are held to the Code of Conduct and the Universal Code of Conduct to Prevent and Address Maltreatment in Sport.'],
@@ -10221,7 +10336,7 @@ function App() {
     setActingAs(r); LS.set('bc-acting-as', r); setActiveTab(ROLES[r].defaultTab); setNav({});
   };
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
-  const tab = role ? (tabsFor(viewer).includes(activeTab) ? activeTab : role.defaultTab) : null;
+  const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : role.defaultTab) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
@@ -10269,7 +10384,9 @@ function App() {
   const navTabs = [...tabsFor(viewer), ...extLinks.map((l, i) => 'LINK' + i)];
   const extOf = t => /^LINK\d+$/.test(t) ? extLinks[Number(t.slice(4))] : null;
   const tabLabel = t => { const l = extOf(t); return l ? (lang === 'fr' && l.labelFr ? l.labelFr : l.label) : TAB_LABELS[viewer.role][t]; };
-  const pickTab = t => { const l = extOf(t); if (l) { window.location.href = l.url; return; } go(t); };
+  // pages from other plugins on this website (same site) open inside the portal, so the header and tabs stay put
+  const sameSite = u => { try { return new URL(u, window.location.href).origin === window.location.origin; } catch (e) { return false; } };
+  const pickTab = t => { const l = extOf(t); if (l && !sameSite(l.url)) { window.location.href = l.url; return; } go(t); };
   let main = null;
   if (tab === 'DASHBOARD') main = viewer.role === 'boxer' ? <RecordBook boxerId={viewer.id} /> : viewer.role === 'coach' ? <CoachDashboard /> : <DirectoryDashboard national={viewer.role === 'nsoadmin'} />;
   if (tab === 'EVENTS') main = <EventsView />;
@@ -10291,6 +10408,7 @@ function App() {
   if (tab === 'SSPROG' && viewer.role === 'nsoadmin') main = <SafeSportProgramsView />;
   if (tab === 'UPLOADS' && viewer.role === 'nsoadmin') main = <NsoUploadsView />;
   if (tab === 'EVALUATOR') main = <EvaluatorView />;
+  if (extOf(tab || '')) main = <EmbeddedPage key={tab} link={extOf(tab)} lang={lang} />;
 
   return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={ctx}>
     {NoteStack}
@@ -10331,8 +10449,8 @@ function App() {
         {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{viewer.membershipId}, {PROVINCE_INFO[viewer.province].name}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
-        {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { const away = tab !== 'USERS'; if (away) pickTab('USERS'); setTimeout(() => { const el = document.getElementById('print-queue'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, away ? 400 : 0); }} />}
-        {main}
+        {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
+        <SubTabsHost key={tab} tabKey={tab}>{main}</SubTabsHost>
       </main>
       <footer className="border-t border-line bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted">

@@ -19,6 +19,19 @@ class BCP_Frontend {
 		// "Forgot your password?" from the portal: back to the portal, signed in, once the new password is set
 		add_action( 'lostpassword_post', array( __CLASS__, 'remember_reset_from_portal' ), 10, 2 );
 		add_action( 'after_password_reset', array( __CLASS__, 'back_to_portal_after_reset' ), 99, 1 );
+		// members who sign in on a WordPress page with nowhere particular to go end up in the portal
+		add_filter( 'login_redirect', array( __CLASS__, 'members_to_portal' ), 99, 3 );
+	}
+
+	public static function members_to_portal( $to, $requested, $user ) {
+		if ( ! $user instanceof WP_User || user_can( $user, 'edit_posts' ) || '' === (string) get_user_meta( $user->ID, 'bcp_user_id', true ) ) {
+			return $to;
+		}
+		$req = (string) $requested;
+		if ( '' === $req || false !== strpos( $req, '/wp-admin' ) || false !== strpos( $req, 'wp-login.php' ) ) {
+			return BCP_REST::portal_url();
+		}
+		return $to; // they were heading somewhere specific (for example a committee meeting): let them go there
 	}
 
 	private static function from_portal( $url ) {

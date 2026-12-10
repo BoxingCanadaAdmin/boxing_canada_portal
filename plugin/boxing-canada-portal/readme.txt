@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.55
+Stable tag: 0.5.56
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.56 =
+* Sub-tabs: every tab now shows its sections one at a time behind a row of sub-tabs, instead of one long page (for example Members: Member directory, Print queue, Membership cards...). The chosen sub-tab is kept while you move between tabs, and arrow keys move between sub-tabs. Competition Events splits into current, recent and archive; Safe Sport Programs and the National Overview split into shorter pages.
+* Judging practice (from the Ring) opens inside the portal, with the portal's header, tabs, fonts and colours, instead of jumping to a different-looking page.
+* Forgot your password? now stays in the portal: enter your email, then choose the new password from the link in the email, which opens the portal. No WordPress login pages on the way.
+* A member who signs in on a WordPress login page with nowhere particular to go lands in the portal.
+* Signing in with a password before activating now offers "Email me a new activation link".
 
 = 0.5.55 =
 * Sign in with a card: a member whose account isn't activated yet gets "Email me a new activation link" (to the address on their membership, shown masked) instead of a dead end. The email follows the email settings.

@@ -27,7 +27,7 @@ def page_for(ctx):
 
 
 def open_portal(p):
-    p.goto(BASE + '/portal/')
+    p.goto(BASE + '/portal/?subtabs=off')
     p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     p.wait_for_timeout(1200)
 
@@ -176,7 +176,7 @@ with sync_playwright() as pw:
     mctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True)
     login(mctx, 'BC-COA-1188')
     p = page_for(mctx)
-    p.goto(BASE + '/portal/')
+    p.goto(BASE + '/portal/?subtabs=off')
     p.wait_for_timeout(3000)
     shot(p, '17-mobile-home', full=False)
     b.close()

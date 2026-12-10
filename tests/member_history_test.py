@@ -12,7 +12,7 @@ php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name 
     # a pending account (Approvals tab) and a same-name, different-DOB pair
     ' $p=BCP_Store::get("s_users","u-b3"); $p["id"]="u-pend"; $p["firstName"]="Penny"; $p["lastName"]="Pending"; $p["email"]="penny@example.ca"; $p["status"]="pending"; unset($p["trackie"]); BCP_Store::put("s_users","u-pend",$p);'
     ' $q=BCP_Store::get("s_users","u-b4"); $q["id"]="u-dobx"; $q["email"]="sofia.typo@example.ca"; $q["dob"]="1999-05-19"; $q["status"]="invited"; unset($q["trackie"]); BCP_Store::put("s_users","u-dobx",$q);')
-import urllib.request; urllib.request.urlopen(BASE + '/portal/').read()
+import urllib.request; urllib.request.urlopen(BASE + '/portal/?subtabs=off').read()
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); ctx = b.new_context(viewport={'width': 1400, 'height': 1000})
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
-    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
+    p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
     nav = p.locator('nav[aria-label="Sections"]')
     check(nav.get_by_role('button', name='Members', exact=True).count() == 1 and nav.locator('button', has_text=re.compile(r'^Approvals')).count() == 1, 'separate Members and Approvals tabs')
     nav.locator('button', has_text=re.compile(r'^Approvals')).first.click(); p.wait_for_timeout(600)

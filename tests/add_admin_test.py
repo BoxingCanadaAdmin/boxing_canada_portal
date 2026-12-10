@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     def open_users():
         p = ctx.new_page()
         p.on('pageerror', lambda e: errors.append(str(e)))
-        p.goto(BASE + '/portal/')
+        p.goto(BASE + '/portal/?subtabs=off')
         p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
         p.wait_for_timeout(1200)
         p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click()

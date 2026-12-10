@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.add_init_script("window.__printed = 0; const _a = Node.prototype.appendChild; Node.prototype.appendChild = function (n) { const r = _a.call(this, n); if (n && n.tagName === 'IFRAME') { try { n.contentWindow.print = () => { window.__printed++; window.__report = n.contentDocument.body.innerText; }; } catch (e) {} } return r; };")
-    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1200)
+    p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1200)
     nav = p.locator('nav[aria-label="Sections"]')
     check(p.get_by_text('Member materials are overdue').count() == 0, 'no alert before tracking starts')
     nav.get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(600)

@@ -38,7 +38,7 @@ class Session:
         self.nonce = None
         if login:
             self.call('login', {'login': login, 'password': PW})
-            html = self.op.open(BASE + '/portal/').read().decode()
+            html = self.op.open(BASE + '/portal/?subtabs=off').read().decode()
             self.nonce = re.search(r'"nonce":"([a-f0-9]+)"', html).group(1)
 
     def call(self, path, body=None, method=None, headers=None):

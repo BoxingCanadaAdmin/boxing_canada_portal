@@ -49,7 +49,7 @@ def portal(ctx):
     p = ctx.new_page()
     p.on('console', lambda m: errors.append(f'{m.type}: {m.text}') if m.type == 'error' and 'status of 404' not in m.text else None)  # 404: the unknown card we paste on purpose
     p.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
-    p.goto(BASE + '/portal/')
+    p.goto(BASE + '/portal/?subtabs=off')
     p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     p.wait_for_timeout(1200)
     return p
@@ -124,7 +124,7 @@ with sync_playwright() as pw:
     m.goto(url)
     m.screenshot(path=SHOTS + 'card-06-phone-medical.png', full_page=True)
     check('Annual Medical valid until' in m.inner_text('body'), 'phone scan page for signed-in medical staff')
-    m.goto(BASE + '/portal/')
+    m.goto(BASE + '/portal/?subtabs=off')
     m.wait_for_timeout(2500)
     m.screenshot(path=SHOTS + 'card-07-mobile-header.png')
 

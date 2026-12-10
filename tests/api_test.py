@@ -27,7 +27,7 @@ class Session:
         self.jar = http.cookiejar.CookieJar()
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.call('login', {'login': login, 'password': PW}, nonce=False)
-        html = self.op.open(BASE + '/portal/').read().decode()
+        html = self.op.open(BASE + '/portal/?subtabs=off').read().decode()
         self.nonce = re.search(r'"nonce":"([a-f0-9]+)"', html).group(1)
 
     def call(self, path, body=None, nonce=True, method=None, raw=None, ctype='application/json'):
