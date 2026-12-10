@@ -53,6 +53,7 @@ class BCP_Cards {
 		'medical'  => 'Medical Official',
 		'ptso'     => 'PTSO Administrator',
 		'nsoadmin' => 'NSO Administrator',
+		'evaluator' => 'Guest Evaluator',
 	);
 
 	const PROVINCES = array(
@@ -266,6 +267,9 @@ class BCP_Cards {
 	/** current | expired | pending | inactive */
 	public static function membership_status( $u ) {
 		$st = isset( $u['status'] ) ? $u['status'] : '';
+		if ( isset( $u['role'] ) && 'evaluator' === $u['role'] ) {
+			return 'inactive'; // a guest evaluator isn't a member
+		}
 		if ( 'pending' === $st ) {
 			return 'pending';
 		}
@@ -911,6 +915,9 @@ class BCP_Cards {
 		if ( ! $c['id'] ) {
 			return self::err( 'bcp_signin', 'Sign in to see your membership card.', 401 );
 		}
+		if ( 'evaluator' === $c['doc']['role'] ) {
+			return self::err( 'bcp_guest', 'Guest evaluators aren’t members, so they don’t have a membership card.', 403 );
+		}
 		$card = self::issue( $c['id'], $c['id'] );
 		return array( 'card' => $card, 'url' => self::card_url( $card['token'] ), 'phoneUrl' => self::phone_url( $card['token'] ) );
 	}
@@ -927,7 +934,8 @@ class BCP_Cards {
 		$cards   = array();
 		foreach ( $ids as $id ) {
 			$id = (string) $id;
-			if ( ! self::admin_scope_ok( $id ) || ! self::member( $id ) ) {
+			$m = self::member( $id );
+			if ( ! self::admin_scope_ok( $id ) || ! $m || ( isset( $m['role'] ) && 'evaluator' === $m['role'] ) ) {
 				$skipped++;
 				continue;
 			}
