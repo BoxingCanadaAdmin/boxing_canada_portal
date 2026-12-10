@@ -93,6 +93,7 @@ class BCP_Admin {
 						'test_mode'   => empty( $_POST['test_mode'] ) ? 0 : 1,
 						'email_mode'    => in_array( isset( $_POST['email_mode'] ) ? $_POST['email_mode'] : '', array( 'hold', 'redirect', 'live' ), true ) ? sanitize_key( $_POST['email_mode'] ) : 'hold',
 						'email_test_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_test_to'] ) ? $_POST['email_test_to'] : '' ) ),
+						'email_live_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_live_to'] ) ? $_POST['email_live_to'] : '' ) ),
 						'email_scope'   => empty( $_POST['email_scope_site'] ) ? 'portal' : 'site',
 						'from_name'   => sanitize_text_field( wp_unslash( isset( $_POST['from_name'] ) ? $_POST['from_name'] : 'Boxing Canada' ) ),
 						'page_id'     => $page_id,
@@ -320,6 +321,8 @@ class BCP_Admin {
 				. '<label><input type="radio" name="email_mode" value="redirect"' . checked( $s['email_mode'], 'redirect', false ) . '> <strong>Send to test addresses instead.</strong> Each email goes to the addresses below, with the real recipient noted at the top.</label><br>'
 				. '<label><input type="radio" name="email_mode" value="live"' . checked( $s['email_mode'], 'live', false ) . '> <strong>Live:</strong> send emails to the members they are for (account activation, parent/guardian links, coach evaluations).</label>'
 				. '<p>Test addresses <input type="text" class="regular-text" name="email_test_to" placeholder="you@boxingcanada.org, colleague@boxingcanada.org" value="' . esc_attr( $s['email_test_to'] ) . '"></p>'
+				. '<p>Testers <input type="text" class="large-text" name="email_live_to" placeholder="tester@example.ca, another@example.ca" value="' . esc_attr( $s['email_live_to'] ) . '"></p>'
+				. '<p class="description">Limited testing: emails addressed to these people are sent to them for real, even while emails are held or sent to the test addresses. Everyone else stays held or redirected. Separate addresses with commas.</p>'
 				. '<p><label><input type="checkbox" name="email_scope_site" value="1"' . checked( $s['email_scope'], 'site', false ) . '> Apply to every email this website sends (WordPress password resets, other plugins), not only the portal’s</label></p>'
 				. '<p class="description">Emails addressed only to this website’s administrators or to the test addresses always go through. Keep “Hold” while real member data is loaded and checked. Use an email-delivery plugin (SMTP) for reliable delivery when you go live.</p>'
 				. '<p>Sender name <input type="text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '"></p></td></tr></table>',

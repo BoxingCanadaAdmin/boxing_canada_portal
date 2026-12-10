@@ -64,6 +64,19 @@ check(len(res['sent']) == 1 and res['sent'][0]['to'] == 'liam.tremblay@example.c
 res = run('BCP_REST::send_mail(array("to" => "stranger@example.com", "userId" => "u-b1", "subject" => "x", "body" => "y"));')
 check(res['sent'] == [], 'live: the portal still only emails the member concerned')
 
-run(settings(email_mode='hold', email_scope='site', email_test_to=''))
+# Limited testing: testers get their own emails for real; everyone else stays held or redirected
+res = run(settings(email_mode='redirect', email_scope='site', email_test_to='tester@boxingcanada.org', email_live_to='liam.tremblay@example.ca, Marc.Belanger@example.ca') + member)
+check(len(res['sent']) == 1 and res['sent'][0]['to'] == 'liam.tremblay@example.ca' and res['sent'][0]['subject'] == 'Activate your account' and res['log'][0]['result'] == 'sent to tester', 'testers: an email to a tester goes to them for real, unchanged')
+res = run('BCP_REST::queue_mail(array("kind" => "activation", "to" => "grace.okafor@example.ca", "userId" => "u-o2", "code" => "X", "subject" => "Activate your account", "body" => "Hi"));')
+check(len(res['sent']) == 1 and res['sent'][0]['to'] == ['tester@boxingcanada.org'] and res['log'][0]['result'] == 'redirected', 'testers: an email to anyone else is still redirected (' + json.dumps(res['sent'])[:120] + ')')
+res = run('wp_mail("marc.belanger@example.ca", "Evaluation", "x", array("Cc: liam.tremblay@example.ca", "Cc: stranger@example.com"));')
+h = ' '.join(res['sent'][0]['headers']).lower() if res['sent'] else ''
+check(len(res['sent']) == 1 and res['sent'][0]['to'] == 'marc.belanger@example.ca' and 'liam.tremblay@example.ca' in h and 'stranger@example.com' not in h, 'testers: copies go only to other testers, never to anyone else')
+res = run('wp_mail(array("marc.belanger@example.ca", "stranger@example.com"), "Both", "x");')
+check(len(res['sent']) == 1 and res['sent'][0]['to'] == ['tester@boxingcanada.org'], 'testers: an email addressed to a tester and someone else is redirected whole')
+res = run(settings(email_mode='hold') + member + 'wp_mail("stranger@example.com", "x", "y");')
+check(len(res['sent']) == 1 and res['sent'][0]['to'] == 'liam.tremblay@example.ca' and res['log'][0]['result'] == 'held', 'testers: works in hold mode too; others are held')
+
+run(settings(email_mode='hold', email_scope='site', email_test_to='', email_live_to=''))
 print('\n%d failure(s)' % fails)
 sys.exit(1 if fails else 0)

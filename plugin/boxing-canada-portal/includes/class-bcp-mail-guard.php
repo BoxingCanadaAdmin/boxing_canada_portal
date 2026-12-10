@@ -13,7 +13,8 @@
  * "This website" scope covers every plugin and WordPress itself (password resets, other plugins'
  * notices). "Portal" scope covers only the portal's own emails. Emails addressed only to this
  * website's administrators or to the test addresses always go through, so administrators can
- * still reset their passwords.
+ * still reset their passwords. "Testers" (limited testing) get emails addressed to them for real
+ * in hold and redirect modes; everyone else stays held or redirected.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -42,9 +43,18 @@ class BCP_Mail_Guard {
 	}
 
 	public static function test_addresses() {
+		return self::address_list( 'email_test_to' );
+	}
+
+	/** Testers: people who get their own emails for real while everyone else is held or redirected. */
+	public static function live_addresses() {
+		return self::address_list( 'email_live_to' );
+	}
+
+	private static function address_list( $key ) {
 		$s   = BCP_Plugin::settings();
 		$out = array();
-		foreach ( preg_split( '/[\s,;]+/', (string) $s['email_test_to'] ) as $e ) {
+		foreach ( preg_split( '/[\s,;]+/', isset( $s[ $key ] ) ? (string) $s[ $key ] : '' ) as $e ) {
 			$e = sanitize_email( $e );
 			if ( $e && is_email( $e ) ) {
 				$out[] = strtolower( $e );
@@ -117,6 +127,20 @@ class BCP_Mail_Guard {
 		}
 		$subject = isset( $atts['subject'] ) ? (string) $atts['subject'] : '';
 		$message = isset( $atts['message'] ) ? (string) $atts['message'] : '';
+		// Limited testing: an email to testers goes to them for real. Copies to anyone who isn't a tester (or an administrator) are left off.
+		$ok_list = array_unique( array_merge( self::allowed(), self::live_addresses() ) );
+		if ( $to && self::live_addresses() && ! array_diff( $to, $ok_list ) ) {
+			$keep = $kept;
+			$cc   = array_values( array_intersect( array_unique( $copies ), $ok_list ) );
+			if ( $cc ) {
+				$keep[] = 'Bcc: ' . implode( ', ', $cc );
+			}
+			self::$redirecting = true;
+			$ok = wp_mail( isset( $atts['to'] ) ? $atts['to'] : $to, $subject, $message, $keep, isset( $atts['attachments'] ) ? $atts['attachments'] : array() );
+			self::$redirecting = false;
+			self::log( $ok ? 'sent to tester' : 'failed', array_merge( $to, $cc ), $subject, $message );
+			return $ok;
+		}
 		if ( 'hold' === $mode ) {
 			self::log( 'held', $everyone, $subject, $message );
 			return true;   // reported as sent, so the portal carries on normally
