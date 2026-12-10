@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.58
+Stable tag: 0.5.59
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.59 =
+* NSO Administrators can hide sections Boxing Canada isn't ready to use (NSO Uploads > Hidden sections): Competition Events, sanction requests and approvals, Safe Sport, the Document Library, International Travel Passes and the Calendar. Hidden sections disappear for everyone except NSO Administrators.
 
 = 0.5.58 =
 * Sign-in boxes on other parts of the site (the Ring's judging practice, sanctions, tournament and app pages, the Committees sign-in) now show one "Sign in with Boxing Canada" button that opens the portal sign-in and comes back to the page afterwards. In French when the page is in French.

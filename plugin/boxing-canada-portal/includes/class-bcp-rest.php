@@ -36,6 +36,7 @@ class BCP_REST {
 		$r( '/guardian/request', 'POST', 'guardian_request' );
 		$r( '/admin/password', 'POST', 'admin_password' );
 		$r( '/committees', 'GET', 'committees' );
+		$r( '/settings/hidden-tabs', 'POST', 'hidden_tabs_save' );
 	}
 
 	/* ------------------------------------------------------------------
@@ -700,5 +701,26 @@ class BCP_REST {
 		}
 		$wp = BCP_Accounts::ensure_wp_user( $doc, $pw );
 		return is_wp_error( $wp ) ? self::err( 'bcp_wp', $wp->get_error_message() ) : array( 'ok' => true );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Sections not open yet: hidden from everyone except NSO Administrators.
+	 * ------------------------------------------------------------------ */
+	const HIDEABLE_TABS = array( 'EVENTS', 'SANCTIONS', 'SAFESPORT', 'DOCS', 'TRAVEL', 'CALENDAR' );
+
+	public static function hidden_tabs() {
+		$v = get_option( 'bcp_hidden_tabs', array() );
+		return array_values( array_intersect( self::HIDEABLE_TABS, is_array( $v ) ? $v : array() ) );
+	}
+
+	public static function hidden_tabs_save( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( ! $c || 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only NSO Administrators can change which sections are hidden.', 403 );
+		}
+		$tabs = $req->get_param( 'tabs' );
+		$tabs = array_values( array_intersect( self::HIDEABLE_TABS, is_array( $tabs ) ? array_map( 'strval', $tabs ) : array() ) );
+		update_option( 'bcp_hidden_tabs', $tabs, false );
+		return array( 'ok' => true, 'tabs' => $tabs );
 	}
 }
