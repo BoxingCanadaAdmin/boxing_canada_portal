@@ -1339,6 +1339,9 @@ const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice
 const legacySeasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
 const seasonKey = r => { const nd = String(r['DATE OF BIRTH'] || '').slice(0, 10) && (r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : ''; return nd || legacySeasonKey(r) || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' : ''); };
 const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
+/* A portal account without a membership: a guest evaluator, or a coach given a Boxing Canada number for an
+   evaluation (until Trackie sends a membership for them). No membership card, not counted as a member. */
+const isNonMember = u => !!u && (u.role === 'evaluator' || (!!u.nonMember && !trackieOf(u)['NSO EXPIRY']));
 /* Members of one season, as light records the breakdown can count: the season history kept from imports, plus
    anyone whose record in the portal is for that season (so it works before any history was kept). */
 function seasonMembers(data, year) {
@@ -1371,7 +1374,7 @@ function MembershipBreakdown({ province }) {
   const years = seasonYears(data);
   const seasonCount = y => seasonMembers(data, y).filter(inScope).length;
   const members = (season === 'current'
-    ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && u.role !== 'evaluator' && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
+    ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && !isNonMember(u) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
     : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role))).filter(inScope);
   const typeSet = new Set(members.flatMap(membershipTypesOf));
   const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
@@ -2415,7 +2418,7 @@ function UsersView({ part = 'members' }) {
       <p className="mb-2 text-xs text-muted">{list.length} member{list.length === 1 ? '' : 's'} found{list.length > limit ? `, showing the first ${limit}` : ''}.</p>
       <Table head={['Member', 'Member #', 'Role', 'Province', 'Status', '']} isEmpty={!list.length} empty="No members match.">
         {list.slice(0, limit).map(u => <tr key={u.id}>
-          <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} /><div className="text-xs font-normal text-muted">{u.email}</div></Td>
+          <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td><Badge tone={u.status === 'approved' ? 'ok' : u.status === 'invited' ? 'info' : u.status === 'lapsed' ? 'neutral' : 'bad'}>{u.status === 'approved' ? 'Approved' : u.status === 'invited' ? 'Invited, not yet activated' : u.status === 'lapsed' ? 'Invitation lapsed' : 'Declined'}</Badge></Td>
           <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
@@ -5129,17 +5132,29 @@ function IntakeMatchModal({ item, onClose }) {
   const [track, setTrack] = useState(p.track || 'regular');
   const [nccp, setNccp] = useState(p.nccp || '');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [mode, setMode] = useState('member');
+  const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '' });
+  const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
+  const npTaken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
   const term = q.trim().toLowerCase();
   const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (hasRole(b, 'coach')) - (a.role === 'coach')).slice(0, 30);
   const create = async () => {
-    if (!uid2 || !lv) { setErr('Choose the member and the level.'); return; }
+    const isNew = mode === 'new';
+    if (isNew) {
+      if (!lv) { setErr('Choose the level.'); return; }
+      if (!np.firstName.trim() || !np.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(np.email.trim())) { setErr('Enter the coach’s first name, last name and a valid email.'); return; }
+      if (!np.province) { setErr('Choose the coach’s province or territory.'); return; }
+      if (npTaken) { setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`); return; }
+    } else if (!uid2 || !lv) { setErr('Choose the member and the level.'); return; }
     setBusy(true); setErr('');
-    if (WP) { try { await wpApi('intake/resolve', { intakeId: item.id, userId: uid2, levelId: lv, track, nccp }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify('Evaluation request created. Assign an evaluator next.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
-    update(d => { const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
-    notify('Evaluation request created. Assign an evaluator next.'); setBusy(false); onClose();
+    const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), nccp } : null;
+    if (WP) { try { const r = await wpApi('intake/resolve', isNew ? { intakeId: item.id, newPerson: person, levelId: lv, track, nccp } : { intakeId: item.id, userId: uid2, levelId: lv, track, nccp }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(isNew ? `${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and an activation email is on its way. Evaluation request created: assign an evaluator next.` : 'Evaluation request created. Assign an evaluator next.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
+    let newId = uid2;
+    update(d => { if (isNew) { const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); newId = nu.id; } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
+    notify(isNew ? 'Account created with a Boxing Canada number and an activation email queued. Evaluation request created: assign an evaluator next.' : 'Evaluation request created. Assign an evaluator next.'); setBusy(false); onClose();
   };
   return <Modal size="xl" title="Match a Square Order" subtitle={`${p.fullName || 'Unknown coach'} · received ${fmtStamp(item.at)}`} onClose={onClose}
-    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create evaluation request'}</Btn></>}>
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : mode === 'new' ? 'Create account and evaluation request' : 'Create evaluation request'}</Btn></>}>
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-2">
         {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
@@ -5148,8 +5163,22 @@ function IntakeMatchModal({ item, onClose }) {
         {item.raw && <details className="rounded-md border border-line"><summary className="cursor-pointer px-3 py-1.5 text-xs font-semibold">Original email</summary><pre className="max-h-72 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs">{item.raw}</pre></details>}
       </div>
       <div className="space-y-3">
-        <Field label="Member" required hint="Search by name, email, NCCP # or membership ID. If the coach has no membership, contact them and dismiss this order once it’s refunded or they’ve registered."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search members" /></Field>
-        <div className="max-h-56 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => { setUid2(u.id); if (!nccp && nccpOf(u)) setNccp(nccpOf(u)); }} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{ROLES[u.role].label} · {u.province} · {u.email} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ` · ${u.status}` : ''}</span></span>{(item.suggest || []).includes(u.id) && <Badge tone="info">Same name</Badge>}</label>) : <p className="px-3 py-3 text-sm text-muted">No members match.</p>}</div>
+        <div className="flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm" role="tablist">{[['member', 'Already in the portal'], ['new', 'Not a member: give them a number']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => { setMode(k); setErr(''); }} className={cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted')}>{l}</button>)}</div>
+        {mode === 'new' ? <div className="space-y-3">
+          <Banner tone="info">The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn’t a membership: no membership card, and they aren’t counted as a member. If they buy a membership later, Trackie’s record joins this account.</Banner>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="First name" required><input className="field" value={np.firstName} onChange={e => setN('firstName', e.target.value)} /></Field>
+            <Field label="Last name" required><input className="field" value={np.lastName} onChange={e => setN('lastName', e.target.value)} /></Field>
+            <Field label="Email" required hint="Their activation email goes here."><input className="field" type="email" value={np.email} onChange={e => setN('email', e.target.value)} /></Field>
+            <Field label="Phone"><input className="field" type="tel" value={np.phone} onChange={e => setN('phone', e.target.value)} /></Field>
+            <Field label="Province or territory" required><select className="field" value={np.province} onChange={e => setN('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
+            <Field label="Language for emails"><select className="field" value={np.lang} onChange={e => setN('lang', e.target.value)}><option value="en">English</option><option value="fr">Français</option></select></Field>
+            <Field label="Club (optional)" className="sm:col-span-2"><input className="field" value={np.club} onChange={e => setN('club', e.target.value)} /></Field>
+          </div>
+          {npTaken && <Banner tone="warn">{fullName(npTaken)} already uses this email. Choose them under “Already in the portal” instead.</Banner>}
+        </div> : <>
+        <Field label="Member" required hint="Search by name, email, NCCP # or membership ID. Not in the portal? Choose “Not a member: give them a number” above."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search members" /></Field>
+        <div className="max-h-56 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => { setUid2(u.id); if (!nccp && nccpOf(u)) setNccp(nccpOf(u)); }} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{ROLES[u.role].label} · {u.province} · {u.email} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ` · ${u.status}` : ''}</span></span>{(item.suggest || []).includes(u.id) && <Badge tone="info">Same name</Badge>}</label>) : <p className="px-3 py-3 text-sm text-muted">No members match.</p>}</div></>}
         <div className="grid gap-2 sm:grid-cols-3"><Field label="Level" required><select className="field" value={lv} onChange={e => setLv(e.target.value)}><option value="">Choose</option>{prog.levels.filter(l => l.evaluated !== false).map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field><Field label="Evaluation"><select className="field" value={track} onChange={e => setTrack(e.target.value)}><option value="regular">Regular</option><option value="challenge">Challenge</option></select></Field><Field label="NCCP # to use"><input className="field" value={nccp} onChange={e => setNccp(e.target.value.replace(/\D/g, ''))} /></Field></div>
       </div>
     </div>
@@ -10498,7 +10527,7 @@ function App() {
               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
             </select></>}
             {rolesOf(member).length > 1 && <div className="flex items-center gap-1 rounded-full border border-line bg-sunk p-0.5" role="group" aria-label="Use the portal as">{rolesOf(member).filter(r => ROLES[r]).map(r => <button key={r} type="button" aria-pressed={viewer.role === r} onClick={() => viewer.role !== r && switchRole(r)} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink')} title={viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view`}>{ROLES[r].emoji} {ROLES[r].label}</button>)}</div>}
-            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{viewer.role !== 'evaluator' && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
+            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{!isNonMember(viewer) && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
           </div>
         </div>
         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />

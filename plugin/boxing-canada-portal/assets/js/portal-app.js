@@ -1767,6 +1767,9 @@ const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice
 const legacySeasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
 const seasonKey = r => { const nd = String(r['DATE OF BIRTH'] || '').slice(0, 10) && (r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : ''; return nd || legacySeasonKey(r) || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' : ''); };
 const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
+/* A portal account without a membership: a guest evaluator, or a coach given a Boxing Canada number for an
+   evaluation (until Trackie sends a membership for them). No membership card, not counted as a member. */
+const isNonMember = u => !!u && (u.role === 'evaluator' || (!!u.nonMember && !trackieOf(u)['NSO EXPIRY']));
 /* Members of one season, as light records the breakdown can count: the season history kept from imports, plus
    anyone whose record in the portal is for that season (so it works before any history was kept). */
 function seasonMembers(data, year) {
@@ -1808,7 +1811,7 @@ function MembershipBreakdown({ province }) {
     const years = seasonYears(data);
     const seasonCount = y => seasonMembers(data, y).filter(inScope).length;
     const members = (season === 'current'
-        ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && u.role !== 'evaluator' && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
+        ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && !isNonMember(u) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
         : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role))).filter(inScope);
     const typeSet = new Set(members.flatMap(membershipTypesOf));
     const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
@@ -3588,6 +3591,7 @@ function UsersView({ part = 'members' }) {
                         nameOf(data, u.id),
                         " ",
                         React.createElement(NationalTeamBadge, { user: u }),
+                        isNonMember(u) && React.createElement(Badge, { tone: "info", className: "ml-1" }, u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'),
                         React.createElement("div", { className: "text-xs font-normal text-muted" }, u.email)),
                     React.createElement(Td, null, u.membershipId),
                     React.createElement(Td, null,
@@ -8190,21 +8194,45 @@ function IntakeMatchModal({ item, onClose }) {
     const [nccp, setNccp] = useState(p.nccp || '');
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
+    const [mode, setMode] = useState('member');
+    const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '' });
+    const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
+    const npTaken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
     const term = q.trim().toLowerCase();
     const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (hasRole(b, 'coach')) - (a.role === 'coach')).slice(0, 30);
     const create = async () => {
-        if (!uid2 || !lv) {
+        const isNew = mode === 'new';
+        if (isNew) {
+            if (!lv) {
+                setErr('Choose the level.');
+                return;
+            }
+            if (!np.firstName.trim() || !np.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(np.email.trim())) {
+                setErr('Enter the coach’s first name, last name and a valid email.');
+                return;
+            }
+            if (!np.province) {
+                setErr('Choose the coach’s province or territory.');
+                return;
+            }
+            if (npTaken) {
+                setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`);
+                return;
+            }
+        }
+        else if (!uid2 || !lv) {
             setErr('Choose the member and the level.');
             return;
         }
         setBusy(true);
         setErr('');
+        const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), nccp } : null;
         if (WP) {
             try {
-                await wpApi('intake/resolve', { intakeId: item.id, userId: uid2, levelId: lv, track, nccp });
+                const r = await wpApi('intake/resolve', isNew ? { intakeId: item.id, newPerson: person, levelId: lv, track, nccp } : { intakeId: item.id, userId: uid2, levelId: lv, track, nccp });
                 if (WP_LISTENERS.resync)
                     WP_LISTENERS.resync();
-                notify('Evaluation request created. Assign an evaluator next.');
+                notify(isNew ? `${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and an activation email is on its way. Evaluation request created: assign an evaluator next.` : 'Evaluation request created. Assign an evaluator next.');
                 onClose();
             }
             catch (e) {
@@ -8213,14 +8241,20 @@ function IntakeMatchModal({ item, onClose }) {
             setBusy(false);
             return;
         }
-        update(d => { const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
-        notify('Evaluation request created. Assign an evaluator next.');
+        let newId = uid2;
+        update(d => { if (isNew) {
+            const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id };
+            d.users.push(nu);
+            queueActivation(d, nu);
+            newId = nu.id;
+        } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
+        notify(isNew ? 'Account created with a Boxing Canada number and an activation email queued. Evaluation request created: assign an evaluator next.' : 'Evaluation request created. Assign an evaluator next.');
         setBusy(false);
         onClose();
     };
     return React.createElement(Modal, { size: "xl", title: "Match a Square Order", subtitle: `${p.fullName || 'Unknown coach'} · received ${fmtStamp(item.at)}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
-            React.createElement(Btn, { variant: "primary", disabled: busy, onClick: create }, busy ? 'Creating…' : 'Create evaluation request')) },
+            React.createElement(Btn, { variant: "primary", disabled: busy, onClick: create }, busy ? 'Creating…' : mode === 'new' ? 'Create account and evaluation request' : 'Create evaluation request')) },
         React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" },
             React.createElement("div", { className: "space-y-2" },
                 err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
@@ -8232,23 +8266,48 @@ function IntakeMatchModal({ item, onClose }) {
                     React.createElement("summary", { className: "cursor-pointer px-3 py-1.5 text-xs font-semibold" }, "Original email"),
                     React.createElement("pre", { className: "max-h-72 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs" }, item.raw))),
             React.createElement("div", { className: "space-y-3" },
-                React.createElement(Field, { label: "Member", required: true, hint: "Search by name, email, NCCP # or membership ID. If the coach has no membership, contact them and dismiss this order once it\u2019s refunded or they\u2019ve registered." },
-                    React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search members" })),
-                React.createElement("div", { className: "max-h-56 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(u => React.createElement("label", { key: u.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft') },
-                    React.createElement("input", { type: "radio", checked: uid2 === u.id, onChange: () => { setUid2(u.id); if (!nccp && nccpOf(u))
-                            setNccp(nccpOf(u)); } }),
-                    React.createElement("span", { className: "min-w-0 flex-1" },
-                        React.createElement("b", null, fullName(u)),
-                        React.createElement("span", { className: "block text-xs text-muted" },
-                            ROLES[u.role].label,
-                            " \u00B7 ",
-                            u.province,
-                            " \u00B7 ",
-                            u.email,
-                            " \u00B7 NCCP ",
-                            nccpOf(u) || '—',
-                            u.status !== 'approved' ? ` · ${u.status}` : '')),
-                    (item.suggest || []).includes(u.id) && React.createElement(Badge, { tone: "info" }, "Same name"))) : React.createElement("p", { className: "px-3 py-3 text-sm text-muted" }, "No members match.")),
+                React.createElement("div", { className: "flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm", role: "tablist" }, [['member', 'Already in the portal'], ['new', 'Not a member: give them a number']].map(([k, l]) => React.createElement("button", { key: k, type: "button", role: "tab", "aria-selected": mode === k, onClick: () => { setMode(k); setErr(''); }, className: cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted') }, l))),
+                mode === 'new' ? React.createElement("div", { className: "space-y-3" },
+                    React.createElement(Banner, { tone: "info" }, "The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn\u2019t a membership: no membership card, and they aren\u2019t counted as a member. If they buy a membership later, Trackie\u2019s record joins this account."),
+                    React.createElement("div", { className: "grid gap-2 sm:grid-cols-2" },
+                        React.createElement(Field, { label: "First name", required: true },
+                            React.createElement("input", { className: "field", value: np.firstName, onChange: e => setN('firstName', e.target.value) })),
+                        React.createElement(Field, { label: "Last name", required: true },
+                            React.createElement("input", { className: "field", value: np.lastName, onChange: e => setN('lastName', e.target.value) })),
+                        React.createElement(Field, { label: "Email", required: true, hint: "Their activation email goes here." },
+                            React.createElement("input", { className: "field", type: "email", value: np.email, onChange: e => setN('email', e.target.value) })),
+                        React.createElement(Field, { label: "Phone" },
+                            React.createElement("input", { className: "field", type: "tel", value: np.phone, onChange: e => setN('phone', e.target.value) })),
+                        React.createElement(Field, { label: "Province or territory", required: true },
+                            React.createElement("select", { className: "field", value: np.province, onChange: e => setN('province', e.target.value) },
+                                React.createElement("option", { value: "" }, "Choose\u2026"),
+                                PROVINCE_CODES.map(k => React.createElement("option", { key: k, value: k }, PROVINCE_INFO[k].name)))),
+                        React.createElement(Field, { label: "Language for emails" },
+                            React.createElement("select", { className: "field", value: np.lang, onChange: e => setN('lang', e.target.value) },
+                                React.createElement("option", { value: "en" }, "English"),
+                                React.createElement("option", { value: "fr" }, "Fran\u00E7ais"))),
+                        React.createElement(Field, { label: "Club (optional)", className: "sm:col-span-2" },
+                            React.createElement("input", { className: "field", value: np.club, onChange: e => setN('club', e.target.value) }))),
+                    npTaken && React.createElement(Banner, { tone: "warn" },
+                        fullName(npTaken),
+                        " already uses this email. Choose them under \u201CAlready in the portal\u201D instead.")) : React.createElement(React.Fragment, null,
+                    React.createElement(Field, { label: "Member", required: true, hint: "Search by name, email, NCCP # or membership ID. Not in the portal? Choose \u201CNot a member: give them a number\u201D above." },
+                        React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search members" })),
+                    React.createElement("div", { className: "max-h-56 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(u => React.createElement("label", { key: u.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft') },
+                        React.createElement("input", { type: "radio", checked: uid2 === u.id, onChange: () => { setUid2(u.id); if (!nccp && nccpOf(u))
+                                setNccp(nccpOf(u)); } }),
+                        React.createElement("span", { className: "min-w-0 flex-1" },
+                            React.createElement("b", null, fullName(u)),
+                            React.createElement("span", { className: "block text-xs text-muted" },
+                                ROLES[u.role].label,
+                                " \u00B7 ",
+                                u.province,
+                                " \u00B7 ",
+                                u.email,
+                                " \u00B7 NCCP ",
+                                nccpOf(u) || '—',
+                                u.status !== 'approved' ? ` · ${u.status}` : '')),
+                        (item.suggest || []).includes(u.id) && React.createElement(Badge, { tone: "info" }, "Same name"))) : React.createElement("p", { className: "px-3 py-3 text-sm text-muted" }, "No members match."))),
                 React.createElement("div", { className: "grid gap-2 sm:grid-cols-3" },
                     React.createElement(Field, { label: "Level", required: true },
                         React.createElement("select", { className: "field", value: lv, onChange: e => setLv(e.target.value) },
@@ -17222,7 +17281,7 @@ function App() {
                                     ROLES[r].label))),
                                 React.createElement(NotificationBell, null),
                                 CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
-                                viewer.role !== 'evaluator' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
+                                !isNonMember(viewer) && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
                                 React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
                                 !SITE_HEADER && React.createElement(LangToggle, null),
                                 React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out"))),
