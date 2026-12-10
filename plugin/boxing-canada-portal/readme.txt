@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.56
+Stable tag: 0.5.57
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.57 =
+* Members are no longer dropped onto WordPress's login page. Sign-in links from other parts of the site (the Ring's judging practice, sanctions and app pages, the Committees site) open the portal sign-in and return to the page afterwards.
+* A wrong password in another plugin's sign-in box now lands on the portal sign-in with the error shown and the name filled in.
+* Every "Forgot your password?" link on the site opens the portal's own password reset, and the reset email brings the member back to where they started.
+* Website accounts without a membership (for example committee-only accounts) can sign in through the portal and go on to their page.
+* The plain WordPress login page and the dashboard login are unchanged for site administrators.
 
 = 0.5.56 =
 * Sub-tabs: every tab now shows its sections one at a time behind a row of sub-tabs, instead of one long page (for example Members: Member directory, Print queue, Membership cards...). The chosen sub-tab is kept while you move between tabs, and arrow keys move between sub-tabs. Competition Events splits into current, recent and archive; Safe Sport Programs and the National Overview split into shorter pages.
