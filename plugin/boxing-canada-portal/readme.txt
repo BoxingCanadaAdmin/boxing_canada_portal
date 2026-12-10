@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.61
+Stable tag: 0.5.62
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.62 =
+* Coaches who order an evaluation but aren't members: in Coach Programs > Square orders > Match to member, "Not a member: give them a number" creates an account with a Boxing Canada number, creates the evaluation request and emails the coach their number and an activation link (English or French). They can sign in and do the evaluation without a membership: no membership card, not counted as members, marked "No membership" in Members. A later Trackie membership with the same email joins the account.
 
 = 0.5.61 =
 * Coach evaluators who aren't members of Boxing Canada: Coach Programs > Evaluators > Add evaluator > "Add someone who isn't a member". They get a Guest Evaluator account and a bilingual activation email. They see only their evaluation assignments (plus Calendar, Safe Sport, Documents and Boxing Canada & PTSOs), have no membership card and aren't counted as members.

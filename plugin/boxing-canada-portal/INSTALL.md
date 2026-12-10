@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.61
+Version 0.5.62
 
 ## What this plugin does
 
@@ -161,6 +161,14 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
 7. **Boxing Canada mails an updated coach membership card.** A certified coach evaluation creates a task for every NSO administrator: **Membership cards to mail** at the top of the National Overview (and in Coach Programs), plus a 🪪 item in the bell. Each shows the coach, the new level and NCCP #, and the mailing address from Trackie (with **Copy address**). When one administrator clicks **✓ Card mailed** (with an optional note, such as a tracking number), the task disappears for all of them, the coach is notified, and the evaluation records who mailed it and when. Only NSO administrators can mark a card mailed.
 
 The server checks every change: coaches can change only their own work, evaluators only readiness, assignments, feedback and the outcome, and neither can overwrite the other's work.
+
+### Coaches who order an evaluation but aren't members
+
+When a Square order can't be matched to anyone in the portal, open it in **Coach Programs › Square orders**, choose **Match to member**, then **Not a member: give them a number**. The coach's name, email, province and NCCP # are filled in from the order; check them, choose the level and select **Create account and evaluation request**.
+
+The portal gives the coach a Boxing Canada number straight away, creates their evaluation request and emails them (in English or French) their number and an activation link valid for 14 days. Once activated, they sign in with that number or their email and follow the evaluation like any coach.
+
+This isn't a membership: they get no membership card, aren't counted as members and are marked "No membership" in Members. If they buy a membership later with the same email, Trackie's record joins this account and they become a regular member.
 
 ### Evaluators who aren't members
 

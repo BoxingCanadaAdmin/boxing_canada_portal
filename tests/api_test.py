@@ -247,5 +247,36 @@ gu['role'] = 'nsoadmin'
 g.write('s_users', gu)
 check(admin.docs('s_users')['u-guest1']['role'] == 'evaluator', 'guest cannot change their own role')
 
+# A coach who orders an evaluation but isn't a member: an account with a Boxing Canada number, no membership.
+intakes = admin.docs('s_evalIntake')
+open_in = [k for k, v in intakes.items() if v.get('status') in ('unmatched', 'review') and not v.get('requestId')]
+check(bool(open_in), 'there is an unmatched Square order to resolve: %s' % open_in)
+iid = open_in[0] if open_in else 'x'
+person = {'firstName': 'Jordan', 'lastName': 'Nouveau', 'email': 'jordan.%s@example.org' % uuid.uuid4().hex[:8], 'province': 'NB', 'lang': 'fr', 'phone': ''}
+code, bad = coach.call('intake/resolve', {'intakeId': iid, 'newPerson': person, 'levelId': 'lv-pc'})
+check(code == 403, 'a coach cannot create accounts from orders: %s' % code)
+code, bad = admin.call('intake/resolve', {'intakeId': iid, 'newPerson': {**person, 'email': 'sarah.lin@example.ca'}, 'levelId': 'lv-pc'})
+check(code == 400 and 'already has an account' in bad.get('message', ''), 'an email already in the portal is refused: %s' % bad.get('message'))
+code, res = admin.call('intake/resolve', {'intakeId': iid, 'newPerson': person, 'levelId': 'lv-pc', 'nccp': '7777001'})
+check(code == 200 and res.get('ok') and str(res.get('membershipId', '')).isdigit(), 'admin creates the account and request; number %s' % res.get('membershipId'))
+nm = admin.docs('s_users').get(res.get('userId'), {})
+check(nm.get('status') == 'invited' and nm.get('nonMember') and nm.get('role') == 'coach' and nm.get('nccp') == '7777001', 'account is an invited coach with no membership')
+check(admin.docs('s_evalRequests')[res['requestId']]['requesterId'] == res['userId'], 'the evaluation request belongs to the new account')
+mail = wp('foreach (BCP_Store::all("s_outbox") as $m) if (($m["to"]??"")==="' + person['email'] + '") echo $m["subject"], "|", $m["code"];').strip()
+check('évaluation' in mail and '|' in mail, 'French activation email queued: ' + mail.split('|')[0])
+code_nm = mail.split('|')[-1]
+n = Session.__new__(Session); n.jar = http.cookiejar.CookieJar(); n.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(n.jar))
+code, act = n.call('activate', {'code': code_nm, 'password': 'CoachPass123!'}, nonce=False)
+check(code == 200, 'the coach activates the account: %s' % code)
+n2 = Session.__new__(Session); n2.jar = http.cookiejar.CookieJar(); n2.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(n2.jar))
+code, li = n2.call('login', {'login': res['membershipId'], 'password': 'CoachPass123!'}, nonce=False)
+check(code == 200, 'the coach signs in with their Boxing Canada number: %s' % code)
+html = n2.op.open(BASE + '/portal/?subtabs=off').read().decode(); n2.nonce = re.search(r'"nonce":"([a-f0-9]+)"', html).group(1)
+check(res['requestId'] in n2.docs('s_evalRequests'), 'the coach sees their evaluation request')
+code, cm = n2.call('cards/mine', {})
+check(code == 403, 'no membership card without a membership: %s' % code)
+me = n2.docs('s_users')[res['userId']]; me['nonMember'] = None; n2.write('s_users', me)
+check(admin.docs('s_users')[res['userId']].get('nonMember'), 'the coach cannot remove the no-membership flag')
+
 print('\n%d failure(s)' % fails)
 sys.exit(1 if fails else 0)

@@ -178,6 +178,17 @@ class BCP_Cards {
 		} );
 	}
 
+	/** A guest evaluator, or someone given a portal account without a membership (until Trackie sends one). */
+	public static function non_member( $u ) {
+		if ( ! is_array( $u ) ) {
+			return false;
+		}
+		if ( isset( $u['role'] ) && 'evaluator' === $u['role'] ) {
+			return true;
+		}
+		return ! empty( $u['nonMember'] ) && empty( $u['trackie']['NSO EXPIRY'] );
+	}
+
 	private static function member( $id ) {
 		$all = BCP_Store::all( 's_users' );
 		$sid = BCP_Store::safe_id( $id );
@@ -267,8 +278,8 @@ class BCP_Cards {
 	/** current | expired | pending | inactive */
 	public static function membership_status( $u ) {
 		$st = isset( $u['status'] ) ? $u['status'] : '';
-		if ( isset( $u['role'] ) && 'evaluator' === $u['role'] ) {
-			return 'inactive'; // a guest evaluator isn't a member
+		if ( self::non_member( $u ) ) {
+			return 'inactive'; // a guest evaluator, or someone with a portal account but no membership
 		}
 		if ( 'pending' === $st ) {
 			return 'pending';
@@ -915,8 +926,8 @@ class BCP_Cards {
 		if ( ! $c['id'] ) {
 			return self::err( 'bcp_signin', 'Sign in to see your membership card.', 401 );
 		}
-		if ( 'evaluator' === $c['doc']['role'] ) {
-			return self::err( 'bcp_guest', 'Guest evaluators aren’t members, so they don’t have a membership card.', 403 );
+		if ( self::non_member( $c['doc'] ) ) {
+			return self::err( 'bcp_guest', 'You don’t have a Boxing Canada membership, so there’s no membership card for this account.', 403 );
 		}
 		$card = self::issue( $c['id'], $c['id'] );
 		return array( 'card' => $card, 'url' => self::card_url( $card['token'] ), 'phoneUrl' => self::phone_url( $card['token'] ) );
@@ -935,7 +946,7 @@ class BCP_Cards {
 		foreach ( $ids as $id ) {
 			$id = (string) $id;
 			$m = self::member( $id );
-			if ( ! self::admin_scope_ok( $id ) || ! $m || ( isset( $m['role'] ) && 'evaluator' === $m['role'] ) ) {
+			if ( ! self::admin_scope_ok( $id ) || ! $m || self::non_member( $m ) ) {
 				$skipped++;
 				continue;
 			}
