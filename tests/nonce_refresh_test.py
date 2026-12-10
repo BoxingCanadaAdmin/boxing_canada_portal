@@ -9,7 +9,7 @@ def check(ok, msg):
 with sync_playwright() as pw:
     b = pw.chromium.launch(); ctx = b.new_context()
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
-    p = ctx.new_page(); p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
+    p = ctx.new_page(); p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     st = p.evaluate("fetch(window.BCP_WP.rest+'sync?since=0',{headers:{'X-WP-Nonce':'0123456789'}}).then(r=>r.json()).then(j=>j.code)")
     check(st == 'rest_cookie_invalid_nonce', f'an expired token is refused ({st})')
     old = p.evaluate("window.BCP_WP.nonce = '0123456789'")

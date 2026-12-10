@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); ctx = b.new_context(viewport={'width': 1400, 'height': 1000})
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'BC-NSO-0001', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
-    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=60000); p.wait_for_timeout(3000)
+    p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=60000); p.wait_for_timeout(3000)
     p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
     p.get_by_role('button', name='Import from Trackie').click()
     dlg = p.locator('[role="dialog"]').last

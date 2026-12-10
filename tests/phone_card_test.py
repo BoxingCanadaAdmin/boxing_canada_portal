@@ -14,7 +14,7 @@ with sync_playwright() as pw:
     ctx = b.new_context(viewport={'width': 1360, 'height': 900})
     r = ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'liam.tremblay@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'}); assert r.ok, r.text()
     p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
-    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(800)
+    p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(800)
     p.get_by_role('button', name='My card').click(); p.wait_for_timeout(1500)
     dlg = p.get_by_role('dialog')
     check('Put your card on your phone' in dlg.inner_text(), 'My card offers the phone card')

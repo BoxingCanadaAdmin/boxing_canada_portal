@@ -15,7 +15,7 @@ def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
     if not ok: fails.append(msg)
 import urllib.request
-urllib.request.urlopen(BASE + '/portal/').read()  # runs the one-time renumbering
+urllib.request.urlopen(BASE + '/portal/?subtabs=off').read()  # runs the one-time renumbering
 users = {u['id']: u for u in json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_users")));').strip())}
 check(users['u-b1']['membershipId'] == '7499' and 'BC-2025-8821' in users['u-b1'].get('legacyIds', []), 'member keeps Trackie person number, old ID kept')
 check(users['u-dup1']['membershipId'] not in ('7499', '') and users['u-dup1']['membershipId'].isdigit(), f"duplicate gets its own number ({users['u-dup1']['membershipId']})")
@@ -30,7 +30,7 @@ with sync_playwright() as pw:
     ctx.clear_cookies()
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
-    p.goto(BASE + '/portal/')
+    p.goto(BASE + '/portal/?subtabs=off')
     try: p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     except Exception: p.screenshot(path='/tmp/mn.png'); print(errors, p.inner_text('body')[:500]); raise
     p.wait_for_timeout(1000)
