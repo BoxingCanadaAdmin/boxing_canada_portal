@@ -1157,7 +1157,22 @@ class BCP_Coach_Eval {
 							: "THIS IS A TEST EVALUATION REQUEST, to try the evaluation process. Nothing was paid. " . ( ! empty( $new['coachInvolved'] ) ? "$who knows about it." : "$who hasn’t been told about it: emails you send them from the portal come back to you instead." ) ) . "\n\n" . $tpl['body'],
 					);
 				}
-				BCP_REST::queue_mail( array( 'kind' => 'eval_assigned', 'to' => $ev['email'], 'userId' => $ev['id'], 'requestId' => $new['id'], 'subject' => self::fill( $tpl['subject'], $vars ), 'body' => self::fill( $tpl['body'], $vars ) ) );
+				$body = self::fill( $tpl['body'], $vars );
+				// An evaluator who hasn't activated their account yet: tell them how, with a valid code.
+				if ( isset( $ev['status'] ) && in_array( $ev['status'], array( 'invited', 'lapsed' ), true ) ) {
+					$act = isset( $ev['activation'] ) && is_array( $ev['activation'] ) ? $ev['activation'] : array();
+					if ( empty( $act['code'] ) || ! empty( $act['usedAt'] ) || empty( $act['expiresAt'] ) || strtotime( $act['expiresAt'] ) < time() + 3 * DAY_IN_SECONDS ) {
+						$act = array( 'code' => BCP_Accounts::new_code(), 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
+					}
+					$ev['status']     = 'invited';
+					$ev['activation'] = $act;
+					BCP_Store::put( 's_users', BCP_Store::safe_id( $ev['id'] ), $ev );
+					$link  = BCP_REST::portal_url() . '#activate-' . $act['code'];
+					$body .= 'fr' === $lang
+						? "\n\nVotre compte au portail n’est pas encore activé. Activez-le pour ouvrir cette évaluation :\n{$link}\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : {$act['code']}"
+						: "\n\nYour portal account isn’t activated yet. Activate it to open this evaluation:\n{$link}\nOr go to the portal, choose “Activate My Account” and enter this code: {$act['code']}";
+				}
+				BCP_REST::queue_mail( array( 'kind' => 'eval_assigned', 'to' => $ev['email'], 'userId' => $ev['id'], 'requestId' => $new['id'], 'subject' => self::fill( $tpl['subject'], $vars ), 'body' => $body ) );
 			}
 		}
 

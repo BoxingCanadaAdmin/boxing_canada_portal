@@ -8002,7 +8002,8 @@ function rankEvaluators(data, req) {
     const coach = getUser(data, req.requesterId) || {};
     const rank = id => prog ? prog.levels.findIndex(l => l.id === id) : 0;
     const load = u => (data.evalRequests || []).filter(x => x.assignedEvaluatorId === u.id && ['assigned', 'not_ready', 'in_progress'].includes(x.status)).length;
-    return data.users.filter(u => (u.status === 'approved' || (u.role === 'evaluator' && u.status === 'invited')) && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId)
+    // Evaluators who haven't activated their account yet are offered too (marked), so an assignment doesn't wait on them.
+    return data.users.filter(u => ['approved', 'invited'].includes(u.status) && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId)
         .map(u => { const lv = (u.certs || {})[req.programId]; return { u, lv, load: load(u), under: !!(lv && rank(lv) < rank(req.levelId)), local: !!coach.province && u.province === coach.province }; })
         .sort((a, b) => (a.under - b.under) || (b.local - a.local) || (a.load - b.load) || fullName(a.u).localeCompare(fullName(b.u)));
 }
@@ -8085,7 +8086,8 @@ function AssignModal({ req, onClose }) {
                             " open"),
                         under && React.createElement(Badge, { tone: "bad" }, "Below requested level"),
                         local && React.createElement(Badge, { tone: "ok" }, "Same province"),
-                        u.role === 'evaluator' && React.createElement(Badge, { tone: "info" }, u.status === 'invited' ? 'Guest, not activated yet' : 'Guest'),
+                        u.role === 'evaluator' && React.createElement(Badge, { tone: "info" }, "Guest"),
+                        u.status === 'invited' && React.createElement(Badge, { tone: "warn" }, "Not activated yet"),
                         langOf(u) === langOf(coach) && langOf(u) === 'fr' && React.createElement(Badge, { tone: "info" }, "Same language"))); })) : React.createElement("p", { className: "text-sm text-muted" }, "No evaluators are set up for this program. Add some under Evaluators below."))
                 : React.createElement(Field, { label: "Reason shared with the coach", required: true, hint: "Refund the order in Square: the portal doesn\u2019t process refunds." },
                     React.createElement("textarea", { rows: 3, className: "field", value: reason, onChange: e => setReason(e.target.value) }))));
@@ -9692,10 +9694,10 @@ function EvalAdminView({ kind = 'coach' }) {
                                     u.role === 'nsoadmin' ? 'Boxing Canada · ' : '',
                                     u.province,
                                     p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''),
-                                u.role === 'evaluator' && React.createElement("div", { className: "mt-0.5 flex flex-wrap gap-1" },
-                                    React.createElement(Badge, { tone: "info" }, "Guest, not a member"),
-                                    u.status === 'invited' && React.createElement(Badge, { tone: "warn" }, "Activation email sent"),
-                                    u.club && React.createElement("span", { className: "text-xs font-normal text-muted" }, u.club))),
+                                (u.role === 'evaluator' || u.status === 'invited') && React.createElement("div", { className: "mt-0.5 flex flex-wrap gap-1" },
+                                    u.role === 'evaluator' && React.createElement(Badge, { tone: "info" }, "Guest, not a member"),
+                                    u.status === 'invited' && React.createElement(Badge, { tone: "warn" }, "Not activated yet"),
+                                    u.role === 'evaluator' && u.club && React.createElement("span", { className: "text-xs font-normal text-muted" }, u.club))),
                             React.createElement(Td, null, lv ? levelName(data, p.id, lv) : React.createElement("span", { className: "text-muted" }, "Not recorded")),
                             React.createElement(Td, { className: "tabular-nums" }, open),
                             React.createElement(Td, { className: "tabular-nums" }, mineR.filter(r => r.status === 'completed').length),

@@ -278,5 +278,15 @@ check(code == 403, 'no membership card without a membership: %s' % code)
 me = n2.docs('s_users')[res['userId']]; me['nonMember'] = None; n2.write('s_users', me)
 check(admin.docs('s_users')[res['userId']].get('nonMember'), 'the coach cannot remove the no-membership flag')
 
+# An evaluator who hasn't activated their account can be assigned; the email tells them how to activate.
+wp('$u = BCP_Store::get("s_users","u-c3"); $u["status"]="invited"; unset($u["activation"]); BCP_Store::put("s_users","u-c3",$u);')
+r = admin.docs('s_evalRequests')[rid]
+r3 = {**r, 'id': 'er-inv', 'status': 'assigned', 'assignedEvaluatorId': 'u-c3'}
+r3.pop('cardMail', None)
+check(admin.write('s_evalRequests', r3)['status'] == 'ok', 'admin assigns an evaluator who has not activated')
+out = wp('foreach (BCP_Store::all("s_outbox") as $m) if (($m["kind"]??"")==="eval_assigned" && ($m["requestId"]??"")==="er-inv") echo $m["body"];')
+kc = wp('echo BCP_Store::get("s_users","u-c3")["activation"]["code"] ?? "";').strip()
+check(bool(kc) and kc in out and 'activated yet' in out, 'assignment email includes an activation code: %s' % kc)
+
 print('\n%d failure(s)' % fails)
 sys.exit(1 if fails else 0)
