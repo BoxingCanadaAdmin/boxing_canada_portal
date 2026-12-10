@@ -43,6 +43,7 @@ class BCP_REST {
 	 * WordPress still makes the key and sends its usual reset email; the link in it opens the portal.
 	 * ------------------------------------------------------------------ */
 	private static $portal_reset = false;
+	private static $reset_return = '';
 
 	public static function password_forgot( WP_REST_Request $req ) {
 		$login = trim( (string) $req->get_param( 'login' ) );
@@ -61,6 +62,7 @@ class BCP_REST {
 		}
 		if ( $wp ) {
 			self::$portal_reset = true;
+			self::$reset_return = self::return_url( (string) $req->get_param( 'return' ) );
 			add_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99, 4 );
 			retrieve_password( $wp->user_login );
 			remove_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99 );
@@ -76,7 +78,11 @@ class BCP_REST {
 		$doc  = BCP_Accounts::portal_user_for_wp( $user->ID );
 		$fr   = $doc && isset( $doc['lang'] ) && 'fr' === $doc['lang'];
 		$name = $doc ? $doc['firstName'] : $user->display_name;
-		$link = add_query_arg( array( 'pwkey' => rawurlencode( $key ), 'pwlogin' => rawurlencode( $user_login ) ), self::portal_url() );
+		$args = array( 'pwkey' => rawurlencode( $key ), 'pwlogin' => rawurlencode( $user_login ) );
+		if ( self::$reset_return ) {
+			$args['return'] = rawurlencode( self::$reset_return );
+		}
+		$link = add_query_arg( $args, self::portal_url() );
 		return $fr
 			? "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada"
 			: "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada";
@@ -98,7 +104,8 @@ class BCP_REST {
 		wp_set_current_user( $user->ID );
 		wp_set_auth_cookie( $user->ID, true, is_ssl() );
 		do_action( 'wp_login', $user->user_login, $user );
-		return array( 'ok' => true );
+		// website accounts without a portal membership go back to the website rather than the portal
+		return array( 'ok' => true, 'return' => BCP_Accounts::portal_user_for_wp( $user->ID ) ? '' : home_url( '/' ) );
 	}
 
 	private static function guardian_header( $req ) {
@@ -422,6 +429,16 @@ class BCP_REST {
 			// A WordPress account (for example a site administrator) linked to a member.
 			$wp  = get_user_by( is_email( $login ) ? 'email' : 'login', $login );
 			$doc = $wp ? BCP_Accounts::portal_user_for_wp( $wp->ID ) : null;
+			$return = self::return_url( (string) $req->get_param( 'return' ) );
+			if ( $wp && ! $doc && $return && wp_check_password( $pass, $wp->user_pass, $wp->ID ) ) {
+				// Someone with a website account but no portal membership (for example a committee member),
+				// signing in here on the way to another page of the website: sign them in and send them on.
+				wp_clear_auth_cookie();
+				wp_set_current_user( $wp->ID );
+				wp_set_auth_cookie( $wp->ID, true, is_ssl() );
+				do_action( 'wp_login', $wp->user_login, $wp );
+				return array( 'ok' => true, 'return' => $return );
+			}
 			if ( $wp && ! $doc && wp_check_password( $pass, $wp->user_pass, $wp->ID ) ) {
 				return self::err( 'bcp_not_linked', 'This WordPress account isn’t linked to a portal member. An administrator can link it under Boxing Canada › Settings.', 403 );
 			}
@@ -441,6 +458,19 @@ class BCP_REST {
 		wp_set_auth_cookie( $wp->ID, true, is_ssl() );
 		do_action( 'wp_login', $wp->user_login, $wp );
 		return array( 'ok' => true, 'userId' => $doc['id'] );
+	}
+
+	/** A page of this website to go back to after signing in (never another website). */
+	public static function return_url( $url ) {
+		$url = trim( (string) $url );
+		if ( '' === $url ) {
+			return '';
+		}
+		$ok = wp_validate_redirect( $url, '' );
+		if ( ! $ok || false !== strpos( $ok, 'wp-login.php' ) ) {
+			return '';
+		}
+		return wp_parse_url( $ok, PHP_URL_HOST ) === wp_parse_url( home_url(), PHP_URL_HOST ) ? $ok : '';
 	}
 
 	public static function logout() {

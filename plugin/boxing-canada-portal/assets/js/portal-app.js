@@ -3815,10 +3815,7 @@ function CardSignIn({ initialCode, onCancel }) {
         lookup(initialCode); }, []); // eslint-disable-line
     const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
     const email = () => { setBusy(true); setErr(''); call('email').then(r => { setSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
-    const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => { try {
-        history.replaceState(null, '', window.location.pathname);
-    }
-    catch (e) { } window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
+    const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => afterSignIn()).catch(e => { setErr(e.message); setBusy(false); }); };
     return React.createElement("div", { className: "space-y-3", "aria-live": "polite" },
         err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
         inactive ? React.createElement("div", { className: "space-y-3 rounded-md border border-warn bg-warnsoft p-3 text-sm", role: "status" },
@@ -3879,14 +3876,17 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
     const ask = () => { if (!login.trim()) {
         setErr('Enter your email or membership ID.');
         return;
-    } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
+    } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim(), return: signInReturn() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
     const save = () => { if (p1.length < 8) {
         setErr('Use at least 8 characters.');
         return;
     } if (p1 !== p2) {
         setErr('The two passwords don’t match.');
         return;
-    } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(() => { try {
+    } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(res => { const r = signInReturn() || (res && res.return); if (r) {
+        window.location.href = r;
+        return;
+    } try {
         history.replaceState(null, '', window.location.pathname + '?pwreset=1');
     }
     catch (e) { } window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); }); };
@@ -3923,11 +3923,18 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     catch (e) {
         return null;
     } })();
-    const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : ''); // '' | 'forgot' | 'reset'
+    const qp = (() => { try {
+        return new URLSearchParams(window.location.search);
+    }
+    catch (e) {
+        return new URLSearchParams('');
+    } })();
+    const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : WP && qp.get('forgot') === '1' ? 'forgot' : ''); // '' | 'forgot' | 'reset'
+    const returnTo = WP ? signInReturn() : '';
     const [canResend, setCanResend] = useState(false);
-    const [ident, setIdent] = useState('');
+    const [ident, setIdent] = useState(() => (WP && qp.get('login')) || '');
     const [pw, setPw] = useState('');
-    const [err, setErr] = useState('');
+    const [err, setErr] = useState(() => WP && qp.get('signin') === 'failed' ? 'That email, username or password isn’t right. Try again, or use “Forgot your password?”.' : '');
     const [info, setInfo] = useState('');
     const [r, setR] = useState({ firstName: '', lastName: '', role: 'boxer', province: 'ON', dob: '', gender: 'M', email: '', password: '', coachId: '' });
     const coaches = (WP ? (WP.coaches || []) : users).filter(u => hasRole(u, 'coach') && u.status === 'approved');
@@ -3941,10 +3948,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
             setBusy(true);
             setErr('');
             setInfo('');
-            wpLogin(identifier.trim(), password).then(() => { try {
-                history.replaceState(null, '', window.location.pathname + window.location.search);
-            }
-            catch (e) { } window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
+            wpLogin(identifier.trim(), password, signInReturn()).then(res => afterSignIn(res && res.return)).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
             return;
         }
         const id = identifier.trim().toLowerCase();
@@ -4012,6 +4016,15 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                 React.createElement("div", { className: "space-y-3 p-4" },
                     err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
                     info && !err && React.createElement(Banner, { tone: "info", onClose: () => setInfo('') }, info),
+                    returnTo && tab === 'signin' && React.createElement("p", { className: "mb-3 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm" },
+                        "Sign in to continue to ",
+                        React.createElement("b", null, (() => { try {
+                            return decodeURIComponent(new URL(returnTo).pathname.replace(/^\/|\/$/g, '').replace(/-/g, ' ')) || 'the website';
+                        }
+                        catch (e) {
+                            return 'the page you were on';
+                        } })()),
+                        ". Members and website accounts both sign in here."),
                     tab === 'signin' && pwMode ? React.createElement(PasswordHelp, { mode: pwMode, params: resetParams, initialLogin: ident, onDone: () => { setPwMode(''); try {
                             history.replaceState(null, '', window.location.pathname);
                         }
@@ -16629,7 +16642,25 @@ function wpApi(path, body, method, retried) {
         return j;
     });
 }
-const wpLogin = (login, password) => wpApi('login', { login, password });
+const wpLogin = (login, password, ret) => wpApi('login', { login, password, return: ret || '' });
+// After signing in: back to the page of the website that sent the person here (?return=…), or the portal.
+const signInReturn = () => { try {
+    const r = new URLSearchParams(window.location.search).get('return') || '';
+    if (!r)
+        return '';
+    const u = new URL(r, window.location.href);
+    return u.origin === window.location.origin && !/wp-login\.php/.test(u.pathname) ? u.toString() : '';
+}
+catch (e) {
+    return '';
+} };
+const afterSignIn = (serverReturn) => { const r = serverReturn || signInReturn(); if (r) {
+    window.location.href = r;
+    return;
+} try {
+    history.replaceState(null, '', window.location.pathname);
+}
+catch (e) { } window.location.reload(); };
 const wpLogout = () => wpApi('logout', {}).catch(() => { }).then(() => { try {
     window.location.hash = '';
 }

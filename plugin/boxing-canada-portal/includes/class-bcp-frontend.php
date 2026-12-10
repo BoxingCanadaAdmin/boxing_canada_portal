@@ -21,6 +21,10 @@ class BCP_Frontend {
 		add_action( 'after_password_reset', array( __CLASS__, 'back_to_portal_after_reset' ), 99, 1 );
 		// members who sign in on a WordPress page with nowhere particular to go end up in the portal
 		add_filter( 'login_redirect', array( __CLASS__, 'members_to_portal' ), 99, 3 );
+		// Sign-in on this website goes through the portal, not WordPress's login page:
+		add_filter( 'lostpassword_url', array( __CLASS__, 'lost_password_in_portal' ), 99, 2 );   // every "Forgot your password?" link
+		add_action( 'wp_login_failed', array( __CLASS__, 'failed_login_to_portal' ), 99, 1 );    // a wrong password in another plugin's sign-in box
+		add_action( 'login_init', array( __CLASS__, 'login_page_to_portal' ), 1 );               // links to the login page on the way to a page of the site
 	}
 
 	public static function members_to_portal( $to, $requested, $user ) {
@@ -32,6 +36,61 @@ class BCP_Frontend {
 			return BCP_REST::portal_url();
 		}
 		return $to; // they were heading somewhere specific (for example a committee meeting): let them go there
+	}
+
+	/** The portal's sign-in, coming back to $return afterwards. */
+	public static function portal_signin_url( $return = '', $extra = array() ) {
+		$args = $extra;
+		$ret  = BCP_REST::return_url( $return );
+		if ( $ret && untrailingslashit( strtok( $ret, '?#' ) ) !== untrailingslashit( strtok( BCP_REST::portal_url(), '?#' ) ) ) {
+			$args['return'] = rawurlencode( $ret );
+		}
+		return add_query_arg( $args, BCP_REST::portal_url() );
+	}
+
+	/** Is this redirect meant for WordPress's own administration screens (where WordPress's login stays)? */
+	private static function for_admin( $to ) {
+		$to = (string) $to;
+		return false !== strpos( $to, '/wp-admin' ) || false !== strpos( $to, 'interim-login' );
+	}
+
+	public static function lost_password_in_portal( $url, $redirect = '' ) {
+		if ( self::for_admin( $redirect ) ) {
+			return $url;
+		}
+		return self::portal_signin_url( $redirect, array( 'forgot' => '1' ) );
+	}
+
+	public static function failed_login_to_portal( $username ) {
+		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] || 'wp-login.php' !== basename( (string) ( isset( $_SERVER['SCRIPT_NAME'] ) ? $_SERVER['SCRIPT_NAME'] : '' ) ) ) {
+			return; // only the classic login form posting to wp-login.php
+		}
+		$to = isset( $_REQUEST['redirect_to'] ) ? wp_unslash( (string) $_REQUEST['redirect_to'] ) : ''; // phpcs:ignore WordPress.Security
+		if ( '' === $to || self::for_admin( $to ) ) {
+			return; // signing in to the WordPress dashboard: WordPress shows its own error
+		}
+		wp_safe_redirect( self::portal_signin_url( $to, array( 'signin' => 'failed', 'login' => rawurlencode( (string) $username ) ) ) );
+		exit;
+	}
+
+	public static function login_page_to_portal() {
+		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : 'login'; // phpcs:ignore WordPress.Security
+		if ( 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) || ! in_array( $action, array( 'login', 'lostpassword', 'retrievepassword' ), true ) || isset( $_GET['interim-login'] ) ) {
+			return;
+		}
+		$to = isset( $_GET['redirect_to'] ) ? wp_unslash( (string) $_GET['redirect_to'] ) : ''; // phpcs:ignore WordPress.Security
+		if ( 'login' === $action && ( '' === $to || self::for_admin( $to ) ) ) {
+			return; // the plain login page and the dashboard keep WordPress's login (site administrators)
+		}
+		if ( 'login' !== $action && self::for_admin( $to ) ) {
+			return;
+		}
+		if ( is_user_logged_in() && 'login' === $action && empty( $_GET['reauth'] ) && BCP_REST::return_url( $to ) ) {
+			wp_safe_redirect( BCP_REST::return_url( $to ) );
+			exit;
+		}
+		wp_safe_redirect( self::portal_signin_url( $to, 'login' === $action ? array() : array( 'forgot' => '1' ) ) );
+		exit;
 	}
 
 	private static function from_portal( $url ) {

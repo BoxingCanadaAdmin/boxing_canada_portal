@@ -2549,7 +2549,7 @@ function CardSignIn({ initialCode, onCancel }) {
   useEffect(() => { if (initialCode) lookup(initialCode); }, []); // eslint-disable-line
   const scan = () => { setErr(''); loadScanner().then(() => window.BCPCardScanner.open({ onCode: c => lookup(c) })).catch(e => setErr(e.message)); };
   const email = () => { setBusy(true); setErr(''); call('email').then(r => { setSent(r.email || 'your email'); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
-  const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => { try { history.replaceState(null, '', window.location.pathname); } catch (e) {} window.location.reload(); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  const finish = extra => { setBusy(true); setErr(''); call('finish', extra).then(() => afterSignIn()).catch(e => { setErr(e.message); setBusy(false); }); };
   return <div className="space-y-3" aria-live="polite">
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
     {inactive ? <div className="space-y-3 rounded-md border border-warn bg-warnsoft p-3 text-sm" role="status">
@@ -2585,8 +2585,8 @@ function CardSignIn({ initialCode, onCancel }) {
 function PasswordHelp({ mode, params, initialLogin, onDone }) {
   const [login, setLogin] = useState(initialLogin || ''); const [p1, setP1] = useState(''); const [p2, setP2] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState('');
-  const ask = () => { if (!login.trim()) { setErr('Enter your email or membership ID.'); return; } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
-  const save = () => { if (p1.length < 8) { setErr('Use at least 8 characters.'); return; } if (p1 !== p2) { setErr('The two passwords don’t match.'); return; } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(() => { try { history.replaceState(null, '', window.location.pathname + '?pwreset=1'); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); }); };
+  const ask = () => { if (!login.trim()) { setErr('Enter your email or membership ID.'); return; } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim(), return: signInReturn() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
+  const save = () => { if (p1.length < 8) { setErr('Use at least 8 characters.'); return; } if (p1 !== p2) { setErr('The two passwords don’t match.'); return; } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(res => { const r = signInReturn() || (res && res.return); if (r) { window.location.href = r; return; } try { history.replaceState(null, '', window.location.pathname + '?pwreset=1'); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); }); };
   return <div className="space-y-3" aria-live="polite">
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
     {mode === 'reset' ? <>
@@ -2609,10 +2609,12 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const cardParam = (() => { try { return new URLSearchParams(window.location.search).get('cardsignin') || ''; } catch (e) { return ''; } })();
   const [byCard, setByCard] = useState(!!(WP && cardParam));
   const resetParams = (() => { try { const q = new URLSearchParams(window.location.search); return q.get('pwkey') && q.get('pwlogin') ? { key: q.get('pwkey'), login: q.get('pwlogin') } : null; } catch (e) { return null; } })();
-  const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : ''); // '' | 'forgot' | 'reset'
+  const qp = (() => { try { return new URLSearchParams(window.location.search); } catch (e) { return new URLSearchParams(''); } })();
+  const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : WP && qp.get('forgot') === '1' ? 'forgot' : ''); // '' | 'forgot' | 'reset'
+  const returnTo = WP ? signInReturn() : '';
   const [canResend, setCanResend] = useState(false);
-  const [ident, setIdent] = useState(''); const [pw, setPw] = useState('');
-  const [err, setErr] = useState(''); const [info, setInfo] = useState('');
+  const [ident, setIdent] = useState(() => (WP && qp.get('login')) || ''); const [pw, setPw] = useState('');
+  const [err, setErr] = useState(() => WP && qp.get('signin') === 'failed' ? 'That email, username or password isn’t right. Try again, or use “Forgot your password?”.' : ''); const [info, setInfo] = useState('');
   const [r, setR] = useState({ firstName: '', lastName: '', role: 'boxer', province: 'ON', dob: '', gender: 'M', email: '', password: '', coachId: '' });
   const coaches = (WP ? (WP.coaches || []) : users).filter(u => hasRole(u, 'coach') && u.status === 'approved');
   const [busy, setBusy] = useState(false);
@@ -2620,7 +2622,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     if (WP) {
       if (!identifier.trim() || !password) { setErr('Enter your email or membership ID and your password.'); return; }
       setBusy(true); setErr(''); setInfo('');
-      wpLogin(identifier.trim(), password).then(() => { try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
+      wpLogin(identifier.trim(), password, signInReturn()).then(res => afterSignIn(res && res.return)).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
       return;
     }
     const id = identifier.trim().toLowerCase();
@@ -2662,6 +2664,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
         <div className="space-y-3 p-4">
           {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
+          {returnTo && tab === 'signin' && <p className="mb-3 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">Sign in to continue to <b>{(() => { try { return decodeURIComponent(new URL(returnTo).pathname.replace(/^\/|\/$/g, '').replace(/-/g, ' ')) || 'the website'; } catch (e) { return 'the page you were on'; } })()}</b>. Members and website accounts both sign in here.</p>}
           {tab === 'signin' && pwMode ? <PasswordHelp mode={pwMode} params={resetParams} initialLogin={ident} onDone={() => { setPwMode(''); try { history.replaceState(null, '', window.location.pathname); } catch (e) {} }} /> : tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
             <Field label="Email address or Boxing Canada Membership ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Field label="Password"><input type="password" className="field" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
@@ -10154,7 +10157,10 @@ function wpApi(path, body, method, retried) {
       if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce()) return wpApi(path, body, method, true);
       if (!r.ok) { const err = new Error(j && j.code === 'rest_cookie_invalid_nonce' ? 'Your sign-in has expired. Reload the page (your last change wasn’t saved).' : (j && j.message) || ('The portal server returned an error (' + r.status + ').')); err.code = (j && j.code) || r.status; err.status = r.status; err.data = (j && j.data) || null; throw err; } return j; });
 }
-const wpLogin = (login, password) => wpApi('login', { login, password });
+const wpLogin = (login, password, ret) => wpApi('login', { login, password, return: ret || '' });
+// After signing in: back to the page of the website that sent the person here (?return=…), or the portal.
+const signInReturn = () => { try { const r = new URLSearchParams(window.location.search).get('return') || ''; if (!r) return ''; const u = new URL(r, window.location.href); return u.origin === window.location.origin && !/wp-login\.php/.test(u.pathname) ? u.toString() : ''; } catch (e) { return ''; } };
+const afterSignIn = (serverReturn) => { const r = serverReturn || signInReturn(); if (r) { window.location.href = r; return; } try { history.replaceState(null, '', window.location.pathname); } catch (e) {} window.location.reload(); };
 const wpLogout = () => wpApi('logout', {}).catch(() => {}).then(() => { try { window.location.hash = ''; } catch (e) {} window.location.reload(); });
 const WP_LISTENERS = { resync: null };
 function wpSetGuardian(code) { if (WP_GUARDIAN.code === code) return; WP_GUARDIAN.code = code || ''; if (WP_LISTENERS.resync) WP_LISTENERS.resync(); }
