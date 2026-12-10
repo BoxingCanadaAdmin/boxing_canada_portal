@@ -25,6 +25,7 @@ class BCP_Frontend {
 		add_filter( 'lostpassword_url', array( __CLASS__, 'lost_password_in_portal' ), 99, 2 );   // every "Forgot your password?" link
 		add_action( 'wp_login_failed', array( __CLASS__, 'failed_login_to_portal' ), 99, 1 );    // a wrong password in another plugin's sign-in box
 		add_action( 'login_init', array( __CLASS__, 'login_page_to_portal' ), 1 );               // links to the login page on the way to a page of the site
+		add_filter( 'login_form_top', array( __CLASS__, 'login_form_to_portal_button' ), 99, 2 ); // other plugins' sign-in boxes become one portal button
 	}
 
 	public static function members_to_portal( $to, $requested, $user ) {
@@ -46,6 +47,33 @@ class BCP_Frontend {
 			$args['return'] = rawurlencode( $ret );
 		}
 		return add_query_arg( $args, BCP_REST::portal_url() );
+	}
+
+	/**
+	 * Sign-in boxes made with wp_login_form() (the Ring's pages, the Committees site) become one
+	 * "Sign in with Boxing Canada" button that opens the portal sign-in and comes back afterwards.
+	 * The form's own fields are hidden, not removed, so nothing else on the page breaks.
+	 */
+	public static function login_form_to_portal_button( $content, $args ) {
+		if ( is_admin() || ! apply_filters( 'bcp_replace_login_forms', true, $args ) ) {
+			return $content;
+		}
+		$redirect = isset( $args['redirect'] ) ? (string) $args['redirect'] : '';
+		if ( self::for_admin( $redirect ) ) {
+			return $content;
+		}
+		$form_id = isset( $args['form_id'] ) && $args['form_id'] ? (string) $args['form_id'] : 'loginform';
+		$fr      = function_exists( 'btm_request_lang' ) ? 'fr' === btm_request_lang() : 0 === strpos( (string) determine_locale(), 'fr' ); // the Ring's EN/FR switch
+		$url     = self::portal_signin_url( $redirect ? $redirect : home_url( add_query_arg( array() ) ) );
+		$css     = '#' . $form_id . '>*:not(.bcp-sso){display:none!important}'
+			. '#' . $form_id . ' .bcp-sso{margin:8px 0 4px}'
+			. '#' . $form_id . ' .bcp-sso a{display:block;box-sizing:border-box;width:100%;padding:13px 18px;border-radius:10px;background:#d6001c;color:#fff!important;text-align:center;text-decoration:none!important;font-weight:700;font-size:16px;line-height:1.3}'
+			. '#' . $form_id . ' .bcp-sso a:hover,#' . $form_id . ' .bcp-sso a:focus{background:#a80016}'
+			. '#' . $form_id . ' .bcp-sso small{display:block;margin-top:8px;opacity:.75;font-size:13px;text-align:center}';
+		return $content . '<style>' . $css . '</style><div class="bcp-sso"><a href="' . esc_url( $url ) . '">'
+			. esc_html( $fr ? 'Se connecter avec Boxe Canada' : 'Sign in with Boxing Canada' ) . '</a><small>'
+			. esc_html( $fr ? 'Avec votre courriel, votre numéro de membre ou votre carte de membre.' : 'With your email, membership ID or membership card.' )
+			. '</small></div>';
 	}
 
 	/** Is this redirect meant for WordPress's own administration screens (where WordPress's login stays)? */
