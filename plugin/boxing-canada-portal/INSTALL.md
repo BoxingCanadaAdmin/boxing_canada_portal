@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.62
+Version 0.5.63
 
 ## What this plugin does
 
@@ -169,6 +169,10 @@ When a Square order can't be matched to anyone in the portal, open it in **Coach
 The portal gives the coach a Boxing Canada number straight away, creates their evaluation request and emails them (in English or French) their number and an activation link valid for 14 days. Once activated, they sign in with that number or their email and follow the evaluation like any coach.
 
 This isn't a membership: they get no membership card, aren't counted as members and are marked "No membership" in Members. If they buy a membership later with the same email, Trackie's record joins this account and they become a regular member.
+
+### Evaluators who haven't activated their account
+
+Evaluators whose portal account isn't activated yet are still offered when you assign an evaluation, marked **Not activated yet**. The assignment email then includes an activation link and code (a new 14-day code if theirs has expired); they activate, set a password and open the evaluation.
 
 ### Evaluators who aren't members
 
