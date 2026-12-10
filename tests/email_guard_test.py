@@ -77,6 +77,11 @@ check(len(res['sent']) == 1 and res['sent'][0]['to'] == ['tester@boxingcanada.or
 res = run(settings(email_mode='hold') + member + 'wp_mail("stranger@example.com", "x", "y");')
 check(len(res['sent']) == 1 and res['sent'][0]['to'] == 'liam.tremblay@example.ca' and res['log'][0]['result'] == 'held', 'testers: works in hold mode too; others are held')
 
-run(settings(email_mode='hold', email_scope='site', email_test_to='', email_live_to=''))
+res = run(settings(email_mode='hold', email_copy_to='boss@boxingcanada.org') + member + 'wp_mail("stranger@example.com", "x", "y");')
+h = ' '.join(res['sent'][0]['headers']).lower() if res['sent'] else ''
+check(len(res['sent']) == 1 and 'bcc: boss@boxingcanada.org' in h and 'boss@boxingcanada.org' in res['log'][1]['to'], 'testers: every email to a tester also goes to the copy address (hidden copy)')
+check(res['log'][0]['result'] == 'held' and 'boss' not in res['log'][0]['to'], 'the copy address gets nothing for emails that are held')
+
+run(settings(email_mode='hold', email_scope='site', email_test_to='', email_live_to='', email_copy_to=''))
 print('\n%d failure(s)' % fails)
 sys.exit(1 if fails else 0)

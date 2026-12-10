@@ -94,6 +94,7 @@ class BCP_Admin {
 						'email_mode'    => in_array( isset( $_POST['email_mode'] ) ? $_POST['email_mode'] : '', array( 'hold', 'redirect', 'live' ), true ) ? sanitize_key( $_POST['email_mode'] ) : 'hold',
 						'email_test_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_test_to'] ) ? $_POST['email_test_to'] : '' ) ),
 						'email_live_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_live_to'] ) ? $_POST['email_live_to'] : '' ) ),
+						'email_copy_to' => sanitize_text_field( wp_unslash( isset( $_POST['email_copy_to'] ) ? $_POST['email_copy_to'] : '' ) ),
 						'email_scope'   => empty( $_POST['email_scope_site'] ) ? 'portal' : 'site',
 						'from_name'   => sanitize_text_field( wp_unslash( isset( $_POST['from_name'] ) ? $_POST['from_name'] : 'Boxing Canada' ) ),
 						'page_id'     => $page_id,
@@ -323,6 +324,8 @@ class BCP_Admin {
 				. '<p>Test addresses <input type="text" class="regular-text" name="email_test_to" placeholder="you@boxingcanada.org, colleague@boxingcanada.org" value="' . esc_attr( $s['email_test_to'] ) . '"></p>'
 				. '<p>Testers <input type="text" class="large-text" name="email_live_to" placeholder="tester@example.ca, another@example.ca" value="' . esc_attr( $s['email_live_to'] ) . '"></p>'
 				. '<p class="description">Limited testing: emails addressed to these people are sent to them for real, even while emails are held or sent to the test addresses. Everyone else stays held or redirected. Separate addresses with commas.</p>'
+				. '<p>Copy testers’ emails to <input type="text" class="regular-text" name="email_copy_to" placeholder="you@boxingcanada.org" value="' . esc_attr( $s['email_copy_to'] ) . '"></p>'
+				. '<p class="description">Every email sent to a tester is also sent to these addresses as a hidden copy (Bcc), so you can see exactly what testers receive.</p>'
 				. '<p><label><input type="checkbox" name="email_scope_site" value="1"' . checked( $s['email_scope'], 'site', false ) . '> Apply to every email this website sends (WordPress password resets, other plugins), not only the portal’s</label></p>'
 				. '<p class="description">Emails addressed only to this website’s administrators or to the test addresses always go through. Keep “Hold” while real member data is loaded and checked. Use an email-delivery plugin (SMTP) for reliable delivery when you go live.</p>'
 				. '<p>Sender name <input type="text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '"></p></td></tr></table>',

@@ -31,6 +31,7 @@ class BCP_REST {
 		$r( '/activate/check', 'POST', 'activate_check' );
 		$r( '/activate', 'POST', 'activate' );
 		$r( '/activate/resend', 'POST', 'activate_resend' );
+		$r( '/activate/send', 'POST', 'activate_send' );
 		$r( '/password/forgot', 'POST', 'password_forgot' );
 		$r( '/password/reset', 'POST', 'password_reset' );
 		$r( '/guardian/request', 'POST', 'guardian_request' );
@@ -640,6 +641,43 @@ class BCP_REST {
 			self::send_activation( $u );
 		}
 		return array( 'ok' => true, 'message' => $msg );
+	}
+
+	/**
+	 * Send a member a fresh activation email on their behalf: administrators (PTSO in their province),
+	 * and an evaluator for a coach whose evaluation is assigned to them.
+	 */
+	public static function activate_send( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( ! $c || empty( $c['id'] ) ) {
+			return self::err( 'bcp_forbidden', 'Sign in first.', 403 );
+		}
+		$all = BCP_Store::all( 's_users' );
+		$sid = BCP_Store::safe_id( (string) $req->get_param( 'userId' ) );
+		$u   = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
+		if ( ! $u ) {
+			return self::err( 'bcp_missing', 'Member not found.', 404 );
+		}
+		$ok = 'nsoadmin' === $c['role'] || ( 'ptso' === $c['role'] && $u['province'] === $c['province'] );
+		if ( ! $ok ) {
+			$mine = BCP_Store::find( 's_evalRequests', function ( $r ) use ( $c, $u ) { return isset( $r['assignedEvaluatorId'], $r['requesterId'] ) && $r['assignedEvaluatorId'] === $c['id'] && $r['requesterId'] === $u['id']; } );
+			$ok   = (bool) $mine;
+		}
+		if ( ! $ok ) {
+			return self::err( 'bcp_forbidden', 'You can only send activation emails to coaches you are evaluating.', 403 );
+		}
+		if ( ! in_array( isset( $u['status'] ) ? $u['status'] : '', array( 'invited', 'lapsed' ), true ) ) {
+			return self::err( 'bcp_active', $u['firstName'] . ' has already activated their account.' );
+		}
+		if ( empty( $u['email'] ) || ! is_email( $u['email'] ) ) {
+			return self::err( 'bcp_noemail', 'There is no email address on file for ' . $u['firstName'] . '.' );
+		}
+		if ( self::too_many_attempts( 'actsend' . $u['id'] ) ) {
+			return self::err( 'bcp_slow', 'Several activation emails were just sent. Try again in a few minutes.', 429 );
+		}
+		self::send_activation( $u );
+		$after = BCP_Store::get( 's_users', $sid );
+		return array( 'ok' => true, 'email' => $u['email'], 'activation' => is_array( $after ) && isset( $after['activation'] ) ? array( 'createdAt' => $after['activation']['createdAt'], 'expiresAt' => $after['activation']['expiresAt'] ) : null );
 	}
 
 	/** A fresh activation code for a member who hasn't activated yet, emailed to them (the email settings apply). */
