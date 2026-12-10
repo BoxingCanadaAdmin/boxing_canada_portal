@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.58
+Version 0.5.59
 
 ## What this plugin does
 

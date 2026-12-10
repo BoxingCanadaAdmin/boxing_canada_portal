@@ -69,6 +69,10 @@ TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
 TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
+/* Sections Boxing Canada isn't ready to open yet: hidden from everyone except NSO Administrators (set on NSO Uploads › Hidden sections). */
+const HIDEABLE_TABS = [['EVENTS', 'Competition Events', 'Events, entries, bouts and pre-bout checks (My Events for boxers, Assigned Events & Bouts for officials).'], ['SANCTIONS', 'Sanction requests and approvals', 'Event Sanction Requests for coaches and officials, Sanction Approvals for PTSOs.'], ['SAFESPORT', 'Safe Sport', 'The Safe Sport page every member sees.'], ['DOCS', 'Documents and Document Library', 'The document library.'], ['TRAVEL', 'International Travel Passes', ''], ['CALENDAR', 'Calendar', '']];
+const hiddenTabs = () => (WP && Array.isArray(WP.hiddenTabs) ? WP.hiddenTabs : []);
+const tabHidden = (v, t) => !!v && v.role !== 'nsoadmin' && hiddenTabs().includes(t);
 // Medical practitioner examinations: recorded and signed by Medical Officials (and PTSO Administrators). NSO Administrators can view but not change them.
 const canClinical = u => u && (u.role === 'medical' || u.role === 'ptso');
 const ID_PREFIX = { boxer: 'BC-2026-', coach: 'BC-COA-', official: 'BC-OFF-', medical: 'BC-MED-', ptso: 'BC-PTSO-', nsoadmin: 'BC-NSO-' };
@@ -1538,7 +1542,7 @@ function CoachDashboard() {
                     React.createElement(Count, { n: nPre, label: "pre-bout checks due", tone: "warn" }),
                     React.createElement(Count, { n: nAnnual, label: "annual medicals expiring in 90 days", tone: "warn" }),
                     React.createElement(Count, { n: nRest, label: "post-rest medical checks outstanding", tone: "bad" }))),
-            React.createElement(Widget, { id: "SANCTIONS_LIST", title: "Sanctioned Events & Pending Sanctions" },
+            !tabHidden(viewer, 'SANCTIONS') && React.createElement(Widget, { id: "SANCTIONS_LIST", title: "Sanctioned Events & Pending Sanctions" },
                 React.createElement("div", { className: "space-y-1" },
                     React.createElement(Count, { n: sanctionedEvents.length, label: "sanctioned events" }),
                     React.createElement(Count, { n: pending, label: "pending sanctions you submitted", tone: "warn" })))),
@@ -1590,7 +1594,7 @@ function CoachDashboard() {
                 React.createElement(Td, { className: "text-right" }, x.kind === 'pre' ? React.createElement(FormButton, { ev: x.ev, s: qStatus(data, x.ev, x.b), openLabel: "Complete / Co-Sign 24h Form", onOpen: () => setModal({ kind: 'pre', eventId: x.ev.id, boxerId: x.b.id }) })
                     : x.kind === 'rest' ? React.createElement(Btn, { size: "sm", onClick: () => setModal({ kind: 'rest', id: x.r.id }) }, "View Rest Record")
                         : React.createElement(Btn, { size: "sm", onClick: () => setModal({ kind: 'medicals', boxerId: x.b.id, id: x.m.id }) }, "View Annual Medical")))))),
-        drill === 'SANCTIONS_LIST' && React.createElement(Section, { title: "Sanctioned Events & Your Sanction Requests", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS', { newSanction: true }) }, "New Sanction Request") },
+        drill === 'SANCTIONS_LIST' && !tabHidden(viewer, 'SANCTIONS') && React.createElement(Section, { title: "Sanctioned Events & Your Sanction Requests", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS', { newSanction: true }) }, "New Sanction Request") },
             React.createElement(Table, { head: ['Date', 'Type', 'Name', 'Province', 'Status', ''], isEmpty: !combined.length, empty: "No events or sanction requests yet." }, combined.map(x => x.kind === 'event' ? React.createElement("tr", { key: x.key },
                 React.createElement(Td, { className: "whitespace-nowrap" }, fmtDate(x.date)),
                 React.createElement(Td, null,
@@ -5201,7 +5205,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
     const canDelete = !e.derived && (e.createdBy === viewer.id || viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province));
     const canEdit = !e.derived && (e.createdBy === viewer.id || viewer.role === 'nsoadmin');
     const appr = a => a ? `${a.byName || nameOf(data, a.by)}, ${fmtStamp(a.at)}` : null;
-    const roleTabs = ROLES[viewer.role] ? ROLES[viewer.role].tabs : [];
+    const roleTabs = ROLES[viewer.role] ? tabsFor(viewer) : [];
     const canPublic = viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province) || (!e.derived && e.createdBy === viewer.id);
     const setPublic = v => { update(d => { if (e.derived) {
         const x = d.events.find(y => y.id === e.eventId);
@@ -9612,7 +9616,7 @@ function NotificationBell() {
                     React.createElement("span", { className: isNew ? 'font-semibold' : '' }, n.text),
                     React.createElement("span", { className: "block text-xs text-muted" }, fmtStamp(n.at)))); }) : React.createElement("li", { className: "px-3 py-4 text-center text-sm text-muted" }, "No notifications."))));
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.slice(); if (isClubManager(v) && !base.includes('CLUB'))
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB'))
     base.splice(1, 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR')) {
     const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length;
     base.splice(at, 0, 'EVALUATOR');
@@ -10821,6 +10825,20 @@ async function cleanSignatureImage(file) {
     out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
     return out.toDataURL('image/png');
 }
+function HiddenSectionsSection() {
+    const { notify } = useApp();
+    const [sel, setSel] = useState(() => hiddenTabs().slice());
+    const [busy, setBusy] = useState(false);
+    const changed = sel.slice().sort().join() !== hiddenTabs().slice().sort().join();
+    const save = () => { setBusy(true); wpApi('settings/hidden-tabs', { tabs: sel }).then(r => { WP.hiddenTabs = r.tabs; setSel(r.tabs.slice()); notify(r.tabs.length ? `Saved. ${r.tabs.length} section${r.tabs.length === 1 ? ' is' : 's are'} hidden from everyone except NSO Administrators.` : 'Saved. Every section is open to the members it is meant for.'); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
+    return React.createElement(Section, { tab: "Hidden sections", title: "Sections not open yet", sub: "Hide parts of the portal that Boxing Canada isn\u2019t ready to use. A hidden section disappears for members, coaches, officials, medical officials and PTSO Administrators; NSO Administrators still see everything. Members see the change the next time they open the portal.", actions: WP ? React.createElement(Btn, { variant: "primary", disabled: !changed || busy, onClick: save }, busy ? 'Saving…' : 'Save') : null }, !WP ? React.createElement("p", { className: "text-sm text-muted" }, "Available on the website.") : React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, HIDEABLE_TABS.map(([k, label, note]) => { const on = sel.includes(k); return React.createElement("li", { key: k },
+        React.createElement("label", { className: "flex cursor-pointer items-start gap-3 px-3 py-2" },
+            React.createElement("input", { type: "checkbox", className: "mt-1", checked: on, onChange: () => setSel(p => on ? p.filter(x => x !== k) : [...p, k]) }),
+            React.createElement("span", { className: "flex-1" },
+                React.createElement("span", { className: "font-semibold" }, label),
+                note && React.createElement("span", { className: "block text-xs text-muted" }, note)),
+            React.createElement(Badge, { tone: on ? 'warn' : 'ok' }, on ? 'Hidden' : 'Open'))); })));
+}
 function SignatureSection() {
     const { data, update, viewer, notify } = useApp();
     const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
@@ -10926,6 +10944,7 @@ function NsoUploadsView() {
             React.createElement("h4", { className: "mb-1 mt-5 font-display text-base font-bold" }, "Upload history"),
             React.createElement(ImportHistory, null)),
         React.createElement(SignatureSection, null),
+        React.createElement(HiddenSectionsSection, null),
         React.createElement(ImportReviewSection, null),
         modals);
 }
@@ -14866,7 +14885,7 @@ function ClubManagerView() {
     const resting = boxers.filter(b => restOf(data, b.id).filter(restOpen).length).length;
     const flagged = boxers.filter(b => scatOpen(data, b.id)).length;
     const tiles = [['Boxers', boxers.length, 'athletes'], ['Eligible to compete', `${elig} / ${boxers.length}`, 'athletes'], ['Annual Medicals expiring or missing', expiring + noMed, 'athletes'], ['On mandatory rest', resting, 'athletes'], ['Coaches', coaches.length, 'coaches'], ['Open sanction requests', sanctions.filter(s => ['submitted', 'ptso_approved', 'draft', 'returned'].includes(s.status)).length, 'sanctions'], ['Upcoming events', events.filter(isUpcoming).length, 'events'], ['Travel passes', itps.length, 'travel']];
-    const SUBS = [['athletes', 'Athlete readiness'], ['coaches', 'Coach credentials'], ['relationships', 'Coach relationships'], ['sanctions', 'Sanction requests'], ['events', 'Events'], ['travel', 'Travel passes']];
+    const SUBS = [['athletes', 'Athlete readiness'], ['coaches', 'Coach credentials'], ['relationships', 'Coach relationships'], ['sanctions', 'Sanction requests'], ['events', 'Events'], ['travel', 'Travel passes']].filter(([k]) => !tabHidden(viewer, { sanctions: 'SANCTIONS', events: 'EVENTS', travel: 'TRAVEL' }[k]));
     const sendProposal = type => {
         const b = getUser(data, propose.boxerId), c = getUser(data, propose.coachId);
         if (!b || !c) {
@@ -16953,7 +16972,7 @@ function App() {
         setNav({});
     };
     const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
-    const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : role.defaultTab) : null;
+    const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : tabsFor(viewer)[0])) : null;
     const [profileOpen, setProfileOpen] = useState(false);
     const [cardOpen, setCardOpen] = useState(false);
     const switchUser = id => { if (WP) {

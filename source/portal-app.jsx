@@ -64,6 +64,10 @@ TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
 TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
+/* Sections Boxing Canada isn't ready to open yet: hidden from everyone except NSO Administrators (set on NSO Uploads › Hidden sections). */
+const HIDEABLE_TABS = [['EVENTS', 'Competition Events', 'Events, entries, bouts and pre-bout checks (My Events for boxers, Assigned Events & Bouts for officials).'], ['SANCTIONS', 'Sanction requests and approvals', 'Event Sanction Requests for coaches and officials, Sanction Approvals for PTSOs.'], ['SAFESPORT', 'Safe Sport', 'The Safe Sport page every member sees.'], ['DOCS', 'Documents and Document Library', 'The document library.'], ['TRAVEL', 'International Travel Passes', ''], ['CALENDAR', 'Calendar', '']];
+const hiddenTabs = () => (WP && Array.isArray(WP.hiddenTabs) ? WP.hiddenTabs : []);
+const tabHidden = (v, t) => !!v && v.role !== 'nsoadmin' && hiddenTabs().includes(t);
 // Medical practitioner examinations: recorded and signed by Medical Officials (and PTSO Administrators). NSO Administrators can view but not change them.
 const canClinical = u => u && (u.role === 'medical' || u.role === 'ptso');
 const ID_PREFIX = { boxer: 'BC-2026-', coach: 'BC-COA-', official: 'BC-OFF-', medical: 'BC-MED-', ptso: 'BC-PTSO-', nsoadmin: 'BC-NSO-' };
@@ -1177,9 +1181,9 @@ function CoachDashboard() {
       <Widget id="MEDICAL_CHECKS_LIST" title="Due Pre-Bout Checks, Expiring Annual Medicals & Rest Checks">
         <div className="space-y-1"><Count n={nPre} label="pre-bout checks due" tone="warn" /><Count n={nAnnual} label="annual medicals expiring in 90 days" tone="warn" /><Count n={nRest} label="post-rest medical checks outstanding" tone="bad" /></div>
       </Widget>
-      <Widget id="SANCTIONS_LIST" title="Sanctioned Events & Pending Sanctions">
+      {!tabHidden(viewer, 'SANCTIONS') && <Widget id="SANCTIONS_LIST" title="Sanctioned Events & Pending Sanctions">
         <div className="space-y-1"><Count n={sanctionedEvents.length} label="sanctioned events" /><Count n={pending} label="pending sanctions you submitted" tone="warn" /></div>
-      </Widget>
+      </Widget>}
     </div>
 
     {drill === 'BOXERS_LIST' && <Section title="Assigned Boxers" sub="Boxers who list you as their coach.">
@@ -1208,7 +1212,7 @@ function CoachDashboard() {
       </Table>
     </Section>}
 
-    {drill === 'SANCTIONS_LIST' && <Section title="Sanctioned Events & Your Sanction Requests" actions={<Btn size="sm" variant="primary" onClick={() => go('SANCTIONS', { newSanction: true })}>New Sanction Request</Btn>}>
+    {drill === 'SANCTIONS_LIST' && !tabHidden(viewer, 'SANCTIONS') && <Section title="Sanctioned Events & Your Sanction Requests" actions={<Btn size="sm" variant="primary" onClick={() => go('SANCTIONS', { newSanction: true })}>New Sanction Request</Btn>}>
       <Table head={['Date', 'Type', 'Name', 'Province', 'Status', '']} isEmpty={!combined.length} empty="No events or sanction requests yet.">
         {combined.map(x => x.kind === 'event' ? <tr key={x.key}>
           <Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td><Badge tone="ok">Sanctioned event</Badge></Td><Td className="font-semibold">{x.ev.name}</Td><Td>{x.ev.province}</Td>
@@ -3447,7 +3451,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
   const canDelete = !e.derived && (e.createdBy === viewer.id || viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province));
   const canEdit = !e.derived && (e.createdBy === viewer.id || viewer.role === 'nsoadmin');
   const appr = a => a ? `${a.byName || nameOf(data, a.by)}, ${fmtStamp(a.at)}` : null;
-  const roleTabs = ROLES[viewer.role] ? ROLES[viewer.role].tabs : [];
+  const roleTabs = ROLES[viewer.role] ? tabsFor(viewer) : [];
   const canPublic = viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province) || (!e.derived && e.createdBy === viewer.id);
   const setPublic = v => { update(d => { if (e.derived) { const x = d.events.find(y => y.id === e.eventId); if (x) x.isPublic = v; } else { const x = d.calendar.find(y => y.id === e.id); if (x) x.isPublic = v; } }); notify(v ? `“${e.title}” will show on the public calendar once published.` : `“${e.title}” is now members only.`); };
   const downloadIcs = async () => { const r = await saveFile(`${calSlug(e.title)}-${e.startDate}.ics`, toIcs([e])); notify(r.ok ? `${r.msg} Open it to add the event to Outlook, Apple Calendar or Google Calendar.` : r.msg, r.ok ? 'ok' : 'warn'); };
@@ -5850,7 +5854,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.slice(); if (isClubManager(v) && !base.includes('CLUB')) base.splice(1, 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR')) { const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB')) base.splice(1, 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR')) { const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -6562,6 +6566,16 @@ async function cleanSignatureImage(file) {
   out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
   return out.toDataURL('image/png');
 }
+function HiddenSectionsSection() {
+  const { notify } = useApp();
+  const [sel, setSel] = useState(() => hiddenTabs().slice()); const [busy, setBusy] = useState(false);
+  const changed = sel.slice().sort().join() !== hiddenTabs().slice().sort().join();
+  const save = () => { setBusy(true); wpApi('settings/hidden-tabs', { tabs: sel }).then(r => { WP.hiddenTabs = r.tabs; setSel(r.tabs.slice()); notify(r.tabs.length ? `Saved. ${r.tabs.length} section${r.tabs.length === 1 ? ' is' : 's are'} hidden from everyone except NSO Administrators.` : 'Saved. Every section is open to the members it is meant for.'); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
+  return <Section tab="Hidden sections" title="Sections not open yet" sub="Hide parts of the portal that Boxing Canada isn’t ready to use. A hidden section disappears for members, coaches, officials, medical officials and PTSO Administrators; NSO Administrators still see everything. Members see the change the next time they open the portal."
+    actions={WP ? <Btn variant="primary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Btn> : null}>
+    {!WP ? <p className="text-sm text-muted">Available on the website.</p> : <ul className="divide-y divide-line rounded-md border border-line">{HIDEABLE_TABS.map(([k, label, note]) => { const on = sel.includes(k); return <li key={k}><label className="flex cursor-pointer items-start gap-3 px-3 py-2"><input type="checkbox" className="mt-1" checked={on} onChange={() => setSel(p => on ? p.filter(x => x !== k) : [...p, k])} /><span className="flex-1"><span className="font-semibold">{label}</span>{note && <span className="block text-xs text-muted">{note}</span>}</span><Badge tone={on ? 'warn' : 'ok'}>{on ? 'Hidden' : 'Open'}</Badge></label></li>; })}</ul>}
+  </Section>;
+}
 function SignatureSection() {
   const { data, update, viewer, notify } = useApp();
   const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
@@ -6630,6 +6644,7 @@ function NsoUploadsView() {
       <ImportHistory />
     </Section>
     <SignatureSection />
+    <HiddenSectionsSection />
     <ImportReviewSection />
     {modals}
   </div>;
@@ -9095,7 +9110,7 @@ function ClubManagerView() {
   const resting = boxers.filter(b => restOf(data, b.id).filter(restOpen).length).length;
   const flagged = boxers.filter(b => scatOpen(data, b.id)).length;
   const tiles = [['Boxers', boxers.length, 'athletes'], ['Eligible to compete', `${elig} / ${boxers.length}`, 'athletes'], ['Annual Medicals expiring or missing', expiring + noMed, 'athletes'], ['On mandatory rest', resting, 'athletes'], ['Coaches', coaches.length, 'coaches'], ['Open sanction requests', sanctions.filter(s => ['submitted', 'ptso_approved', 'draft', 'returned'].includes(s.status)).length, 'sanctions'], ['Upcoming events', events.filter(isUpcoming).length, 'events'], ['Travel passes', itps.length, 'travel']];
-  const SUBS = [['athletes', 'Athlete readiness'], ['coaches', 'Coach credentials'], ['relationships', 'Coach relationships'], ['sanctions', 'Sanction requests'], ['events', 'Events'], ['travel', 'Travel passes']];
+  const SUBS = [['athletes', 'Athlete readiness'], ['coaches', 'Coach credentials'], ['relationships', 'Coach relationships'], ['sanctions', 'Sanction requests'], ['events', 'Events'], ['travel', 'Travel passes']].filter(([k]) => !tabHidden(viewer, { sanctions: 'SANCTIONS', events: 'EVENTS', travel: 'TRAVEL' }[k]));
   const sendProposal = type => {
     const b = getUser(data, propose.boxerId), c = getUser(data, propose.coachId);
     if (!b || !c) { setErr('Choose a boxer and a coach.'); return; }
@@ -10342,7 +10357,7 @@ function App() {
     setActingAs(r); LS.set('bc-acting-as', r); setActiveTab(ROLES[r].defaultTab); setNav({});
   };
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
-  const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : role.defaultTab) : null;
+  const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : tabsFor(viewer)[0])) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
