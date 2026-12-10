@@ -36,7 +36,6 @@ class BCP_REST {
 		$r( '/guardian/request', 'POST', 'guardian_request' );
 		$r( '/admin/password', 'POST', 'admin_password' );
 		$r( '/committees', 'GET', 'committees' );
-		$r( '/settings/hidden-tabs', 'POST', 'hidden_tabs_save' );
 	}
 
 	/* ------------------------------------------------------------------
@@ -704,23 +703,55 @@ class BCP_REST {
 	}
 
 	/* ------------------------------------------------------------------
-	 * Sections not open yet: hidden from everyone except NSO Administrators.
+	 * Who sees which section of the portal (WordPress > Boxing Canada > Settings > Sections by type of access).
+	 * Stored as the sections hidden for each role; anything not listed is shown.
 	 * ------------------------------------------------------------------ */
-	const HIDEABLE_TABS = array( 'EVENTS', 'SANCTIONS', 'SAFESPORT', 'DOCS', 'TRAVEL', 'CALENDAR' );
+	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator' );
+	const TAB_NAMES   = array(
+		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
+		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'Evaluation Assignments',
+		'USERS' => 'Members', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads',
+		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'ORGS' => 'Boxing Canada & PTSOs',
+	);
+	/** The sections each role can have (the same lists as the portal's own code). */
+	const ROLE_TABS = array(
+		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'medical'  => array( 'EVENTS', 'DASHBOARD', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+	);
 
-	public static function hidden_tabs() {
-		$v = get_option( 'bcp_hidden_tabs', array() );
-		return array_values( array_intersect( self::HIDEABLE_TABS, is_array( $v ) ? $v : array() ) );
+	/** Clean a role => hidden sections list. Every role keeps at least one section. */
+	public static function clean_tab_access( $in ) {
+		$out = array();
+		foreach ( self::ROLE_TABS as $role => $tabs ) {
+			$hide = array_values( array_intersect( $tabs, isset( $in[ $role ] ) && is_array( $in[ $role ] ) ? array_map( 'strval', $in[ $role ] ) : array() ) );
+			if ( count( $hide ) >= count( $tabs ) ) {
+				$hide = array_values( array_diff( $hide, array( 'ORGS' ) ) );
+			}
+			$out[ $role ] = $hide;
+		}
+		return $out;
 	}
 
-	public static function hidden_tabs_save( WP_REST_Request $req ) {
-		$c = BCP_Access::context();
-		if ( ! $c || 'nsoadmin' !== $c['role'] ) {
-			return self::err( 'bcp_forbidden', 'Only NSO Administrators can change which sections are hidden.', 403 );
+	/** role => sections hidden for it. */
+	public static function hidden_tabs() {
+		$v = get_option( 'bcp_tab_access', null );
+		if ( ! is_array( $v ) ) { // before the grid: one list hidden from everyone except NSO Administrators
+			$old = get_option( 'bcp_hidden_tabs', array() );
+			$v   = array();
+			foreach ( array_keys( self::ROLE_TABS ) as $role ) {
+				$v[ $role ] = 'nsoadmin' === $role ? array() : ( is_array( $old ) ? $old : array() );
+			}
 		}
-		$tabs = $req->get_param( 'tabs' );
-		$tabs = array_values( array_intersect( self::HIDEABLE_TABS, is_array( $tabs ) ? array_map( 'strval', $tabs ) : array() ) );
-		update_option( 'bcp_hidden_tabs', $tabs, false );
-		return array( 'ok' => true, 'tabs' => $tabs );
+		return self::clean_tab_access( $v );
+	}
+
+	public static function save_tab_access( $hidden_by_role ) {
+		$v = self::clean_tab_access( $hidden_by_role );
+		update_option( 'bcp_tab_access', $v, false );
+		return $v;
 	}
 }

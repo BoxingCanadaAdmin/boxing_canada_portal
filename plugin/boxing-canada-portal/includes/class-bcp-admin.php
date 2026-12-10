@@ -105,6 +105,21 @@ class BCP_Admin {
 				$msg = 'Settings saved.';
 				break;
 
+			case 'sections':
+				$shown  = isset( $_POST['show'] ) && is_array( $_POST['show'] ) ? wp_unslash( $_POST['show'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- keys checked against the known lists below
+				$hidden = array();
+				foreach ( BCP_REST::ROLE_TABS as $role => $tabs ) {
+					$hidden[ $role ] = array();
+					foreach ( $tabs as $t ) {
+						if ( empty( $shown[ $role ][ $t ] ) ) {
+							$hidden[ $role ][] = $t;
+						}
+					}
+				}
+				BCP_REST::save_tab_access( $hidden );
+				$msg = 'Sections saved. People see the change the next time they open the portal.';
+				break;
+
 			case 'cards':
 				$view = isset( $_POST['card_public_view'] ) ? sanitize_key( $_POST['card_public_view'] ) : 'status_name';
 				BCP_Plugin::update_settings( array( 'card_public_view' => in_array( $view, array( 'status_name', 'status', 'login' ), true ) ? $view : 'status_name' ) );
@@ -276,7 +291,7 @@ class BCP_Admin {
 		<div class="wrap">
 			<h1><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="" style="width:32px;height:32px;vertical-align:middle;margin-right:8px">Boxing Canada Portal</h1>
 			<p style="margin-top:0">
-				<?php foreach ( array( 'settings' => 'Settings', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
+				<?php foreach ( array( 'settings' => 'Settings', 'sections' => 'Sections', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
 					<a href="#bcp-<?php echo esc_attr( $bcp_k ); ?>" class="button button-small"><?php echo esc_html( $bcp_l ); ?></a>
 				<?php endforeach; ?>
 			</p>
@@ -310,6 +325,31 @@ class BCP_Admin {
 				. '<p>Sender name <input type="text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '"></p></td></tr></table>',
 				'Save settings'
 			);
+			?>
+
+			<h2 id="bcp-sections">Sections by type of access</h2>
+			<p>Tick a box to show that section of the portal to that type of member; untick it to hide it. A dash means that type of member never has that section. People see the change the next time they open the portal.</p>
+			<?php
+			$bcp_hidden = BCP_REST::hidden_tabs();
+			$bcp_grid   = '<style>.bcp-grid{border-collapse:collapse;background:#fff}.bcp-grid th,.bcp-grid td{border:1px solid #c3c4c7;padding:6px 8px;text-align:center}.bcp-grid th.bcp-role{text-align:left;white-space:nowrap}.bcp-grid thead th{vertical-align:bottom;height:170px;padding:6px 2px}.bcp-grid thead th span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:600}.bcp-grid td.bcp-na{color:#a7aaad;background:#f6f7f7}.bcp-grid tbody tr:hover td,.bcp-grid tbody tr:hover th{background:#f0f6fc}</style>'
+				. '<div style="overflow-x:auto"><table class="bcp-grid"><thead><tr><th class="bcp-role">Type of access</th>';
+			foreach ( BCP_REST::TAB_NAMES as $bcp_t => $bcp_l ) {
+				$bcp_grid .= '<th><span>' . esc_html( $bcp_l ) . '</span></th>';
+			}
+			$bcp_grid .= '</tr></thead><tbody>';
+			foreach ( BCP_REST::ROLE_LABELS as $bcp_r => $bcp_rl ) {
+				$bcp_grid .= '<tr><th class="bcp-role">' . esc_html( $bcp_rl ) . '</th>';
+				foreach ( BCP_REST::TAB_NAMES as $bcp_t => $bcp_l ) {
+					if ( ! in_array( $bcp_t, BCP_REST::ROLE_TABS[ $bcp_r ], true ) ) {
+						$bcp_grid .= '<td class="bcp-na">–</td>';
+						continue;
+					}
+					$bcp_grid .= '<td><input type="checkbox" name="show[' . esc_attr( $bcp_r ) . '][' . esc_attr( $bcp_t ) . ']" value="1" aria-label="' . esc_attr( $bcp_rl . ': ' . $bcp_l ) . '"' . checked( ! in_array( $bcp_t, $bcp_hidden[ $bcp_r ], true ), true, false ) . '></td>';
+				}
+				$bcp_grid .= '</tr>';
+			}
+			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for members who manage a club, and Evaluation Assignments only for evaluators. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
+			$form( 'sections', $bcp_grid, 'Save sections' );
 			?>
 
 			<h2 id="bcp-evaluations">Coach evaluations</h2>
