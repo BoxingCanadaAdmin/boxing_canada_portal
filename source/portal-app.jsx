@@ -35,6 +35,8 @@ const ROLES = {
   official:   { emoji: '⚖️', label: 'Official', title: 'Official: Technical Official & Supervisor Portal', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'DOCS'], defaultTab: 'EVENTS' },
   medical:    { emoji: '🩺', label: 'Medical Official', title: 'Medical Official: Ringside Physician & Medical Clearance Console', tabs: ['EVENTS', 'DASHBOARD', 'DOCS'], defaultTab: 'EVENTS' },
   ptso:       { emoji: '🏛️', label: 'PTSO Administrator', title: 'PTSO Administrator: Provincial Administration & Sanction Approval Portal', tabs: ['SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'SANCTIONS' },
+  // A coach evaluator who isn't a member of Boxing Canada: evaluation assignments only, no membership card.
+  evaluator: { emoji: '📝', label: 'Guest Evaluator', title: 'Guest Evaluator: Coach Evaluation Assignments', tabs: ['DOCS'], defaultTab: 'EVALUATOR' },
   nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
 };
 const TAB_LABELS = {
@@ -43,6 +45,7 @@ const TAB_LABELS = {
   official:   { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
   medical:    { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
   ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' },
+  evaluator: {},
   nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
@@ -61,7 +64,7 @@ TAB_LABELS.boxer.COACHES = 'My Coaches';
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
 TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
-TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
+TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
 /* Who sees which section is set in WordPress (Boxing Canada > Settings > Sections by type of access): WP.hiddenTabs = { role: [sections hidden for it] }. */
@@ -1368,7 +1371,7 @@ function MembershipBreakdown({ province }) {
   const years = seasonYears(data);
   const seasonCount = y => seasonMembers(data, y).filter(inScope).length;
   const members = (season === 'current'
-    ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
+    ? data.users.filter(u => (u.status === 'approved' || (includeInvited && u.status === 'invited')) && u.role !== 'evaluator' && (staffToo || !['ptso', 'nsoadmin'].includes(u.role)) && isCurrentMember(u))
     : seasonMembers(data, season).filter(u => staffToo || !['ptso', 'nsoadmin'].includes(u.role))).filter(inScope);
   const typeSet = new Set(members.flatMap(membershipTypesOf));
   const types = [...MEMBERSHIP_TYPE_ORDER.filter(t => typeSet.has(t)), ...[...typeSet].filter(t => !MEMBERSHIP_TYPE_ORDER.includes(t)).sort()];
@@ -5021,7 +5024,7 @@ function rankEvaluators(data, req) {
   const coach = getUser(data, req.requesterId) || {};
   const rank = id => prog ? prog.levels.findIndex(l => l.id === id) : 0;
   const load = u => (data.evalRequests || []).filter(x => x.assignedEvaluatorId === u.id && ['assigned', 'not_ready', 'in_progress'].includes(x.status)).length;
-  return data.users.filter(u => u.status === 'approved' && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId)
+  return data.users.filter(u => (u.status === 'approved' || (u.role === 'evaluator' && u.status === 'invited')) && (u.evaluatorPrograms || []).includes(req.programId) && u.id !== req.requesterId)
     .map(u => { const lv = (u.certs || {})[req.programId]; return { u, lv, load: load(u), under: !!(lv && rank(lv) < rank(req.levelId)), local: !!coach.province && u.province === coach.province }; })
     .sort((a, b) => (a.under - b.under) || (b.local - a.local) || (a.load - b.load) || fullName(a.u).localeCompare(fullName(b.u)));
 }
@@ -5072,7 +5075,7 @@ function AssignModal({ req, onClose }) {
       </dl>
       <div className="rounded-md border border-line p-3"><LevelChecklist user={coach} level={level} request={req} title="Readiness preview (the evaluator confirms it)" /></div>
       <div className="inline-flex rounded-md border border-line p-0.5">{[['assign', 'Assign'], ['decline', 'Decline']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} className={cx('rounded px-3 py-1 text-xs font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
-      {mode === 'assign' ? <Field label="Evaluator" required hint="Evaluators from the coach’s province are listed first and get the first opportunity. In general a coach shouldn’t be evaluated by the person who was their Learning Facilitator.">{evaluators.length ? <div className="space-y-1.5">{!localFirst && <Banner tone="warn">No evaluator from {PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province || 'the coach’s province'} is set up for this level. Choose one from another province.</Banner>}{ranked.map(({ u, lv, load, under, local }, i) => { const head = i === 0 || ranked[i - 1].local !== local || ranked[i - 1].under !== under; return <React.Fragment key={u.id}>{head && <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted">{under ? 'Below the requested level' : local ? `From ${PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province}: first opportunity` : 'Other provinces'}</div>}<label className={cx('flex cursor-pointer flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ev === u.id ? 'border-rope bg-ropesoft' : local && !under ? 'border-ok' : 'border-line')}><input type="radio" name="ev" checked={ev === u.id} onChange={() => setEv(u.id)} /><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{u.province}, {lv ? levelName(data, req.programId, lv) : u.role === 'nsoadmin' ? 'Boxing Canada staff' : 'level not recorded'}{langOf(u) === 'fr' ? ', French' : ''}</span><Badge tone={load ? 'warn' : 'ok'} className="ml-auto">{load} open</Badge>{under && <Badge tone="bad">Below requested level</Badge>}{local && <Badge tone="ok">Same province</Badge>}{langOf(u) === langOf(coach) && langOf(u) === 'fr' && <Badge tone="info">Same language</Badge>}</label></React.Fragment>; })}</div> : <p className="text-sm text-muted">No evaluators are set up for this program. Add some under Evaluators below.</p>}</Field>
+      {mode === 'assign' ? <Field label="Evaluator" required hint="Evaluators from the coach’s province are listed first and get the first opportunity. In general a coach shouldn’t be evaluated by the person who was their Learning Facilitator.">{evaluators.length ? <div className="space-y-1.5">{!localFirst && <Banner tone="warn">No evaluator from {PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province || 'the coach’s province'} is set up for this level. Choose one from another province.</Banner>}{ranked.map(({ u, lv, load, under, local }, i) => { const head = i === 0 || ranked[i - 1].local !== local || ranked[i - 1].under !== under; return <React.Fragment key={u.id}>{head && <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted">{under ? 'Below the requested level' : local ? `From ${PROVINCE_INFO[coach.province] ? PROVINCE_INFO[coach.province].name : coach.province}: first opportunity` : 'Other provinces'}</div>}<label className={cx('flex cursor-pointer flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ev === u.id ? 'border-rope bg-ropesoft' : local && !under ? 'border-ok' : 'border-line')}><input type="radio" name="ev" checked={ev === u.id} onChange={() => setEv(u.id)} /><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{u.province}, {lv ? levelName(data, req.programId, lv) : u.role === 'nsoadmin' ? 'Boxing Canada staff' : 'level not recorded'}{langOf(u) === 'fr' ? ', French' : ''}</span><Badge tone={load ? 'warn' : 'ok'} className="ml-auto">{load} open</Badge>{under && <Badge tone="bad">Below requested level</Badge>}{local && <Badge tone="ok">Same province</Badge>}{u.role === 'evaluator' && <Badge tone="info">{u.status === 'invited' ? 'Guest, not activated yet' : 'Guest'}</Badge>}{langOf(u) === langOf(coach) && langOf(u) === 'fr' && <Badge tone="info">Same language</Badge>}</label></React.Fragment>; })}</div> : <p className="text-sm text-muted">No evaluators are set up for this program. Add some under Evaluators below.</p>}</Field>
         : <Field label="Reason shared with the coach" required hint="Refund the order in Square: the portal doesn’t process refunds."><textarea rows={3} className="field" value={reason} onChange={e => setReason(e.target.value)} /></Field>}
     </div>
   </Modal>;
@@ -5442,6 +5445,7 @@ function ProgramEditor({ prog }) {
 
 function AddEvaluatorModal({ prog, onAdd, onClose }) {
   const { data } = useApp();
+  const [mode, setMode] = useState('member');
   const [q, setQ] = useState(''); const [prov, setProv] = useState('');
   const term = q.trim().toLowerCase();
   // Any member can be made an evaluator: no activation or membership role needed.
@@ -5449,8 +5453,10 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
   const rank = u => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
   const holds = u => (u.role === prog.kind || (u.roles || []).includes(prog.kind) || u.role === 'nsoadmin') ? 1 : 0;
   const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
+  if (mode === 'guest') return <GuestEvaluatorForm prog={prog} onBack={() => setMode('member')} onClose={onClose} />;
   return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose any member. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`} onClose={onClose}>
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1">Evaluator isn’t a member of Boxing Canada?</span><Btn size="sm" onClick={() => setMode('guest')}>Add someone who isn’t a member</Btn></div>
       <div className="flex flex-wrap gap-2"><input className="field max-w-xs" autoFocus placeholder={`Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
       <div className="max-h-[55vh] overflow-y-auto rounded-md border border-line">
         {list.length ? <ul className="divide-y divide-line">{list.slice(0, 100).map(u => { const lv = (u.certs || {})[prog.id]; return <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
@@ -5460,6 +5466,48 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
         </li>; })}</ul> : <p className="px-3 py-6 text-center text-sm text-muted">No members match{term || prov ? ' these filters' : ''}.</p>}
         {list.length > 100 && <p className="px-3 py-2 text-xs text-muted">Showing the first 100 of {list.length}. Narrow the search to find others.</p>}
       </div>
+    </div>
+  </Modal>;
+}
+/* A coach evaluator who isn't a member: a Guest Evaluator account, invited by email. They see only
+   their evaluation assignments (plus Calendar, Safe Sport and Documents), get no membership card and
+   aren't counted as members. */
+function GuestEvaluatorForm({ prog, onBack, onClose }) {
+  const { data, update, viewer, notify } = useApp();
+  const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '', province: '', lang: 'en', nccp: '', level: '', org: '' });
+  const [err, setErr] = useState('');
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const email = f.email.trim().toLowerCase();
+  const taken = email && data.users.find(u => u.email && u.email.toLowerCase() === email);
+  const save = () => {
+    if (!f.firstName.trim() || !f.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setErr('Enter a first name, last name and a valid email.'); return; }
+    if (!f.province) { setErr('Choose the province or territory where they evaluate.'); return; }
+    if (taken) { setErr(`${fullName(taken)} already has an account with this email. Go back and add them from the member list.`); return; }
+    const name = `${f.firstName.trim()} ${f.lastName.trim()}`;
+    update(d => {
+      const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: 'evaluator', province: f.province, lang: f.lang, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: f.org.trim(), certs: f.level ? { [prog.id]: f.level } : {}, evaluatorPrograms: [prog.id], nccp: f.nccp.replace(/\D/g, ''), guest: { org: f.org.trim(), addedBy: viewer.id, addedAt: nowIso() }, createdBy: viewer.id };
+      d.users.push(u);
+      queueGuestEvaluatorActivation(d, u, prog.name);
+    });
+    notify(`${name} added as a guest evaluator. An activation email is on its way to ${email}. You can assign evaluations to them now.`);
+    onClose();
+  };
+  return <Modal size="lg" title="Add an Evaluator Who Isn’t a Member" subtitle={`${prog.name}: they get a Guest Evaluator account with only their evaluation assignments. No membership, no membership card.`} onClose={onClose}
+    footer={<><Btn variant="ghost" className="mr-auto" onClick={onBack}>← Choose a member instead</Btn><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Add and send activation email</Btn></>}>
+    <div className="space-y-3">
+      {err && <Banner tone="bad">{err}</Banner>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="First name" required><input className="field" autoFocus value={f.firstName} onChange={e => set('firstName', e.target.value)} /></Field>
+        <Field label="Last name" required><input className="field" value={f.lastName} onChange={e => set('lastName', e.target.value)} /></Field>
+        <Field label="Email" required hint="Their activation email and evaluation emails go here."><input className="field" type="email" value={f.email} onChange={e => set('email', e.target.value)} /></Field>
+        <Field label="Phone"><input className="field" type="tel" value={f.phone} onChange={e => set('phone', e.target.value)} /></Field>
+        <Field label="Province or territory" required hint="Coaches from this province are offered to them first."><select className="field" value={f.province} onChange={e => set('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
+        <Field label="Language for emails"><select className="field" value={f.lang} onChange={e => set('lang', e.target.value)}><option value="en">English</option><option value="fr">Français</option></select></Field>
+        {prog.kind === 'coach' && <Field label="NCCP # (optional)"><input className="field" inputMode="numeric" value={f.nccp} onChange={e => set('nccp', e.target.value)} /></Field>}
+        <Field label="Level they’re certified at (optional)" hint="Evaluators below the requested level are listed last when assigning."><select className="field" value={f.level} onChange={e => set('level', e.target.value)}><option value="">Not recorded</option>{prog.levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field>
+        <Field label="Organization (optional)" className="sm:col-span-2" hint="For example another province’s boxing association, a coaching centre or a university."><input className="field" value={f.org} onChange={e => set('org', e.target.value)} /></Field>
+      </div>
+      {taken && <Banner tone="warn">{fullName(taken)} already uses {email}. Go back and choose them from the member list instead.</Banner>}
     </div>
   </Modal>;
 }
@@ -5816,7 +5864,7 @@ function EvalAdminView({ kind = 'coach' }) {
       <div className="grid gap-4">{progs.map(p => { const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName)); return <div key={p.id}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted">{evals.length} evaluator{evals.length === 1 ? '' : 's'}</span>{!ro && <Btn size="sm" variant="primary" onClick={() => setAddFor(p)}>Add evaluator</Btn>}</div>
         <Table head={['Evaluator', 'Level', 'Open', 'Completed', 'Avg. days to complete', '']} isEmpty={!evals.length} empty={`No evaluators yet.${p.evaluationsEnabled ? '' : ' Evaluations for this pathway aren’t open yet.'}`}>{evals.map(u => { const lv = (u.certs || {})[p.id]; const mineR = (data.evalRequests || []).filter(r => r.assignedEvaluatorId === u.id && r.programId === p.id); const open = mineR.filter(r => ['assigned', 'not_ready', 'in_progress'].includes(r.status)).length; const doneR = mineR.filter(r => r.status === 'completed' && r.assignedAt && r.outcome && (r.outcome.at || r.outcome.date)); const avgDays = doneR.length ? Math.max(0, Math.round(doneR.reduce((a, r) => a + (Date.parse(r.outcome.at || r.outcome.date) - Date.parse(r.assignedAt)) / DAY, 0) / doneR.length)) : null; return <tr key={u.id}>
-          <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.role === 'nsoadmin' ? 'Boxing Canada · ' : ''}{u.province}{p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</div></Td>
+          <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.role === 'nsoadmin' ? 'Boxing Canada · ' : ''}{u.province}{p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</div>{u.role === 'evaluator' && <div className="mt-0.5 flex flex-wrap gap-1"><Badge tone="info">Guest, not a member</Badge>{u.status === 'invited' && <Badge tone="warn">Activation email sent</Badge>}{u.club && <span className="text-xs font-normal text-muted">{u.club}</span>}</div>}</Td>
           <Td>{lv ? levelName(data, p.id, lv) : <span className="text-muted">Not recorded</span>}</Td>
           <Td className="tabular-nums">{open}</Td><Td className="tabular-nums">{mineR.filter(r => r.status === 'completed').length}</Td>
           <Td className="tabular-nums">{avgDays === null ? <span className="text-muted">No completed evaluations</span> : <><b>{avgDays}</b> day{avgDays === 1 ? '' : 's'}<div className="text-xs text-muted">from assignment to outcome, {doneR.length} evaluation{doneR.length === 1 ? '' : 's'}</div></>}</Td>
@@ -5853,7 +5901,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -6908,12 +6956,22 @@ const genCode = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''
 const activationLink = code => { let base = ''; try { base = window.location.origin + window.location.pathname; } catch (e) { base = ''; } return base + '#activate-' + code; };
 function queueActivation(d, u) {
   if (u.role === 'nsoadmin' || u.role === 'ptso') return queueAdminActivation(d, u);
+  if (u.role === 'evaluator') return queueGuestEvaluatorActivation(d, u, ((d.programs || []).find(p => (u.evaluatorPrograms || []).includes(p.id)) || {}).name || 'Coach Programs');
   const code = genCode();
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
   d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Welcome to Boxing Canada: activate your portal account',
     body: `Hi ${u.firstName},\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
   return code;
+}
+function queueGuestEvaluatorActivation(d, u, progName) {
+  const code = genCode(); const fr = langOf(u) === 'fr';
+  u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
+  d.outbox = d.outbox || [];
+  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(),
+    subject: fr ? 'Portail de Boxe Canada : activez votre compte d’évaluateur' : 'Boxing Canada portal: activate your evaluator account',
+    body: fr ? `Bonjour ${u.firstName},\n\nBoxe Canada vous a ajouté comme évaluateur (${progName}) dans son portail national. Activez votre compte pour choisir votre mot de passe. Vous y verrez les évaluations qui vous sont confiées : le dossier PNCE de chaque candidat, ses travaux, les outils d’évaluation et les courriels à envoyer.\n\nLien d’activation : ${activationLink(code)}\nOu allez sur le portail, choisissez « Activer mon compte » et entrez ce code : ${code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada`
+      : `Hi ${u.firstName},\n\nBoxing Canada has added you as an evaluator (${progName}) in its National Portal. Activate your account to set your password. You’ll see the evaluations assigned to you there: each candidate’s NCCP record, their submitted work, the evaluation tools and the emails to send.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
 }
 function queueAdminActivation(d, u) {
   const code = genCode();
@@ -10440,7 +10498,7 @@ function App() {
               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
             </select></>}
             {rolesOf(member).length > 1 && <div className="flex items-center gap-1 rounded-full border border-line bg-sunk p-0.5" role="group" aria-label="Use the portal as">{rolesOf(member).filter(r => ROLES[r]).map(r => <button key={r} type="button" aria-pressed={viewer.role === r} onClick={() => viewer.role !== r && switchRole(r)} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink')} title={viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view`}>{ROLES[r].emoji} {ROLES[r].label}</button>)}</div>}
-            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}<Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn><Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
+            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{viewer.role !== 'evaluator' && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
           </div>
         </div>
         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />
@@ -10457,7 +10515,7 @@ function App() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5" key={viewer.id + tab}>
         {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{viewer.membershipId}, {PROVINCE_INFO[viewer.province].name}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{[viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(', ')}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
         {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
         <SubTabsHost key={tab} tabKey={tab}>{main}</SubTabsHost>
       </main>

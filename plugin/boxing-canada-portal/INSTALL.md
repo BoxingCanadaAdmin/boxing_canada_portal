@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.60
+Version 0.5.61
 
 ## What this plugin does
 
@@ -161,6 +161,18 @@ Also required before go-live: a privacy review (PIPEDA, Québec Law 25) and an i
 7. **Boxing Canada mails an updated coach membership card.** A certified coach evaluation creates a task for every NSO administrator: **Membership cards to mail** at the top of the National Overview (and in Coach Programs), plus a 🪪 item in the bell. Each shows the coach, the new level and NCCP #, and the mailing address from Trackie (with **Copy address**). When one administrator clicks **✓ Card mailed** (with an optional note, such as a tracking number), the task disappears for all of them, the coach is notified, and the evaluation records who mailed it and when. Only NSO administrators can mark a card mailed.
 
 The server checks every change: coaches can change only their own work, evaluators only readiness, assignments, feedback and the outcome, and neither can overwrite the other's work.
+
+### Evaluators who aren't members
+
+An evaluator doesn't have to be a member of Boxing Canada. In **Coach Programs › Evaluators**, choose **Add evaluator**, then **Add someone who isn't a member**. Enter their name, email, province or territory and email language; their NCCP #, certified level and organization are optional. The portal creates a **Guest Evaluator** account and emails them a bilingual activation link (valid 14 days). If the email already belongs to an account, the portal asks you to pick that member instead.
+
+A guest evaluator:
+
+- can be assigned evaluations straight away, even before they activate (they're marked "Guest" in the assignment list);
+- sees only Evaluation Assignments (the evaluations assigned to them), the Calendar, Safe Sport, Documents and Boxing Canada & PTSOs;
+- has no membership card, isn't counted as a member and can't change their own type of access.
+
+Their sections can be adjusted in WordPress > Boxing Canada > Settings > Sections by type of access ("Guest Evaluator (not a member)"). To remove one, use Remove in the Evaluators list.
 
 ### Setting up the Square email intake
 

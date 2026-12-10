@@ -21,6 +21,7 @@ class BCP_Accounts {
 		'medical'  => 'BC-MED-',
 		'ptso'     => 'BC-PTSO-',
 		'nsoadmin' => 'BC-NSO-',
+		'evaluator' => 'BC-EVAL-',
 	);
 
 	/** Demo accounts shown as one-click sign-in cards in test mode. */

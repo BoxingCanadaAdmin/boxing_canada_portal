@@ -215,5 +215,37 @@ code, bad = coach.call('files', raw=body.replace(b'template 9a.png', b'evil.php'
 check(code == 400, 'a .php upload is refused')
 check('s_files' not in json.dumps(admin.call('sync?since=0')[1]['docs'][:0]) and not coach.docs('s_files'), 'file records are never sent to browsers')
 
+# Guest evaluators: someone who isn't a member of Boxing Canada, added by an NSO administrator.
+guest = {'id': 'u-guest1', 'firstName': 'Dana', 'lastName': 'Guestly', 'email': 'dana.guestly@example.org', 'phone': '', 'role': 'evaluator',
+         'province': 'ON', 'lang': 'en', 'gender': '', 'dob': '', 'membershipId': '', 'password': '', 'status': 'invited', 'selectedCoachIds': [],
+         'club': 'Example Coaching Centre', 'certs': {}, 'evaluatorPrograms': ['prog-coach'], 'nccp': '', 'createdBy': 'u-s1',
+         'activation': {'code': 'GUESTAB2', 'createdAt': '2026-12-10T10:00:00Z', 'expiresAt': '2099-01-01T00:00:00Z'}}
+check(coach.write('s_users', {**guest, 'id': 'u-guest0'})['status'] != 'ok' or coach.docs('s_users').get('u-guest0', {}).get('role') != 'evaluator', 'a member cannot create a guest evaluator')
+check(admin.write('s_users', guest)['status'] == 'ok', 'NSO administrator adds a guest evaluator')
+g = Session.__new__(Session); g.jar = http.cookiejar.CookieJar(); g.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(g.jar))
+code, act = g.call('activate', {'code': 'GUESTAB2', 'password': 'GuestPass123!'}, nonce=False)
+check(code == 200 and act.get('ok'), 'guest activates with the code: %s %s' % (code, str(act)[:100]))
+html = g.op.open(BASE + '/portal/?subtabs=off').read().decode()
+g.nonce = re.search(r'"nonce":"([a-f0-9]+)"', html).group(1)
+check(not g.docs('s_evalRequests'), 'guest sees no evaluations before one is assigned')
+g2 = Session.__new__(Session); g2.jar = http.cookiejar.CookieJar(); g2.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(g2.jar))
+code, li = g2.call('login', {'login': 'dana.guestly@example.org', 'password': 'GuestPass123!'}, nonce=False)
+check(code == 200, 'guest signs in later with their email: %s %s' % (code, str(li)[:100]))
+r = admin.docs('s_evalRequests')[rid]
+r2 = {**r, 'id': 'er-guest', 'status': 'assigned', 'assignedEvaluatorId': 'u-guest1', 'cardMail': None}
+r2.pop('cardMail')
+check(admin.write('s_evalRequests', r2)['status'] == 'ok', 'admin assigns an evaluation to the guest')
+gre = g.docs('s_evalRequests')
+check(list(gre) == ['er-guest'], 'guest sees only the evaluation assigned to them: %s' % list(gre))
+check(rid not in gre, 'guest cannot see other evaluations')
+code, cm = g.call('cards/mine', {})
+check(code == 403, 'guest has no membership card: %s' % code)
+code, iss = admin.call('cards/issue', {'userIds': ['u-guest1']})
+check(code == 200 and iss.get('issued') == 0, 'bulk card issue skips guests: %s' % str(iss)[:80])
+gu = g.docs('s_users')['u-guest1']
+gu['role'] = 'nsoadmin'
+g.write('s_users', gu)
+check(admin.docs('s_users')['u-guest1']['role'] == 'evaluator', 'guest cannot change their own role')
+
 print('\n%d failure(s)' % fails)
 sys.exit(1 if fails else 0)

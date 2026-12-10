@@ -706,7 +706,7 @@ class BCP_REST {
 	 * Who sees which section of the portal (WordPress > Boxing Canada > Settings > Sections by type of access).
 	 * Stored as the sections hidden for each role; anything not listed is shown.
 	 * ------------------------------------------------------------------ */
-	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator' );
+	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator', 'evaluator' => 'Guest Evaluator (not a member)' );
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'Evaluation Assignments',
@@ -721,6 +721,7 @@ class BCP_REST {
 		'medical'  => array( 'EVENTS', 'DASHBOARD', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
 		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
 		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
+		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'ORGS' ),
 	);
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section. */
