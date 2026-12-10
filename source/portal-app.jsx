@@ -4887,6 +4887,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
       {!isCoach && !isEval && isNso && <div className="mt-3 flex flex-wrap gap-2">{['paid', 'assigned', 'not_ready'].includes(req.status) && <Btn size="sm" variant="primary" onClick={() => setAssign(true)}>{req.assignedEvaluatorId ? 'Change evaluator' : 'Assign an evaluator'}</Btn>}</div>}
     </section>
 
+    {!isCoach && (isEval || isNso) && <ActivationNudge user={coach} hidden={req.test && !req.coachInvolved} />}
     {isCoach && req.status === 'paid' && <Banner tone="info">Boxing Canada received your request and is assigning an evaluator (usually within 1 business day).</Banner>}
     {isCoach && req.status === 'assigned' && <Banner tone="info">{evContact ? evContact.name : 'Your evaluator'} is checking your NCCP record and membership. You’ll get an email with your evaluation tasks, or with anything still to complete.</Banner>}
     {isCoach && req.status === 'not_ready' && <Section title="Before your evaluation" sub="Complete these, then let your evaluator know. The Locker can take a few days to show new courses.">
@@ -6642,6 +6643,15 @@ async function cleanSignatureImage(file) {
   const out = document.createElement('canvas'); out.width = Math.round(cw * k); out.height = Math.round(ch * k);
   out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
   return out.toDataURL('image/png');
+}
+/* For an evaluator or administrator: the coach hasn't activated their portal account, so they can't see their evaluation yet. */
+function ActivationNudge({ user, hidden }) {
+  const { notify } = useApp();
+  const [busy, setBusy] = useState(false); const [sent, setSent] = useState(null);
+  if (hidden || !user || !user.id || !['invited', 'lapsed'].includes(user.status)) return null;
+  const last = (sent && sent.createdAt) || (user.activation && user.activation.createdAt) || '';
+  const send = () => { setBusy(true); wpApi('activate/send', { userId: user.id }).then(r => { setSent(r.activation || { createdAt: nowIso() }); notify(`Activation email sent to ${r.email}.`); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
+  return <Banner tone="warn"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1"><b>{user.firstName} hasn’t activated their portal account yet,</b> so they can’t see this evaluation, their tasks or your messages.{user.email ? <> An activation email goes to {user.email}.</> : <> There’s no email address on file.</>}{last && <span className="block text-xs">{sent ? 'Sent just now' : `Last activation code issued ${fmtDate(last.slice(0, 10))}`}.</span>}</span>{WP && user.email && <Btn size="sm" variant="primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email'}</Btn>}</div></Banner>;
 }
 function SignatureSection() {
   const { data, update, viewer, notify } = useApp();

@@ -51,6 +51,11 @@ class BCP_Mail_Guard {
 		return self::address_list( 'email_live_to' );
 	}
 
+	/** Limited testing: addresses that get a hidden copy of every email sent to a tester. */
+	public static function copy_addresses() {
+		return self::address_list( 'email_copy_to' );
+	}
+
 	private static function address_list( $key ) {
 		$s   = BCP_Plugin::settings();
 		$out = array();
@@ -131,7 +136,7 @@ class BCP_Mail_Guard {
 		$ok_list = array_unique( array_merge( self::allowed(), self::live_addresses() ) );
 		if ( $to && self::live_addresses() && ! array_diff( $to, $ok_list ) ) {
 			$keep = $kept;
-			$cc   = array_values( array_intersect( array_unique( $copies ), $ok_list ) );
+			$cc   = array_values( array_diff( array_unique( array_merge( array_intersect( array_unique( $copies ), $ok_list ), self::copy_addresses() ) ), $to ) );
 			if ( $cc ) {
 				$keep[] = 'Bcc: ' . implode( ', ', $cc );
 			}
