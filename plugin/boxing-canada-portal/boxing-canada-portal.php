@@ -51,6 +51,7 @@ class BCP_Plugin {
 			// Email safety: hold (nothing sent, kept in the email log), redirect (sent to email_test_to instead) or live.
 			'email_mode'    => 'hold',
 			'email_test_to' => '',
+			'email_live_to' => '',   // testers: these addresses get their own emails for real while everyone else is held or redirected
 			'email_scope'   => 'site', // site: every email from this website; portal: only the portal's own emails.
 			'page_id'     => 0,   // Page that shows the portal.
 			'from_name'   => 'Boxing Canada',
