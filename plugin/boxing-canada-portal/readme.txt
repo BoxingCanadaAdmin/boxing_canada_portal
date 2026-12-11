@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.66
+Stable tag: 0.5.67
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.67 =
+* NSO Uploads > Merged records: records that hold another person's Trackie registration (merged by earlier imports through a shared email), grouped into "Ready to fix", "Has certifications" and "Needs a decision". Fixing gives the record to the person on the Trackie registration (name, date of birth, gender, roles, member number; the old number still works for sign-in). "Fix all" for the ready ones; "Leave as it is" for the rest.
+* Trackie import: faster matching when many members share a name and birth date or an email.
 
 = 0.5.66 =
 * Trackie import: people who share an email (a parent and child, a club address) are no longer merged into one record. A shared email links a Trackie row to a member only when the first name or date of birth also agrees.

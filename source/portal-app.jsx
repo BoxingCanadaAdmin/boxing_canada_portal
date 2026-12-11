@@ -1318,7 +1318,7 @@ function memberIndex(users) {
     if (u.membershipId) { if (!ix.no.has(String(u.membershipId))) ix.no.set(String(u.membershipId), u); ix.used.add(String(u.membershipId)); }
     if (pn && !ix.pn.has(pn)) ix.pn.set(pn, u);
     if (em) { const l = ix.em.get(em); if (l) l.push(u); else ix.em.set(em, [u]); } // families and clubs often share one email
-    if (nd) ix.nd.set(nd, [...(ix.nd.get(nd) || []), u]);
+    if (nd) { const l = ix.nd.get(nd); if (l) l.push(u); else ix.nd.set(nd, [u]); }
   };
   users.forEach(ix.add);
   return ix;
@@ -1329,9 +1329,9 @@ function findTrackieMember(users, r, ix) {
   // A record already merged with someone else (its own name and birth date don't match the Trackie row it holds) is
   // never matched to yet another Trackie person through a shared email or name.
   const other = u => !!pn && !!trackiePersonOf(u) && trackiePersonOf(u) !== pn && !samePersonAs(u, trackieOf(u));
-  const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); const ndHits = nd ? (ix.nd.get(nd) || []).filter(u => !other(u)) : [];
+  const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); const ndAll = nd ? ix.nd.get(nd) || [] : []; const ndHits = ndAll.length <= 5 ? ndAll.filter(u => !other(u)) : []; // many people with one name and birth date: never a match
   // A shared email (a parent and child, a club address) matches only when the first name or the date of birth also agrees.
-  const emHits = em ? (ix.em.get(em) || []).filter(u => !other(u) && samePersonAs(u, r)) : [];
+  const emAll = em ? ix.em.get(em) || [] : []; const emHits = emAll.length <= 50 ? emAll.filter(u => !other(u) && samePersonAs(u, r)) : emAll.filter(u => samePersonAs(u, r)).filter(u => !other(u));
   return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || emHits[0] || (ndHits.length === 1 ? ndHits[0] : null);
 }
 const trackiePersonOf = u => personNoOf(trackieOf(u)['MEMBER #']);
@@ -6428,6 +6428,69 @@ function NccpSummaryBlock({ no, full }) {
 /* ---------- Imported records to match (Sport Integrity Canada and The Locker) ----------
    People in an imported report who couldn't be matched to a member automatically. Boxing Canada
    searches and matches them here; matches are remembered, so the next import uses them. */
+/* ---------- Merged records ----------
+   Earlier Trackie imports matched people by a shared email (a parent and child, a club address), so one portal
+   record could end up holding another person's Trackie registration: the name and date of birth on the record
+   are one person's, the Trackie row another's. The fix gives the record to the person whose Trackie row it holds
+   (their name, date of birth, gender, roles and member number); the person named on it has their own record now. */
+function mergedRecords(data) {
+  const byNd = new Map(); data.users.forEach(u => { const k = nameDobKey(u.firstName, u.lastName, u.dob); if (k) { const l = byNd.get(k); if (l) l.push(u); else byNd.set(k, [u]); } });
+  const used = new Set(data.users.map(u => String(u.membershipId || '')));
+  const evalIds = new Set((data.evalRequests || []).flatMap(r => [r.requesterId, r.assignedEvaluatorId]));
+  return data.users.filter(u => u.trackie && !u.mergeChecked && !['ptso', 'nsoadmin', 'evaluator'].includes(u.role) && !samePersonAs(u, u.trackie)).map(u => {
+    const t = u.trackie;
+    const own = (byNd.get(nameDobKey(u.firstName, u.lastName, u.dob)) || []).filter(x => x.id !== u.id);
+    const twin = (byNd.get(nameDobKey(t['FIRST NAME'], t['LAST NAME'], t['DATE OF BIRTH'])) || []).filter(x => x.id !== u.id);
+    const certs = Object.entries(u.certs || {}).filter(([, l]) => l);
+    const pn = personNoOf(t['MEMBER #']);
+    const kind = !own.length || twin.length || u.status === 'approved' || evalIds.has(u.id) ? 'check' : certs.length ? 'certs' : 'simple';
+    return { u, t, own, twin, certs, kind, newNo: pn && pn !== String(u.membershipId) && !used.has(pn) ? pn : '' };
+  }).sort((a, b) => `${a.u.lastName} ${a.u.firstName}`.localeCompare(`${b.u.lastName} ${b.u.firstName}`));
+}
+function giveRecordToTrackiePerson(d, id, viewer, nowAt) {
+  const x = d.users.find(y => y.id === id); if (!x || !x.trackie) return;
+  const t = x.trackie, before = { name: `${x.firstName} ${x.lastName}`, dob: x.dob, membershipId: x.membershipId, role: x.role, roles: x.roles };
+  const pn = personNoOf(t['MEMBER #']);
+  x.firstName = t['FIRST NAME'] || String(t['FULL NAME'] || '').split(' ')[0] || x.firstName;
+  x.lastName = t['LAST NAME'] || String(t['FULL NAME'] || '').split(' ').slice(1).join(' ') || x.lastName;
+  x.dob = dobKey(t['DATE OF BIRTH']) || x.dob;
+  const g = String(t['GENDER'] || '').toUpperCase(); if (g) x.gender = g.startsWith('F') ? 'F' : 'M';
+  if (MULTI_ROLES.includes(x.role) || x.role === 'medical') { const roles = rolesForMembershipTypes(splitMembershipTypes(t['MEMBERSHIP TYPE'])); x.role = roles[0]; if (roles.length > 1) x.roles = roles; else delete x.roles; }
+  if (pn && pn !== String(x.membershipId) && !d.users.some(y => y.id !== x.id && String(y.membershipId) === pn)) { if (x.membershipId) x.legacyIds = [...new Set([...(x.legacyIds || []), String(x.membershipId)])]; x.membershipId = pn; }
+  x.mergeFix = { at: nowAt, by: viewer.id, before };
+  x.editedBy = viewer.id; x.editedAt = nowAt;
+}
+function MergedRecordsSection() {
+  const { data, update, notify, viewer } = useApp();
+  const [busy, setBusy] = useState(false); const [show, setShow] = useState('simple');
+  const list = useMemo(() => mergedRecords(data), [data.users, data.evalRequests]);
+  const groups = { simple: list.filter(x => x.kind === 'simple'), certs: list.filter(x => x.kind === 'certs'), check: list.filter(x => x.kind === 'check') };
+  const fixed = data.users.filter(u => u.mergeFix).length;
+  const fix = items => { if (!items.length) return; setBusy(true); const at = nowIso(); update(d => items.forEach(x => giveRecordToTrackiePerson(d, x.u.id, viewer, at))); notify(items.length === 1 ? `${trackieName(items[0].t)} now has this record.` : `${items.length} records given to the people whose Trackie registrations they hold.`); setBusy(false); };
+  const keep = x => { update(d => { const y = d.users.find(z => z.id === x.u.id); y.mergeChecked = { at: nowIso(), by: viewer.id }; }); notify(`Left as it is: ${fullName(x.u)}.`); };
+  const certText = x => x.certs.map(([p, l]) => { const lv = levelOf(data, p, l); return lv ? lvName(lv) : l; }).join(', ');
+  const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).']];
+  const cur = groups[show] || [];
+  return <Section tab="Merged records" title="Merged records" sub="Records that hold another person’s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and member number). Nothing else on the record changes."
+    actions={show === 'simple' && groups.simple.length ? <Btn variant="primary" disabled={busy} onClick={() => fix(groups.simple)}>{busy ? 'Fixing…' : `Fix all ${groups.simple.length}`}</Btn> : null}>
+    {!list.length ? <p className="text-sm text-ok">✓ No merged records.{fixed ? ` ${fixed} fixed so far.` : ''}</p> : <>
+      <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Merged record groups">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={show === k} onClick={() => setShow(k)} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', show === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{l} <span className="tabular-nums">({groups[k].length})</span></button>)}</div>
+      <p className="mb-2 text-sm text-muted">{tabs.find(x => x[0] === show)[2]}{fixed ? ` ${fixed} fixed so far.` : ''}</p>
+      {!cur.length ? <p className="text-sm text-muted">None.</p> : <div className="max-h-[60vh] overflow-auto rounded-md border border-line"><table className="w-full text-sm"><thead className="sticky top-0 bg-sunk text-left text-xs"><tr><th className="p-2">Record now says</th><th className="p-2">Trackie registration it holds</th><th className="p-2">Notes</th><th className="p-2"></th></tr></thead>
+        <tbody>{cur.map(x => <tr key={x.u.id} className="border-t border-line align-top">
+          <td className="p-2"><b>{fullName(x.u)}</b><div className="text-xs text-muted">{fmtDate(x.u.dob)} · #{x.u.membershipId || '—'}</div></td>
+          <td className="p-2"><b>{trackieName(x.t)}</b><div className="text-xs text-muted">{fmtDate(dobKey(x.t['DATE OF BIRTH']))} · {x.t['MEMBERSHIP TYPE'] || ''} · {x.t['MEMBER #']}</div><div className="break-all text-xs text-muted">{x.u.email}</div></td>
+          <td className="p-2 text-xs">{x.own.length ? <div>{fullName(x.u)} has their own record (#{x.own.map(o => o.membershipId).join(', #')}).</div> : <div className="text-warn">{fullName(x.u)} has no record of their own.</div>}
+            {x.twin.length > 0 && <div className="text-warn">{trackieName(x.t)} already has another record (#{x.twin.map(o => o.membershipId).join(', #')}).</div>}
+            {x.u.status === 'approved' && <div className="text-warn">Activated: someone signs in with this record.</div>}
+            {x.certs.length > 0 && <div>Certifications: {certText(x)}</div>}
+            {x.newNo && <div>Member number becomes {x.newNo}.</div>}</td>
+          <td className="p-2"><div className="flex flex-col items-end gap-1"><Btn size="sm" variant={show === 'simple' ? 'default' : 'primary'} onClick={() => fix([x])}>Give to {x.t['FIRST NAME'] || 'Trackie person'}</Btn>{show !== 'simple' && <Btn size="sm" onClick={() => keep(x)}>Leave as it is</Btn>}</div></td>
+        </tr>)}</tbody></table></div>}
+    </>}
+  </Section>;
+}
+const trackieName = t => `${t['FIRST NAME'] || ''} ${t['LAST NAME'] || ''}`.trim() || t['FULL NAME'] || 'Trackie person';
 function ImportReviewSection() {
   const { data, update, notify, viewer } = useApp();
   const [tab, setTab] = useState('cssp'); const [q, setQ] = useState(''); const [show, setShow] = useState('open'); const [limit, setLimit] = useState(50);
@@ -6755,6 +6818,7 @@ function NsoUploadsView() {
       <ImportHistory />
     </Section>
     <SignatureSection />
+    <MergedRecordsSection />
     <ImportReviewSection />
     {modals}
   </div>;
