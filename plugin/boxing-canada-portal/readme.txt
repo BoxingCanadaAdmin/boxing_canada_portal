@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.67
+Stable tag: 0.5.68
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.68 =
+* National Overview > Registrations by week: members registered week by week through the season (week 1 = September 1–7, the last week ends August 31), this season against last season and, optionally, earlier seasons. All PTSOs combined or one province at a time; total so far or new each week; hover for each week's figures; table view.
+* National Overview > Weekly, by province: a card per province and territory comparing this season so far with the same weeks of last season.
+* Provincial Overview: the same chart for the PTSO's own province.
+* Trackie imports now keep each member's first registration date of the season in the season history, so past seasons can be charted once their export is imported.
 
 = 0.5.67 =
 * NSO Uploads > Merged records: records that hold another person's Trackie registration (merged by earlier imports through a shared email), grouped into "Ready to fix", "Has certifications" and "Needs a decision". Fixing gives the record to the person on the Trackie registration (name, date of birth, gender, roles, member number; the old number still works for sign-in). "Fix all" for the ready ones; "Leave as it is" for the rest.
