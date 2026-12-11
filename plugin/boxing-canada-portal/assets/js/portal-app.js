@@ -9676,8 +9676,8 @@ function certificateCanvas(c, logo) {
         g.drawImage(logo, mx - lw / 2, my - lh / 2, lw, lh);
         g.restore();
     }
-    spaced('BOXING CANADA', `700 ${17 * u}px ${COND}`, '#fff', mx, my + mr + 38 * u, 3 * u, 'center');
-    spaced('BOXE CANADA', `600 ${12 * u}px ${COND}`, '#C9CED8', mx, my + mr + 56 * u, 3 * u, 'center');
+    spaced('BOXING CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 36 * u, 3 * u, 'center');
+    spaced('BOXE CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 57 * u, 3 * u, 'center');
     spaced('OFFICIALS PROGRAM', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
     spaced('PROGRAMME DES OFFICIELS', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
     const yr = (c.date || new Date().toISOString()).slice(0, 4);
@@ -9688,22 +9688,26 @@ function certificateCanvas(c, logo) {
     g.strokeText(yr, mx, H - 0.6 * D);
     // content
     const X = PW + 0.62 * D, R = W - 0.62 * D, CW = R - X;
-    let y = 1.0 * D;
+    const twoRows = c.levelsFr && c.levelsFr.join() !== c.levels.join(); // French level names get their own row: tighten the spacing
+    let y = (twoRows ? 0.85 : 1.0) * D;
     spaced('CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION', `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
     y += 56 * u;
-    g.font = `800 ${56 * u}px ${COND}`;
-    g.fillStyle = INK;
-    g.textAlign = 'left';
-    g.fillText('Certificate', X, y);
-    const cwid = g.measureText('Certificate ').width;
-    g.font = `600 ${28 * u}px ${COND}`;
-    g.fillStyle = RED;
-    g.fillText('/ Certificat', X + cwid, y);
+    // English and French at the same size
+    {
+        const tf = fit('Certificate / Certificat', `800 ${50 * u}px ${COND}`, CW);
+        g.font = tf;
+        g.textAlign = 'left';
+        g.fillStyle = INK;
+        g.fillText('Certificate', X, y);
+        const w1 = g.measureText('Certificate ').width;
+        g.fillStyle = RED;
+        g.fillText('/ Certificat', X + w1, y);
+    }
     y += 44 * u;
     g.font = `500 ${11.5 * u}px ${SANS}`;
     g.fillStyle = MUTED;
     g.fillText('This certifies that  ·  Ceci certifie que', X, y);
-    y += 72 * u;
+    y += (twoRows ? 66 : 72) * u;
     g.font = fit(c.name, `400 ${66 * u}px ${SCRIPT}`, CW);
     g.fillStyle = INK;
     g.fillText(c.name, X - 2 * u, y);
@@ -9713,53 +9717,60 @@ function certificateCanvas(c, logo) {
     g.beginPath();
     g.arc(X + CW * 0.8 + 6 * u, y + 1 * u, 3 * u, 0, Math.PI * 2);
     g.fill();
-    y += 34 * u;
+    y += (twoRows ? 30 : 34) * u;
     g.font = `500 ${11.5 * u}px ${SANS}`;
     g.fillStyle = INK2;
     g.fillText('has successfully completed the officials course and is qualified as', X, y);
     y += 16 * u;
-    g.fillStyle = MUTED;
+    g.fillStyle = INK2;
     g.fillText('a complété avec succès le cours d’officiel et est qualifié(e) comme', X, y);
     y += 28 * u;
     // level badges
-    let bx = X;
     const bh = 34 * u;
-    c.levels.forEach((lv, i) => {
-        g.font = `700 ${17 * u}px ${COND}`;
-        const label = lv.toUpperCase();
-        let tw = 0;
-        [...label].forEach(ch => { tw += g.measureText(ch).width + 1.4 * u; });
-        const bw = tw + 30 * u;
-        if (bx + bw > R)
-            return;
-        const grd = g.createLinearGradient(bx, y, bx, y + bh);
-        grd.addColorStop(0, RED);
-        grd.addColorStop(1, RED2);
-        g.beginPath();
-        g.roundRect ? g.roundRect(bx, y, bw, bh, bh / 2) : g.rect(bx, y, bw, bh);
-        g.fillStyle = grd;
-        g.fill();
-        g.lineWidth = 1.4 * u;
-        g.strokeStyle = gold(bx, y, bx + bw, y + bh);
-        g.stroke();
-        spaced(label, `700 ${17 * u}px ${COND}`, '#fff', bx + 15 * u, y + bh / 2 + 6 * u, 1.4 * u);
-        bx += bw + 10 * u;
-    });
-    if (c.levelsFr && c.levelsFr.join() !== c.levels.join()) {
-        g.font = `600 ${11 * u}px ${COND}`;
-        g.fillStyle = MUTED;
-        g.fillText(c.levelsFr.join('  ·  '), X, y + bh + 15 * u);
-        y += 15 * u;
+    // one row of level badges; both rows (English, French) use the same size, shrunk only if the longer one doesn't fit
+    const rowWidth = (labels, fs) => { g.font = `700 ${fs * u}px ${COND}`; return labels.reduce((t, lv) => t + [...lv.toUpperCase()].reduce((a2, ch) => a2 + g.measureText(ch).width + 1.4 * u, 0) + 30 * u, 0) + 10 * u * (labels.length - 1); };
+    const frRow = c.levelsFr && c.levelsFr.join() !== c.levels.join() ? c.levelsFr : null;
+    let fs = 17;
+    while (fs > 9 && Math.max(rowWidth(c.levels, fs), frRow ? rowWidth(frRow, fs) : 0) > CW)
+        fs -= 0.5;
+    const badgeRow = (labels, fr) => {
+        let bx = X;
+        labels.forEach(lv => {
+            g.font = `700 ${fs * u}px ${COND}`;
+            const label = lv.toUpperCase();
+            let tw = 0;
+            [...label].forEach(ch => { tw += g.measureText(ch).width + 1.4 * u; });
+            const bw = tw + 30 * u;
+            const grd = g.createLinearGradient(bx, y, bx, y + bh);
+            grd.addColorStop(0, fr ? '#FFFEFB' : RED);
+            grd.addColorStop(1, fr ? '#F6EFE0' : RED2);
+            g.beginPath();
+            g.roundRect ? g.roundRect(bx, y, bw, bh, bh / 2) : g.rect(bx, y, bw, bh);
+            g.fillStyle = grd;
+            g.fill();
+            g.lineWidth = (fr ? 2 : 1.4) * u;
+            g.strokeStyle = fr ? RED : gold(bx, y, bx + bw, y + bh);
+            g.stroke();
+            spaced(label, `700 ${fs * u}px ${COND}`, fr ? RED2 : '#fff', bx + 15 * u, y + bh / 2 + fs * 0.35 * u, 1.4 * u);
+            bx += bw + 10 * u;
+        });
+    };
+    badgeRow(c.levels, false);
+    // the French names, same size as the English, when they differ
+    if (frRow) {
+        y += bh + 10 * u;
+        badgeRow(frRow, true);
     }
-    y += bh + 44 * u;
+    y += bh + (frRow ? 30 : 44) * u;
     // details
     const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
     const colW = CW * 0.5;
     cols.forEach(([k, v], i) => { const cx2 = X + (i % 2) * colW, ry = y + Math.floor(i / 2) * 42 * u; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, ry, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 18 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, ry + 18 * u); });
     // signatures
     const sy = H - 0.95 * D, sw = 2.7 * D, sx0 = X;
+    const detailsBottom = y + (Math.ceil(cols.length / 2) - 1) * 42 * u + 24 * u; // the signature never runs into the details
     if (c.sigImage) {
-        const sh = 0.62 * D, k = Math.min(sh / c.sigImage.height, (sw - 10 * u) / c.sigImage.width);
+        const sh = Math.max(0.3 * D, Math.min(0.62 * D, sy - detailsBottom)), k = Math.min(sh / c.sigImage.height, (sw - 10 * u) / c.sigImage.width);
         const iw = c.sigImage.width * k, ih = c.sigImage.height * k;
         g.drawImage(c.sigImage, sx0 + 6 * u, sy - ih + 6 * u, iw, ih);
     }
@@ -9772,12 +9783,15 @@ function certificateCanvas(c, logo) {
         g.fillText(c.sigName, sx0, sy + 16 * u);
     }
     const sigRole = [c.sigTitleEn, c.sigTitleFr].filter(Boolean).join('  ·  ');
-    spaced((sigRole ? sigRole + '  ·  ' : '') + 'BOXING CANADA', `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sy + (c.sigName ? 30 : 16) * u, 1.1 * u);
+    const sr0 = sy + (c.sigName ? 30 : 16) * u;
+    if (sigRole)
+        spaced(sigRole, `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sr0, 1.1 * u);
+    spaced('BOXING CANADA  ·  BOXE CANADA', `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sr0 + (sigRole ? 11 : 0) * u, 1.1 * u);
     if (c.memberNo) {
         g.font = `500 ${8 * u}px ${SANS}`;
         g.fillStyle = MUTED;
         g.textAlign = 'right';
-        g.fillText(`Member # ${c.memberNo}`, R, H - 0.32 * D);
+        g.fillText(`Member # ${c.memberNo}  ·  Membre no ${c.memberNo}`, R, H - 0.32 * D);
     }
     // gold seal with ribbons, bottom right
     const sx = R - 0.8 * D, syc = H - 1.62 * D, sr = 0.66 * D;

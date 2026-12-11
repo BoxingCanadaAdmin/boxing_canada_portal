@@ -114,7 +114,7 @@ with sync_playwright() as pw:
     info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout
     check('Pages:           3' in info and re.search(r'Page size:\s+792 x 612 pts', info) is not None, 'one Letter landscape page per official: ' + ' '.join(l for l in info.splitlines() if l.startswith(('Pages', 'Page size'))))
     check(os.path.getsize(pdf) < 3_000_000, f'reasonable file size ({os.path.getsize(pdf) // 1024} KB)')
-    subprocess.run(['pdftoppm', '-png', '-r', '60', '-f', '1', '-l', '1', pdf, SHOTS + 'officials_certificate'], check=True)
+    subprocess.run(['pdftoppm', '-png', '-r', '110', '-f', '1', '-l', '3', pdf, SHOTS + 'officials_certificate'], check=True)
     with p.expect_download(timeout=60000) as d: dlg.locator('tr', has_text='Nadia Scorecard').get_by_role('button', name='Certificate').click()
     check('nadia-scorecard' in d.value.suggested_filename, 'one official’s certificate: ' + d.value.suggested_filename)
     check(dlg.locator('tr', has_text='Theo Absent').get_by_role('button', name='Certificate').count() == 0, 'no certificate for someone who didn’t complete')

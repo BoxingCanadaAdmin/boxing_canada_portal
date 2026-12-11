@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.72
+Stable tag: 0.5.73
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.73 =
+* Officials certificates: French and English at the same size. "Certificate / Certificat" and "Boxing Canada / Boxe Canada" are equal; the French level names are badges the same size as the English ones (shrinking together only when a long pair doesn't fit, instead of being left off); the member number and the signature line show both languages.
 
 = 0.5.72 =
 * Non-members (officials courses and coach evaluations): an optional "Last Trackie membership number" for people who were members before. The full number or just the person number; the person number becomes their Boxing Canada number, which links their past seasons and joins a future Trackie registration to the same account. A number someone in the portal already has is refused.
