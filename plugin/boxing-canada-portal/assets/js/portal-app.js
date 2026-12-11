@@ -1742,8 +1742,13 @@ function memberIndex(users) {
         }
         if (pn && !ix.pn.has(pn))
             ix.pn.set(pn, u);
-        if (em && !ix.em.has(em))
-            ix.em.set(em, u);
+        if (em) {
+            const l = ix.em.get(em);
+            if (l)
+                l.push(u);
+            else
+                ix.em.set(em, [u]);
+        } // families and clubs often share one email
         if (nd)
             ix.nd.set(nd, [...(ix.nd.get(nd) || []), u]);
     };
@@ -1753,9 +1758,23 @@ function memberIndex(users) {
 function findTrackieMember(users, r, ix) {
     ix = ix || memberIndex(users);
     const m = String(r['MEMBER #'] || '').trim(), pn = personNoOf(m), em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+    // A record already merged with someone else (its own name and birth date don't match the Trackie row it holds) is
+    // never matched to yet another Trackie person through a shared email or name.
+    const other = u => !!pn && !!trackiePersonOf(u) && trackiePersonOf(u) !== pn && !samePersonAs(u, trackieOf(u));
     const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']);
-    const ndHits = nd ? ix.nd.get(nd) || [] : [];
-    return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || (em && ix.em.get(em)) || (ndHits.length === 1 ? ndHits[0] : null);
+    const ndHits = nd ? (ix.nd.get(nd) || []).filter(u => !other(u)) : [];
+    // A shared email (a parent and child, a club address) matches only when the first name or the date of birth also agrees.
+    const emHits = em ? (ix.em.get(em) || []).filter(u => !other(u) && samePersonAs(u, r)) : [];
+    return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || emHits[0] || (ndHits.length === 1 ? ndHits[0] : null);
+}
+const trackiePersonOf = u => personNoOf(trackieOf(u)['MEMBER #']);
+const firstNameKey = v => pdName(v).split(' ')[0] || '';
+/* Could this Trackie row be this record's person? Yes unless both the first name and the date of birth differ. */
+function samePersonAs(u, r) {
+    const fn = firstNameKey(r['FIRST NAME'] || String(r['FULL NAME'] || '').split(' ')[0]), dob = dobKey(r['DATE OF BIRTH']);
+    if (!fn || !dob)
+        return true;
+    return firstNameKey(u.firstName) === fn || dobKey(u.dob) === dob;
 }
 /* ---------- Membership seasons ----------
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
@@ -5560,6 +5579,72 @@ function TrackieHeldModal({ members, onClose }) {
                     React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => decide(r, false) }, "Keep portal"),
                     React.createElement(Btn, { size: "xs", onClick: () => decide(r, true) }, "Use Trackie")))))));
 }
+/* After a Trackie import: records whose Trackie row is a different person (merged earlier through a shared email),
+   and people now kept separate from someone who shares their email. */
+function ImportPeopleReport({ result, fileName }) {
+    const mm = result.mismatched || [], sep = result.separated || [];
+    if (!mm.length && !sep.length)
+        return React.createElement("p", { className: "mt-4 text-sm text-ok" }, "\u2713 Every Trackie row matched the person on the member\u2019s record.");
+    const dl = () => {
+        const rows = [['Problem', 'Portal record', 'Record date of birth', 'Trackie name', 'Trackie date of birth', 'MEMBER #', 'Email', 'Shares the email with'], ...mm.map(x => ['Record holds another person’s Trackie row', x.name, x.dob, x.rowName, x.rowDob, x.member, x.email, '']), ...sep.map(x => ['New record: shares an email', '', '', x.rowName, x.rowDob, x.member, x.email, x.with])];
+        const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
+        a.download = `trackie-import-people-${REF_DATE}.csv`;
+        a.click();
+    };
+    return React.createElement("div", { className: "mt-4 space-y-3 text-sm" },
+        mm.length > 0 && React.createElement(Banner, { tone: "warn" },
+            React.createElement("b", null,
+                mm.length,
+                " record",
+                mm.length === 1 ? ' holds' : 's hold',
+                " another person\u2019s Trackie registration."),
+            " The name or date of birth on the portal record doesn\u2019t match the Trackie row it is linked to, usually because two people (a parent and child, or a club address) share one email and were merged by an earlier import. These records weren\u2019t renamed; review them before repairing."),
+        sep.length > 0 && React.createElement(Banner, { tone: "info" },
+            React.createElement("b", null,
+                sep.length,
+                " new record",
+                sep.length === 1 ? '' : 's',
+                " for people who share an email with another member."),
+            " They are now kept as separate people."),
+        React.createElement("details", { open: mm.length <= 25 },
+            React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Show the list"),
+            React.createElement("div", { className: "mt-2 max-h-72 overflow-auto rounded-md border border-line" },
+                React.createElement("table", { className: "w-full text-xs" },
+                    React.createElement("thead", { className: "sticky top-0 bg-sunk text-left" },
+                        React.createElement("tr", null,
+                            React.createElement("th", { className: "p-1.5" }, "Portal record"),
+                            React.createElement("th", { className: "p-1.5" }, "Trackie row"),
+                            React.createElement("th", { className: "p-1.5" }, "Email"))),
+                    React.createElement("tbody", null,
+                        mm.map(x => React.createElement("tr", { key: 'm' + x.id + x.member, className: "border-t border-line" },
+                            React.createElement("td", { className: "p-1.5" },
+                                x.name,
+                                " ",
+                                React.createElement("span", { className: "text-muted" }, x.dob)),
+                            React.createElement("td", { className: "p-1.5" },
+                                x.rowName,
+                                " ",
+                                React.createElement("span", { className: "text-muted" },
+                                    x.rowDob,
+                                    " \u00B7 ",
+                                    x.member)),
+                            React.createElement("td", { className: "p-1.5 break-all" }, x.email))),
+                        sep.map(x => React.createElement("tr", { key: 's' + x.member + x.rowName, className: "border-t border-line" },
+                            React.createElement("td", { className: "p-1.5 text-muted" },
+                                "New \u00B7 shares email with ",
+                                x.with),
+                            React.createElement("td", { className: "p-1.5" },
+                                x.rowName,
+                                " ",
+                                React.createElement("span", { className: "text-muted" },
+                                    x.rowDob,
+                                    " \u00B7 ",
+                                    x.member)),
+                            React.createElement("td", { className: "p-1.5 break-all" }, x.email))))))),
+        React.createElement(Btn, { size: "sm", onClick: dl }, "Download this list (CSV)"));
+}
 function TrackieImportModal({ onClose }) {
     const { data, update, viewer, notify, saving } = useApp();
     const [phase, setPhase] = useState('pick');
@@ -5605,6 +5690,7 @@ function TrackieImportModal({ onClose }) {
         await new Promise(r => setTimeout(r, 60)); // let “Importing…” show before the work starts
         const t0 = performance.now();
         let created = 0, heldCount = 0, pastOnly = 0, updated = 0;
+        const mismatched = [], separated = [];
         const latestSeason = data.users.reduce((m, x) => { const y = seasonOfRow(trackieOf(x)); return y > m ? y : m; }, '');
         update(d => {
             // Season history (NSO only): who held which membership in each season, from this file.
@@ -5646,10 +5732,12 @@ function TrackieImportModal({ onClose }) {
                     pastOnly++;
                     return;
                 } // a lapsed membership: no new account
-                if (!u && seasonOfRow(r) && latestSeason && seasonOfRow(r) < latestSeason) {
+                if (!u && seasonOfRow(r) && latestSeason && seasonOfRow(r) < latestSeason && !(r['NSO EXPIRY'] && String(r['NSO EXPIRY']).slice(0, 10) >= REF_DATE)) {
                     pastOnly++;
                     return;
-                } // an older season's export never creates accounts
+                } // an older season's export never creates accounts (unless the membership is still in force)
+                if (u && !samePersonAs(u, r))
+                    mismatched.push({ id: u.id, name: fullName(u), dob: u.dob || '', rowName: `${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`.trim() || r['FULL NAME'] || '', rowDob: dobKey(r['DATE OF BIRTH']), member: r['MEMBER #'] || '', email: r['INDIVIDUAL EMAIL'] || '' });
                 if (u) {
                     // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
                     // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
@@ -5690,6 +5778,12 @@ function TrackieImportModal({ onClose }) {
                     }
                     return;
                 }
+                {
+                    const em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
+                    const share = em && (ix.em.get(em) || [])[0];
+                    if (share)
+                        separated.push({ rowName: `${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`.trim() || r['FULL NAME'] || '', rowDob: dobKey(r['DATE OF BIRTH']), member: r['MEMBER #'] || '', email: em, with: fullName(share) });
+                }
                 if (!createNew)
                     return;
                 const roles = rolesFrom(r['MEMBERSHIP TYPE']), role = roles[0];
@@ -5706,7 +5800,7 @@ function TrackieImportModal({ onClose }) {
             });
         });
         notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
-        setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, secs: (performance.now() - t0) / 1000 });
+        setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, mismatched, separated, secs: (performance.now() - t0) / 1000 });
         setPhase('saving');
     };
     if (phase !== 'pick') {
@@ -5745,7 +5839,8 @@ function TrackieImportModal({ onClose }) {
                                 left === 1 ? '' : 's',
                                 " left to save",
                                 saveMax ? ` of ${saveMax.toLocaleString()}` : '',
-                                ". Keep this page open until it finishes.")))))));
+                                ". Keep this page open until it finishes.")))))),
+            result && phase === 'saving' && React.createElement(ImportPeopleReport, { result: result, fileName: fileName }));
     }
     return React.createElement(Modal, { size: "lg", title: "Import Members from Trackie", subtitle: viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
@@ -5768,7 +5863,7 @@ function TrackieImportModal({ onClose }) {
                     " row",
                     skipped === 1 ? '' : 's',
                     " from other provinces will be skipped."),
-                React.createElement("p", { className: "text-sm text-muted" }, "Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email, then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes."),
+                React.createElement("p", { className: "text-sm text-muted" }, "Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes."),
                 React.createElement("label", { className: "flex items-start gap-2 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: createNew, onChange: e => setCreateNew(e.target.checked) }),
                     React.createElement("span", null,

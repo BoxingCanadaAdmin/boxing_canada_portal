@@ -1317,7 +1317,7 @@ function memberIndex(users) {
     if (m && !ix.m.has(m)) ix.m.set(m, u);
     if (u.membershipId) { if (!ix.no.has(String(u.membershipId))) ix.no.set(String(u.membershipId), u); ix.used.add(String(u.membershipId)); }
     if (pn && !ix.pn.has(pn)) ix.pn.set(pn, u);
-    if (em && !ix.em.has(em)) ix.em.set(em, u);
+    if (em) { const l = ix.em.get(em); if (l) l.push(u); else ix.em.set(em, [u]); } // families and clubs often share one email
     if (nd) ix.nd.set(nd, [...(ix.nd.get(nd) || []), u]);
   };
   users.forEach(ix.add);
@@ -1326,8 +1326,21 @@ function memberIndex(users) {
 function findTrackieMember(users, r, ix) {
   ix = ix || memberIndex(users);
   const m = String(r['MEMBER #'] || '').trim(), pn = personNoOf(m), em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
-  const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); const ndHits = nd ? ix.nd.get(nd) || [] : [];
-  return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || (em && ix.em.get(em)) || (ndHits.length === 1 ? ndHits[0] : null);
+  // A record already merged with someone else (its own name and birth date don't match the Trackie row it holds) is
+  // never matched to yet another Trackie person through a shared email or name.
+  const other = u => !!pn && !!trackiePersonOf(u) && trackiePersonOf(u) !== pn && !samePersonAs(u, trackieOf(u));
+  const nd = nameDobKey(r['FIRST NAME'], r['LAST NAME'], r['DATE OF BIRTH']); const ndHits = nd ? (ix.nd.get(nd) || []).filter(u => !other(u)) : [];
+  // A shared email (a parent and child, a club address) matches only when the first name or the date of birth also agrees.
+  const emHits = em ? (ix.em.get(em) || []).filter(u => !other(u) && samePersonAs(u, r)) : [];
+  return (m && ix.m.get(m)) || (pn && (ix.no.get(pn) || ix.pn.get(pn))) || emHits[0] || (ndHits.length === 1 ? ndHits[0] : null);
+}
+const trackiePersonOf = u => personNoOf(trackieOf(u)['MEMBER #']);
+const firstNameKey = v => pdName(v).split(' ')[0] || '';
+/* Could this Trackie row be this record's person? Yes unless both the first name and the date of birth differ. */
+function samePersonAs(u, r) {
+  const fn = firstNameKey(r['FIRST NAME'] || String(r['FULL NAME'] || '').split(' ')[0]), dob = dobKey(r['DATE OF BIRTH']);
+  if (!fn || !dob) return true;
+  return firstNameKey(u.firstName) === fn || dobKey(u.dob) === dob;
 }
 /* ---------- Membership seasons ----------
    Trackie's SEASON YEAR is the season a membership is for. Every Trackie import (current or an older season's export)
@@ -3640,6 +3653,24 @@ function TrackieHeldModal({ members, onClose }) {
     </Table>
   </Modal>;
 }
+/* After a Trackie import: records whose Trackie row is a different person (merged earlier through a shared email),
+   and people now kept separate from someone who shares their email. */
+function ImportPeopleReport({ result, fileName }) {
+  const mm = result.mismatched || [], sep = result.separated || [];
+  if (!mm.length && !sep.length) return <p className="mt-4 text-sm text-ok">✓ Every Trackie row matched the person on the member’s record.</p>;
+  const dl = () => { const rows = [['Problem', 'Portal record', 'Record date of birth', 'Trackie name', 'Trackie date of birth', 'MEMBER #', 'Email', 'Shares the email with'], ...mm.map(x => ['Record holds another person’s Trackie row', x.name, x.dob, x.rowName, x.rowDob, x.member, x.email, '']), ...sep.map(x => ['New record: shares an email', '', '', x.rowName, x.rowDob, x.member, x.email, x.with])];
+    const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = `trackie-import-people-${REF_DATE}.csv`; a.click(); };
+  return <div className="mt-4 space-y-3 text-sm">
+    {mm.length > 0 && <Banner tone="warn"><b>{mm.length} record{mm.length === 1 ? ' holds' : 's hold'} another person’s Trackie registration.</b> The name or date of birth on the portal record doesn’t match the Trackie row it is linked to, usually because two people (a parent and child, or a club address) share one email and were merged by an earlier import. These records weren’t renamed; review them before repairing.</Banner>}
+    {sep.length > 0 && <Banner tone="info"><b>{sep.length} new record{sep.length === 1 ? '' : 's'} for people who share an email with another member.</b> They are now kept as separate people.</Banner>}
+    <details open={mm.length <= 25}><summary className="cursor-pointer font-semibold">Show the list</summary>
+      <div className="mt-2 max-h-72 overflow-auto rounded-md border border-line"><table className="w-full text-xs"><thead className="sticky top-0 bg-sunk text-left"><tr><th className="p-1.5">Portal record</th><th className="p-1.5">Trackie row</th><th className="p-1.5">Email</th></tr></thead>
+        <tbody>{mm.map(x => <tr key={'m' + x.id + x.member} className="border-t border-line"><td className="p-1.5">{x.name} <span className="text-muted">{x.dob}</span></td><td className="p-1.5">{x.rowName} <span className="text-muted">{x.rowDob} · {x.member}</span></td><td className="p-1.5 break-all">{x.email}</td></tr>)}
+          {sep.map(x => <tr key={'s' + x.member + x.rowName} className="border-t border-line"><td className="p-1.5 text-muted">New · shares email with {x.with}</td><td className="p-1.5">{x.rowName} <span className="text-muted">{x.rowDob} · {x.member}</span></td><td className="p-1.5 break-all">{x.email}</td></tr>)}</tbody></table></div></details>
+    <Btn size="sm" onClick={dl}>Download this list (CSV)</Btn>
+  </div>;
+}
 function TrackieImportModal({ onClose }) {
   const { data, update, viewer, notify, saving } = useApp();
   const [phase, setPhase] = useState('pick'); const [result, setResult] = useState(null); const [saveMax, setSaveMax] = useState(0); const [grace, setGrace] = useState(false);
@@ -3669,7 +3700,7 @@ function TrackieImportModal({ onClose }) {
   const run = async () => {
     setPhase('working'); await new Promise(r => setTimeout(r, 60)); // let “Importing…” show before the work starts
     const t0 = performance.now();
-    let created = 0, heldCount = 0, pastOnly = 0, updated = 0;
+    let created = 0, heldCount = 0, pastOnly = 0, updated = 0; const mismatched = [], separated = [];
     const latestSeason = data.users.reduce((m, x) => { const y = seasonOfRow(trackieOf(x)); return y > m ? y : m; }, '');
     update(d => {
       // Season history (NSO only): who held which membership in each season, from this file.
@@ -3694,7 +3725,8 @@ function TrackieImportModal({ onClose }) {
         // A row for an older season than the member's record (an old export) is kept for history only.
         if (u && seasonOfRow(r) && seasonOfRow(trackieOf(u)) && seasonOfRow(r) < seasonOfRow(trackieOf(u))) { pastOnly++; return; }
         if (!u && r['NSO EXPIRY'] && String(r['NSO EXPIRY']).slice(0, 10) < REF_DATE) { pastOnly++; return; } // a lapsed membership: no new account
-        if (!u && seasonOfRow(r) && latestSeason && seasonOfRow(r) < latestSeason) { pastOnly++; return; } // an older season's export never creates accounts
+        if (!u && seasonOfRow(r) && latestSeason && seasonOfRow(r) < latestSeason && !(r['NSO EXPIRY'] && String(r['NSO EXPIRY']).slice(0, 10) >= REF_DATE)) { pastOnly++; return; } // an older season's export never creates accounts (unless the membership is still in force)
+        if (u && !samePersonAs(u, r)) mismatched.push({ id: u.id, name: fullName(u), dob: u.dob || '', rowName: `${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`.trim() || r['FULL NAME'] || '', rowDob: dobKey(r['DATE OF BIRTH']), member: r['MEMBER #'] || '', email: r['INDIVIDUAL EMAIL'] || '' });
         if (u) {
           // Blank Trackie cells were already dropped (they never clear anything). A field Boxing Canada changed in the
           // portal keeps the portal value when Trackie's differs; the Trackie value is held for review.
@@ -3716,6 +3748,7 @@ function TrackieImportModal({ onClose }) {
           if (MULTI_ROLES.includes(u.role)) { const all = [...new Set([...rolesOf(u), ...rolesFrom(r['MEMBERSHIP TYPE'])])]; if (all.length > 1) u.roles = all; }
           return;
         }
+        { const em = String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase(); const share = em && (ix.em.get(em) || [])[0]; if (share) separated.push({ rowName: `${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`.trim() || r['FULL NAME'] || '', rowDob: dobKey(r['DATE OF BIRTH']), member: r['MEMBER #'] || '', email: em, with: fullName(share) }); }
         if (!createNew) return;
         const roles = rolesFrom(r['MEMBERSHIP TYPE']), role = roles[0];
         const prov = provOf(r) || viewer.province || 'ON';
@@ -3726,7 +3759,7 @@ function TrackieImportModal({ onClose }) {
       });
     });
     notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
-    setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, secs: (performance.now() - t0) / 1000 });
+    setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, mismatched, separated, secs: (performance.now() - t0) / 1000 });
     setPhase('saving');
   };
   if (phase !== 'pick') {
@@ -3738,6 +3771,7 @@ function TrackieImportModal({ onClose }) {
         <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⬜' : done ? '✅' : '⏳'}</span><div className="flex-1"><b>2. Saving to the server</b>
           {phase === 'saving' && (done ? <div className="text-muted">All changes saved.</div> : <><div className="mt-1 h-2 overflow-hidden rounded-full bg-sunk" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-rope transition-all" style={{ width: pct + '%' }} /></div><div className="mt-1 text-muted tabular-nums">{left.toLocaleString()} change{left === 1 ? '' : 's'} left to save{saveMax ? ` of ${saveMax.toLocaleString()}` : ''}. Keep this page open until it finishes.</div></>)}</div></li>
       </ol>
+      {result && phase === 'saving' && <ImportPeopleReport result={result} fileName={fileName} />}
     </Modal>;
   }
   return <Modal size="lg" title="Import Members from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`} onClose={onClose}
@@ -3751,7 +3785,7 @@ function TrackieImportModal({ onClose }) {
           {[['Rows in file', rows.length], ['Match existing members', matched.length], ['New to the portal', fresh.length]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
         {skipped > 0 && <Banner tone="info">{skipped} row{skipped === 1 ? '' : 's'} from other provinces will be skipped.</Banner>}
-        <p className="text-sm text-muted">Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email, then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes.</p>
+        <p className="text-sm text-muted">Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes.</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={createNew} onChange={e => setCreateNew(e.target.checked)} /><span>Create portal accounts for the {fresh.length} new member{fresh.length === 1 ? '' : 's'}. Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new member is emailed an activation code to set their own password.</span></label>
         {createNew && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={testMode} onChange={e => setTestMode(e.target.checked)} /><span><b>Testing only:</b> activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.</span></label>}
         <Banner tone="warn">{WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.'}</Banner>
