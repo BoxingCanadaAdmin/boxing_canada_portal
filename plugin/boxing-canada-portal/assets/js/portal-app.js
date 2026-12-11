@@ -1837,7 +1837,7 @@ const seasonOfDate = iso => { const d = String(iso).slice(0, 10); return d.slice
 const weekOfSeason = (year, iso) => { const t = Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z'); if (isNaN(t))
     return 0; return Math.min(SEASON_WEEKS, Math.max(1, Math.floor((t - seasonStart(year)) / 864e5 / 7) + 1)); };
 const weekDates = (year, w) => { const a = new Date(seasonStart(year).getTime() + (w - 1) * 7 * 864e5), b = new Date(Math.min(a.getTime() + 6 * 864e5, Date.UTC(Number(year), 7, 31))); const f = d => d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' }); return `${f(a)}–${f(b)}`; };
-function registrationWeeks(data, year, province) {
+function registrationWeeks(data, year, province, unit) {
     const weekly = Array(SEASON_WEEKS).fill(0);
     let undated = 0, total = 0;
     seasonMembers(data, year).forEach(u => {
@@ -1845,35 +1845,105 @@ function registrationWeeks(data, year, province) {
             return;
         if (['ptso', 'nsoadmin', 'evaluator'].includes(u.role) || isNonMember(u))
             return;
-        total++;
+        const n = unit === 'people' ? 1 : membershipTypesOf(u).length; // a member holding Senior and Coach is two registrations
+        total += n;
         const w = weekOfSeason(year, trackieOf(u)['REGISTRATION DATE'] || '');
         if (w)
-            weekly[w - 1]++;
+            weekly[w - 1] += n;
         else
-            undated++;
+            undated += n;
     });
     const cumul = [];
     weekly.reduce((a, n, i) => (cumul[i] = a + n), 0);
     return { weekly, cumul, undated, total };
 }
 const pctChange = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+/* Boxing Canada's own weekly registration counts, kept by hand before the portal (national only, registrations).
+   Stored on each season's history document as manual.weeks = { seasonWeek: total so far }. */
+function manualWeeks(data, year) {
+    const doc = (data.seasons || []).find(x => String(x.year) === String(year));
+    const wk = doc && doc.manual && doc.manual.weeks;
+    if (!wk || !Object.keys(wk).length)
+        return null;
+    const known = Object.keys(wk).map(Number).filter(w => w >= 1 && w <= SEASON_WEEKS).sort((a, b) => a - b);
+    if (!known.length)
+        return null;
+    const cumul = [];
+    let v = 0;
+    for (let w = 1; w <= SEASON_WEEKS; w++) {
+        if (wk[w] != null)
+            v = Math.max(v, Number(wk[w]) || 0);
+        cumul.push(v);
+    }
+    const weekly = cumul.map((n, i) => n - (i ? cumul[i - 1] : 0));
+    return { weekly, cumul, undated: 0, total: cumul[SEASON_WEEKS - 1], manual: true, totalOnly: known[0] >= SEASON_WEEKS - 1 }; // only an end-of-season total, no weekly figures
+}
+/* The "Historical Registrations by week" sheet: a header row with Week of the year, Date and one column per season
+   (2027, 2026, …); each row is a Monday with each season's total so far. The dates are the 2025–26 season's
+   calendar; the same row is the same week of every season. Totals after August 31 (late registrations) count in
+   the last week. Accepts CSV or cells copied from Google Sheets (tabs). */
+function parseManualWeekly(text) {
+    const rows = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : parseCsv(l)[0] || []);
+    const hi = rows.findIndex(r => r.some(c => /date/i.test(c)) && r.filter(c => /^\s*\d{4}\s*$/.test(c)).length >= 1);
+    if (hi < 0)
+        throw new Error('No header row with a Date column and season columns (2027, 2026, …) was found.');
+    const head = rows[hi].map(c => String(c).trim());
+    const di = head.findIndex(c => /^date$/i.test(c));
+    const cols = head.map((c, i) => /^\d{4}$/.test(c) ? [c, i] : null).filter(Boolean);
+    const out = {};
+    cols.forEach(([y]) => { out[y] = {}; });
+    let base = null;
+    for (const r of rows.slice(hi + 1)) {
+        const m = String(r[di] || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (!m) {
+            if (base && !r.some(c => String(c).trim()))
+                break;
+            continue;
+        }
+        const d = new Date(Date.UTC(+m[3], +m[1] - 1, +m[2]));
+        if (!base)
+            base = seasonOfDate(d.toISOString()); // the season the Date column's calendar belongs to
+        cols.forEach(([y, i]) => {
+            const v = Number(String(r[i] || '').replace(/[^0-9.]/g, ''));
+            if (!String(r[i] || '').trim() || !isFinite(v))
+                return;
+            const shifted = new Date(d.getTime());
+            shifted.setUTCFullYear(d.getUTCFullYear() + (Number(y) - Number(base)));
+            const w = weekOfSeason(y, new Date(shifted.getTime() - 864e5).toISOString()); // a Monday's total covers the week before it
+            out[y][w] = Math.max(out[y][w] || 0, v);
+        });
+    }
+    Object.keys(out).forEach(y => { if (!Object.keys(out[y]).length)
+        delete out[y]; });
+    if (!Object.keys(out).length)
+        throw new Error('No weekly totals were found under the header row.');
+    return out;
+}
 function RegistrationsByWeek({ province: fixedProv }) {
     const { data } = useApp();
     const [prov, setProv] = useState(fixedProv || '');
     const [mode, setMode] = useState('cumul');
     const [earlier, setEarlier] = useState(false);
     const [hover, setHover] = useState(null);
+    const [unit, setUnit] = useState('regs');
     const province = fixedProv || prov;
     const cur = seasonOfDate(REF_DATE), last = String(Number(cur) - 1);
     const nowWeek = weekOfSeason(cur, REF_DATE);
     const years = useMemo(() => seasonYears(data).filter(y => Number(y) <= Number(cur)), [data.seasons, data.users]);
-    const series = useMemo(() => years.map(y => ({ y, ...registrationWeeks(data, y, province) })).filter(x => x.total > x.undated), [data.seasons, data.users, province, years.join()]);
+    // Past seasons use Boxing Canada's manual weekly counts when there are some (national registrations only); otherwise the portal's records.
+    const useManual = y => !province && unit === 'regs' && y !== cur;
+    const series = useMemo(() => years.map(y => { const mw = useManual(y) && manualWeeks(data, y); if (mw && !mw.totalOnly)
+        return { y, ...mw }; return { y, ...registrationWeeks(data, y, province, unit), finalOnly: mw && mw.totalOnly ? mw.total : null }; }).filter(x => x.total > x.undated), [data.seasons, data.users, province, unit, years.join()]);
+    const finals = years.map(y => { const mw = useManual(y) && manualWeeks(data, y); return mw && mw.totalOnly ? [y, mw.total] : null; }).filter(Boolean);
+    const hasManual = years.some(y => y !== cur && manualWeeks(data, y));
+    const noun = unit === 'people' ? 'members' : 'registrations';
     const byYear = Object.fromEntries(series.map(x => [x.y, x]));
     const shown = series.filter(x => x.y === cur || x.y === last || earlier).sort((a, b) => Number(a.y) - Number(b.y));
     const C = byYear[cur], L = byYear[last];
     const soFar = C ? C.cumul[nowWeek - 1] : 0, lastSame = L ? L.cumul[nowWeek - 1] : 0, lastFinal = L ? L.cumul[SEASON_WEEKS - 1] : 0;
     const ch = pctChange(soFar, lastSame);
-    const undatedAll = shown.filter(x => x.undated).map(x => `${x.y}: ${x.undated.toLocaleString()}`);
+    const undatedAll = shown.filter(x => x.undated && !x.manual).map(x => `${x.y}: ${x.undated.toLocaleString()}`);
+    const tag = s => s.manual ? ' (manual count)' : '';
     const where = province ? PROVINCE_INFO[province].name : 'All PTSOs combined';
     // chart geometry
     const W = 760, H = 300, m = { l: 52, r: 70, t: 14, b: 40 };
@@ -1896,28 +1966,30 @@ function RegistrationsByWeek({ province: fixedProv }) {
         setHover(h => Math.min(SEASON_WEEKS, Math.max(1, (h || nowWeek) + (e.key === 'ArrowRight' ? 1 : -1))));
     } if (e.key === 'Escape')
         setHover(null); };
-    const provCounts = useMemo(() => fixedProv ? [] : PROVINCE_CODES.map(c => ({ c, cur: registrationWeeks(data, cur, c), last: registrationWeeks(data, last, c) })).filter(p => p.cur.total || p.last.total).sort((a, b) => b.cur.cumul[nowWeek - 1] - a.cur.cumul[nowWeek - 1]), [data.seasons, data.users, fixedProv, cur]);
+    const provCounts = useMemo(() => fixedProv ? [] : PROVINCE_CODES.map(c => ({ c, cur: registrationWeeks(data, cur, c, 'regs'), last: registrationWeeks(data, last, c, 'regs') })).filter(p => p.cur.total || p.last.total).sort((a, b) => b.cur.cumul[nowWeek - 1] - a.cur.cumul[nowWeek - 1]), [data.seasons, data.users, fixedProv, cur]);
     const Tile = ({ n, label, note }) => React.createElement("div", { className: "rounded-md border border-line p-3" },
         React.createElement("div", { className: "font-display text-3xl font-extrabold tabular-nums" }, n),
         React.createElement("div", { className: "text-sm text-muted" }, label),
         note && React.createElement("div", { className: "text-xs text-muted" }, note));
     return React.createElement(React.Fragment, null,
-        React.createElement(Section, { id: "registrations-by-week", tab: "Registrations by week", title: `Registrations by week · ${where}`, sub: `Members registered for each season, week by week. A season runs September 1 to August 31: week 1 is September 1–7. Each member counts once, on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).` },
+        React.createElement(Section, { id: "registrations-by-week", tab: "Registrations by week", title: `Registrations by week · ${where}`, sub: `${unit === 'people' ? 'Members (people) registered for each season, week by week; each member counts once.' : 'Registrations for each season, week by week: a member who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A member’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).` },
             !fixedProv && React.createElement("div", { className: "mb-3 flex flex-wrap gap-1.5", role: "group", "aria-label": "Province or territory" }, ['', ...PROVINCE_CODES].map(c => React.createElement("button", { key: c || 'all', type: "button", "aria-pressed": prov === c, onClick: () => setProv(c), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') }, c || 'All PTSOs'))),
             React.createElement("div", { className: "mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3" },
-                React.createElement(Tile, { n: soFar.toLocaleString(), label: `${cur} season so far`, note: `to the end of week ${nowWeek}` }),
-                React.createElement(Tile, { n: L ? lastSame.toLocaleString() : '—', label: `${last} season at the same week`, note: ch === null ? '' : `${ch >= 0 ? '▲ ' : '▼ '}${Math.abs(ch)}% ${ch >= 0 ? 'ahead of' : 'behind'} last season` }),
+                React.createElement(Tile, { n: soFar.toLocaleString(), label: `${noun[0].toUpperCase() + noun.slice(1)}, ${cur} season so far`, note: `to the end of week ${nowWeek}` }),
+                React.createElement(Tile, { n: L ? lastSame.toLocaleString() : '—', label: `${last} season at the same week${L && L.manual ? ' (manual count)' : ''}`, note: ch === null ? '' : `${ch >= 0 ? '▲ ' : '▼ '}${Math.abs(ch)}% ${ch >= 0 ? 'ahead of' : 'behind'} last season` }),
                 React.createElement(Tile, { n: L ? lastFinal.toLocaleString() : '—', label: `${last} season, final total`, note: L && lastFinal ? `${Math.round(soFar / lastFinal * 100)}% reached so far` : '' })),
             React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-3 text-sm" },
                 React.createElement("div", { className: "inline-flex overflow-hidden rounded-md border border-line", role: "group", "aria-label": "What to show" }, [['cumul', 'Total so far'], ['weekly', 'New each week']].map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": mode === k, onClick: () => setMode(k), className: cx('px-3 py-1 font-semibold', mode === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk') }, l))),
+                React.createElement("div", { className: "inline-flex overflow-hidden rounded-md border border-line", role: "group", "aria-label": "What to count" }, [['regs', 'Registrations'], ['people', 'Members']].map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": unit === k, onClick: () => setUnit(k), className: cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk') }, l))),
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: earlier, onChange: e => setEarlier(e.target.checked) }),
                     "Show earlier seasons"),
                 React.createElement("ul", { className: "ml-auto flex flex-wrap gap-3 text-xs", "aria-label": "Legend" }, shown.slice().reverse().map(s => React.createElement("li", { key: s.y, className: "flex items-center gap-1.5" },
-                    React.createElement("span", { "aria-hidden": "true", className: "inline-block h-0.5 w-5", style: { background: colorOf(s), height: s.y === cur ? 3 : 2, opacity: s.y === cur || s.y === last ? 1 : .6 } }),
+                    React.createElement("svg", { "aria-hidden": "true", width: "22", height: "6" },
+                        React.createElement("line", { x1: "1", x2: "21", y1: "3", y2: "3", stroke: colorOf(s), strokeWidth: s.y === cur ? 3 : 2, strokeDasharray: s.manual ? '5 3' : undefined, strokeOpacity: s.y === cur || s.y === last ? 1 : .6 })),
                     s.y,
                     " season",
-                    s.y === cur ? ' (this season)' : '')))),
+                    s.y === cur ? ' (this season)' : tag(s))))),
             !shown.length ? React.createElement("p", { className: "text-sm text-muted" }, "No registrations with dates yet.") : React.createElement("div", { className: "relative" },
                 React.createElement("svg", { viewBox: `0 0 ${W} ${H}`, className: "h-auto w-full touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-rope", role: "img", tabIndex: 0, "aria-label": `Registrations by week, ${where}: ${soFar} so far in the ${cur} season${L ? `, ${lastSame} at the same week of the ${last} season` : ''}. Use the arrow keys to read each week.`, onMouseMove: onMove, onMouseLeave: () => setHover(null), onKeyDown: onKey, onBlur: () => setHover(null) },
                     Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map(v => React.createElement("g", { key: v },
@@ -1932,7 +2004,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
                         SEASON_WEEKS,
                         " ends Aug 31"),
                     mode === 'cumul' && C && React.createElement("line", { x1: x(nowWeek), x2: x(nowWeek), y1: m.t, y2: H - m.b, stroke: "var(--maple)", strokeDasharray: "3 3", opacity: ".5" }),
-                    shown.map(s => { const v = vals(s).slice(0, lastWeekOf(s)); return React.createElement("polyline", { key: s.y, fill: "none", stroke: colorOf(s), strokeWidth: s.y === cur ? 3 : 2, strokeOpacity: s.y === cur || s.y === last ? 1 : .55, strokeLinejoin: "round", strokeLinecap: "round", points: v.map((n, i) => `${x(i + 1).toFixed(1)},${yv(n).toFixed(1)}`).join(' ') }); }),
+                    shown.map(s => { const v = vals(s).slice(0, lastWeekOf(s)); return React.createElement("polyline", { key: s.y, fill: "none", stroke: colorOf(s), strokeDasharray: s.manual ? '7 4' : undefined, strokeWidth: s.y === cur ? 3 : 2, strokeOpacity: s.y === cur || s.y === last ? 1 : .55, strokeLinejoin: "round", strokeLinecap: "round", points: v.map((n, i) => `${x(i + 1).toFixed(1)},${yv(n).toFixed(1)}`).join(' ') }); }),
                     ends.map(({ s, w, v, py }) => React.createElement("g", { key: s.y },
                         React.createElement("circle", { cx: x(w), cy: yv(v), r: "4", fill: colorOf(s), stroke: "var(--surface)", strokeWidth: "2" }),
                         React.createElement("text", { x: x(w) + 7, y: py + 4, fontSize: "11", fontWeight: s.y === cur ? 700 : 500, fill: "var(--ink)" },
@@ -1952,13 +2024,23 @@ function RegistrationsByWeek({ province: fixedProv }) {
                     shown.slice().reverse().map(s => React.createElement("div", { key: s.y, className: "flex items-center justify-between gap-3" },
                         React.createElement("span", { className: "flex items-center gap-1.5" },
                             React.createElement("span", { className: "inline-block h-2 w-2 rounded-full", style: { background: colorOf(s) } }),
-                            s.y),
+                            s.y,
+                            s.manual ? '*' : ''),
                         React.createElement("span", { className: "tabular-nums" }, hw <= lastWeekOf(s) ? React.createElement(React.Fragment, null,
                             React.createElement("b", null, s.cumul[hw - 1].toLocaleString()),
                             " total \u00B7 +",
                             s.weekly[hw - 1].toLocaleString()) : '—'))))),
+            shown.some(s => s.manual) && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Dashed lines and * are Boxing Canada\u2019s manual weekly counts (registrations, all of Canada), kept before the portal. Totals after August 31 (late registrations) count in the last week."),
+            hasManual && province && unit === 'regs' && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "The manual weekly counts are for all of Canada only, so earlier seasons here come from the portal\u2019s records."),
+            hasManual && unit === 'people' && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "The manual weekly counts are registrations, so they appear only under Registrations."),
+            earlier && finals.length > 0 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
+                "Final totals from the manual counts (no weekly figures): ",
+                finals.map(([y, n]) => `${y}: ${n.toLocaleString()}`).join(' · '),
+                "."),
             undatedAll.length > 0 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
-                "Not shown: members without a registration date (",
+                "Not shown: ",
+                noun,
+                " without a registration date (",
                 undatedAll.join(', '),
                 "). Past seasons get dates when their Trackie export is imported again."),
             years.filter(y => !byYear[y]).length > 0 && earlier && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Seasons without registration dates aren\u2019t drawn. To add one, import that season\u2019s Trackie export (Members \u203A Import from Trackie); it is kept for history only."),
@@ -1972,6 +2054,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
                                 React.createElement("th", { className: "p-1.5 text-left" }, "Dates"),
                                 shown.slice().reverse().map(s => React.createElement("th", { key: s.y, className: "p-1.5 text-right" },
                                     s.y,
+                                    s.manual ? '*' : '',
                                     " total",
                                     React.createElement("br", null),
                                     React.createElement("span", { className: "font-normal" }, "new that week"))))),
@@ -1984,7 +2067,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
                                 React.createElement("span", { className: "text-muted" },
                                     "+",
                                     s.weekly[w - 1])) : ''))))))))),
-        !fixedProv && provCounts.length > 0 && React.createElement(Section, { tab: "Weekly, by province", title: `${cur} season so far, by province and territory`, sub: `Each province’s ${cur} season (red) against the same weeks of the ${last} season (blue), to the end of week ${nowWeek}. Each card has its own scale.` },
+        !fixedProv && provCounts.length > 0 && React.createElement(Section, { tab: "Weekly, by province", title: `${cur} season so far, by province and territory`, sub: `Registrations in each province: the ${cur} season (red) against the same weeks of the ${last} season (blue, from the portal’s records), to the end of week ${nowWeek}. Each card has its own scale.` },
             React.createElement("div", { className: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" }, provCounts.map(({ c, cur: pc, last: pl }) => {
                 const a = pc.cumul[nowWeek - 1], b = pl.cumul[nowWeek - 1], d = pctChange(a, b), mx = Math.max(1, ...pc.cumul.slice(0, nowWeek), ...pl.cumul.slice(0, nowWeek));
                 const sx = w => 4 + (w - 1) / Math.max(1, nowWeek - 1) * 232, sy = v => 66 - v / mx * 60;
@@ -11409,6 +11492,37 @@ function ActivationNudge({ user, hidden }) {
                     ".")),
             WP && user.email && React.createElement(Btn, { size: "sm", variant: "primary", disabled: busy, onClick: send }, busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email')));
 }
+function ManualWeeklySection() {
+    const { data, update, notify } = useApp();
+    const [text, setText] = useState('');
+    const [parsed, setParsed] = useState(null);
+    const [err, setErr] = useState('');
+    const have = (data.seasons || []).filter(x => x.manual && x.manual.weeks && Object.keys(x.manual.weeks).length).map(x => String(x.year)).sort().reverse();
+    const check = t => { setText(t); setErr(''); setParsed(null); if (!t.trim())
+        return; try {
+        setParsed(parseManualWeekly(t));
+    }
+    catch (e) {
+        setErr(e.message);
+    } };
+    const save = () => { const at = nowIso(); update(d => { d.seasons = d.seasons || []; Object.entries(parsed).forEach(([y, weeks]) => { let doc = d.seasons.find(x => String(x.year) === y); if (!doc) {
+        doc = { id: 'season-' + y, year: y, members: {} };
+        d.seasons.push(doc);
+    } doc.manual = { weeks, importedAt: at, source: 'Historical Registrations by week' }; }); }); notify(`Weekly counts saved for ${Object.keys(parsed).length} seasons.`); setText(''); setParsed(null); };
+    return React.createElement(Section, { tab: "Weekly counts", title: "Manual weekly registration counts", sub: "Boxing Canada\u2019s own weekly registration totals from before the portal (the \u201CHistorical Registrations by week\u201D sheet). They draw earlier seasons on the National Overview\u2019s Registrations by week chart. Copy the sheet\u2019s cells (or export it as CSV) and paste them here. Pasting again replaces the seasons it contains." },
+        have.length > 0 && React.createElement("p", { className: "mb-2 text-sm" },
+            "Saved for: ",
+            React.createElement("b", null, have.join(', ')),
+            "."),
+        React.createElement("textarea", { className: "field h-32 w-full font-mono text-xs", placeholder: 'Week of the year,Date,2027,2026,2025,…\n37,9/8/2025,295,276,50,…', value: text, onChange: e => check(e.target.value), "aria-label": "Weekly counts to import" }),
+        err && React.createElement(Banner, { tone: "bad" }, err),
+        parsed && React.createElement("div", { className: "mt-2 space-y-2" },
+            React.createElement("ul", { className: "text-sm" }, Object.entries(parsed).sort((a, b) => b[0] - a[0]).map(([y, w]) => { const ks = Object.keys(w).map(Number); return React.createElement("li", { key: y },
+                React.createElement("b", null, y),
+                ": ",
+                Math.min(...ks) >= SEASON_WEEKS - 1 ? `final total ${Math.max(...Object.values(w)).toLocaleString()} only` : `${ks.length} weeks, up to ${Math.max(...Object.values(w)).toLocaleString()}`); })),
+            React.createElement(Btn, { variant: "primary", onClick: save }, "Save these counts")));
+}
 function SignatureSection() {
     const { data, update, viewer, notify } = useApp();
     const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
@@ -11514,6 +11628,7 @@ function NsoUploadsView() {
             React.createElement("h4", { className: "mb-1 mt-5 font-display text-base font-bold" }, "Upload history"),
             React.createElement(ImportHistory, null)),
         React.createElement(SignatureSection, null),
+        React.createElement(ManualWeeklySection, null),
         React.createElement(MergedRecordsSection, null),
         React.createElement(ImportReviewSection, null),
         modals);

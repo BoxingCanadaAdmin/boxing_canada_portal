@@ -1386,34 +1386,80 @@ const seasonStart = year => new Date(Date.UTC(Number(year) - 1, 8, 1));
 const seasonOfDate = iso => { const d = String(iso).slice(0, 10); return d.slice(5) >= '09-01' ? String(Number(d.slice(0, 4)) + 1) : d.slice(0, 4); };
 const weekOfSeason = (year, iso) => { const t = Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z'); if (isNaN(t)) return 0; return Math.min(SEASON_WEEKS, Math.max(1, Math.floor((t - seasonStart(year)) / 864e5 / 7) + 1)); };
 const weekDates = (year, w) => { const a = new Date(seasonStart(year).getTime() + (w - 1) * 7 * 864e5), b = new Date(Math.min(a.getTime() + 6 * 864e5, Date.UTC(Number(year), 7, 31))); const f = d => d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' }); return `${f(a)}–${f(b)}`; };
-function registrationWeeks(data, year, province) {
+function registrationWeeks(data, year, province, unit) {
   const weekly = Array(SEASON_WEEKS).fill(0); let undated = 0, total = 0;
   seasonMembers(data, year).forEach(u => {
     if (province && u.province !== province) return; if (['ptso', 'nsoadmin', 'evaluator'].includes(u.role) || isNonMember(u)) return;
-    total++; const w = weekOfSeason(year, trackieOf(u)['REGISTRATION DATE'] || '');
-    if (w) weekly[w - 1]++; else undated++;
+    const n = unit === 'people' ? 1 : membershipTypesOf(u).length; // a member holding Senior and Coach is two registrations
+    total += n; const w = weekOfSeason(year, trackieOf(u)['REGISTRATION DATE'] || '');
+    if (w) weekly[w - 1] += n; else undated += n;
   });
   const cumul = []; weekly.reduce((a, n, i) => (cumul[i] = a + n), 0);
   return { weekly, cumul, undated, total };
 }
 const pctChange = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+/* Boxing Canada's own weekly registration counts, kept by hand before the portal (national only, registrations).
+   Stored on each season's history document as manual.weeks = { seasonWeek: total so far }. */
+function manualWeeks(data, year) {
+  const doc = (data.seasons || []).find(x => String(x.year) === String(year)); const wk = doc && doc.manual && doc.manual.weeks;
+  if (!wk || !Object.keys(wk).length) return null;
+  const known = Object.keys(wk).map(Number).filter(w => w >= 1 && w <= SEASON_WEEKS).sort((a, b) => a - b);
+  if (!known.length) return null;
+  const cumul = []; let v = 0; for (let w = 1; w <= SEASON_WEEKS; w++) { if (wk[w] != null) v = Math.max(v, Number(wk[w]) || 0); cumul.push(v); }
+  const weekly = cumul.map((n, i) => n - (i ? cumul[i - 1] : 0));
+  return { weekly, cumul, undated: 0, total: cumul[SEASON_WEEKS - 1], manual: true, totalOnly: known[0] >= SEASON_WEEKS - 1 }; // only an end-of-season total, no weekly figures
+}
+/* The "Historical Registrations by week" sheet: a header row with Week of the year, Date and one column per season
+   (2027, 2026, …); each row is a Monday with each season's total so far. The dates are the 2025–26 season's
+   calendar; the same row is the same week of every season. Totals after August 31 (late registrations) count in
+   the last week. Accepts CSV or cells copied from Google Sheets (tabs). */
+function parseManualWeekly(text) {
+  const rows = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.includes('\t') ? l.split('\t') : parseCsv(l)[0] || []);
+  const hi = rows.findIndex(r => r.some(c => /date/i.test(c)) && r.filter(c => /^\s*\d{4}\s*$/.test(c)).length >= 1);
+  if (hi < 0) throw new Error('No header row with a Date column and season columns (2027, 2026, …) was found.');
+  const head = rows[hi].map(c => String(c).trim()); const di = head.findIndex(c => /^date$/i.test(c));
+  const cols = head.map((c, i) => /^\d{4}$/.test(c) ? [c, i] : null).filter(Boolean);
+  const out = {}; cols.forEach(([y]) => { out[y] = {}; });
+  let base = null;
+  for (const r of rows.slice(hi + 1)) {
+    const m = String(r[di] || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) { if (base && !r.some(c => String(c).trim())) break; continue; }
+    const d = new Date(Date.UTC(+m[3], +m[1] - 1, +m[2]));
+    if (!base) base = seasonOfDate(d.toISOString()); // the season the Date column's calendar belongs to
+    cols.forEach(([y, i]) => {
+      const v = Number(String(r[i] || '').replace(/[^0-9.]/g, '')); if (!String(r[i] || '').trim() || !isFinite(v)) return;
+      const shifted = new Date(d.getTime()); shifted.setUTCFullYear(d.getUTCFullYear() + (Number(y) - Number(base)));
+      const w = weekOfSeason(y, new Date(shifted.getTime() - 864e5).toISOString()); // a Monday's total covers the week before it
+      out[y][w] = Math.max(out[y][w] || 0, v);
+    });
+  }
+  Object.keys(out).forEach(y => { if (!Object.keys(out[y]).length) delete out[y]; });
+  if (!Object.keys(out).length) throw new Error('No weekly totals were found under the header row.');
+  return out;
+}
 function RegistrationsByWeek({ province: fixedProv }) {
   const { data } = useApp();
   const [prov, setProv] = useState(fixedProv || '');
   const [mode, setMode] = useState('cumul');
   const [earlier, setEarlier] = useState(false);
   const [hover, setHover] = useState(null);
+  const [unit, setUnit] = useState('regs');
   const province = fixedProv || prov;
   const cur = seasonOfDate(REF_DATE), last = String(Number(cur) - 1);
   const nowWeek = weekOfSeason(cur, REF_DATE);
   const years = useMemo(() => seasonYears(data).filter(y => Number(y) <= Number(cur)), [data.seasons, data.users]);
-  const series = useMemo(() => years.map(y => ({ y, ...registrationWeeks(data, y, province) })).filter(x => x.total > x.undated), [data.seasons, data.users, province, years.join()]);
+  // Past seasons use Boxing Canada's manual weekly counts when there are some (national registrations only); otherwise the portal's records.
+  const useManual = y => !province && unit === 'regs' && y !== cur;
+  const series = useMemo(() => years.map(y => { const mw = useManual(y) && manualWeeks(data, y); if (mw && !mw.totalOnly) return { y, ...mw }; return { y, ...registrationWeeks(data, y, province, unit), finalOnly: mw && mw.totalOnly ? mw.total : null }; }).filter(x => x.total > x.undated), [data.seasons, data.users, province, unit, years.join()]);
+  const finals = years.map(y => { const mw = useManual(y) && manualWeeks(data, y); return mw && mw.totalOnly ? [y, mw.total] : null; }).filter(Boolean);
+  const hasManual = years.some(y => y !== cur && manualWeeks(data, y));
+  const noun = unit === 'people' ? 'members' : 'registrations';
   const byYear = Object.fromEntries(series.map(x => [x.y, x]));
   const shown = series.filter(x => x.y === cur || x.y === last || earlier).sort((a, b) => Number(a.y) - Number(b.y));
   const C = byYear[cur], L = byYear[last];
   const soFar = C ? C.cumul[nowWeek - 1] : 0, lastSame = L ? L.cumul[nowWeek - 1] : 0, lastFinal = L ? L.cumul[SEASON_WEEKS - 1] : 0;
   const ch = pctChange(soFar, lastSame);
-  const undatedAll = shown.filter(x => x.undated).map(x => `${x.y}: ${x.undated.toLocaleString()}`);
+  const undatedAll = shown.filter(x => x.undated && !x.manual).map(x => `${x.y}: ${x.undated.toLocaleString()}`);
+  const tag = s => s.manual ? ' (manual count)' : '';
   const where = province ? PROVINCE_INFO[province].name : 'All PTSOs combined';
   // chart geometry
   const W = 760, H = 300, m = { l: 52, r: 70, t: 14, b: 40 };
@@ -1430,20 +1476,21 @@ function RegistrationsByWeek({ province: fixedProv }) {
   const hw = hover;
   const onMove = e => { const r = e.currentTarget.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * W; setHover(Math.min(SEASON_WEEKS, Math.max(1, Math.round((px - m.l) / (W - m.l - m.r) * (SEASON_WEEKS - 1)) + 1))); };
   const onKey = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setHover(h => Math.min(SEASON_WEEKS, Math.max(1, (h || nowWeek) + (e.key === 'ArrowRight' ? 1 : -1)))); } if (e.key === 'Escape') setHover(null); };
-  const provCounts = useMemo(() => fixedProv ? [] : PROVINCE_CODES.map(c => ({ c, cur: registrationWeeks(data, cur, c), last: registrationWeeks(data, last, c) })).filter(p => p.cur.total || p.last.total).sort((a, b) => b.cur.cumul[nowWeek - 1] - a.cur.cumul[nowWeek - 1]), [data.seasons, data.users, fixedProv, cur]);
+  const provCounts = useMemo(() => fixedProv ? [] : PROVINCE_CODES.map(c => ({ c, cur: registrationWeeks(data, cur, c, 'regs'), last: registrationWeeks(data, last, c, 'regs') })).filter(p => p.cur.total || p.last.total).sort((a, b) => b.cur.cumul[nowWeek - 1] - a.cur.cumul[nowWeek - 1]), [data.seasons, data.users, fixedProv, cur]);
   const Tile = ({ n, label, note }) => <div className="rounded-md border border-line p-3"><div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm text-muted">{label}</div>{note && <div className="text-xs text-muted">{note}</div>}</div>;
   return <>
-    <Section id="registrations-by-week" tab="Registrations by week" title={`Registrations by week · ${where}`} sub={`Members registered for each season, week by week. A season runs September 1 to August 31: week 1 is September 1–7. Each member counts once, on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).`}>
+    <Section id="registrations-by-week" tab="Registrations by week" title={`Registrations by week · ${where}`} sub={`${unit === 'people' ? 'Members (people) registered for each season, week by week; each member counts once.' : 'Registrations for each season, week by week: a member who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A member’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).`}>
       {!fixedProv && <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All PTSOs'}</button>)}</div>}
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Tile n={soFar.toLocaleString()} label={`${cur} season so far`} note={`to the end of week ${nowWeek}`} />
-        <Tile n={L ? lastSame.toLocaleString() : '—'} label={`${last} season at the same week`} note={ch === null ? '' : `${ch >= 0 ? '▲ ' : '▼ '}${Math.abs(ch)}% ${ch >= 0 ? 'ahead of' : 'behind'} last season`} />
+        <Tile n={soFar.toLocaleString()} label={`${noun[0].toUpperCase() + noun.slice(1)}, ${cur} season so far`} note={`to the end of week ${nowWeek}`} />
+        <Tile n={L ? lastSame.toLocaleString() : '—'} label={`${last} season at the same week${L && L.manual ? ' (manual count)' : ''}`} note={ch === null ? '' : `${ch >= 0 ? '▲ ' : '▼ '}${Math.abs(ch)}% ${ch >= 0 ? 'ahead of' : 'behind'} last season`} />
         <Tile n={L ? lastFinal.toLocaleString() : '—'} label={`${last} season, final total`} note={L && lastFinal ? `${Math.round(soFar / lastFinal * 100)}% reached so far` : ''} />
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
         <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label="What to show">{[['cumul', 'Total so far'], ['weekly', 'New each week']].map(([k, l]) => <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cx('px-3 py-1 font-semibold', mode === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk')}>{l}</button>)}</div>
+        <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label="What to count">{[['regs', 'Registrations'], ['people', 'Members']].map(([k, l]) => <button key={k} type="button" aria-pressed={unit === k} onClick={() => setUnit(k)} className={cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk')}>{l}</button>)}</div>
         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={earlier} onChange={e => setEarlier(e.target.checked)} />Show earlier seasons</label>
-        <ul className="ml-auto flex flex-wrap gap-3 text-xs" aria-label="Legend">{shown.slice().reverse().map(s => <li key={s.y} className="flex items-center gap-1.5"><span aria-hidden="true" className="inline-block h-0.5 w-5" style={{ background: colorOf(s), height: s.y === cur ? 3 : 2, opacity: s.y === cur || s.y === last ? 1 : .6 }} />{s.y} season{s.y === cur ? ' (this season)' : ''}</li>)}</ul>
+        <ul className="ml-auto flex flex-wrap gap-3 text-xs" aria-label="Legend">{shown.slice().reverse().map(s => <li key={s.y} className="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={colorOf(s)} strokeWidth={s.y === cur ? 3 : 2} strokeDasharray={s.manual ? '5 3' : undefined} strokeOpacity={s.y === cur || s.y === last ? 1 : .6} /></svg>{s.y} season{s.y === cur ? ' (this season)' : tag(s)}</li>)}</ul>
       </div>
       {!shown.length ? <p className="text-sm text-muted">No registrations with dates yet.</p> : <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-rope" role="img" tabIndex={0} aria-label={`Registrations by week, ${where}: ${soFar} so far in the ${cur} season${L ? `, ${lastSame} at the same week of the ${last} season` : ''}. Use the arrow keys to read each week.`} onMouseMove={onMove} onMouseLeave={() => setHover(null)} onKeyDown={onKey} onBlur={() => setHover(null)}>
@@ -1452,24 +1499,28 @@ function RegistrationsByWeek({ province: fixedProv }) {
           <text x={m.l} y={H - 6} fontSize="11" fill="var(--muted)">Week 1 = Sept 1–7</text>
           <text x={W - m.r} y={H - 6} fontSize="11" fill="var(--muted)" textAnchor="end">Week {SEASON_WEEKS} ends Aug 31</text>
           {mode === 'cumul' && C && <line x1={x(nowWeek)} x2={x(nowWeek)} y1={m.t} y2={H - m.b} stroke="var(--maple)" strokeDasharray="3 3" opacity=".5" />}
-          {shown.map(s => { const v = vals(s).slice(0, lastWeekOf(s)); return <polyline key={s.y} fill="none" stroke={colorOf(s)} strokeWidth={s.y === cur ? 3 : 2} strokeOpacity={s.y === cur || s.y === last ? 1 : .55} strokeLinejoin="round" strokeLinecap="round" points={v.map((n, i) => `${x(i + 1).toFixed(1)},${yv(n).toFixed(1)}`).join(' ')} />; })}
+          {shown.map(s => { const v = vals(s).slice(0, lastWeekOf(s)); return <polyline key={s.y} fill="none" stroke={colorOf(s)} strokeDasharray={s.manual ? '7 4' : undefined} strokeWidth={s.y === cur ? 3 : 2} strokeOpacity={s.y === cur || s.y === last ? 1 : .55} strokeLinejoin="round" strokeLinecap="round" points={v.map((n, i) => `${x(i + 1).toFixed(1)},${yv(n).toFixed(1)}`).join(' ')} />; })}
           {ends.map(({ s, w, v, py }) => <g key={s.y}><circle cx={x(w)} cy={yv(v)} r="4" fill={colorOf(s)} stroke="var(--surface)" strokeWidth="2" /><text x={x(w) + 7} y={py + 4} fontSize="11" fontWeight={s.y === cur ? 700 : 500} fill="var(--ink)">{s.y}: {v.toLocaleString()}</text></g>)}
           {hw && <g pointerEvents="none"><line x1={x(hw)} x2={x(hw)} y1={m.t} y2={H - m.b} stroke="var(--ink)" strokeOpacity=".35" />{shown.filter(s => hw <= lastWeekOf(s)).map(s => <circle key={s.y} cx={x(hw)} cy={yv(vals(s)[hw - 1])} r="4" fill={colorOf(s)} stroke="var(--surface)" strokeWidth="2" />)}</g>}
           <rect x={m.l} y={m.t} width={W - m.l - m.r} height={H - m.t - m.b} fill="transparent" />
         </svg>
         {hw && <div className="pointer-events-none absolute top-2 z-10 min-w-[11rem] rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-md" style={hw > SEASON_WEEKS / 2 ? { left: `${(x(hw) / W) * 100}%`, transform: 'translateX(calc(-100% - 10px))' } : { left: `calc(${(x(hw) / W) * 100}% + 10px)` }}>
           <div className="mb-1 font-semibold">Week {hw} · {weekDates(cur, hw)}</div>
-          {shown.slice().reverse().map(s => <div key={s.y} className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full" style={{ background: colorOf(s) }} />{s.y}</span><span className="tabular-nums">{hw <= lastWeekOf(s) ? <><b>{s.cumul[hw - 1].toLocaleString()}</b> total · +{s.weekly[hw - 1].toLocaleString()}</> : '—'}</span></div>)}
+          {shown.slice().reverse().map(s => <div key={s.y} className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-full" style={{ background: colorOf(s) }} />{s.y}{s.manual ? '*' : ''}</span><span className="tabular-nums">{hw <= lastWeekOf(s) ? <><b>{s.cumul[hw - 1].toLocaleString()}</b> total · +{s.weekly[hw - 1].toLocaleString()}</> : '—'}</span></div>)}
         </div>}
       </div>}
-      {undatedAll.length > 0 && <p className="mt-2 text-xs text-muted">Not shown: members without a registration date ({undatedAll.join(', ')}). Past seasons get dates when their Trackie export is imported again.</p>}
+      {shown.some(s => s.manual) && <p className="mt-2 text-xs text-muted">Dashed lines and * are Boxing Canada’s manual weekly counts (registrations, all of Canada), kept before the portal. Totals after August 31 (late registrations) count in the last week.</p>}
+      {hasManual && province && unit === 'regs' && <p className="mt-2 text-xs text-muted">The manual weekly counts are for all of Canada only, so earlier seasons here come from the portal’s records.</p>}
+      {hasManual && unit === 'people' && <p className="mt-2 text-xs text-muted">The manual weekly counts are registrations, so they appear only under Registrations.</p>}
+      {earlier && finals.length > 0 && <p className="mt-2 text-xs text-muted">Final totals from the manual counts (no weekly figures): {finals.map(([y, n]) => `${y}: ${n.toLocaleString()}`).join(' · ')}.</p>}
+      {undatedAll.length > 0 && <p className="mt-2 text-xs text-muted">Not shown: {noun} without a registration date ({undatedAll.join(', ')}). Past seasons get dates when their Trackie export is imported again.</p>}
       {years.filter(y => !byYear[y]).length > 0 && earlier && <p className="mt-1 text-xs text-muted">Seasons without registration dates aren’t drawn. To add one, import that season’s Trackie export (Members › Import from Trackie); it is kept for history only.</p>}
       <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Show as a table</summary>
-        <div className="mt-2 max-h-80 overflow-auto rounded-md border border-line"><table className="w-full text-xs tabular-nums"><thead className="sticky top-0 bg-sunk"><tr><th className="p-1.5 text-left">Week</th><th className="p-1.5 text-left">Dates</th>{shown.slice().reverse().map(s => <th key={s.y} className="p-1.5 text-right">{s.y} total<br /><span className="font-normal">new that week</span></th>)}</tr></thead>
+        <div className="mt-2 max-h-80 overflow-auto rounded-md border border-line"><table className="w-full text-xs tabular-nums"><thead className="sticky top-0 bg-sunk"><tr><th className="p-1.5 text-left">Week</th><th className="p-1.5 text-left">Dates</th>{shown.slice().reverse().map(s => <th key={s.y} className="p-1.5 text-right">{s.y}{s.manual ? '*' : ''} total<br /><span className="font-normal">new that week</span></th>)}</tr></thead>
           <tbody>{Array.from({ length: SEASON_WEEKS }, (_, i) => i + 1).map(w => <tr key={w} className={cx('border-t border-line', w === nowWeek && 'bg-maplesoft')}><td className="p-1.5">{w}</td><td className="p-1.5">{weekDates(cur, w)}</td>{shown.slice().reverse().map(s => <td key={s.y} className="p-1.5 text-right">{w <= lastWeekOf(s) ? <>{s.cumul[w - 1].toLocaleString()} <span className="text-muted">+{s.weekly[w - 1]}</span></> : ''}</td>)}</tr>)}</tbody></table></div>
       </details>
     </Section>
-    {!fixedProv && provCounts.length > 0 && <Section tab="Weekly, by province" title={`${cur} season so far, by province and territory`} sub={`Each province’s ${cur} season (red) against the same weeks of the ${last} season (blue), to the end of week ${nowWeek}. Each card has its own scale.`}>
+    {!fixedProv && provCounts.length > 0 && <Section tab="Weekly, by province" title={`${cur} season so far, by province and territory`} sub={`Registrations in each province: the ${cur} season (red) against the same weeks of the ${last} season (blue, from the portal’s records), to the end of week ${nowWeek}. Each card has its own scale.`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{provCounts.map(({ c, cur: pc, last: pl }) => { const a = pc.cumul[nowWeek - 1], b = pl.cumul[nowWeek - 1], d = pctChange(a, b), mx = Math.max(1, ...pc.cumul.slice(0, nowWeek), ...pl.cumul.slice(0, nowWeek)); const sx = w => 4 + (w - 1) / Math.max(1, nowWeek - 1) * 232, sy = v => 66 - v / mx * 60;
         return <button key={c} type="button" onClick={() => { setProv(c); openSubTab('DASHBOARD', 'registrations-by-week'); setTimeout(() => { const el = document.getElementById('registrations-by-week'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); }} className="rounded-md border border-line p-3 text-left hover:bg-sunk" aria-label={`${PROVINCE_INFO[c].name}: ${a} so far, ${b} at the same week last season`}>
           <div className="flex items-baseline justify-between gap-2"><b className="text-sm">{PROVINCE_INFO[c].name}</b><span className={cx('text-xs font-semibold', d === null ? 'text-muted' : d >= 0 ? 'text-ok' : 'text-warn')}>{d === null ? 'new' : `${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}%`}</span></div>
@@ -6853,6 +6904,19 @@ function ActivationNudge({ user, hidden }) {
   const send = () => { setBusy(true); wpApi('activate/send', { userId: user.id }).then(r => { setSent(r.activation || { createdAt: nowIso() }); notify(`Activation email sent to ${r.email}.`); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
   return <Banner tone="warn"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1"><b>{user.firstName} hasn’t activated their portal account yet,</b> so they can’t see this evaluation, their tasks or your messages.{user.email ? <> An activation email goes to {user.email}.</> : <> There’s no email address on file.</>}{last && <span className="block text-xs">{sent ? 'Sent just now' : `Last activation code issued ${fmtDate(last.slice(0, 10))}`}.</span>}</span>{WP && user.email && <Btn size="sm" variant="primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email'}</Btn>}</div></Banner>;
 }
+function ManualWeeklySection() {
+  const { data, update, notify } = useApp();
+  const [text, setText] = useState(''); const [parsed, setParsed] = useState(null); const [err, setErr] = useState('');
+  const have = (data.seasons || []).filter(x => x.manual && x.manual.weeks && Object.keys(x.manual.weeks).length).map(x => String(x.year)).sort().reverse();
+  const check = t => { setText(t); setErr(''); setParsed(null); if (!t.trim()) return; try { setParsed(parseManualWeekly(t)); } catch (e) { setErr(e.message); } };
+  const save = () => { const at = nowIso(); update(d => { d.seasons = d.seasons || []; Object.entries(parsed).forEach(([y, weeks]) => { let doc = d.seasons.find(x => String(x.year) === y); if (!doc) { doc = { id: 'season-' + y, year: y, members: {} }; d.seasons.push(doc); } doc.manual = { weeks, importedAt: at, source: 'Historical Registrations by week' }; }); }); notify(`Weekly counts saved for ${Object.keys(parsed).length} seasons.`); setText(''); setParsed(null); };
+  return <Section tab="Weekly counts" title="Manual weekly registration counts" sub="Boxing Canada’s own weekly registration totals from before the portal (the “Historical Registrations by week” sheet). They draw earlier seasons on the National Overview’s Registrations by week chart. Copy the sheet’s cells (or export it as CSV) and paste them here. Pasting again replaces the seasons it contains.">
+    {have.length > 0 && <p className="mb-2 text-sm">Saved for: <b>{have.join(', ')}</b>.</p>}
+    <textarea className="field h-32 w-full font-mono text-xs" placeholder={'Week of the year,Date,2027,2026,2025,…\n37,9/8/2025,295,276,50,…'} value={text} onChange={e => check(e.target.value)} aria-label="Weekly counts to import" />
+    {err && <Banner tone="bad">{err}</Banner>}
+    {parsed && <div className="mt-2 space-y-2"><ul className="text-sm">{Object.entries(parsed).sort((a, b) => b[0] - a[0]).map(([y, w]) => { const ks = Object.keys(w).map(Number); return <li key={y}><b>{y}</b>: {Math.min(...ks) >= SEASON_WEEKS - 1 ? `final total ${Math.max(...Object.values(w)).toLocaleString()} only` : `${ks.length} weeks, up to ${Math.max(...Object.values(w)).toLocaleString()}`}</li>; })}</ul><Btn variant="primary" onClick={save}>Save these counts</Btn></div>}
+  </Section>;
+}
 function SignatureSection() {
   const { data, update, viewer, notify } = useApp();
   const cur = (data.signatures || []).find(x => x.id === 'ed') || {};
@@ -6921,6 +6985,7 @@ function NsoUploadsView() {
       <ImportHistory />
     </Section>
     <SignatureSection />
+    <ManualWeeklySection />
     <MergedRecordsSection />
     <ImportReviewSection />
     {modals}

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.68
+Stable tag: 0.5.69
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.69 =
+* Registrations by week now counts registrations by default (a member who registers as a Senior and a Coach counts twice), with a switch to count members instead.
+* NSO Uploads > Weekly counts: paste Boxing Canada's manual weekly registration totals (the "Historical Registrations by week" sheet). Past seasons with weekly counts are drawn from them as dashed lines on the national chart; seasons with only a final total are listed under the chart.
 
 = 0.5.68 =
 * National Overview > Registrations by week: members registered week by week through the season (week 1 = September 1–7, the last week ends August 31), this season against last season and, optionally, earlier seasons. All PTSOs combined or one province at a time; total so far or new each week; hover for each week's figures; table view.
