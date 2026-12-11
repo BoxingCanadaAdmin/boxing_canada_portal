@@ -562,6 +562,28 @@ class BCP_Coach_Eval {
 				return self::err( 'bcp_person', "{$u['firstName']} {$u['lastName']} already has an account with this email. Choose them from the member list instead." );
 			}
 		}
+		// Their last Trackie membership number, if they were a member before: the full member # or the person number.
+		$last_raw = strtoupper( preg_replace( '/\s+/', '', sanitize_text_field( isset( $np['lastMemberNo'] ) ? (string) $np['lastMemberNo'] : '' ) ) );
+		$last_pn  = '';
+		if ( '' !== $last_raw ) {
+			$parts   = explode( '-', $last_raw );
+			$last_pn = count( $parts ) >= 6 ? $parts[ count( $parts ) - 2 ] : $last_raw;
+			$last_pn = preg_match( '/^\d{1,7}$/', $last_pn ) ? ltrim( $last_pn, '0' ) : '';
+			if ( '' === $last_pn ) {
+				return self::err( 'bcp_person', 'That doesn’t look like a Trackie membership number. Enter the full number (for example ON-2024-OF-M-12345-67890) or just the person number (12345).' );
+			}
+			foreach ( $users as $x ) {
+				if ( ! is_array( $x ) ) {
+					continue;
+				}
+				$xt  = isset( $x['trackie']['MEMBER #'] ) ? explode( '-', (string) $x['trackie']['MEMBER #'] ) : array();
+				$xpn = count( $xt ) >= 6 ? ltrim( $xt[ count( $xt ) - 2 ], '0' ) : '';
+				$leg = isset( $x['legacyIds'] ) && is_array( $x['legacyIds'] ) ? $x['legacyIds'] : array();
+				if ( ( isset( $x['membershipId'] ) && (string) $x['membershipId'] === $last_pn ) || $xpn === $last_pn || in_array( $last_raw, $leg, true ) ) {
+					return self::err( 'bcp_person', "{$x['firstName']} {$x['lastName']} already has a portal record with this membership number. Look them up instead." );
+				}
+			}
+		}
 		$lang = isset( $np['lang'] ) && 'fr' === $np['lang'] ? 'fr' : 'en';
 		$u    = array(
 			'id'                => self::rid( 'u' ),
@@ -575,7 +597,7 @@ class BCP_Coach_Eval {
 			'gender'            => '',
 			'dob'               => '',
 			'club'              => sanitize_text_field( isset( $np['club'] ) ? (string) $np['club'] : '' ),
-			'membershipId'      => '',
+			'membershipId'      => $last_pn, // their Trackie person number, so a future registration joins this account
 			'status'            => 'invited',
 			'selectedCoachIds'  => array(),
 			'certs'             => array(),
@@ -584,6 +606,12 @@ class BCP_Coach_Eval {
 			'nonMember'         => array( 'reason' => $kind, 'by' => $by, 'at' => self::now() ),
 			'createdBy'         => $by,
 		);
+		if ( '' !== $last_raw ) {
+			$u['lastTrackieMemberNo'] = $last_raw;
+			if ( $last_raw !== $last_pn ) {
+				$u['legacyIds'] = array( $last_raw );
+			}
+		}
 		$u    = BCP_Accounts::ensure_member_no( $u );
 		$code = BCP_Accounts::new_code();
 		$u['activation'] = array( 'code' => $code, 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
