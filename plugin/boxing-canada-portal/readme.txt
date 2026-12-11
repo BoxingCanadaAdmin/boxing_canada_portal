@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.65
+Stable tag: 0.5.66
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.66 =
+* Trackie import: people who share an email (a parent and child, a club address) are no longer merged into one record. A shared email links a Trackie row to a member only when the first name or date of birth also agrees.
+* After an import, a report lists records that hold another person's Trackie registration (merged by earlier imports) and the new records created for people who share an email, with a CSV download.
+* Rows for an earlier season whose membership is still in force can now create the member's account.
 
 = 0.5.65 =
 * Limited email testing: a new "Copy testers' emails to" setting. Every email sent to a tester also goes to these addresses as a hidden copy.
