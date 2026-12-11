@@ -1711,6 +1711,24 @@ const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
 const personNoOf = memberNo => { const p = String(memberNo || '').trim().split('-'); const n = p.length >= 6 ? p[p.length - 2] : ''; return /^\d{1,6}$/.test(n) ? n.replace(/^0+/, '') : ''; };
 const trackiePersonNo = u => personNoOf(trackieOf(u)['MEMBER #']);
 const isMemberNo = v => /^\d{1,7}$/.test(String(v || ''));
+/* A non-member's last Trackie membership number (full member # or just the person number): its person number, or '' if it isn't one. */
+const lastNoPerson = v => { const t = String(v || '').replace(/\s+/g, '').toUpperCase(); if (!t)
+    return ''; const pn = t.includes('-') ? personNoOf(t) : (/^\d{1,7}$/.test(t) ? t.replace(/^0+/, '') : ''); return pn; };
+const holderOfLastNo = (users, v) => { const pn = lastNoPerson(v), t = String(v || '').replace(/\s+/g, '').toUpperCase(); if (!pn)
+    return null; return users.find(u => String(u.membershipId || '') === pn || trackiePersonNo(u) === pn || (u.legacyIds || []).includes(t)) || null; };
+function LastMemberNoField({ value, onChange, users }) {
+    const t = String(value || '').trim(), pn = lastNoPerson(t), holder = t && holderOfLastNo(users, t);
+    return React.createElement(Field, { label: "Last Trackie membership number (optional)", className: "sm:col-span-2", hint: "If they were a member before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account." },
+        React.createElement("input", { className: "field", value: value, onChange: e => onChange(e.target.value), placeholder: "ON-2024-OF-M-12345-67890 or 12345", "aria-label": "Last Trackie membership number" }),
+        t && !pn && React.createElement("span", { className: "mt-1 block text-xs text-maple" }, "That doesn\u2019t look like a Trackie membership number."),
+        holder && React.createElement("span", { className: "mt-1 block text-xs text-warn" },
+            fullName(holder),
+            " already has a portal record with this number. Look them up instead."),
+        pn && !holder && React.createElement("span", { className: "mt-1 block text-xs text-muted" },
+            "Their Boxing Canada number will be ",
+            pn,
+            "."));
+}
 // A new member's number: their Trackie person number if no one has it yet; otherwise the server assigns one
 // (in the demo, the next number from 900001).
 function newMemberNo(users, trackieNo, usedSet) {
@@ -8562,7 +8580,7 @@ function IntakeMatchModal({ item, onClose }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
     const [mode, setMode] = useState('member');
-    const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '' });
+    const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '', lastMemberNo: '' });
     const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
     const npTaken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
     const term = q.trim().toLowerCase();
@@ -8586,6 +8604,14 @@ function IntakeMatchModal({ item, onClose }) {
                 setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`);
                 return;
             }
+            if (np.lastMemberNo.trim() && !lastNoPerson(np.lastMemberNo)) {
+                setErr('That doesn’t look like a Trackie membership number.');
+                return;
+            }
+            if (np.lastMemberNo.trim() && holderOfLastNo(data.users, np.lastMemberNo)) {
+                setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the member list instead.`);
+                return;
+            }
         }
         else if (!uid2 || !lv) {
             setErr('Choose the member and the level.');
@@ -8593,7 +8619,7 @@ function IntakeMatchModal({ item, onClose }) {
         }
         setBusy(true);
         setErr('');
-        const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), nccp } : null;
+        const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), lastMemberNo: np.lastMemberNo.replace(/\s+/g, '').toUpperCase(), nccp } : null;
         if (WP) {
             try {
                 const r = await wpApi('intake/resolve', isNew ? { intakeId: item.id, newPerson: person, levelId: lv, track, nccp } : { intakeId: item.id, userId: uid2, levelId: lv, track, nccp });
@@ -8610,7 +8636,8 @@ function IntakeMatchModal({ item, onClose }) {
         }
         let newId = uid2;
         update(d => { if (isNew) {
-            const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id };
+            const lp = lastNoPerson(person.lastMemberNo);
+            const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id };
             d.users.push(nu);
             queueActivation(d, nu);
             newId = nu.id;
@@ -8654,7 +8681,8 @@ function IntakeMatchModal({ item, onClose }) {
                                 React.createElement("option", { value: "en" }, "English"),
                                 React.createElement("option", { value: "fr" }, "Fran\u00E7ais"))),
                         React.createElement(Field, { label: "Club (optional)", className: "sm:col-span-2" },
-                            React.createElement("input", { className: "field", value: np.club, onChange: e => setN('club', e.target.value) }))),
+                            React.createElement("input", { className: "field", value: np.club, onChange: e => setN('club', e.target.value) })),
+                        React.createElement(LastMemberNoField, { value: np.lastMemberNo, onChange: v => setN('lastMemberNo', v), users: data.users })),
                     npTaken && React.createElement(Banner, { tone: "warn" },
                         fullName(npTaken),
                         " already uses this email. Choose them under \u201CAlready in the portal\u201D instead.")) : React.createElement(React.Fragment, null,
@@ -9991,7 +10019,7 @@ function OfficialsCourseModal({ id, onClose }) {
 function NonMemberOfficial({ course }) {
     const { data, update, viewer, notify } = useApp();
     const ptso = viewer.role === 'ptso';
-    const blank = () => ({ firstName: '', lastName: '', email: '', phone: '', province: ptso ? viewer.province : (course.province || ''), lang: 'en' });
+    const blank = () => ({ firstName: '', lastName: '', email: '', phone: '', province: ptso ? viewer.province : (course.province || ''), lang: 'en', lastMemberNo: '' });
     const [open, setOpen] = useState(false);
     const [np, setNp] = useState(blank);
     const [busy, setBusy] = useState(false);
@@ -10010,6 +10038,15 @@ function NonMemberOfficial({ course }) {
         }
         if (!person.province) {
             setErr('Choose the official’s province or territory.');
+            return;
+        }
+        person.lastMemberNo = String(person.lastMemberNo || '').replace(/\s+/g, '').toUpperCase();
+        if (person.lastMemberNo && !lastNoPerson(person.lastMemberNo)) {
+            setErr('That doesn’t look like a Trackie membership number.');
+            return;
+        }
+        if (person.lastMemberNo && holderOfLastNo(data.users, person.lastMemberNo)) {
+            setErr(`${fullName(holderOfLastNo(data.users, person.lastMemberNo))} already has a portal record with this membership number. Look them up instead.`);
             return;
         }
         setBusy(true);
@@ -10031,7 +10068,7 @@ function NonMemberOfficial({ course }) {
             setBusy(false);
             return;
         }
-        update(d => { const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x)
+        update(d => { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x)
             x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
         notify(`${person.firstName} ${person.lastName} has a Boxing Canada number and is on the course. An activation email is queued.`);
         setNp(blank());
@@ -10059,7 +10096,8 @@ function NonMemberOfficial({ course }) {
             React.createElement(Field, { label: "Language for emails" },
                 React.createElement("select", { className: "field", value: np.lang, onChange: e => setN('lang', e.target.value) },
                     React.createElement("option", { value: "en" }, "English"),
-                    React.createElement("option", { value: "fr" }, "Fran\u00E7ais")))),
+                    React.createElement("option", { value: "fr" }, "Fran\u00E7ais"))),
+            React.createElement(LastMemberNoField, { value: np.lastMemberNo, onChange: v => setN('lastMemberNo', v), users: data.users })),
         taken && React.createElement(Banner, { tone: "warn" },
             fullName(taken),
             " already uses this email. Look them up above instead."),

@@ -1297,6 +1297,18 @@ const membershipTypeOf = u => membershipTypesOf(u).join(' + ');
 const personNoOf = memberNo => { const p = String(memberNo || '').trim().split('-'); const n = p.length >= 6 ? p[p.length - 2] : ''; return /^\d{1,6}$/.test(n) ? n.replace(/^0+/, '') : ''; };
 const trackiePersonNo = u => personNoOf(trackieOf(u)['MEMBER #']);
 const isMemberNo = v => /^\d{1,7}$/.test(String(v || ''));
+/* A non-member's last Trackie membership number (full member # or just the person number): its person number, or '' if it isn't one. */
+const lastNoPerson = v => { const t = String(v || '').replace(/\s+/g, '').toUpperCase(); if (!t) return ''; const pn = t.includes('-') ? personNoOf(t) : (/^\d{1,7}$/.test(t) ? t.replace(/^0+/, '') : ''); return pn; };
+const holderOfLastNo = (users, v) => { const pn = lastNoPerson(v), t = String(v || '').replace(/\s+/g, '').toUpperCase(); if (!pn) return null; return users.find(u => String(u.membershipId || '') === pn || trackiePersonNo(u) === pn || (u.legacyIds || []).includes(t)) || null; };
+function LastMemberNoField({ value, onChange, users }) {
+  const t = String(value || '').trim(), pn = lastNoPerson(t), holder = t && holderOfLastNo(users, t);
+  return <Field label="Last Trackie membership number (optional)" className="sm:col-span-2" hint="If they were a member before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account.">
+    <input className="field" value={value} onChange={e => onChange(e.target.value)} placeholder="ON-2024-OF-M-12345-67890 or 12345" aria-label="Last Trackie membership number" />
+    {t && !pn && <span className="mt-1 block text-xs text-maple">That doesn’t look like a Trackie membership number.</span>}
+    {holder && <span className="mt-1 block text-xs text-warn">{fullName(holder)} already has a portal record with this number. Look them up instead.</span>}
+    {pn && !holder && <span className="mt-1 block text-xs text-muted">Their Boxing Canada number will be {pn}.</span>}
+  </Field>;
+}
 // A new member's number: their Trackie person number if no one has it yet; otherwise the server assigns one
 // (in the demo, the next number from 900001).
 function newMemberNo(users, trackieNo, usedSet) {
@@ -5323,7 +5335,7 @@ function IntakeMatchModal({ item, onClose }) {
   const [nccp, setNccp] = useState(p.nccp || '');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [mode, setMode] = useState('member');
-  const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '' });
+  const [np, setNp] = useState({ firstName: p.firstName || (p.fullName || '').split(' ')[0] || '', lastName: p.lastName || (p.fullName || '').split(' ').slice(1).join(' '), email: p.email || '', phone: p.phone || '', province: PROVINCE_INFO[p.province] ? p.province : '', lang: 'en', club: '', lastMemberNo: '' });
   const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
   const npTaken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
   const term = q.trim().toLowerCase();
@@ -5335,12 +5347,14 @@ function IntakeMatchModal({ item, onClose }) {
       if (!np.firstName.trim() || !np.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(np.email.trim())) { setErr('Enter the coach’s first name, last name and a valid email.'); return; }
       if (!np.province) { setErr('Choose the coach’s province or territory.'); return; }
       if (npTaken) { setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`); return; }
+      if (np.lastMemberNo.trim() && !lastNoPerson(np.lastMemberNo)) { setErr('That doesn’t look like a Trackie membership number.'); return; }
+      if (np.lastMemberNo.trim() && holderOfLastNo(data.users, np.lastMemberNo)) { setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the member list instead.`); return; }
     } else if (!uid2 || !lv) { setErr('Choose the member and the level.'); return; }
     setBusy(true); setErr('');
-    const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), nccp } : null;
+    const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), lastMemberNo: np.lastMemberNo.replace(/\s+/g, '').toUpperCase(), nccp } : null;
     if (WP) { try { const r = await wpApi('intake/resolve', isNew ? { intakeId: item.id, newPerson: person, levelId: lv, track, nccp } : { intakeId: item.id, userId: uid2, levelId: lv, track, nccp }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(isNew ? `${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and an activation email is on its way. Evaluation request created: assign an evaluator next.` : 'Evaluation request created. Assign an evaluator next.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
     let newId = uid2;
-    update(d => { if (isNew) { const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); newId = nu.id; } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
+    update(d => { if (isNew) { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); newId = nu.id; } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
     notify(isNew ? 'Account created with a Boxing Canada number and an activation email queued. Evaluation request created: assign an evaluator next.' : 'Evaluation request created. Assign an evaluator next.'); setBusy(false); onClose();
   };
   return <Modal size="xl" title="Match a Square Order" subtitle={`${p.fullName || 'Unknown coach'} · received ${fmtStamp(item.at)}`} onClose={onClose}
@@ -5364,6 +5378,7 @@ function IntakeMatchModal({ item, onClose }) {
             <Field label="Province or territory" required><select className="field" value={np.province} onChange={e => setN('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
             <Field label="Language for emails"><select className="field" value={np.lang} onChange={e => setN('lang', e.target.value)}><option value="en">English</option><option value="fr">Français</option></select></Field>
             <Field label="Club (optional)" className="sm:col-span-2"><input className="field" value={np.club} onChange={e => setN('club', e.target.value)} /></Field>
+            <LastMemberNoField value={np.lastMemberNo} onChange={v => setN('lastMemberNo', v)} users={data.users} />
           </div>
           {npTaken && <Banner tone="warn">{fullName(npTaken)} already uses this email. Choose them under “Already in the portal” instead.</Banner>}
         </div> : <>
@@ -6053,7 +6068,7 @@ function OfficialsCourseModal({ id, onClose }) {
 function NonMemberOfficial({ course }) {
   const { data, update, viewer, notify } = useApp();
   const ptso = viewer.role === 'ptso';
-  const blank = () => ({ firstName: '', lastName: '', email: '', phone: '', province: ptso ? viewer.province : (course.province || ''), lang: 'en' });
+  const blank = () => ({ firstName: '', lastName: '', email: '', phone: '', province: ptso ? viewer.province : (course.province || ''), lang: 'en', lastMemberNo: '' });
   const [open, setOpen] = useState(false); const [np, setNp] = useState(blank); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
   const taken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
@@ -6062,9 +6077,12 @@ function NonMemberOfficial({ course }) {
     if (!person.firstName || !person.lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email)) { setErr('Enter the official’s first name, last name and a valid email.'); return; }
     if (taken) { setErr(`${fullName(taken)} already has an account with this email. Look them up above instead.`); return; }
     if (!person.province) { setErr('Choose the official’s province or territory.'); return; }
+    person.lastMemberNo = String(person.lastMemberNo || '').replace(/\s+/g, '').toUpperCase();
+    if (person.lastMemberNo && !lastNoPerson(person.lastMemberNo)) { setErr('That doesn’t look like a Trackie membership number.'); return; }
+    if (person.lastMemberNo && holderOfLastNo(data.users, person.lastMemberNo)) { setErr(`${fullName(holderOfLastNo(data.users, person.lastMemberNo))} already has a portal record with this membership number. Look them up instead.`); return; }
     setBusy(true); setErr('');
     if (WP) { try { const r = await wpApi('offcourse/non-member', { courseId: course.id, person }); update(d => { const x = (d.offCourses || []).find(y => y.id === course.id); if (x && !(x.officials || []).some(o => o.userId === r.userId)) x.officials = [...(x.officials || []), { userId: r.userId, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(`${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and is on the course. An activation email is on its way.`); setNp(blank()); setOpen(false); } catch (e) { setErr(e.message); } setBusy(false); return; }
-    update(d => { const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x) x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
+    update(d => { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x) x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
     notify(`${person.firstName} ${person.lastName} has a Boxing Canada number and is on the course. An activation email is queued.`); setNp(blank()); setOpen(false); setBusy(false);
   };
   if (!open) return <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a member</button>;
@@ -6078,6 +6096,7 @@ function NonMemberOfficial({ course }) {
       <Field label="Phone"><input className="field" type="tel" value={np.phone} onChange={e => setN('phone', e.target.value)} /></Field>
       <Field label="Province or territory" required><select className="field" disabled={ptso} value={np.province} onChange={e => setN('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
       <Field label="Language for emails"><select className="field" value={np.lang} onChange={e => setN('lang', e.target.value)}><option value="en">English</option><option value="fr">Français</option></select></Field>
+      <LastMemberNoField value={np.lastMemberNo} onChange={v => setN('lastMemberNo', v)} users={data.users} />
     </div>
     {taken && <Banner tone="warn">{fullName(taken)} already uses this email. Look them up above instead.</Banner>}
     <div className="flex gap-2"><Btn variant="primary" disabled={busy} onClick={save}>{busy ? 'Adding…' : 'Give them a number and add them'}</Btn><Btn variant="ghost" onClick={() => { setOpen(false); setErr(''); }}>Cancel</Btn></div>

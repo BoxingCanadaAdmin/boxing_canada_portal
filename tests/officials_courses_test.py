@@ -79,6 +79,17 @@ with sync_playwright() as pw:
     check(dlg.locator('tr', has_text='Quinn Newcomer').count() == 1 and 'Not a member' in dlg.locator('tr', has_text='Quinn Newcomer').inner_text(), 'and is added to the course, marked as not a member')
     mail = json.loads(php('echo wp_json_encode(BCP_Mail_Guard::entries());'))
     check(any('quinn.newcomer@example.ca' in str(m.get('to')) and 'officials course' in m.get('body', '') for m in mail) or any('quinn.newcomer@example.ca' in str(m.get('to')) for m in mail) or php('echo count(BCP_Store::all("s_outbox"));').strip() != '0', 'an activation email is sent (under the email settings)')
+    # a lapsed member: their last Trackie membership number links them
+    dlg.get_by_role('button', name='The official isn’t a member').click(); p.wait_for_timeout(200)
+    dlg.get_by_label(re.compile('^First name')).fill('Lou'); dlg.get_by_label(re.compile('^Last name')).fill('Lapsed'); dlg.locator('input[type=email]').fill('lou.lapsed@example.ca')
+    dlg.get_by_label('Last Trackie membership number').fill(str(qn[0]['membershipId'])); p.wait_for_timeout(200)
+    check('Quinn Newcomer already has a portal record with this number' in dlg.inner_text(), 'a number someone in the portal already has is flagged')
+    dlg.get_by_label('Last Trackie membership number').fill('on-2024-of-m-77123-50123'); p.wait_for_timeout(200)
+    check('Their Boxing Canada number will be 77123' in dlg.inner_text(), 'the person number is read from the full membership number')
+    dlg.get_by_role('button', name='Give them a number and add them').click(); p.wait_for_timeout(2500)
+    lou = [u for u in json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_users")));')) if u.get('email') == 'lou.lapsed@example.ca']
+    check(len(lou) == 1 and lou[0]['membershipId'] == '77123' and lou[0].get('lastTrackieMemberNo') == 'ON-2024-OF-M-77123-50123' and 'ON-2024-OF-M-77123-50123' in (lou[0].get('legacyIds') or []), 'their Boxing Canada number is their Trackie person number, and the old membership number is kept (%s)' % ({k: lou[0].get(k) for k in ('membershipId', 'lastTrackieMemberNo', 'legacyIds')} if lou else None))
+    dlg.locator('tr', has_text='Lou Lapsed').get_by_role('button', name='Remove').click(); p.wait_for_timeout(500)
     p.screenshot(path=SHOTS + 'officials_course.png')
     dlg.get_by_role('button', name='Save and close').click(); p.wait_for_timeout(1200)
     check('Referee 2 / Judge 2' in sec.inner_text() and 'Not recorded yet' in sec.inner_text(), 'saved as a course being built')
