@@ -40,6 +40,7 @@ class BCP_Coach_Eval {
 		$ns = BCP_REST::NS;
 		register_rest_route( $ns, '/intake/email', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_email' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/paste', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_paste' ), 'permission_callback' => '__return_true' ) );
+		register_rest_route( $ns, '/offcourse/non-member', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'offcourse_non_member' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/intake/resolve', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'intake_resolve' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/evals/test', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'create_test_request' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( $ns, '/evals/remove', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'remove_request' ), 'permission_callback' => '__return_true' ) );
@@ -507,16 +508,54 @@ class BCP_Coach_Eval {
 	 * number straight away, sign-in after they activate, and no membership (no card, not counted).
 	 * They become a regular member automatically once Trackie sends their membership.
 	 */
-	private static function create_non_member( $np, $users, $by ) {
+	/**
+	 * Add someone who isn't a member to an officials course: they get a Boxing Canada number and an
+	 * account (no membership), and are added to the course's officials.
+	 */
+	public static function offcourse_non_member( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( ! $c || ! in_array( $c['role'], array( 'nsoadmin', 'ptso' ), true ) ) {
+			return self::err( 'bcp_forbidden', 'Only administrators can do this.', 403 );
+		}
+		$cid    = BCP_Store::safe_id( (string) $req->get_param( 'courseId' ) );
+		$course = BCP_Store::get( 's_offCourses', $cid );
+		if ( ! $course ) {
+			return self::err( 'bcp_missing', 'Course not found. Save the course first.', 404 );
+		}
+		if ( 'recorded' === ( isset( $course['status'] ) ? $course['status'] : '' ) ) {
+			return self::err( 'bcp_done', 'This course is already recorded.' );
+		}
+		$np = $req->get_param( 'person' );
+		if ( ! is_array( $np ) ) {
+			return self::err( 'bcp_person', 'Enter the official’s details.' );
+		}
+		if ( 'ptso' === $c['role'] ) {
+			$np['province'] = $c['province']; // PTSOs add people from their own province
+			if ( ! empty( $course['province'] ) && $course['province'] !== $c['province'] && ( ! isset( $course['createdBy'] ) || $course['createdBy'] !== $c['id'] ) ) {
+				return self::err( 'bcp_forbidden', 'This course belongs to another province.', 403 );
+			}
+		}
+		$user = self::create_non_member( $np, BCP_Store::all( 's_users' ), $c['id'], 'officials', $course );
+		if ( is_wp_error( $user ) ) {
+			return $user;
+		}
+		$course['officials']   = isset( $course['officials'] ) && is_array( $course['officials'] ) ? $course['officials'] : array();
+		$course['officials'][] = array( 'userId' => $user['id'], 'result' => 'pass', 'addedAt' => self::now(), 'addedBy' => $c['id'], 'nonMember' => true );
+		BCP_Store::put( 's_offCourses', $cid, $course );
+		return array( 'ok' => true, 'userId' => $user['id'], 'membershipId' => $user['membershipId'] );
+	}
+
+	private static function create_non_member( $np, $users, $by, $kind = 'evaluation', $course = null ) {
+		$who   = 'officials' === $kind ? 'official' : 'coach';
 		$first = sanitize_text_field( isset( $np['firstName'] ) ? (string) $np['firstName'] : '' );
 		$last  = sanitize_text_field( isset( $np['lastName'] ) ? (string) $np['lastName'] : '' );
 		$email = strtolower( sanitize_email( isset( $np['email'] ) ? (string) $np['email'] : '' ) );
 		$prov  = strtoupper( sanitize_text_field( isset( $np['province'] ) ? (string) $np['province'] : '' ) );
 		if ( '' === $first || '' === $last || ! is_email( $email ) ) {
-			return self::err( 'bcp_person', 'Enter the coach’s first name, last name and a valid email.' );
+			return self::err( 'bcp_person', "Enter the {$who}’s first name, last name and a valid email." );
 		}
 		if ( ! preg_match( '/^(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/', $prov ) ) {
-			return self::err( 'bcp_person', 'Choose the coach’s province or territory.' );
+			return self::err( 'bcp_person', "Choose the {$who}’s province or territory." );
 		}
 		foreach ( $users as $u ) {
 			if ( is_array( $u ) && ! empty( $u['email'] ) && strtolower( $u['email'] ) === $email ) {
@@ -530,7 +569,7 @@ class BCP_Coach_Eval {
 			'lastName'          => $last,
 			'email'             => $email,
 			'phone'             => sanitize_text_field( isset( $np['phone'] ) ? (string) $np['phone'] : '' ),
-			'role'              => 'coach',
+			'role'              => 'officials' === $kind ? 'official' : 'coach',
 			'province'          => $prov,
 			'lang'              => $lang,
 			'gender'            => '',
@@ -542,7 +581,7 @@ class BCP_Coach_Eval {
 			'certs'             => array(),
 			'evaluatorPrograms' => array(),
 			'nccp'              => preg_replace( '/\D/', '', isset( $np['nccp'] ) ? (string) $np['nccp'] : '' ),
-			'nonMember'         => array( 'reason' => 'evaluation', 'by' => $by, 'at' => self::now() ),
+			'nonMember'         => array( 'reason' => $kind, 'by' => $by, 'at' => self::now() ),
 			'createdBy'         => $by,
 		);
 		$u    = BCP_Accounts::ensure_member_no( $u );
@@ -554,7 +593,15 @@ class BCP_Coach_Eval {
 		$body = 'fr' === $lang
 			? "Bonjour {$first},\n\nBoxe Canada a bien reçu votre demande d’évaluation d’entraîneur. Pour la réaliser, vous aurez besoin d’un compte au portail national de Boxe Canada : c’est là que vous remettrez vos travaux et suivrez votre évaluation.\n\nVotre numéro Boxe Canada : {$no}\n(Ce numéro vous identifie dans le portail. Ce n’est pas une adhésion.)\n\nActivez votre compte et choisissez votre mot de passe :\n{$link}\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : {$code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
 			: "Hi {$first},\n\nBoxing Canada received your coach evaluation request. To complete it, you’ll need an account on the Boxing Canada National Portal: that’s where you’ll hand in your work and follow your evaluation.\n\nYour Boxing Canada number: {$no}\n(This number identifies you in the portal. It isn’t a membership.)\n\nActivate your account and choose your password:\n{$link}\nOr go to the portal, choose “Activate My Account” and enter this code: {$code}\n\nThe code expires in 14 days.\n\nBoxing Canada";
-		BCP_REST::queue_mail( array( 'kind' => 'activation', 'to' => $email, 'userId' => $u['id'], 'code' => $code, 'subject' => 'fr' === $lang ? 'Boxe Canada : votre compte pour votre évaluation d’entraîneur' : 'Boxing Canada: your account for your coach evaluation', 'body' => $body ) );
+		$subject = 'fr' === $lang ? 'Boxe Canada : votre compte pour votre évaluation d’entraîneur' : 'Boxing Canada: your account for your coach evaluation';
+		if ( 'officials' === $kind ) {
+			$cname   = $course && ! empty( $course['name'] ) ? $course['name'] : ( 'fr' === $lang ? 'officiels' : 'officials' );
+			$body    = 'fr' === $lang
+				? "Bonjour {$first},\n\nBoxe Canada inscrit votre participation au cours d’officiels « {$cname} ». Vos qualifications d’officiel seront enregistrées dans le portail national de Boxe Canada, où vous pourrez les consulter et obtenir votre certificat.\n\nVotre numéro Boxe Canada : {$no}\n(Ce numéro vous identifie dans le portail. Ce n’est pas une adhésion.)\n\nActivez votre compte et choisissez votre mot de passe :\n{$link}\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : {$code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
+				: "Hi {$first},\n\nBoxing Canada is recording your officials course ({$cname}). Your officials qualifications will be kept on the Boxing Canada National Portal, where you can see them and get your certificate.\n\nYour Boxing Canada number: {$no}\n(This number identifies you in the portal. It isn’t a membership.)\n\nActivate your account and choose your password:\n{$link}\nOr go to the portal, choose “Activate My Account” and enter this code: {$code}\n\nThe code expires in 14 days.\n\nBoxing Canada";
+			$subject = 'fr' === $lang ? 'Boxe Canada : votre compte pour vos qualifications d’officiel' : 'Boxing Canada: your account for your officials qualifications';
+		}
+		BCP_REST::queue_mail( array( 'kind' => 'activation', 'to' => $email, 'userId' => $u['id'], 'code' => $code, 'subject' => $subject, 'body' => $body ) );
 		return $u;
 	}
 

@@ -6033,8 +6033,9 @@ function OfficialsCourseModal({ id, onClose }) {
       </section>
       <section className="space-y-2"><H n={3}>Officials who completed it ({officials.length})</H>
         {!done && <MemberLookup onPick={u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] })} exclude={(c.officials || []).map(o => o.userId)} placeholder="Add an official: name, member # or email" />}
+        {!done && <NonMemberOfficial course={c} />}
         <Table head={['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', '']} isEmpty={!officials.length} empty="No officials added yet. Look them up above.">
-          {officials.map(o => { const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]); const differs = o.earned.key !== c.typeKey; return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{!isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
+          {officials.map(o => { const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]); const differs = o.earned.key !== c.typeKey; return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{isNonMember(o.u) ? <div className="text-xs font-normal"><Badge tone="info">Not a member</Badge></div> : !isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
             <Td className="text-xs">{offQualText(data, o.u) || <span className="text-muted">None recorded</span>}{!done && already && <div className="text-muted">Already holds this</div>}</Td>
             <Td>{done ? (o.result === 'incomplete' ? <Badge tone="warn">Didn’t complete</Badge> : <Badge tone="ok">Completed</Badge>) : <select className="field w-auto py-1 text-sm" value={o.result} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, result: e.target.value } : x) })} aria-label={`Result for ${fullName(o.u)}`}><option value="pass">Completed</option><option value="incomplete">Didn’t complete</option></select>}</Td>
             <Td>{o.result === 'incomplete' ? <span className="text-xs text-muted">None</span> : done ? <span className={cx('text-sm', differs && 'font-semibold')}>{o.earned.name || '—'}</span> : <select className={cx('field w-auto py-1 text-sm', differs && 'border-warn')} disabled={!c.typeKey} value={o.earned.key || ''} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, typeKey: e.target.value === c.typeKey ? undefined : e.target.value } : x) })} aria-label={`Qualification for ${fullName(o.u)}`}>{!c.typeKey && <option value="">Choose the course first</option>}{types.map(t => <option key={t.key} value={t.key}>{t.name}{t.key === c.typeKey ? ' (the course)' : ''}</option>)}</select>}{!done && differs && <div className="text-xs text-warn">Not the course’s qualification</div>}</Td>
@@ -6046,6 +6047,41 @@ function OfficialsCourseModal({ id, onClose }) {
         {(() => { const groups = {}; passed.forEach(o => { (groups[o.earned.key] = groups[o.earned.key] || { e: o.earned, n: 0 }).n++; }); const gs = Object.values(groups); return gs.length <= 1 ? <>Give {lvNames(prog, gs.length ? gs[0].e.levels : c.levels)} to {passed.length} official{passed.length === 1 ? '' : 's'}?</> : <>Record qualifications for {passed.length} officials: {gs.map(g => `${g.n} ${g.e.name}`).join(', ')}?</>; })()} This can’t be undone here; levels can be changed later in each member’s account.</Banner>}
     </div>
   </Modal>;
+}
+/* Someone taking an officials course who isn't a member: a Boxing Canada number and an account (not a membership),
+   like coaches who order an evaluation without being members. */
+function NonMemberOfficial({ course }) {
+  const { data, update, viewer, notify } = useApp();
+  const ptso = viewer.role === 'ptso';
+  const blank = () => ({ firstName: '', lastName: '', email: '', phone: '', province: ptso ? viewer.province : (course.province || ''), lang: 'en' });
+  const [open, setOpen] = useState(false); const [np, setNp] = useState(blank); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
+  const taken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
+  const save = async () => {
+    const person = { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase() };
+    if (!person.firstName || !person.lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email)) { setErr('Enter the official’s first name, last name and a valid email.'); return; }
+    if (taken) { setErr(`${fullName(taken)} already has an account with this email. Look them up above instead.`); return; }
+    if (!person.province) { setErr('Choose the official’s province or territory.'); return; }
+    setBusy(true); setErr('');
+    if (WP) { try { const r = await wpApi('offcourse/non-member', { courseId: course.id, person }); update(d => { const x = (d.offCourses || []).find(y => y.id === course.id); if (x && !(x.officials || []).some(o => o.userId === r.userId)) x.officials = [...(x.officials || []), { userId: r.userId, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(`${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and is on the course. An activation email is on its way.`); setNp(blank()); setOpen(false); } catch (e) { setErr(e.message); } setBusy(false); return; }
+    update(d => { const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x) x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
+    notify(`${person.firstName} ${person.lastName} has a Boxing Canada number and is on the course. An activation email is queued.`); setNp(blank()); setOpen(false); setBusy(false);
+  };
+  if (!open) return <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a member</button>;
+  return <div className="space-y-2 rounded-md border border-line bg-sunk p-3">
+    <p className="text-sm">They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn’t a membership: no membership card, and they aren’t counted as a member. If they buy a membership later, Trackie’s record joins this account.</p>
+    {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+    <div className="grid gap-2 sm:grid-cols-3">
+      <Field label="First name" required><input className="field" value={np.firstName} onChange={e => setN('firstName', e.target.value)} /></Field>
+      <Field label="Last name" required><input className="field" value={np.lastName} onChange={e => setN('lastName', e.target.value)} /></Field>
+      <Field label="Email" required hint="Their activation email goes here."><input className="field" type="email" value={np.email} onChange={e => setN('email', e.target.value)} /></Field>
+      <Field label="Phone"><input className="field" type="tel" value={np.phone} onChange={e => setN('phone', e.target.value)} /></Field>
+      <Field label="Province or territory" required><select className="field" disabled={ptso} value={np.province} onChange={e => setN('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
+      <Field label="Language for emails"><select className="field" value={np.lang} onChange={e => setN('lang', e.target.value)}><option value="en">English</option><option value="fr">Français</option></select></Field>
+    </div>
+    {taken && <Banner tone="warn">{fullName(taken)} already uses this email. Look them up above instead.</Banner>}
+    <div className="flex gap-2"><Btn variant="primary" disabled={busy} onClick={save}>{busy ? 'Adding…' : 'Give them a number and add them'}</Btn><Btn variant="ghost" onClick={() => { setOpen(false); setErr(''); }}>Cancel</Btn></div>
+  </div>;
 }
 const lvNames = (prog, ids) => ids.map(id => lvName((prog.levels || []).find(l => l.id === id))).join(' and ');
 function EvalAdminView({ kind = 'coach' }) {

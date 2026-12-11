@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.70
+Stable tag: 0.5.71
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.71 =
+* Officials courses: add someone who isn't a member ("The official isn't a member"). They get a Boxing Canada number and an account (not a membership: no card, not counted as a member), an activation email about their officials qualifications, and are added to the course. Recording gives them their qualifications and a certificate like everyone else.
 
 = 0.5.70 =
 * Officials courses: each official has a "Qualification earned" choice, set to the course's qualification by default and changeable one by one. Recording gives each official the qualification chosen for them, and their certificate shows it.
