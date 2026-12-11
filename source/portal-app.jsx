@@ -5782,19 +5782,23 @@ function offQualText(d, u) {
   held.forEach(l => { const p = offLevelParts(l); if (!p) other.push(l); else if (!best[p.kind] || offLevelParts(best[p.kind]).n < p.n) best[p.kind] = l; });
   return [best.referee, best.judge, ...other].filter(Boolean).map(offShort).join(', ');
 }
-// Give an official the course's levels (never lowers what they hold).
+// The qualification an official earns on a course: the course's own unless one was chosen for them.
+const offEarned = (course, o, types) => { const t = o && o.typeKey && o.typeKey !== course.typeKey && (types || []).find(x => x.key === o.typeKey); return t ? { key: t.key, name: t.name, levels: t.levels } : { key: course.typeKey, name: course.name, levels: course.levels || [] }; };
+// Give each official the levels they earned (never lowers what they hold).
 function applyOffCourse(d, course, by) {
   const prog = offProgram(d); if (!prog) return 0;
   const at = course.date || nowIso().slice(0, 10); let n = 0;
+  const types = offCourseTypes(prog);
   (course.officials || []).filter(o => o.result !== 'incomplete').forEach(o => {
     const u = d.users.find(x => x.id === o.userId); if (!u) return;
     u.offQuals = { ...(u.offQuals || {}) };
-    course.levels.forEach(lid => { if (!u.offQuals[lid]) { u.offQuals[lid] = { at, courseId: course.id, by }; n++; } });
+    const earned = offEarned(course, o, types);
+    earned.levels.forEach(lid => { if (!u.offQuals[lid]) { u.offQuals[lid] = { at, courseId: course.id, by }; n++; } });
     const top = prog.levels.reduce((b, l, i) => (u.offQuals[l.id] || (u.certs || {})[prog.id] === l.id) ? i : b, -1);
     const cur = prog.levels.findIndex(l => l.id === (u.certs || {})[prog.id]);
     if (top > cur) {
       u.certs = { ...(u.certs || {}), [prog.id]: prog.levels[top].id };
-      u.certHistory = [...(u.certHistory || []), { programId: prog.id, levelId: prog.levels[top].id, at: nowIso(), by, note: `Officials course: ${course.name}${course.date ? ', ' + fmtDate(course.date) : ''}` }];
+      u.certHistory = [...(u.certHistory || []), { programId: prog.id, levelId: prog.levels[top].id, at: nowIso(), by, note: `Officials course: ${course.name}${earned.key !== course.typeKey ? ` (qualified as ${earned.name})` : ''}${course.date ? ', ' + fmtDate(course.date) : ''}` }];
     }
   });
   return n;
@@ -5960,16 +5964,17 @@ async function jpegPagesPdfBlob(canvases, wIn, hIn) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 const certDate = (d, lang) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString(lang === 'fr' ? 'fr-CA' : 'en-CA', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '';
-function certFor(data, course, u) {
+function certFor(data, course, u, levels) {
   const prog = offProgram(data), lv = id => (prog.levels || []).find(l => l.id === id);
+  levels = levels || course.levels;
   const ins = course.instructorId ? getUser(data, course.instructorId) : null;
-  return { name: fullName(u), memberNo: u.membershipId || '', levels: course.levels.map(id => lvName(lv(id))), levelsFr: course.levels.map(id => lvName(lv(id), 'fr')), dateEn: certDate(course.date, 'en'), dateFr: certDate(course.date, 'fr'), instructor: ins ? fullName(ins) : course.instructorName || '', sigName: (signatureOf(data) || {}).name || '', sigTitleEn: (signatureOf(data) || {}).titleEn || '', sigTitleFr: (signatureOf(data) || {}).titleFr || '', course: course.name, location: [course.location, course.province].filter(Boolean).join(', ') };
+  return { name: fullName(u), memberNo: u.membershipId || '', levels: levels.map(id => lvName(lv(id))), levelsFr: levels.map(id => lvName(lv(id), 'fr')), dateEn: certDate(course.date, 'en'), dateFr: certDate(course.date, 'fr'), instructor: ins ? fullName(ins) : course.instructorName || '', sigName: (signatureOf(data) || {}).name || '', sigTitleEn: (signatureOf(data) || {}).titleEn || '', sigTitleFr: (signatureOf(data) || {}).titleFr || '', course: course.name, location: [course.location, course.province].filter(Boolean).join(', ') };
 }
-async function officialsCertificatesPdf(data, course, users) {
+async function officialsCertificatesPdf(data, course, officials) { // officials: [{ u, levels }]
   await certFonts();
   const logo = await certImage(await cardLogoDataUrl());
   const sig = signatureOf(data), sigImage = sig ? await certImage(sig.image) : null;
-  const canvases = users.map(u => certificateCanvas({ ...certFor(data, course, u), sigImage }, logo));
+  const canvases = officials.map(o => certificateCanvas({ ...certFor(data, course, o.u, o.levels), sigImage }, logo));
   return jpegPagesPdfBlob(canvases, CERT.wIn, CERT.hIn);
 }
 function OfficialsCoursesSection() {
@@ -6001,16 +6006,16 @@ function OfficialsCourseModal({ id, onClose }) {
   const done = c.status === 'recorded';
   const set = patch => update(d => { const x = (d.offCourses || []).find(y => y.id === id); if (x) Object.assign(x, patch); });
   const ins = c.instructorId ? getUser(data, c.instructorId) : null;
-  const officials = (c.officials || []).map(o => ({ ...o, u: getUser(data, o.userId) })).filter(o => o.u);
+  const officials = (c.officials || []).map(o => ({ ...o, u: getUser(data, o.userId), earned: offEarned(c, o, types) })).filter(o => o.u);
   const step = !(c.instructorId || c.instructorName) ? 1 : !c.typeKey ? 2 : 3;
   const ready = (c.instructorId || c.instructorName) && c.typeKey && c.date && officials.length > 0;
   const qualRank = u => { const q = offQualsOf(data, u); return Object.keys(q).length; };
   const passed = officials.filter(o => o.result !== 'incomplete');
-  const certs = async (users, tag) => { setCertBusy(tag); try { downloadBlob(await officialsCertificatesPdf(data, c, users), `boxing-canada-certificate${users.length === 1 ? '-' + fullName(users[0]).toLowerCase().replace(/[^a-z0-9]+/g, '-') : 's-' + (c.name || 'course').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${c.date || 'course'}.pdf`); } catch (e) { notify(e.message, 'bad'); } setCertBusy(''); };
+  const certs = async (list, tag) => { const users = list.map(o => o.u); setCertBusy(tag); try { downloadBlob(await officialsCertificatesPdf(data, c, list.map(o => ({ u: o.u, levels: o.earned.levels }))), `boxing-canada-certificate${users.length === 1 ? '-' + fullName(users[0]).toLowerCase().replace(/[^a-z0-9]+/g, '-') : 's-' + (c.name || 'course').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${c.date || 'course'}.pdf`); } catch (e) { notify(e.message, 'bad'); } setCertBusy(''); };
   const record = () => { let n = 0; update(d => { const x = (d.offCourses || []).find(y => y.id === id); if (!x) return; n = applyOffCourse(d, x, viewer.id); x.status = 'recorded'; x.recordedAt = nowIso(); x.recordedBy = viewer.id; }); notify(`${c.name} recorded: ${officials.filter(o => o.result !== 'incomplete').length} official${officials.length === 1 ? '' : 's'} updated. You can print their certificates now.`); setConfirmRec(false); };
   const H = ({ n, children }) => <h4 className="flex items-center gap-2 font-display text-base font-bold"><span className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs text-white', step > n || done ? 'bg-ok' : step === n ? 'bg-maple' : 'bg-line text-muted')}>{step > n || done ? '✓' : n}</span>{children}</h4>;
   return <Modal size="xl" title={c.name ? `${c.name} course` : 'New officials course'} subtitle={done ? `Recorded ${fmtStamp(c.recordedAt)} by ${fullName(getUser(data, c.recordedBy) || {})}. Qualifications were added to each official.` : 'Saved as you go. Record it when the list of officials is complete.'} onClose={onClose}
-    footer={done ? <>{passed.length > 0 && <Btn disabled={!!certBusy} onClick={() => certs(passed.map(o => o.u), 'certificates')}>{certBusy === 'certificates' ? 'Making certificates…' : `Print certificates (${passed.length})`}</Btn>}<Btn variant="primary" onClick={onClose}>Done</Btn></> : <>{confirmDel ? <><span className="mr-auto text-sm">Delete this course? Nothing was recorded yet.</span><Btn onClick={() => setConfirmDel(false)}>Keep</Btn><Btn variant="danger" onClick={() => { update(d => { d.offCourses = (d.offCourses || []).filter(y => y.id !== id); }); onClose(); }}>Delete course</Btn></> : <><Btn variant="ghost" className="mr-auto" onClick={() => setConfirmDel(true)}>Delete course</Btn><Btn onClick={onClose}>Save and close</Btn><Btn variant="ok" disabled={!ready} onClick={() => setConfirmRec(true)}>Record qualifications</Btn></>}</>}>
+    footer={done ? <>{passed.length > 0 && <Btn disabled={!!certBusy} onClick={() => certs(passed, 'certificates')}>{certBusy === 'certificates' ? 'Making certificates…' : `Print certificates (${passed.length})`}</Btn>}<Btn variant="primary" onClick={onClose}>Done</Btn></> : <>{confirmDel ? <><span className="mr-auto text-sm">Delete this course? Nothing was recorded yet.</span><Btn onClick={() => setConfirmDel(false)}>Keep</Btn><Btn variant="danger" onClick={() => { update(d => { d.offCourses = (d.offCourses || []).filter(y => y.id !== id); }); onClose(); }}>Delete course</Btn></> : <><Btn variant="ghost" className="mr-auto" onClick={() => setConfirmDel(true)}>Delete course</Btn><Btn onClick={onClose}>Save and close</Btn><Btn variant="ok" disabled={!ready} onClick={() => setConfirmRec(true)}>Record qualifications</Btn></>}</>}>
     <div className="space-y-5">
       <section className="space-y-2"><H n={1}>Instructor</H>
         {ins || c.instructorName ? <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1"><b>{ins ? fullName(ins) : c.instructorName}</b><span className="block text-xs text-muted">{ins ? `${ins.membershipId || 'No member #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal'}</span></span>{!done && <Btn size="sm" variant="ghost" onClick={() => set({ instructorId: '', instructorName: '' })}>Change</Btn>}</div>
@@ -6024,20 +6029,21 @@ function OfficialsCourseModal({ id, onClose }) {
           <Field label="Province"><select className="field" disabled={done || viewer.role === 'ptso'} value={c.province} onChange={e => set({ province: e.target.value })}><option value="">—</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
           <Field label="Location (optional)"><input className="field" disabled={done} value={c.location} onChange={e => set({ location: e.target.value })} placeholder="City or venue" /></Field>
         </div>
-        {c.typeKey && <p className="text-xs text-muted">Gives: {c.levels.map(lid => lvName((prog.levels || []).find(l => l.id === lid))).join(' and ')}.</p>}
+        {c.typeKey && <p className="text-xs text-muted">Gives: {c.levels.map(lid => lvName((prog.levels || []).find(l => l.id === lid))).join(' and ')}. If an official earns a different qualification, change it on their line below.</p>}
       </section>
       <section className="space-y-2"><H n={3}>Officials who completed it ({officials.length})</H>
         {!done && <MemberLookup onPick={u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] })} exclude={(c.officials || []).map(o => o.userId)} placeholder="Add an official: name, member # or email" />}
-        <Table head={['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', '']} isEmpty={!officials.length} empty="No officials added yet. Look them up above.">
-          {officials.map(o => { const already = c.levels.every(l => offQualsOf(data, o.u)[l]); return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{!isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
-            <Td className="text-xs">{offQualText(data, o.u) || <span className="text-muted">None recorded</span>}{!done && already && c.levels.length > 0 && <div className="text-muted">Already holds this</div>}</Td>
+        <Table head={['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', '']} isEmpty={!officials.length} empty="No officials added yet. Look them up above.">
+          {officials.map(o => { const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]); const differs = o.earned.key !== c.typeKey; return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{!isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
+            <Td className="text-xs">{offQualText(data, o.u) || <span className="text-muted">None recorded</span>}{!done && already && <div className="text-muted">Already holds this</div>}</Td>
             <Td>{done ? (o.result === 'incomplete' ? <Badge tone="warn">Didn’t complete</Badge> : <Badge tone="ok">Completed</Badge>) : <select className="field w-auto py-1 text-sm" value={o.result} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, result: e.target.value } : x) })} aria-label={`Result for ${fullName(o.u)}`}><option value="pass">Completed</option><option value="incomplete">Didn’t complete</option></select>}</Td>
-            <Td className="text-right">{!done ? <Btn size="xs" variant="ghost" onClick={() => set({ officials: c.officials.filter(x => x.userId !== o.userId) })}>Remove</Btn> : o.result !== 'incomplete' && <Btn size="xs" variant="ghost" disabled={!!certBusy} onClick={() => certs([o.u], o.userId)}>{certBusy === o.userId ? 'Making…' : 'Certificate'}</Btn>}</Td></tr>; })}
+            <Td>{o.result === 'incomplete' ? <span className="text-xs text-muted">None</span> : done ? <span className={cx('text-sm', differs && 'font-semibold')}>{o.earned.name || '—'}</span> : <select className={cx('field w-auto py-1 text-sm', differs && 'border-warn')} disabled={!c.typeKey} value={o.earned.key || ''} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, typeKey: e.target.value === c.typeKey ? undefined : e.target.value } : x) })} aria-label={`Qualification for ${fullName(o.u)}`}>{!c.typeKey && <option value="">Choose the course first</option>}{types.map(t => <option key={t.key} value={t.key}>{t.name}{t.key === c.typeKey ? ' (the course)' : ''}</option>)}</select>}{!done && differs && <div className="text-xs text-warn">Not the course’s qualification</div>}</Td>
+            <Td className="text-right">{!done ? <Btn size="xs" variant="ghost" onClick={() => set({ officials: c.officials.filter(x => x.userId !== o.userId) })}>Remove</Btn> : o.result !== 'incomplete' && <Btn size="xs" variant="ghost" disabled={!!certBusy} onClick={() => certs([o], o.userId)}>{certBusy === o.userId ? 'Making…' : 'Certificate'}</Btn>}</Td></tr>; })}
         </Table>
       </section>
       <Field label="Notes (optional)"><textarea rows={2} className="field" disabled={done} value={c.notes} onChange={e => set({ notes: e.target.value })} placeholder="For example, where the list came from" /></Field>
       {confirmRec && <Banner tone="info" action={<div className="flex gap-2"><Btn size="sm" onClick={() => setConfirmRec(false)}>Not yet</Btn><Btn size="sm" variant="ok" onClick={record}>Record</Btn></div>}>
-        Give {lvNames(prog, c.levels)} to {officials.filter(o => o.result !== 'incomplete').length} official{officials.filter(o => o.result !== 'incomplete').length === 1 ? '' : 's'}? This can’t be undone here; levels can be changed later in each member’s account.</Banner>}
+        {(() => { const groups = {}; passed.forEach(o => { (groups[o.earned.key] = groups[o.earned.key] || { e: o.earned, n: 0 }).n++; }); const gs = Object.values(groups); return gs.length <= 1 ? <>Give {lvNames(prog, gs.length ? gs[0].e.levels : c.levels)} to {passed.length} official{passed.length === 1 ? '' : 's'}?</> : <>Record qualifications for {passed.length} officials: {gs.map(g => `${g.n} ${g.e.name}`).join(', ')}?</>; })()} This can’t be undone here; levels can be changed later in each member’s account.</Banner>}
     </div>
   </Modal>;
 }
