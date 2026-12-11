@@ -9767,26 +9767,25 @@ function certificateCanvas(c, logo) {
     const colW = CW * 0.5;
     cols.forEach(([k, v], i) => { const cx2 = X + (i % 2) * colW, ry = y + Math.floor(i / 2) * 42 * u; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, ry, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 18 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, ry + 18 * u); });
     // signatures
-    const sy = H - 0.95 * D, sw = 2.7 * D, sx0 = X;
+    // signature block, everything centred on the signature line
+    const sy = H - 1.05 * D, sw = 2.9 * D, sx0 = X, scx = sx0 + sw / 2;
     const detailsBottom = y + (Math.ceil(cols.length / 2) - 1) * 42 * u + 24 * u; // the signature never runs into the details
     if (c.sigImage) {
         const sh = Math.max(0.3 * D, Math.min(0.62 * D, sy - detailsBottom)), k = Math.min(sh / c.sigImage.height, (sw - 10 * u) / c.sigImage.width);
         const iw = c.sigImage.width * k, ih = c.sigImage.height * k;
-        g.drawImage(c.sigImage, sx0 + 6 * u, sy - ih + 6 * u, iw, ih);
+        g.drawImage(c.sigImage, scx - iw / 2, sy - ih + 6 * u, iw, ih);
     }
     g.fillStyle = INK;
     g.fillRect(sx0, sy, sw, 1 * u);
-    g.textAlign = 'left';
     if (c.sigName) {
         g.font = fit(c.sigName, `600 ${11.5 * u}px ${SANS}`, sw);
         g.fillStyle = INK;
-        g.fillText(c.sigName, sx0, sy + 16 * u);
+        g.textAlign = 'center';
+        g.fillText(c.sigName, scx, sy + 16 * u);
+        g.textAlign = 'left';
     }
-    const sigRole = [c.sigTitleEn, c.sigTitleFr].filter(Boolean).join('  ·  ');
-    const sr0 = sy + (c.sigName ? 30 : 16) * u;
-    if (sigRole)
-        spaced(sigRole, `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sr0, 1.1 * u);
-    spaced('BOXING CANADA  ·  BOXE CANADA', `700 ${7.5 * u}px ${COND}`, MUTED, sx0, sr0 + (sigRole ? 11 : 0) * u, 1.1 * u);
+    let sr0 = sy + (c.sigName ? 30 : 16) * u;
+    [c.sigTitleEn, c.sigTitleFr, 'BOXING CANADA  ·  BOXE CANADA'].filter(Boolean).forEach(line => { spaced(line, `700 ${7.5 * u}px ${COND}`, MUTED, scx, sr0, 1.1 * u, 'center'); sr0 += 11 * u; });
     if (c.memberNo) {
         g.font = `500 ${8 * u}px ${SANS}`;
         g.fillStyle = MUTED;
