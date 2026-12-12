@@ -1,0 +1,60 @@
+# Publishes the Club Finder plugin (club-finder/boxing-canada-club-finder), the map of clubs PTSO websites install.
+# When its version changes on main, this creates release club-finder-vX.Y.Z with boxing-canada-club-finder.zip attached.
+# These releases are never marked "latest", so they don't affect the portal's own releases and updates.
+name: Club Finder release
+
+on:
+  push:
+    branches: [main]
+    paths: ['club-finder/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: club-finder-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release
+        id: rel
+        run: |
+          F=club-finder/boxing-canada-club-finder/boxing-canada-club-finder.php
+          V=$(grep -m1 -E '^\s*\*\s*Version:' $F | sed -E 's/.*Version:\s*//')
+          CONST=$(grep -m1 "define( 'BCCF_VERSION'" $F | sed -E "s/.*'BCCF_VERSION', '([^']+)'.*/\1/")
+          if [ "$V" != "$CONST" ]; then echo "::error::Club Finder header says $V but BCCF_VERSION says $CONST."; exit 1; fi
+          TAG="club-finder-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: nothing to publish."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.rel.outputs.skip != 'true'
+        with:
+          php-version: '8.1'
+          tools: none
+
+      - name: Check PHP syntax
+        if: steps.rel.outputs.skip != 'true'
+        run: find club-finder -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Build the zip
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          mkdir -p dist && cd club-finder
+          zip -qr ../dist/boxing-canada-club-finder.zip boxing-canada-club-finder -x "*.DS_Store"
+
+      - name: Publish the release
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          TAG="${{ steps.rel.outputs.tag }}"
+          gh release create "$TAG" dist/boxing-canada-club-finder.zip --target "$GITHUB_SHA" --title "Boxing Canada Club Finder ${TAG#club-finder-}" --notes "Club Finder plugin for PTSO websites. Install: Plugins › Add New › Upload Plugin, then add [boxing_club_finder] to a page." --latest=false

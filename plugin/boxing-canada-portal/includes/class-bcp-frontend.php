@@ -244,6 +244,7 @@ class BCP_Frontend {
 				'scanner' => BCP_URL . 'assets/js/card-scanner.js?ver=' . BCP_VERSION,
 				'logo'    => BCP_URL . 'assets/img/icon.png',
 				'fonts'   => BCP_URL . 'assets/fonts/',
+				'leaflet' => BCP_URL . 'assets/vendor/leaflet/',
 			),
 		);
 	}

@@ -7879,8 +7879,10 @@ function ClubsView() {
             {c.website && <><dt className="text-muted">Website</dt><dd className="break-all"><a className="underline" href={/^https?:/i.test(c.website) ? c.website : 'https://' + c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</a></dd></>}
           </dl>
           {c.notes && <p className="mt-2 text-sm text-muted">{c.notes}</p>}
+          {canEditClub(viewer, c) && (c.lat == null || c.lat === '') && <p className="mt-2 text-xs text-warn">Not on the map yet: edit to place it.</p>}
         </article>)}</div>}
     </Section>
+    {admin && WP && <ClubsToLocate clubs={clubs.filter(c => canEditClub(viewer, c) && (c.lat == null || c.lat === '') && (c.address || c.city || c.postal))} />}
     {admin && missing.length > 0 && <Section title="Clubs members name that aren’t listed yet" sub="From the club named on member records (two or more members). Add one to start its listing, then fill in the details.">
       <ul className="divide-y divide-line rounded-md border border-line">{missing.slice(0, 60).map(e => <li key={e.province + e.name} className="flex items-center justify-between gap-3 px-3 py-2 text-sm"><span><b>{e.name}</b> <span className="text-muted">· {e.province} · {e.n} members</span></span><Btn size="sm" onClick={() => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add</Btn></li>)}</ul>
       {missing.length > 60 && <p className="mt-2 text-xs text-muted">Showing the 60 named most often of {missing.length}.</p>}
@@ -7888,9 +7890,39 @@ function ClubsView() {
     {edit && <ClubEditor club={edit} onClose={() => setEdit(null)} />}
   </div>;
 }
+/* OpenStreetMap (Leaflet, bundled with the plugin) for placing a club on the map. */
+const loadLeaflet = () => { if (window.L && window.L.map) return Promise.resolve(window.L); const base = (cardAssets() || {}).leaflet; if (!base) return Promise.reject(new Error('The map isn’t available here.'));
+  if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + 'leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
+  return loadScriptOnce(base + 'leaflet.js').then(() => window.L); };
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+function ClubMapPicker({ lat, lng, onPick }) {
+  const box = useRef(null), map = useRef(null), pin = useRef(null); const [err, setErr] = useState('');
+  const has = lat != null && lng != null && lat !== '' && lng !== '';
+  useEffect(() => { let off = false; loadLeaflet().then(L => { if (off || !box.current || map.current) return;
+    const m = L.map(box.current, { scrollWheelZoom: false }).setView(has ? [lat, lng] : [56, -96], has ? 15 : 3);
+    L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTR }).addTo(m);
+    const icon = L.icon({ iconUrl: (cardAssets() || {}).leaflet + 'images/marker-icon.png', iconRetinaUrl: (cardAssets() || {}).leaflet + 'images/marker-icon-2x.png', shadowUrl: (cardAssets() || {}).leaflet + 'images/marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41] });
+    const place = ll => { if (!pin.current) { pin.current = L.marker(ll, { draggable: true, icon }).addTo(m); pin.current.on('dragend', () => { const p = pin.current.getLatLng(); onPick(+p.lat.toFixed(6), +p.lng.toFixed(6)); }); } else pin.current.setLatLng(ll); };
+    if (has) place([lat, lng]);
+    m.on('click', e => { place(e.latlng); onPick(+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)); });
+    map.current = { m, place }; }).catch(e => setErr(e.message)); return () => { off = true; }; }, []);
+  useEffect(() => { if (map.current && has) { map.current.place([lat, lng]); map.current.m.setView([lat, lng], Math.max(map.current.m.getZoom(), 14)); } }, [lat, lng]);
+  useEffect(() => () => { if (map.current) { map.current.m.remove(); map.current = null; } }, []);
+  return err ? <p className="text-xs text-muted">{err}</p> : <div ref={box} className="h-56 w-full overflow-hidden rounded-md border border-line" role="application" aria-label="Map: click to place the club, or drag the pin" />;
+}
+const geocodeClub = c => wpApi('clubs/geocode', { address: c.address || '', city: c.city || '', province: c.province || '', postal: c.postal || '' });
+function ClubsToLocate({ clubs }) {
+  const { update, notify } = useApp(); const [run, setRun] = useState(null);
+  if (!clubs.length && !run) return null;
+  const go = async () => { const list = clubs.slice(); let found = 0, missed = []; setRun({ done: 0, total: list.length });
+    for (const c of list) { try { const r = await geocodeClub(c); update(d => { const x = (d.clubs || []).find(y => y.id === c.id); if (x) { x.lat = r.lat; x.lng = r.lng; x.geoPrecision = r.precision; } }); found++; } catch (e) { missed.push(c.name); if (/didn’t answer/.test(e.message)) break; } setRun(x => ({ ...x, done: x.done + 1 })); await new Promise(r => setTimeout(r, 1100)); }
+    setRun(null); notify(`${found} club${found === 1 ? '' : 's'} placed on the map.${missed.length ? ` Not found: ${missed.slice(0, 5).join(', ')}${missed.length > 5 ? '…' : ''}. Open them to place the pin.` : ''}`, missed.length ? 'warn' : 'ok'); };
+  return <Banner tone="info"><div className="flex flex-wrap items-center gap-3"><span className="flex-1">{run ? `Finding map locations… ${run.done} of ${run.total}` : `${clubs.length} club${clubs.length === 1 ? ' has' : 's have'} an address but no map location yet, so ${clubs.length === 1 ? 'it doesn’t' : 'they don’t'} appear on club finder maps.`}</span>{!run && <Btn size="sm" variant="primary" onClick={go}>Find their locations</Btn>}</div></Banner>;
+}
 function ClubEditor({ club, onClose }) {
   const { data, update, viewer, notify, lang } = useApp();
-  const [c, setC] = useState(club); const [err, setErr] = useState(''); const [confirmDel, setConfirmDel] = useState(false);
+  const [c, setC] = useState(club); const [err, setErr] = useState(''); const [confirmDel, setConfirmDel] = useState(false); const [geo, setGeo] = useState({ busy: false, msg: '' });
+  const findOnMap = () => { setGeo({ busy: true, msg: '' }); geocodeClub(c).then(r => { setC(x => ({ ...x, lat: r.lat, lng: r.lng, geoPrecision: r.precision })); setGeo({ busy: false, msg: r.precision === 'street' ? 'Found the address. Drag the pin if it isn’t exactly right.' : `Found the ${r.precision}, not the street address: drag the pin onto the club.` }); }).catch(e => setGeo({ busy: false, msg: e.message })); };
   const set = (k, v) => setC(x => ({ ...x, [k]: v }));
   const ptso = viewer.role === 'ptso';
   const save = () => {
@@ -7921,6 +7953,12 @@ function ClubEditor({ club, onClose }) {
     <fieldset className="mt-4"><legend className="text-sm font-semibold">Programs offered</legend>
       <div className="mt-2 grid gap-1.5 sm:grid-cols-3">{CLUB_PROGRAMS.map(([k]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={(c.programs || []).includes(k)} onChange={e => set('programs', e.target.checked ? [...(c.programs || []), k] : (c.programs || []).filter(x => x !== k))} />{clubProgName(k, lang)}</label>)}</div>
     </fieldset>
+    {WP && <fieldset className="mt-4"><legend className="text-sm font-semibold">Map location</legend>
+      <p className="mb-2 text-xs text-muted">Shown on the club finder of Boxing Canada and PTSO websites. Find it from the address, or click the map to place the pin.</p>
+      <div className="mb-2 flex flex-wrap items-center gap-2"><Btn size="sm" disabled={geo.busy} onClick={findOnMap}>{geo.busy ? 'Looking…' : 'Find on the map'}</Btn>{c.lat != null && c.lat !== '' ? <span className="text-xs text-muted tabular-nums">{Number(c.lat).toFixed(5)}, {Number(c.lng).toFixed(5)}</span> : <span className="text-xs text-warn">Not on the map yet</span>}{c.lat != null && c.lat !== '' && <Btn size="sm" variant="ghost" onClick={() => setC(x => ({ ...x, lat: null, lng: null }))}>Clear</Btn>}</div>
+      {geo.msg && <p className="mb-2 text-xs">{geo.msg}</p>}
+      <ClubMapPicker lat={c.lat} lng={c.lng} onPick={(la, ln) => setC(x => ({ ...x, lat: la, lng: ln, geoPrecision: 'pin' }))} />
+    </fieldset>}
     <div className="mt-3 grid gap-3">
       <Field label="Other programs" hint="Anything not in the list, for example youth outreach or a school program."><input className="field" value={c.otherPrograms} onChange={e => set('otherPrograms', e.target.value)} /></Field>
       <Field label="Notes" hint="Shown on the listing: schedule, languages, accessibility, how to get started."><textarea className="field h-20" value={c.notes} onChange={e => set('notes', e.target.value)} /></Field>
