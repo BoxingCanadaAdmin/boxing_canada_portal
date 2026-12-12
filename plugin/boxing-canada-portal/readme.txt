@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.75
+Stable tag: 0.5.76
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.76 =
+* Clubs: "Unattached" and similar entries on member records are no longer suggested as clubs.
 
 = 0.5.75 =
 * New Clubs section: a directory of boxing clubs everyone can browse, by province or territory, searchable by name, city or coach, and filterable by programs offered (children, teens, adults, masters, recreational, fitness, non-competitive sparring, competition, women only, para, adaptive, coach development). Each club has its location, contacts, head coach, programs and notes.
