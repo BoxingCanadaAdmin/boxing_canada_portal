@@ -13096,7 +13096,7 @@ function ClubsView() {
             return [];
         const listed = new Set(clubs.map(c => (c.province || '') + '|' + clubKey(c.name)));
         const m = new Map();
-        data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov))
+        data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || /^(unattached|non[- ]?affili|sans club|aucun|none|no club|n\/?a$|independent|ind[ée]pendant)/i.test(n) || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov))
             return; const k = u.province + '|' + clubKey(n); if (!clubKey(n) || listed.has(k))
             return; const e = m.get(k) || { name: n, province: u.province, n: 0 }; e.n++; m.set(k, e); });
         return [...m.values()].filter(e => e.n >= 2).sort((a, b) => b.n - a.n);

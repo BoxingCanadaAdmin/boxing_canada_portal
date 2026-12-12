@@ -7855,7 +7855,7 @@ function ClubsView() {
   const count = c => clubs.filter(x => x.province === c).length;
   // clubs that members name on their records but that aren't in the list yet (to help fill it in)
   const missing = useMemo(() => { if (!admin) return []; const listed = new Set(clubs.map(c => (c.province || '') + '|' + clubKey(c.name))); const m = new Map();
-    data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov)) return; const k = u.province + '|' + clubKey(n); if (!clubKey(n) || listed.has(k)) return; const e = m.get(k) || { name: n, province: u.province, n: 0 }; e.n++; m.set(k, e); });
+    data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || /^(unattached|non[- ]?affili|sans club|aucun|none|no club|n\/?a$|independent|ind[ée]pendant)/i.test(n) || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov)) return; const k = u.province + '|' + clubKey(n); if (!clubKey(n) || listed.has(k)) return; const e = m.get(k) || { name: n, province: u.province, n: 0 }; e.n++; m.set(k, e); });
     return [...m.values()].filter(e => e.n >= 2).sort((a, b) => b.n - a.n); }, [data.users, data.clubs, prov, admin]);
   return <div className="space-y-4">
     <Section title={prov ? `Boxing clubs · ${PROVINCE_INFO[prov].name}` : 'Boxing clubs across Canada'} sub={`${shown.length} of ${clubs.length} club${clubs.length === 1 ? '' : 's'}. ${admin ? (viewer.role === 'ptso' ? 'You can add and edit the clubs in ' + PROVINCE_INFO[viewer.province].name + '.' : 'You can add and edit every club.') : 'Find a club near you and what it offers.'}`}
