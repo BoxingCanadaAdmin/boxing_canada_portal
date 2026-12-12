@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.77
+Stable tag: 0.5.78
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.78 =
+* Automatic Trackie import: NSO Administrators set how often the portal fetches the Trackie member export and imports it (Members › Automatic import: hourly, every 6 hours, twice a day, daily or weekly at a chosen time, or off). It imports on the server with the same rules as Import from Trackie, saves only members whose record changed, keeps a log of recent runs, and notifies NSO Administrators when it starts failing. It needs a private export address (and key) from Trackie; the key is stored encrypted.
 
 = 0.5.77 =
 * Clubs: each club can be placed on an OpenStreetMap map. "Find on the map" looks up the address (or the postal code or city), and the pin can be dragged or clicked into place. Administrators see which of their clubs aren't on the map yet and can find them all at once.

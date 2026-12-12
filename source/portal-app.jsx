@@ -2554,7 +2554,7 @@ function UsersView({ part = 'members' }) {
   const [recordId, setRecordId] = useState(null);
   const [profileId, setProfileId] = useState(null); const [cardId, setCardId] = useState(null); const [dupOpen, setDupOpen] = useState(false); const [historyId, setHistoryId] = useState(null); const [printId, setPrintId] = useState(null);
   const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
-  const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false);
+  const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false); const [autoSync, setAutoSync] = useState(false);
   const [editUser, setEditUser] = useState(null);
   if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members" />;
   const pending = data.users.filter(u => u.status === 'pending');
@@ -2583,7 +2583,7 @@ function UsersView({ part = 'members' }) {
     <BatchPrintSection />
     <CardsAdminSection />
     <AdminClubManagersSection />
-    <Section tab="Member directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn>}>
+    <Section tab="Member directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<>{WP && viewer.role === 'nsoadmin' && <Btn onClick={() => setAutoSync(true)}>Automatic import</Btn>}<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn></>}>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
       {viewer.role === 'nsoadmin' && dupGroups.length > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setDupOpen(true)}>Review</Btn>}>{dupGroups.length} possible duplicate account{dupGroups.length === 1 ? '' : 's'}: the same Trackie person number, the same name and date of birth, or the same name in one province with different dates of birth.</Banner>}
       {(() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setHeldOpen(true)}>Review</Btn>}>{n} field{n === 1 ? '' : 's'} changed in the portal {n === 1 ? 'has' : 'have'} a different value in the last Trackie import. The portal value was kept; choose which to keep.</Banner>; })()}
@@ -2608,6 +2608,7 @@ function UsersView({ part = 'members' }) {
     </Section>
     {profileId && <MembershipProfileModal userId={profileId} onClose={() => setProfileId(null)} />}
     {importing && <TrackieImportModal onClose={() => setImporting(false)} />}
+    {autoSync && <TrackieAutoSyncModal onClose={() => setAutoSync(false)} />}
     {heldOpen && <TrackieHeldModal members={scoped} onClose={() => setHeldOpen(false)} />}
     {editUser && <EditUserModal userId={editUser} onClose={() => setEditUser(null)} />}
     {cardId && <MemberCardModal userId={cardId} onClose={() => setCardId(null)} />}
@@ -3838,6 +3839,7 @@ function ImportPeopleReport({ result, fileName }) {
     <Btn size="sm" onClick={dl}>Download this list (CSV)</Btn>
   </div>;
 }
+// The automatic import on the server (includes/class-bcp-trackie-sync.php) copies these rules: change both together.
 function TrackieImportModal({ onClose }) {
   const { data, update, viewer, notify, saving } = useApp();
   const [phase, setPhase] = useState('pick'); const [result, setResult] = useState(null); const [saveMax, setSaveMax] = useState(0); const [grace, setGrace] = useState(false);
@@ -3960,6 +3962,57 @@ function TrackieImportModal({ onClose }) {
       </>}
       {!rows && !err && <p className="text-sm text-muted">{fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.'}</p>}
     </div>
+  </Modal>;
+}
+
+/* Members › Automatic Trackie import (NSO Administrators, WordPress only): how often the portal fetches the
+   Trackie member export and imports it on the server (BCP_Trackie_Sync), where it fetches it from, and recent runs. */
+const SYNC_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new members not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
+function TrackieAutoSyncModal({ onClose }) {
+  const { notify } = useApp();
+  const [st, setSt] = useState(null); const [f, setF] = useState(null); const [secret, setSecret] = useState('');
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [test, setTest] = useState(null);
+  const load = r => { setSt(r); setF({ freq: r.freq, hour: r.hour, weekday: r.weekday, url: r.url, auth: r.auth, header_name: r.header_name, username: r.username, create_new: !!r.create_new }); };
+  useEffect(() => { wpApi('trackie-sync').then(load).catch(e => setErr(e.message)); }, []);
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const save = async () => { setBusy('save'); setErr(''); try { const r = await wpApi('trackie-sync', { ...f, secret }); load(r); setSecret(''); notify(r.freq === 'off' ? 'Automatic Trackie import is off.' : 'Automatic Trackie import saved.'); } catch (e) { setErr(e.message); } setBusy(''); };
+  const run = async isTest => { setBusy(isTest ? 'test' : 'run'); setErr(''); setTest(null); try { const r = await wpApi('trackie-sync/run', { test: isTest }); setSt(r.status); if (isTest) setTest(r.entry); else { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(r.entry.ok ? `Trackie import: ${syncSummary(r.entry.sum)}.` : r.entry.error, r.entry.ok ? 'ok' : 'bad'); } } catch (e) { setErr(e.message); } setBusy(''); };
+  const dirty = st && f && (secret || ['freq', 'hour', 'weekday', 'url', 'auth', 'header_name', 'username'].some(k => String(f[k]) !== String(st[k])) || f.create_new !== !!st.create_new);
+  const timed = f && (f.freq === 'daily' || f.freq === 'weekly');
+  const last = st && st.log && st.log[0];
+  return <Modal size="lg" title="Automatic Trackie Import" subtitle="The portal fetches the Trackie member export on a schedule and imports it the same way as Import from Trackie." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Close</Btn><Btn disabled={!st || !st.url || !!busy || dirty} onClick={() => run(true)}>{busy === 'test' ? 'Checking…' : 'Test connection'}</Btn><Btn disabled={!st || !st.url || !!busy || dirty} onClick={() => run(false)}>{busy === 'run' ? 'Importing…' : 'Import now'}</Btn><Btn variant="primary" disabled={!dirty || !!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</Btn></>}>
+    {!f ? <p className="text-sm text-muted">{err || 'Loading…'}</p> : <div className="space-y-4">
+      {err && <Banner tone="bad">{err}</Banner>}
+      {emailHeldNote() && <Banner tone="info">{emailHeldNote()}</Banner>}
+      {st.cronOff && <Banner tone="info">This website runs scheduled tasks from the host’s timer, not on visits. If imports don’t happen on time, ask the host whether wp-cron.php runs every few minutes.</Banner>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="How often"><select className="field" value={f.freq} onChange={e => set('freq', e.target.value)}>{Object.entries(st.frequencies).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        {f.freq === 'weekly' && <Field label="Day"><select className="field" value={f.weekday} onChange={e => set('weekday', +e.target.value)}>{SYNC_WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></Field>}
+        {timed && <Field label="Time" hint={st.timezone}><select className="field" value={f.hour} onChange={e => set('hour', +e.target.value)}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></Field>}
+      </div>
+      <p className="text-xs text-muted">{st.freq === 'off' ? 'Automatic import is off.' : `Next import: ${st.next ? fmtStamp(st.next) : 'waiting to be scheduled'}.`} Changes take effect when you save. Members › Import from Trackie still works for a file you export yourself.</p>
+      <fieldset className="space-y-3 rounded-md border border-line p-3">
+        <legend className="px-1 text-xs font-semibold text-muted">Where the export comes from</legend>
+        <Field label="Trackie export address" hint="The private https:// address Trackie gives you for the member export. It returns the same CSV as Export Data › Spreadsheet (or a JSON list of rows)."><input className="field" value={f.url} onChange={e => set('url', e.target.value.trim())} placeholder="https://…" aria-label="Trackie export address" /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Sign-in"><select className="field" value={f.auth} onChange={e => set('auth', e.target.value)}><option value="header">API key in a request header</option><option value="basic">User name and password</option><option value="none">None (the address includes the key)</option></select></Field>
+          {f.auth === 'header' && <Field label="Header name"><input className="field" value={f.header_name} onChange={e => set('header_name', e.target.value)} placeholder="Authorization" /></Field>}
+          {f.auth === 'basic' && <Field label="User name"><input className="field" value={f.username} onChange={e => set('username', e.target.value)} autoComplete="off" /></Field>}
+          {f.auth !== 'none' && <Field label={f.auth === 'basic' ? 'Password' : 'API key'} hint={st.hasSecret ? 'Saved (encrypted). Leave blank to keep it.' : 'Stored encrypted on the portal’s server and never shown again.'}><input type="password" className="field" value={secret} onChange={e => setSecret(e.target.value)} autoComplete="new-password" placeholder={st.hasSecret ? '••••••••' : ''} /></Field>}
+        </div>
+      </fieldset>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.create_new} onChange={e => set('create_new', e.target.checked)} /><span>Create portal accounts for new members. Each one is emailed an activation code (the portal’s email settings apply). Unticked, only members already in the portal are updated.</span></label>
+      {test && <Banner tone={test.ok ? 'ok' : 'bad'}>{test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing members and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error}</Banner>}
+      {last && !last.ok && <Banner tone="bad">The last import failed ({fmtStamp(last.at)}): {last.error}</Banner>}
+      <div>
+        <h3 className="mb-1 text-sm font-semibold">Recent imports</h3>
+        {!(st.log || []).length ? <p className="text-sm text-muted">None yet.</p> : <Table head={['When', 'How', 'Result']}>
+          {st.log.map((e, i) => <tr key={i}><Td className="whitespace-nowrap">{fmtStamp(e.at)}</Td><Td>{e.trigger === 'schedule' ? 'Scheduled' : 'Import now'}</Td><Td>{e.ok ? <>{e.sum.rows.toLocaleString()} rows: {syncSummary(e.sum)}. <span className="text-muted">{e.secs} s</span>{(e.sum.mismatched > 0 || e.sum.separated > 0) && <div className="text-xs text-warn">{e.sum.mismatched > 0 ? `${e.sum.mismatched} record${e.sum.mismatched === 1 ? '' : 's'} hold another person’s Trackie row. ` : ''}{e.sum.separated > 0 ? `${e.sum.separated} new member${e.sum.separated === 1 ? '' : 's'} share an email with an existing member.` : ''} Review them in the Member Directory.</div>}</> : <span className="text-maple">{e.error}</span>}</Td></tr>)}
+        </Table>}
+      </div>
+    </div>}
   </Modal>;
 }
 

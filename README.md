@@ -38,6 +38,7 @@ python3 tests/ui_test.py     # needs Playwright: walks the evaluation flow as ad
 python3 tests/memory_test.py  # memory at the live site's size under a 256 MB PHP limit
 python3 tests/scale_test.py  # speed at real size (10,000 members): imports and data loading
 python3 tests/multi_role_test.py  # members with several roles: switching, coach lists, who may change roles
+python3 tests/trackie_sync_test.py  # automatic Trackie import: schedule, fetching, importing, the screen
 python3 tests/cards_test.py  # membership cards: issuing, who sees what, app keys, replacing, scan log, rate limit
 python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera scanning, printing
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
