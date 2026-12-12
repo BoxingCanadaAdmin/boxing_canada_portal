@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.77
+Version 0.5.78
 
 ## What this plugin does
 
@@ -89,6 +89,7 @@ A member can hold several roles, for example a Senior boxer who is also a coach.
   - Hosting backups of the database are still needed.
 - **Restoring:** **Restore a backup** replaces all portal data with a backup file.
 - **Updates:** the plugin updates itself from the GitHub releases of BoxingCanadaAdmin/boxing_canada_portal (see section 7). Data is kept. You can still update by hand by uploading a new zip.
+- **Automatic Trackie import:** **Members › Automatic import** (NSO Administrators) fetches the Trackie member export on a schedule and imports it on the server, with the same rules as **Import from Trackie**. Choose how often (hourly to weekly, or off), the private https:// export address Trackie provides, and its key or password (stored encrypted, never shown again). **Test connection** reads the export without changing anything; **Import now** runs it at once. The last 20 runs are listed there, and NSO Administrators get a notification when it starts failing. Trackie's own sign-in page has a bot check, so the portal can't sign in to Trackie itself: the export address has to come from Trackie. Scheduled runs use WP-Cron (see section 7 if the host triggers it). The rules are in `includes/class-bcp-trackie-sync.php`, a copy of `TrackieImportModal` in the interface source: change both together.
 - **Deleting the plugin:** data is kept. To remove it completely, delete the two `wp_bcp_` tables after taking a backup.
 
 ## 4. How it works (for a developer taking over)

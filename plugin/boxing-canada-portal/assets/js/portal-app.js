@@ -3800,6 +3800,7 @@ function UsersView({ part = 'members' }) {
     const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
     const [importing, setImporting] = useState(false);
     const [heldOpen, setHeldOpen] = useState(false);
+    const [autoSync, setAutoSync] = useState(false);
     const [editUser, setEditUser] = useState(null);
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" });
@@ -3837,7 +3838,9 @@ function UsersView({ part = 'members' }) {
         React.createElement(BatchPrintSection, null),
         React.createElement(CardsAdminSection, null),
         React.createElement(AdminClubManagersSection, null),
-        React.createElement(Section, { tab: "Member directory", tabOrder: -1, title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie") },
+        React.createElement(Section, { tab: "Member directory", tabOrder: -1, title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(React.Fragment, null,
+                WP && viewer.role === 'nsoadmin' && React.createElement(Btn, { onClick: () => setAutoSync(true) }, "Automatic import"),
+                React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie")) },
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
                 React.createElement("span", null,
                     React.createElement("b", { className: "tabular-nums" }, scoped.filter(u => u.status === 'approved').length),
@@ -3920,6 +3923,7 @@ function UsersView({ part = 'members' }) {
                         " more)")))),
         profileId && React.createElement(MembershipProfileModal, { userId: profileId, onClose: () => setProfileId(null) }),
         importing && React.createElement(TrackieImportModal, { onClose: () => setImporting(false) }),
+        autoSync && React.createElement(TrackieAutoSyncModal, { onClose: () => setAutoSync(false) }),
         heldOpen && React.createElement(TrackieHeldModal, { members: scoped, onClose: () => setHeldOpen(false) }),
         editUser && React.createElement(EditUserModal, { userId: editUser, onClose: () => setEditUser(null) }),
         cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }),
@@ -5933,6 +5937,7 @@ function ImportPeopleReport({ result, fileName }) {
                             React.createElement("td", { className: "p-1.5 break-all" }, x.email))))))),
         React.createElement(Btn, { size: "sm", onClick: dl }, "Download this list (CSV)"));
 }
+// The automatic import on the server (includes/class-bcp-trackie-sync.php) copies these rules: change both together.
 function TrackieImportModal({ onClose }) {
     const { data, update, viewer, notify, saving } = useApp();
     const [phase, setPhase] = useState('pick');
@@ -6168,6 +6173,110 @@ function TrackieImportModal({ onClose }) {
                         " activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.")),
                 React.createElement(Banner, { tone: "warn" }, WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.')),
             !rows && !err && React.createElement("p", { className: "text-sm text-muted" }, fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.')));
+}
+/* Members › Automatic Trackie import (NSO Administrators, WordPress only): how often the portal fetches the
+   Trackie member export and imports it on the server (BCP_Trackie_Sync), where it fetches it from, and recent runs. */
+const SYNC_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new members not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
+function TrackieAutoSyncModal({ onClose }) {
+    const { notify } = useApp();
+    const [st, setSt] = useState(null);
+    const [f, setF] = useState(null);
+    const [secret, setSecret] = useState('');
+    const [busy, setBusy] = useState('');
+    const [err, setErr] = useState('');
+    const [test, setTest] = useState(null);
+    const load = r => { setSt(r); setF({ freq: r.freq, hour: r.hour, weekday: r.weekday, url: r.url, auth: r.auth, header_name: r.header_name, username: r.username, create_new: !!r.create_new }); };
+    useEffect(() => { wpApi('trackie-sync').then(load).catch(e => setErr(e.message)); }, []);
+    const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+    const save = async () => { setBusy('save'); setErr(''); try {
+        const r = await wpApi('trackie-sync', { ...f, secret });
+        load(r);
+        setSecret('');
+        notify(r.freq === 'off' ? 'Automatic Trackie import is off.' : 'Automatic Trackie import saved.');
+    }
+    catch (e) {
+        setErr(e.message);
+    } setBusy(''); };
+    const run = async (isTest) => { setBusy(isTest ? 'test' : 'run'); setErr(''); setTest(null); try {
+        const r = await wpApi('trackie-sync/run', { test: isTest });
+        setSt(r.status);
+        if (isTest)
+            setTest(r.entry);
+        else {
+            if (WP_LISTENERS.resync)
+                WP_LISTENERS.resync();
+            notify(r.entry.ok ? `Trackie import: ${syncSummary(r.entry.sum)}.` : r.entry.error, r.entry.ok ? 'ok' : 'bad');
+        }
+    }
+    catch (e) {
+        setErr(e.message);
+    } setBusy(''); };
+    const dirty = st && f && (secret || ['freq', 'hour', 'weekday', 'url', 'auth', 'header_name', 'username'].some(k => String(f[k]) !== String(st[k])) || f.create_new !== !!st.create_new);
+    const timed = f && (f.freq === 'daily' || f.freq === 'weekly');
+    const last = st && st.log && st.log[0];
+    return React.createElement(Modal, { size: "lg", title: "Automatic Trackie Import", subtitle: "The portal fetches the Trackie member export on a schedule and imports it the same way as Import from Trackie.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Close"),
+            React.createElement(Btn, { disabled: !st || !st.url || !!busy || dirty, onClick: () => run(true) }, busy === 'test' ? 'Checking…' : 'Test connection'),
+            React.createElement(Btn, { disabled: !st || !st.url || !!busy || dirty, onClick: () => run(false) }, busy === 'run' ? 'Importing…' : 'Import now'),
+            React.createElement(Btn, { variant: "primary", disabled: !dirty || !!busy, onClick: save }, busy === 'save' ? 'Saving…' : 'Save')) }, !f ? React.createElement("p", { className: "text-sm text-muted" }, err || 'Loading…') : React.createElement("div", { className: "space-y-4" },
+        err && React.createElement(Banner, { tone: "bad" }, err),
+        emailHeldNote() && React.createElement(Banner, { tone: "info" }, emailHeldNote()),
+        st.cronOff && React.createElement(Banner, { tone: "info" }, "This website runs scheduled tasks from the host\u2019s timer, not on visits. If imports don\u2019t happen on time, ask the host whether wp-cron.php runs every few minutes."),
+        React.createElement("div", { className: "grid gap-3 sm:grid-cols-3" },
+            React.createElement(Field, { label: "How often" },
+                React.createElement("select", { className: "field", value: f.freq, onChange: e => set('freq', e.target.value) }, Object.entries(st.frequencies).map(([k, l]) => React.createElement("option", { key: k, value: k }, l)))),
+            f.freq === 'weekly' && React.createElement(Field, { label: "Day" },
+                React.createElement("select", { className: "field", value: f.weekday, onChange: e => set('weekday', +e.target.value) }, SYNC_WEEKDAYS.map((d, i) => React.createElement("option", { key: d, value: i }, d)))),
+            timed && React.createElement(Field, { label: "Time", hint: st.timezone },
+                React.createElement("select", { className: "field", value: f.hour, onChange: e => set('hour', +e.target.value) }, Array.from({ length: 24 }, (_, h) => React.createElement("option", { key: h, value: h },
+                    String(h).padStart(2, '0'),
+                    ":00"))))),
+        React.createElement("p", { className: "text-xs text-muted" },
+            st.freq === 'off' ? 'Automatic import is off.' : `Next import: ${st.next ? fmtStamp(st.next) : 'waiting to be scheduled'}.`,
+            " Changes take effect when you save. Members \u203A Import from Trackie still works for a file you export yourself."),
+        React.createElement("fieldset", { className: "space-y-3 rounded-md border border-line p-3" },
+            React.createElement("legend", { className: "px-1 text-xs font-semibold text-muted" }, "Where the export comes from"),
+            React.createElement(Field, { label: "Trackie export address", hint: "The private https:// address Trackie gives you for the member export. It returns the same CSV as Export Data \u203A Spreadsheet (or a JSON list of rows)." },
+                React.createElement("input", { className: "field", value: f.url, onChange: e => set('url', e.target.value.trim()), placeholder: "https://\u2026", "aria-label": "Trackie export address" })),
+            React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
+                React.createElement(Field, { label: "Sign-in" },
+                    React.createElement("select", { className: "field", value: f.auth, onChange: e => set('auth', e.target.value) },
+                        React.createElement("option", { value: "header" }, "API key in a request header"),
+                        React.createElement("option", { value: "basic" }, "User name and password"),
+                        React.createElement("option", { value: "none" }, "None (the address includes the key)"))),
+                f.auth === 'header' && React.createElement(Field, { label: "Header name" },
+                    React.createElement("input", { className: "field", value: f.header_name, onChange: e => set('header_name', e.target.value), placeholder: "Authorization" })),
+                f.auth === 'basic' && React.createElement(Field, { label: "User name" },
+                    React.createElement("input", { className: "field", value: f.username, onChange: e => set('username', e.target.value), autoComplete: "off" })),
+                f.auth !== 'none' && React.createElement(Field, { label: f.auth === 'basic' ? 'Password' : 'API key', hint: st.hasSecret ? 'Saved (encrypted). Leave blank to keep it.' : 'Stored encrypted on the portal’s server and never shown again.' },
+                    React.createElement("input", { type: "password", className: "field", value: secret, onChange: e => setSecret(e.target.value), autoComplete: "new-password", placeholder: st.hasSecret ? '••••••••' : '' })))),
+        React.createElement("label", { className: "flex items-start gap-2 text-sm" },
+            React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: f.create_new, onChange: e => set('create_new', e.target.checked) }),
+            React.createElement("span", null, "Create portal accounts for new members. Each one is emailed an activation code (the portal\u2019s email settings apply). Unticked, only members already in the portal are updated.")),
+        test && React.createElement(Banner, { tone: test.ok ? 'ok' : 'bad' }, test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing members and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error),
+        last && !last.ok && React.createElement(Banner, { tone: "bad" },
+            "The last import failed (",
+            fmtStamp(last.at),
+            "): ",
+            last.error),
+        React.createElement("div", null,
+            React.createElement("h3", { className: "mb-1 text-sm font-semibold" }, "Recent imports"),
+            !(st.log || []).length ? React.createElement("p", { className: "text-sm text-muted" }, "None yet.") : React.createElement(Table, { head: ['When', 'How', 'Result'] }, st.log.map((e, i) => React.createElement("tr", { key: i },
+                React.createElement(Td, { className: "whitespace-nowrap" }, fmtStamp(e.at)),
+                React.createElement(Td, null, e.trigger === 'schedule' ? 'Scheduled' : 'Import now'),
+                React.createElement(Td, null, e.ok ? React.createElement(React.Fragment, null,
+                    e.sum.rows.toLocaleString(),
+                    " rows: ",
+                    syncSummary(e.sum),
+                    ". ",
+                    React.createElement("span", { className: "text-muted" },
+                        e.secs,
+                        " s"),
+                    (e.sum.mismatched > 0 || e.sum.separated > 0) && React.createElement("div", { className: "text-xs text-warn" },
+                        e.sum.mismatched > 0 ? `${e.sum.mismatched} record${e.sum.mismatched === 1 ? '' : 's'} hold another person’s Trackie row. ` : '',
+                        e.sum.separated > 0 ? `${e.sum.separated} new member${e.sum.separated === 1 ? '' : 's'} share an email with an existing member.` : '',
+                        " Review them in the Member Directory.")) : React.createElement("span", { className: "text-maple" }, e.error))))))));
 }
 function MembershipProfileModal({ userId, onClose }) {
     const { data, viewer, update, notify } = useApp();
