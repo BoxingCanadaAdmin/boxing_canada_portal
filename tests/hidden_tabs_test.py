@@ -38,7 +38,7 @@ try:
         p.goto(BASE + '/wp-login.php'); p.fill('#user_login', 'grid.admin'); p.fill('#user_pass', 'GridAdmin123!'); p.click('#wp-submit'); p.wait_for_timeout(1500)
         p.goto(BASE + '/wp-admin/admin.php?page=bcp'); p.wait_for_timeout(800)
         g = p.locator('table.bcp-grid')
-        check(g.locator('tbody tr').count() == len(json.loads(php('echo json_encode(BCP_REST::ROLE_LABELS);'))) and g.locator('thead th').count() == 20, 'the settings page has a grid: one row per type of access, nineteen sections')
+        check(g.locator('tbody tr').count() == len(json.loads(php('echo json_encode(BCP_REST::ROLE_LABELS);'))) and g.locator('thead th').count() == 1 + len(json.loads(php('echo json_encode(BCP_REST::TAB_NAMES);'))), 'the settings page has a grid: one row per type of access, one column per section')
         box = lambda role, tab: g.locator('input[name="show[%s][%s]"]' % (role, tab))
         check(not box('coach', 'EVENTS').is_checked() and box('coach', 'CALENDAR').is_checked() and box('nsoadmin', 'EVENTS').is_checked(), 'it starts from what was hidden before (hidden from everyone except NSO Administrators)')
         check(box('boxer', 'USERS').count() == 0 and box('ptso', 'USERS').count() == 1, 'a section a type of member never has shows a dash, not a box')

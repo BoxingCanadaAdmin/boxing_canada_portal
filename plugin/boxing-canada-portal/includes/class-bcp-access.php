@@ -535,6 +535,10 @@ class BCP_Access {
 				// File records stay on the server; downloads are checked one by one.
 				return null;
 
+			case 's_clubs':
+				// The club directory is public.
+				return $d;
+
 			case 's_cards':
 				// Membership cards: administrators (PTSOs for their province) and the member, for their own active card.
 				if ( 'nsoadmin' === $role || ( 'ptso' === $role && self::province_of( $d['userId'] ) === $c['province'] ) ) {
@@ -600,6 +604,15 @@ class BCP_Access {
 
 		if ( 's_signatures' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators can change signatures.' );
+		}
+		if ( 's_clubs' === $coll ) {
+			// PTSO Administrators keep their own province's clubs; Boxing Canada edits every club.
+			if ( 'ptso' !== $role ) {
+				return $deny( 'Only administrators can change the club list.' );
+			}
+			$was = $old && isset( $old['province'] ) ? $old['province'] : $c['province'];
+			$now = $new && isset( $new['province'] ) ? $new['province'] : $was;
+			return ( $was === $c['province'] && $now === $c['province'] ) ? $ok( $new ) : $deny( 'You can only change clubs in your own province.' );
 		}
 		if ( 's_importReview' === $coll || 's_seasons' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators match imported records.' );

@@ -51,7 +51,8 @@ const TAB_LABELS = {
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
 TAB_LABELS.ptso.DOCS = TAB_LABELS.nsoadmin.DOCS = 'Document Library';
 Object.values(ROLES).forEach(r => { r.tabs.splice(r.tabs.indexOf('DOCS'), 0, 'CALENDAR'); r.tabs.push('ORGS'); });
-Object.values(TAB_LABELS).forEach(t => { t.ORGS = 'Boxing Canada & PTSOs'; });
+Object.values(TAB_LABELS).forEach(t => { t.ORGS = 'Boxing Canada & PTSOs'; t.CLUBS = 'Clubs'; });
+Object.values(ROLES).forEach(r => { r.tabs.splice(r.tabs.indexOf('ORGS'), 0, 'CLUBS'); });
 ROLES.boxer.tabs.splice(ROLES.boxer.tabs.indexOf('EVENTS') + 1, 0, 'COACHES');
 ROLES.coach.tabs.splice(ROLES.coach.tabs.indexOf('DASHBOARD') + 1, 0, 'BOXERS');
 TAB_LABELS.coach.BOXERS = 'My Boxers';
@@ -281,6 +282,7 @@ function makeSeed() {
   const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
   out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
   out.offCourses = []; // officials courses (recorded by administrators)
+  out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
   out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
@@ -7830,6 +7832,101 @@ function OrgEditorModal({ code, onClose }) {
     {importing && <CommitteeImportModal current={o} onClose={() => setImporting(false)} onImport={picked => { const r = mergeCommittees(o, picked); setO(r.o); setImporting(false); notify(`${[r.added && `${r.added} committee${r.added === 1 ? '' : 's'} added`, r.updated && `${r.updated} updated`].filter(Boolean).join(', ')}. Review, then Save & publish.`); }} />}
   </Modal>;
 }
+/* ---------- Clubs ----------
+   A directory of boxing clubs. Everyone can browse it; PTSO Administrators keep their province's clubs up to date
+   and Boxing Canada can edit every club. */
+const CLUB_PROGRAMS = [
+  ['children', 'Children', 'Enfants'], ['teens', 'Teens', 'Adolescents'], ['adults', 'Adults', 'Adultes'], ['masters', 'Masters (40+)', 'Maîtres (40+)'],
+  ['recreation', 'Recreational boxing', 'Boxe récréative'], ['fitness', 'Fitness / boxercise', 'Conditionnement physique'], ['ncs', 'Non-competitive sparring', 'Combat non compétitif'],
+  ['competition', 'Competition', 'Compétition'], ['women', 'Women only', 'Femmes seulement'], ['para', 'Para boxing', 'Para boxe'], ['adaptive', 'Adaptive programming', 'Programmes adaptés'],
+  ['coaching', 'Coach development', 'Formation d’entraîneurs']
+];
+const clubProgName = (k, lang) => { const p = CLUB_PROGRAMS.find(x => x[0] === k); return p ? (isFr(lang) ? p[2] : p[1]) : k; };
+const canEditClub = (viewer, club) => viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && (!club || !club.province || club.province === viewer.province));
+const clubKey = n => pdName(n).replace(/\b(boxing|boxe|club|the|de|du|la|le|academy|academie)\b/g, ' ').replace(/\s+/g, ' ').trim();
+function ClubsView() {
+  const { data, viewer, lang } = useApp();
+  const admin = viewer.role === 'nsoadmin' || viewer.role === 'ptso';
+  const [prov, setProv] = useState(viewer.role === 'nsoadmin' || viewer.role === 'public' || !viewer.province ? '' : viewer.province);
+  const [q, setQ] = useState(''); const [progs, setProgs] = useState([]); const [edit, setEdit] = useState(null);
+  const clubs = (data.clubs || []).filter(c => !c.deleted);
+  const shown = clubs.filter(c => (!prov || c.province === prov) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
+    .sort((a, b) => (a.province || '').localeCompare(b.province || '') || (a.city || '').localeCompare(b.city || '') || a.name.localeCompare(b.name));
+  const count = c => clubs.filter(x => x.province === c).length;
+  // clubs that members name on their records but that aren't in the list yet (to help fill it in)
+  const missing = useMemo(() => { if (!admin) return []; const listed = new Set(clubs.map(c => (c.province || '') + '|' + clubKey(c.name))); const m = new Map();
+    data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov)) return; const k = u.province + '|' + clubKey(n); if (!clubKey(n) || listed.has(k)) return; const e = m.get(k) || { name: n, province: u.province, n: 0 }; e.n++; m.set(k, e); });
+    return [...m.values()].filter(e => e.n >= 2).sort((a, b) => b.n - a.n); }, [data.users, data.clubs, prov, admin]);
+  return <div className="space-y-4">
+    <Section title={prov ? `Boxing clubs · ${PROVINCE_INFO[prov].name}` : 'Boxing clubs across Canada'} sub={`${shown.length} of ${clubs.length} club${clubs.length === 1 ? '' : 's'}. ${admin ? (viewer.role === 'ptso' ? 'You can add and edit the clubs in ' + PROVINCE_INFO[viewer.province].name + '.' : 'You can add and edit every club.') : 'Find a club near you and what it offers.'}`}
+      actions={admin ? <Btn variant="primary" onClick={() => setEdit({ id: '', name: '', province: viewer.role === 'ptso' ? viewer.province : prov, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add a club</Btn> : null}>
+      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All'}{c && count(c) ? <span className="ml-1 opacity-70">{count(c)}</span> : null}</button>)}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <input className="field max-w-xs" type="search" placeholder="Search by name, city or coach" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs" />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Programs offered">{CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => setProgs(p => on ? p.filter(x => x !== k) : [...p, k])} className={cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk')}>{clubProgName(k, lang)}</button>; })}</div>
+      </div>
+      {!shown.length ? <p className="text-sm text-muted">{clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs members name on their records (below).' : 'No clubs listed yet.'}</p> :
+        <div className="grid gap-3 md:grid-cols-2">{shown.map(c => <article key={c.id} className="rounded-lg border border-line bg-surface p-4">
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-display text-xl font-bold leading-tight">{c.name}</h3><div className="text-sm text-muted">{[c.city, PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province].filter(Boolean).join(', ')}</div></div>
+            {canEditClub(viewer, c) && <Btn size="sm" onClick={() => setEdit({ ...c })} aria-label={`Edit ${c.name}`}>Edit</Btn>}</div>
+          {(c.programs || []).length > 0 && <ul className="mt-2 flex flex-wrap gap-1" aria-label="Programs">{c.programs.map(k => <li key={k}><Badge tone="info">{clubProgName(k, lang)}</Badge></li>)}</ul>}
+          {c.otherPrograms && <p className="mt-1 text-sm">{c.otherPrograms}</p>}
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+            {(c.address || c.postal) && <><dt className="text-muted">Address</dt><dd>{[c.address, c.city, c.province, c.postal].filter(Boolean).join(', ')}</dd></>}
+            {c.headCoach && <><dt className="text-muted">Head coach</dt><dd>{c.headCoach}</dd></>}
+            {c.phone && <><dt className="text-muted">Phone</dt><dd><a className="underline" href={'tel:' + c.phone.replace(/[^0-9+]/g, '')}>{c.phone}</a></dd></>}
+            {c.email && <><dt className="text-muted">Email</dt><dd className="break-all"><a className="underline" href={'mailto:' + c.email}>{c.email}</a></dd></>}
+            {c.website && <><dt className="text-muted">Website</dt><dd className="break-all"><a className="underline" href={/^https?:/i.test(c.website) ? c.website : 'https://' + c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</a></dd></>}
+          </dl>
+          {c.notes && <p className="mt-2 text-sm text-muted">{c.notes}</p>}
+        </article>)}</div>}
+    </Section>
+    {admin && missing.length > 0 && <Section title="Clubs members name that aren’t listed yet" sub="From the club named on member records (two or more members). Add one to start its listing, then fill in the details.">
+      <ul className="divide-y divide-line rounded-md border border-line">{missing.slice(0, 60).map(e => <li key={e.province + e.name} className="flex items-center justify-between gap-3 px-3 py-2 text-sm"><span><b>{e.name}</b> <span className="text-muted">· {e.province} · {e.n} members</span></span><Btn size="sm" onClick={() => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add</Btn></li>)}</ul>
+      {missing.length > 60 && <p className="mt-2 text-xs text-muted">Showing the 60 named most often of {missing.length}.</p>}
+    </Section>}
+    {edit && <ClubEditor club={edit} onClose={() => setEdit(null)} />}
+  </div>;
+}
+function ClubEditor({ club, onClose }) {
+  const { data, update, viewer, notify, lang } = useApp();
+  const [c, setC] = useState(club); const [err, setErr] = useState(''); const [confirmDel, setConfirmDel] = useState(false);
+  const set = (k, v) => setC(x => ({ ...x, [k]: v }));
+  const ptso = viewer.role === 'ptso';
+  const save = () => {
+    const name = c.name.trim(); if (!name) { setErr('Enter the club’s name.'); return; } if (!c.province) { setErr('Choose the province or territory.'); return; }
+    if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim())) { setErr('That email address doesn’t look right.'); return; }
+    const dup = (data.clubs || []).find(x => !x.deleted && x.id !== c.id && x.province === c.province && clubKey(x.name) === clubKey(name));
+    if (dup) { setErr(`${dup.name} is already listed in ${PROVINCE_INFO[c.province].name}.`); return; }
+    const at = nowIso(); const rec = { ...c, name, city: c.city.trim(), email: c.email.trim(), website: c.website.trim(), updatedAt: at, updatedBy: viewer.id };
+    update(d => { d.clubs = d.clubs || []; if (rec.id) { const i = d.clubs.findIndex(x => x.id === rec.id); if (i >= 0) d.clubs[i] = rec; } else { rec.id = uid('club'); rec.createdAt = at; rec.createdBy = viewer.id; d.clubs.push(rec); } });
+    notify(club.id ? `${name} saved.` : `${name} added.`); onClose();
+  };
+  const del = () => { update(d => { d.clubs = (d.clubs || []).filter(x => x.id !== c.id); }); notify(`${c.name} removed from the list.`); onClose(); };
+  return <Modal title={club.id ? `Edit ${club.name}` : 'Add a club'} onClose={onClose} footer={<>
+    {club.id && (confirmDel ? <span className="mr-auto flex items-center gap-2 text-sm">Remove {club.name} from the list? This can’t be undone. <Btn variant="danger" onClick={del}>Remove</Btn><Btn variant="ghost" onClick={() => setConfirmDel(false)}>Keep</Btn></span> : <Btn variant="ghost" className="mr-auto" onClick={() => setConfirmDel(true)}>Remove club</Btn>)}
+    <Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>{club.id ? 'Save' : 'Add club'}</Btn></>}>
+    {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Club name" required className="sm:col-span-2"><input className="field" value={c.name} onChange={e => set('name', e.target.value)} /></Field>
+      <Field label="Province or territory" required><select className="field" disabled={ptso} value={c.province} onChange={e => set('province', e.target.value)}><option value="">Choose…</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>
+      <Field label="City or town"><input className="field" value={c.city} onChange={e => set('city', e.target.value)} /></Field>
+      <Field label="Street address"><input className="field" value={c.address} onChange={e => set('address', e.target.value)} /></Field>
+      <Field label="Postal code"><input className="field" value={c.postal} onChange={e => set('postal', e.target.value.toUpperCase())} /></Field>
+      <Field label="Head coach"><input className="field" value={c.headCoach} onChange={e => set('headCoach', e.target.value)} /></Field>
+      <Field label="Phone"><input className="field" type="tel" value={c.phone} onChange={e => set('phone', e.target.value)} /></Field>
+      <Field label="Email"><input className="field" type="email" value={c.email} onChange={e => set('email', e.target.value)} /></Field>
+      <Field label="Website"><input className="field" value={c.website} onChange={e => set('website', e.target.value)} placeholder="www.example.ca" /></Field>
+    </div>
+    <fieldset className="mt-4"><legend className="text-sm font-semibold">Programs offered</legend>
+      <div className="mt-2 grid gap-1.5 sm:grid-cols-3">{CLUB_PROGRAMS.map(([k]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={(c.programs || []).includes(k)} onChange={e => set('programs', e.target.checked ? [...(c.programs || []), k] : (c.programs || []).filter(x => x !== k))} />{clubProgName(k, lang)}</label>)}</div>
+    </fieldset>
+    <div className="mt-3 grid gap-3">
+      <Field label="Other programs" hint="Anything not in the list, for example youth outreach or a school program."><input className="field" value={c.otherPrograms} onChange={e => set('otherPrograms', e.target.value)} /></Field>
+      <Field label="Notes" hint="Shown on the listing: schedule, languages, accessibility, how to get started."><textarea className="field h-20" value={c.notes} onChange={e => set('notes', e.target.value)} /></Field>
+    </div>
+  </Modal>;
+}
 function OrgDirectoryView() {
   const { data, viewer } = useApp();
   const [sel, setSel] = useState(viewer.role === 'nsoadmin' || viewer.role === 'public' || !viewer.province ? 'NSO' : viewer.province);
@@ -10839,6 +10936,7 @@ function App() {
   if (tab === 'DOCS') main = <DocumentLibraryView />;
   if (tab === 'CALENDAR') main = <CalendarView />;
   if (tab === 'ORGS') main = <OrgDirectoryView />;
+  if (tab === 'CLUBS') main = <ClubsView />;
   if (tab === 'COACHES') main = <MyCoachesView />;
   if (tab === 'BOXERS') main = <CoachBoxersView />;
   if (tab === 'CLUB') main = <ClubManagerView />;
