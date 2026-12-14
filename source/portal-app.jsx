@@ -6887,22 +6887,33 @@ function NccpYearChart({ recs }) {
    Certification, Non-NCCP External PD), other PD lists, and the Sport Integrity Canada Safe Sport report.
    The kind of report is worked out from its columns, so any upload button takes any of them. */
 function useReportImport() {
-  const { data, update, viewer, notify } = useApp();
+  const { data, update, viewer, notify, saving } = useApp();
+  // Say when an upload has reached the server: the file is read in the browser, then saved in the background.
+  const savePending = useRef(null); // { names, seen }
+  useEffect(() => {
+    const p = savePending.current; if (!p) return;
+    if (saving > 0) { p.seen = true; return; }
+    if (p.seen) { savePending.current = null; notify(`✓ Saved: ${p.names.join(', ')}. ${p.names.length === 1 ? 'It’s' : 'They’re'} now in Upload history.`); }
+  }, [saving]);
   const [pdResult, setPdResult] = useState(null);
   const [csspResult, setCsspResult] = useState(null);
   const [courseNews, setCourseNews] = useState(null); // { fresh, pending } after Locker imports
   const [courseMailOpen, setCourseMailOpen] = useState(false);
   const [lockerResult, setLockerResult] = useState(null);
   const onFiles = async e => {
-    const files = Array.from(e.target.files || []); e.target.value = '';
+    const files = Array.from((e.target && e.target.files) || []); try { e.target.value = ''; } catch (x) {}
+    if (!files.length) return;
+    const names = [];
     for (const f of files) {
-      try { await importOne(f); } catch (err) { console.error('Import failed', f.name, err); notify(`${f.name} couldn’t be imported: ${(err && err.message) || err}. Nothing from this file was saved. Send this message to your portal administrator.`, 'bad'); }
+      notify(`Reading ${f.name}…`, 'info');
+      try { if (await importOne(f) !== false) names.push(f.name); } catch (err) { console.error('Import failed', f.name, err); notify(`${f.name} couldn’t be imported: ${(err && err.message) || err}. Nothing from this file was saved. Send this message to your portal administrator.`, 'bad'); }
     }
+    if (names.length) savePending.current = { names, seen: false };
   };
   const importOne = async f => {
       let all;
-      try { all = /\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer()) : parseCsv((await f.text()).replace(/^\uFEFF/, '')); } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); return; }
-      if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); return; }
+      try { all = /\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer()) : parseCsv((await f.text()).replace(/^\uFEFF/, '')); } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); return false; }
+      if (all.length < 2) { notify(`${f.name} is empty.`, 'bad'); return false; }
       const cssHi = csspHeaderRow(all.slice(0, 15));
       if (cssHi >= 0) {
         let res = null;
@@ -6928,7 +6939,7 @@ function useReportImport() {
       }
       if (!kind || !head.includes('Nccp#')) {
         const col = pdColumns(head);
-        if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); return; }
+        if (!col.ok) { notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad'); return false; }
         let res = null;
         update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, all.slice(1), col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
         setPdResult({ fileName: f.name, head, col, ...res });
@@ -6944,7 +6955,7 @@ function useReportImport() {
   const modals = <>
     {lockerResult && !courseMailOpen && <Modal size="md" title="Imported from The Locker" onClose={() => { setLockerResult(null); setCourseNews(null); }} footer={courseNews && courseNews.pending > 0 ? <><Btn onClick={() => { setLockerResult(null); setCourseNews(null); }}>Not now</Btn><Btn variant="primary" onClick={() => setCourseMailOpen(true)}>Choose who gets the email</Btn></> : <Btn variant="primary" onClick={() => { setLockerResult(null); setCourseNews(null); }}>Done</Btn>}>
       <ul className="space-y-2 text-sm">{lockerResult.map((x, i) => <li key={i} className="rounded-md border border-line p-3"><div className="font-semibold">{x.fileName}</div><div className="text-muted">{IMPORT_KIND_LABEL[x.kind]}: {x.rows.toLocaleString()} rows for {x.coaches.toLocaleString()} coaches, {x.added.toLocaleString()} new or changed.{x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : ''}</div></li>)}</ul>
-      <p className="mt-3 text-xs text-muted">The changes save in the background. Keep this page open until the “Saving…” notice in the bottom corner goes away; the file then appears in Upload history.</p>
+      <SaveLine saving={saving} />
       {courseNews && courseNews.pending > 0 && <div className="mt-3 rounded-md border border-ok bg-oksoft p-3 text-sm" role="status">
         <div className="font-semibold">Send congratulations emails?</div>
         <p className="mt-1">{courseNews.pending} coach{courseNews.pending === 1 ? '' : 'es'} completed the Boxing Canada Instruction Beginner or Competition Introduction course in the last {COURSE_MAIL_DAYS} days and {courseNews.pending === 1 ? 'hasn’t' : 'haven’t'} had the congratulations email yet{courseNews.fresh ? ` (${courseNews.fresh} new in this upload)` : ''}. Choose who gets it: you see each email before it goes, and nobody gets it twice.</p>
@@ -6955,6 +6966,7 @@ function useReportImport() {
     </Modal>}
     {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
       <div className="space-y-3 text-sm">
+        <SaveLine saving={saving} />
         <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to members by email or name; {csspResult.updated} member record{csspResult.updated === 1 ? '' : 's'} updated.</p>
         {csspResult.unmatched.length > 0 && <><Banner tone="warn">{csspResult.unmatched.length} {csspResult.unmatched.length === 1 ? 'person' : 'people'} couldn’t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under <b>Imported records to match</b> in NSO Uploads; the portal remembers the match for next week’s report.</Banner>
           <Table head={['Name', 'Email', 'Status', 'Completed', 'Why']}>{csspResult.unmatched.slice(0, 300).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td className="text-xs">{u.status}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
@@ -6962,6 +6974,7 @@ function useReportImport() {
     </Modal>}
     {pdResult && <Modal size="xl" title="Professional Development Courses Imported" subtitle={pdResult.fileName} onClose={() => setPdResult(null)} footer={<Btn variant="primary" onClick={() => setPdResult(null)}>Done</Btn>}>
       <div className="space-y-3 text-sm">
+        <SaveLine saving={saving} />
         <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).{pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''}</p>
         {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
         <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
@@ -6973,8 +6986,20 @@ function useReportImport() {
   return { onFiles, modals };
 }
 const UPLOAD_ACCEPT = '.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/* In an upload's result: whether it has reached the server yet. */
+function SaveLine({ saving }) {
+  return saving > 0
+    ? <p className="mt-3 rounded-md border border-line bg-sunk px-3 py-2 text-xs font-semibold" role="status">Saving to the portal… keep this page open until this says “Saved”.</p>
+    : <p className="mt-3 rounded-md border border-ok bg-oksoft px-3 py-2 text-xs font-semibold text-ok" role="status">✓ Saved to the portal. The file is listed in Upload history.</p>;
+}
+/* The file input uses a native "change" listener, not React's onChange. Safari's file picker stays open a
+   while; if the page redrew the button meanwhile (new data arrives every few seconds), React never saw the
+   change event of the input the file was picked in, and the file was silently ignored. The listener stays on
+   the input even if it is replaced, so a file picked in it is still read. */
 function UploadButton({ onFiles, children, variant = 'primary' }) {
-  return <label className={cx('inline-flex cursor-pointer items-center rounded-md border px-3.5 py-2 text-sm font-semibold', variant === 'primary' ? 'border-maple bg-maple text-white hover:brightness-110' : 'border-line bg-surface hover:bg-sunk')}>{children}<input type="file" accept={UPLOAD_ACCEPT} multiple className="hidden" onChange={onFiles} /></label>;
+  const ref = useRef(null); const cb = useRef(onFiles); cb.current = onFiles;
+  useEffect(() => { const el = ref.current; if (!el) return; const h = e => cb.current(e); el.addEventListener('change', h); return () => setTimeout(() => el.removeEventListener('change', h), 10 * 60 * 1000); }, []);
+  return <label className={cx('inline-flex cursor-pointer items-center rounded-md border px-3.5 py-2 text-sm font-semibold', variant === 'primary' ? 'border-maple bg-maple text-white hover:brightness-110' : 'border-line bg-surface hover:bg-sunk')}>{children}<input ref={ref} type="file" accept={UPLOAD_ACCEPT} multiple className="hidden" /></label>;
 }
 const IMPORT_KIND_LABEL = { multi: 'The Locker: Multi-Sport – Detail', events: 'The Locker: Events – Detail', cert: 'The Locker: Certification – Detail', pd: 'Professional development (non-NCCP)', cssp: 'Sport Integrity Canada: Safe Sport' };
 function ImportHistory({ kinds, limit = 15 }) {
@@ -7080,29 +7105,30 @@ function SignatureSection() {
     </div>
   </Section>;
 }
+/* Kept outside NsoUploadsView: a component defined inside another is a new component at every redraw, so
+   React rebuilt these cards, and the upload buttons in them, every few seconds. */
+function UploadLast({ imp, k, label }) { const l = imp.find(i => i.kind === k); return <li className="flex justify-between gap-3"><span>{label}</span><span className={cx('text-right', l ? 'text-muted' : 'font-semibold text-warn')}>{l ? fmtStamp(l.at) : 'never imported'}</span></li>; }
+function UploadCard({ title, who, children, button }) { return <div className="flex flex-col rounded-lg border border-line bg-surface p-4"><h4 className="font-display text-lg font-bold">{title}</h4><p className="mb-2 text-xs text-muted">{who}</p><div className="flex-1 text-sm">{children}</div><div className="mt-3">{button}</div></div>; }
 function NsoUploadsView() {
   const { data, go } = useApp();
   const { onFiles, modals } = useReportImport();
   const imp = (data.nccp || {}).imports || [];
-  const last = k => imp.find(i => i.kind === k);
-  const Last = ({ k, label }) => { const l = last(k); return <li className="flex justify-between gap-3"><span>{label}</span><span className={cx('text-right', l ? 'text-muted' : 'font-semibold text-warn')}>{l ? fmtStamp(l.at) : 'never imported'}</span></li>; };
-  const Card = ({ title, who, children, button }) => <div className="flex flex-col rounded-lg border border-line bg-surface p-4"><h4 className="font-display text-lg font-bold">{title}</h4><p className="mb-2 text-xs text-muted">{who}</p><div className="flex-1 text-sm">{children}</div><div className="mt-3">{button}</div></div>;
   return <div className="space-y-4">
     <Section logo title="NSO Uploads" sub="The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to members; anyone who can’t be matched is listed below to match by hand. Only NSO Administrators see this page.">
       <NccpUploadStatus />
       <div className="grid gap-3 lg:grid-cols-3">
-        <Card title="The Locker (NCCP)" who="Coaching and officiating records from the NCCP database: export from The Locker as CSV." button={<UploadButton onFiles={onFiles}>Upload Locker reports</UploadButton>}>
-          <ul className="space-y-1 text-xs"><Last k="events" label="Events – Detail (weekly)" /><Last k="multi" label="Multi-Sport – Detail (weekly)" /><Last k="cert" label="Certification – Detail" /><Last k="pd" label="Non-NCCP External PD – Detail" /></ul>
+        <UploadCard title="The Locker (NCCP)" who="Coaching and officiating records from the NCCP database: export from The Locker as CSV." button={<UploadButton onFiles={onFiles}>Upload Locker reports</UploadButton>}>
+          <ul className="space-y-1 text-xs"><UploadLast imp={imp} k="events" label="Events – Detail (weekly)" /><UploadLast imp={imp} k="multi" label="Multi-Sport – Detail (weekly)" /><UploadLast imp={imp} k="cert" label="Certification – Detail" /><UploadLast imp={imp} k="pd" label="Non-NCCP External PD – Detail" /></ul>
           <p className="mt-2 text-xs text-muted">Matched to members by NCCP #. Certification – Detail sets coaches’ NCCP status; officials’ qualifications in the same reports are kept on their Locker record. You can choose several files at once.</p>
-        </Card>
-        <Card title="Sport Integrity Canada" who="Canadian Safe Sport Program: “Online Course Activities” report (.xlsx), weekly." button={<UploadButton onFiles={onFiles}>Upload Safe Sport report</UploadButton>}>
-          <ul className="space-y-1 text-xs"><Last k="cssp" label="Safe Sport course report (weekly)" /></ul>
+        </UploadCard>
+        <UploadCard title="Sport Integrity Canada" who="Canadian Safe Sport Program: “Online Course Activities” report (.xlsx), weekly." button={<UploadButton onFiles={onFiles}>Upload Safe Sport report</UploadButton>}>
+          <ul className="space-y-1 text-xs"><UploadLast imp={imp} k="cssp" label="Safe Sport course report (weekly)" /></ul>
           <p className="mt-2 text-xs text-muted">No NCCP # or membership ID in this report, so people are matched by email, then name. Results are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
-        </Card>
-        <Card title="Trackie (memberships)" who="Member registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
+        </UploadCard>
+        <UploadCard title="Trackie (memberships)" who="Member registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
           <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
           <p className="mt-2 text-xs text-muted">Trackie imports are in Members › Import from Trackie, where new members can be added and differences reviewed.</p>
-        </Card>
+        </UploadCard>
       </div>
       <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
       <ImportHistory />
