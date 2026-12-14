@@ -11473,24 +11473,49 @@ function NccpYearChart({ recs }) {
    Certification, Non-NCCP External PD), other PD lists, and the Sport Integrity Canada Safe Sport report.
    The kind of report is worked out from its columns, so any upload button takes any of them. */
 function useReportImport() {
-    const { data, update, viewer, notify } = useApp();
+    const { data, update, viewer, notify, saving } = useApp();
+    // Say when an upload has reached the server: the file is read in the browser, then saved in the background.
+    const savePending = useRef(null); // { names, seen }
+    useEffect(() => {
+        const p = savePending.current;
+        if (!p)
+            return;
+        if (saving > 0) {
+            p.seen = true;
+            return;
+        }
+        if (p.seen) {
+            savePending.current = null;
+            notify(`✓ Saved: ${p.names.join(', ')}. ${p.names.length === 1 ? 'It’s' : 'They’re'} now in Upload history.`);
+        }
+    }, [saving]);
     const [pdResult, setPdResult] = useState(null);
     const [csspResult, setCsspResult] = useState(null);
     const [courseNews, setCourseNews] = useState(null); // { fresh, pending } after Locker imports
     const [courseMailOpen, setCourseMailOpen] = useState(false);
     const [lockerResult, setLockerResult] = useState(null);
     const onFiles = async (e) => {
-        const files = Array.from(e.target.files || []);
-        e.target.value = '';
+        const files = Array.from((e.target && e.target.files) || []);
+        try {
+            e.target.value = '';
+        }
+        catch (x) { }
+        if (!files.length)
+            return;
+        const names = [];
         for (const f of files) {
+            notify(`Reading ${f.name}…`, 'info');
             try {
-                await importOne(f);
+                if (await importOne(f) !== false)
+                    names.push(f.name);
             }
             catch (err) {
                 console.error('Import failed', f.name, err);
                 notify(`${f.name} couldn’t be imported: ${(err && err.message) || err}. Nothing from this file was saved. Send this message to your portal administrator.`, 'bad');
             }
         }
+        if (names.length)
+            savePending.current = { names, seen: false };
     };
     const importOne = async (f) => {
         let all;
@@ -11499,11 +11524,11 @@ function useReportImport() {
         }
         catch (err) {
             notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad');
-            return;
+            return false;
         }
         if (all.length < 2) {
             notify(`${f.name} is empty.`, 'bad');
-            return;
+            return false;
         }
         const cssHi = csspHeaderRow(all.slice(0, 15));
         if (cssHi >= 0) {
@@ -11533,7 +11558,7 @@ function useReportImport() {
             const col = pdColumns(head);
             if (!col.ok) {
                 notify(`${f.name} isn’t a Locker “Multi-Sport - Detail”, “Events - Detail” or “Certification - Detail” report, or a list of professional development courses (it needs a course column and an NCCP #, email or name column).`, 'bad');
-                return;
+                return false;
             }
             let res = null;
             update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; res = mergePd(d, all.slice(1), col, f.name); d.nccp.imports.unshift({ fileName: f.name, kind: 'pd', rows: res.rows, people: res.people, added: res.added, unmatched: res.unmatched.length, at: nowIso(), by: viewer.id }); d.nccp.imports = d.nccp.imports.slice(0, 50); });
@@ -11570,7 +11595,7 @@ function useReportImport() {
                     x.added.toLocaleString(),
                     " new or changed.",
                     x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : '')))),
-            React.createElement("p", { className: "mt-3 text-xs text-muted" }, "The changes save in the background. Keep this page open until the \u201CSaving\u2026\u201D notice in the bottom corner goes away; the file then appears in Upload history."),
+            React.createElement(SaveLine, { saving: saving }),
             courseNews && courseNews.pending > 0 && React.createElement("div", { className: "mt-3 rounded-md border border-ok bg-oksoft p-3 text-sm", role: "status" },
                 React.createElement("div", { className: "font-semibold" }, "Send congratulations emails?"),
                 React.createElement("p", { className: "mt-1" },
@@ -11588,6 +11613,7 @@ function useReportImport() {
             React.createElement(CourseEmailsSection, null)),
         csspResult && React.createElement(Modal, { size: "xl", title: "Safe Sport Report Imported", subtitle: `${csspResult.fileName} · ${CSSP_SOURCE}`, onClose: () => setCsspResult(null), footer: React.createElement(Btn, { variant: "primary", onClick: () => setCsspResult(null) }, "Done") },
             React.createElement("div", { className: "space-y-3 text-sm" },
+                React.createElement(SaveLine, { saving: saving }),
                 React.createElement("p", null,
                     React.createElement("b", null, csspResult.rows),
                     " people in the report: ",
@@ -11617,6 +11643,7 @@ function useReportImport() {
                         React.createElement(Td, { className: "text-xs text-muted" }, u.why))))))),
         pdResult && React.createElement(Modal, { size: "xl", title: "Professional Development Courses Imported", subtitle: pdResult.fileName, onClose: () => setPdResult(null), footer: React.createElement(Btn, { variant: "primary", onClick: () => setPdResult(null) }, "Done") },
             React.createElement("div", { className: "space-y-3 text-sm" },
+                React.createElement(SaveLine, { saving: saving }),
                 React.createElement("p", null,
                     React.createElement("b", null, pdResult.rows),
                     " course rows read for ",
@@ -11652,10 +11679,25 @@ function useReportImport() {
     return { onFiles, modals };
 }
 const UPLOAD_ACCEPT = '.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/* In an upload's result: whether it has reached the server yet. */
+function SaveLine({ saving }) {
+    return saving > 0
+        ? React.createElement("p", { className: "mt-3 rounded-md border border-line bg-sunk px-3 py-2 text-xs font-semibold", role: "status" }, "Saving to the portal\u2026 keep this page open until this says \u201CSaved\u201D.")
+        : React.createElement("p", { className: "mt-3 rounded-md border border-ok bg-oksoft px-3 py-2 text-xs font-semibold text-ok", role: "status" }, "\u2713 Saved to the portal. The file is listed in Upload history.");
+}
+/* The file input uses a native "change" listener, not React's onChange. Safari's file picker stays open a
+   while; if the page redrew the button meanwhile (new data arrives every few seconds), React never saw the
+   change event of the input the file was picked in, and the file was silently ignored. The listener stays on
+   the input even if it is replaced, so a file picked in it is still read. */
 function UploadButton({ onFiles, children, variant = 'primary' }) {
+    const ref = useRef(null);
+    const cb = useRef(onFiles);
+    cb.current = onFiles;
+    useEffect(() => { const el = ref.current; if (!el)
+        return; const h = e => cb.current(e); el.addEventListener('change', h); return () => setTimeout(() => el.removeEventListener('change', h), 10 * 60 * 1000); }, []);
     return React.createElement("label", { className: cx('inline-flex cursor-pointer items-center rounded-md border px-3.5 py-2 text-sm font-semibold', variant === 'primary' ? 'border-maple bg-maple text-white hover:brightness-110' : 'border-line bg-surface hover:bg-sunk') },
         children,
-        React.createElement("input", { type: "file", accept: UPLOAD_ACCEPT, multiple: true, className: "hidden", onChange: onFiles }));
+        React.createElement("input", { ref: ref, type: "file", accept: UPLOAD_ACCEPT, multiple: true, className: "hidden" }));
 }
 const IMPORT_KIND_LABEL = { multi: 'The Locker: Multi-Sport – Detail', events: 'The Locker: Events – Detail', cert: 'The Locker: Certification – Detail', pd: 'Professional development (non-NCCP)', cssp: 'Sport Integrity Canada: Safe Sport' };
 function ImportHistory({ kinds, limit = 15 }) {
@@ -11853,38 +11895,39 @@ function SignatureSection() {
                     [f.titleEn, f.titleFr].filter(Boolean).join(' · '),
                     " \u00B7 Boxing Canada"))));
 }
+/* Kept outside NsoUploadsView: a component defined inside another is a new component at every redraw, so
+   React rebuilt these cards, and the upload buttons in them, every few seconds. */
+function UploadLast({ imp, k, label }) { const l = imp.find(i => i.kind === k); return React.createElement("li", { className: "flex justify-between gap-3" },
+    React.createElement("span", null, label),
+    React.createElement("span", { className: cx('text-right', l ? 'text-muted' : 'font-semibold text-warn') }, l ? fmtStamp(l.at) : 'never imported')); }
+function UploadCard({ title, who, children, button }) { return React.createElement("div", { className: "flex flex-col rounded-lg border border-line bg-surface p-4" },
+    React.createElement("h4", { className: "font-display text-lg font-bold" }, title),
+    React.createElement("p", { className: "mb-2 text-xs text-muted" }, who),
+    React.createElement("div", { className: "flex-1 text-sm" }, children),
+    React.createElement("div", { className: "mt-3" }, button)); }
 function NsoUploadsView() {
     const { data, go } = useApp();
     const { onFiles, modals } = useReportImport();
     const imp = (data.nccp || {}).imports || [];
-    const last = k => imp.find(i => i.kind === k);
-    const Last = ({ k, label }) => { const l = last(k); return React.createElement("li", { className: "flex justify-between gap-3" },
-        React.createElement("span", null, label),
-        React.createElement("span", { className: cx('text-right', l ? 'text-muted' : 'font-semibold text-warn') }, l ? fmtStamp(l.at) : 'never imported')); };
-    const Card = ({ title, who, children, button }) => React.createElement("div", { className: "flex flex-col rounded-lg border border-line bg-surface p-4" },
-        React.createElement("h4", { className: "font-display text-lg font-bold" }, title),
-        React.createElement("p", { className: "mb-2 text-xs text-muted" }, who),
-        React.createElement("div", { className: "flex-1 text-sm" }, children),
-        React.createElement("div", { className: "mt-3" }, button));
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: "NSO Uploads", sub: "The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to members; anyone who can\u2019t be matched is listed below to match by hand. Only NSO Administrators see this page." },
             React.createElement(NccpUploadStatus, null),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-3" },
-                React.createElement(Card, { title: "The Locker (NCCP)", who: "Coaching and officiating records from the NCCP database: export from The Locker as CSV.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Locker reports") },
+                React.createElement(UploadCard, { title: "The Locker (NCCP)", who: "Coaching and officiating records from the NCCP database: export from The Locker as CSV.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Locker reports") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
-                        React.createElement(Last, { k: "events", label: "Events \u2013 Detail (weekly)" }),
-                        React.createElement(Last, { k: "multi", label: "Multi-Sport \u2013 Detail (weekly)" }),
-                        React.createElement(Last, { k: "cert", label: "Certification \u2013 Detail" }),
-                        React.createElement(Last, { k: "pd", label: "Non-NCCP External PD \u2013 Detail" })),
+                        React.createElement(UploadLast, { imp: imp, k: "events", label: "Events \u2013 Detail (weekly)" }),
+                        React.createElement(UploadLast, { imp: imp, k: "multi", label: "Multi-Sport \u2013 Detail (weekly)" }),
+                        React.createElement(UploadLast, { imp: imp, k: "cert", label: "Certification \u2013 Detail" }),
+                        React.createElement(UploadLast, { imp: imp, k: "pd", label: "Non-NCCP External PD \u2013 Detail" })),
                     React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Matched to members by NCCP #. Certification \u2013 Detail sets coaches\u2019 NCCP status; officials\u2019 qualifications in the same reports are kept on their Locker record. You can choose several files at once.")),
-                React.createElement(Card, { title: "Sport Integrity Canada", who: "Canadian Safe Sport Program: \u201COnline Course Activities\u201D report (.xlsx), weekly.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Safe Sport report") },
+                React.createElement(UploadCard, { title: "Sport Integrity Canada", who: "Canadian Safe Sport Program: \u201COnline Course Activities\u201D report (.xlsx), weekly.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Safe Sport report") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
-                        React.createElement(Last, { k: "cssp", label: "Safe Sport course report (weekly)" })),
+                        React.createElement(UploadLast, { imp: imp, k: "cssp", label: "Safe Sport course report (weekly)" })),
                     React.createElement("p", { className: "mt-2 text-xs text-muted" },
                         "No NCCP # or membership ID in this report, so people are matched by email, then name. Results are in ",
                         React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('SSPROG') }, "Safe Sport Programs"),
                         ".")),
-                React.createElement(Card, { title: "Trackie (memberships)", who: "Member registrations exported from Trackie (.csv).", button: React.createElement(Btn, { onClick: () => go('USERS') }, "Go to Import from Trackie") },
+                React.createElement(UploadCard, { title: "Trackie (memberships)", who: "Member registrations exported from Trackie (.csv).", button: React.createElement(Btn, { onClick: () => go('USERS') }, "Go to Import from Trackie") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
                         React.createElement("li", { className: "flex justify-between gap-3" },
                             React.createElement("span", null, "Last import"),
