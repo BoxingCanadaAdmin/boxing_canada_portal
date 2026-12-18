@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     sec.get_by_role('button', name='Leave as it is').click(); p.wait_for_timeout(1500)
     s = get('u-ms')
     check(s['firstName'] == 'Sam' and s.get('mergeChecked'), '“Leave as it is” changes nothing and takes it off the list')
-    check('✓ No merged records. 3 fixed so far.' in sec.inner_text(), 'nothing left to review')
+    check('Needs a decision (0)' in sec.inner_text() and 'Left as it is (1)' in sec.inner_text() and '3 fixed so far' in sec.inner_text(), 'nothing left to decide; the one left as it is can be revisited')
     check(not errs, 'no page errors ' + '; '.join(errs[:2]))
     b.close()
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
