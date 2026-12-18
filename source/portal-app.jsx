@@ -2560,7 +2560,7 @@ function UsersView({ part = 'members' }) {
   const [profileId, setProfileId] = useState(null); const [cardId, setCardId] = useState(null); const [dupOpen, setDupOpen] = useState(false); const [historyId, setHistoryId] = useState(null); const [printId, setPrintId] = useState(null);
   const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
   const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false); const [autoSync, setAutoSync] = useState(false);
-  const [editUser, setEditUser] = useState(null);
+  const [editUser, setEditUser] = useState(null); const [activateId, setActivateId] = useState(null);
   if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members" />;
   const pending = data.users.filter(u => u.status === 'pending');
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
@@ -2606,7 +2606,7 @@ function UsersView({ part = 'members' }) {
           <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td><Badge tone={u.status === 'approved' ? 'ok' : u.status === 'invited' ? 'info' : u.status === 'lapsed' ? 'neutral' : 'bad'}>{u.status === 'approved' ? 'Approved' : u.status === 'invited' ? 'Invited, not yet activated' : u.status === 'lapsed' ? 'Invitation lapsed' : 'Declined'}</Badge></Td>
-          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
+          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{canActivateFor(viewer, u) && <Btn size="sm" variant="primary" onClick={() => setActivateId(u.id)}>Activate</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
       </Table>
       {list.length > limit && <div className="mt-2 text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
       </>}
@@ -2620,6 +2620,7 @@ function UsersView({ part = 'members' }) {
     {dupOpen && <DuplicatesModal groups={dupGroups} onClose={() => setDupOpen(false)} />}
     {historyId && <MembershipHistoryModal userId={historyId} onClose={() => setHistoryId(null)} />}
     {printId && <PrintMaterialsModal userId={printId} onClose={() => setPrintId(null)} />}
+    {activateId && <ActivateForMemberModal userId={activateId} onClose={() => setActivateId(null)} />}
   </div>;
 }
 
@@ -7048,14 +7049,55 @@ async function cleanSignatureImage(file) {
   out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
   return out.toDataURL('image/png');
 }
+/* An administrator activates a member's portal account for them, with no email: either a fresh activation link to
+   pass on by text or phone (the member still chooses their own password), or the account activated at once with a
+   password the administrator gives them. Useful while emails are held for testing. */
+const canActivateFor = (viewer, u) => !!(WP && viewer && u && ['invited', 'lapsed'].includes(u.status) && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && u.province === viewer.province && !['ptso', 'nsoadmin'].includes(u.role))));
+function ActivateForMemberModal({ userId, onClose }) {
+  const { data, notify } = useApp();
+  const u = data.users.find(x => x.id === userId) || {};
+  const [mode, setMode] = useState('link'); const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [link, setLink] = useState(null); const [done, setDone] = useState(null);
+  const copy = async t => { try { await navigator.clipboard.writeText(t); notify('Copied.'); } catch (e) { notify('Couldn’t copy. Select the text and copy it instead.', 'warn'); } };
+  const suggest = () => { const w = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; const a = new Uint32Array(12); (window.crypto || window.msCrypto).getRandomValues(a); setPw(Array.from(a, n => w[n % w.length]).join('')); };
+  const go = () => {
+    if (mode === 'password' && pw.length < 8) { setErr('Use a password of at least 8 characters.'); return; }
+    setBusy(true); setErr('');
+    wpApi('activate/admin', mode === 'password' ? { userId, mode, password: pw } : { userId, mode }).then(r => {
+      if (mode === 'password') { setDone({ login: r.login, membershipId: r.membershipId, password: pw }); notify(`${u.firstName}’s account is activated.`); } else setLink(r);
+      if (WP_LISTENERS.resync) WP_LISTENERS.resync();
+    }).catch(e => setErr(e.message)).finally(() => setBusy(false));
+  };
+  const name = fullName(u);
+  return <Modal size="md" title={`Activate ${name}’s portal account`} subtitle={u.email || 'No email address on file'} onClose={onClose}
+    footer={done || link ? <Btn variant="primary" onClick={onClose}>Done</Btn> : <><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || (mode === 'password' && !pw)} onClick={go}>{busy ? 'Working…' : mode === 'password' ? 'Activate now' : 'Create activation link'}</Btn></>}>
+    {done ? <div className="space-y-3 text-sm">
+      <Banner tone="ok"><b>{name}’s account is active.</b> Give them these sign-in details yourself. Nothing was emailed.</Banner>
+      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1"><dt className="text-muted">Sign in with</dt><dd className="font-semibold">{done.login}{done.login !== done.membershipId && done.membershipId ? <span className="font-normal text-muted"> or membership ID {done.membershipId}</span> : null}</dd><dt className="text-muted">Password</dt><dd className="font-mono font-semibold">{done.password}</dd></dl>
+      <Btn size="sm" onClick={() => copy(`Boxing Canada portal: ${window.location.origin + window.location.pathname}\nSign in with: ${done.login}\nPassword: ${done.password}`)}>Copy sign-in details</Btn>
+      <p className="text-xs text-muted">Ask {u.firstName} to change the password after signing in (Forgot your password? on the sign-in page works too).</p>
+    </div> : link ? <div className="space-y-3 text-sm">
+      <Banner tone="ok"><b>Activation link ready.</b> Send it to {u.firstName} yourself (text message, phone, your own email). Nothing was emailed by the portal. {u.firstName} opens it and chooses their own password.</Banner>
+      <div><div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Activation link</div><div className="flex gap-2"><input readOnly className="field font-mono text-xs" value={link.link} onFocus={e => e.target.select()} aria-label="Activation link" /><Btn size="sm" onClick={() => copy(link.link)}>Copy</Btn></div></div>
+      <p>Or they choose “Activate My Account” in the portal and enter the code <b className="font-mono">{link.code}</b>.</p>
+      <p className="text-xs text-muted">Works until {fmtDate(String(link.expiresAt).slice(0, 10))}. Any earlier activation code for {u.firstName} no longer works.</p>
+    </div> : <div className="space-y-3 text-sm">
+      <p>{u.firstName} hasn’t activated their account yet. Choose how to get them in without the portal sending an email.</p>
+      <label className={cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2', mode === 'link' ? 'border-rope bg-ropesoft' : 'border-line')}><input type="radio" name="actmode" className="mt-1" checked={mode === 'link'} onChange={() => setMode('link')} /><span><b>Get an activation link to send them</b><span className="block text-muted">Recommended. You pass the link on; {u.firstName} chooses their own password.</span></span></label>
+      <label className={cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2', mode === 'password' ? 'border-rope bg-ropesoft' : 'border-line')}><input type="radio" name="actmode" className="mt-1" checked={mode === 'password'} onChange={() => setMode('password')} /><span><b>Activate now with a password I choose</b><span className="block text-muted">The account is active right away. You give {u.firstName} the password.</span></span></label>
+      {mode === 'password' && <Field label={`Password for ${u.firstName}`} hint="At least 8 characters."><div className="flex gap-2"><input className="field font-mono" value={pw} onChange={e => setPw(e.target.value)} aria-label="Password" autoComplete="new-password" /><Btn size="sm" onClick={suggest}>Suggest one</Btn></div></Field>}
+      {err && <Banner tone="bad">{err}</Banner>}
+    </div>}
+  </Modal>;
+}
 /* For an evaluator or administrator: the coach hasn't activated their portal account, so they can't see their evaluation yet. */
 function ActivationNudge({ user, hidden }) {
-  const { notify } = useApp();
-  const [busy, setBusy] = useState(false); const [sent, setSent] = useState(null);
+  const { notify, viewer } = useApp();
+  const [busy, setBusy] = useState(false); const [sent, setSent] = useState(null); const [act, setAct] = useState(false);
   if (hidden || !user || !user.id || !['invited', 'lapsed'].includes(user.status)) return null;
   const last = (sent && sent.createdAt) || (user.activation && user.activation.createdAt) || '';
   const send = () => { setBusy(true); wpApi('activate/send', { userId: user.id }).then(r => { setSent(r.activation || { createdAt: nowIso() }); notify(`Activation email sent to ${r.email}.`); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
-  return <Banner tone="warn"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1"><b>{user.firstName} hasn’t activated their portal account yet,</b> so they can’t see this evaluation, their tasks or your messages.{user.email ? <> An activation email goes to {user.email}.</> : <> There’s no email address on file.</>}{last && <span className="block text-xs">{sent ? 'Sent just now' : `Last activation code issued ${fmtDate(last.slice(0, 10))}`}.</span>}</span>{WP && user.email && <Btn size="sm" variant="primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email'}</Btn>}</div></Banner>;
+  return <Banner tone="warn"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1"><b>{user.firstName} hasn’t activated their portal account yet,</b> so they can’t see this evaluation, their tasks or your messages.{user.email ? <> An activation email goes to {user.email}.</> : <> There’s no email address on file.</>}{last && <span className="block text-xs">{sent ? 'Sent just now' : `Last activation code issued ${fmtDate(last.slice(0, 10))}`}.</span>}</span>{WP && user.email && <Btn size="sm" variant="primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email'}</Btn>}{canActivateFor(viewer, user) && <Btn size="sm" onClick={() => setAct(true)}>Activate for them</Btn>}</div>{act && <ActivateForMemberModal userId={user.id} onClose={() => setAct(false)} />}</Banner>;
 }
 function ManualWeeklySection() {
   const { data, update, notify } = useApp();

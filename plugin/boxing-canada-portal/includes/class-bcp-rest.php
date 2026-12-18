@@ -32,6 +32,7 @@ class BCP_REST {
 		$r( '/activate', 'POST', 'activate' );
 		$r( '/activate/resend', 'POST', 'activate_resend' );
 		$r( '/activate/send', 'POST', 'activate_send' );
+		$r( '/activate/admin', 'POST', 'activate_admin' );
 		$r( '/password/forgot', 'POST', 'password_forgot' );
 		$r( '/password/reset', 'POST', 'password_reset' );
 		$r( '/guardian/request', 'POST', 'guardian_request' );
@@ -610,16 +611,7 @@ class BCP_REST {
 		if ( is_wp_error( $wp ) ) {
 			return self::err( 'bcp_wp', $wp->get_error_message() );
 		}
-		$u['status']              = 'approved';
-		$u['activatedAt']         = gmdate( 'Y-m-d\TH:i:s\Z' );
-		$u['activation']['usedAt'] = gmdate( 'Y-m-d\TH:i:s\Z' );
-		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
-		foreach ( BCP_Store::all( 's_interests' ) as $iid => $i ) {
-			if ( isset( $i['email'] ) && strtolower( $i['email'] ) === strtolower( $u['email'] ) ) {
-				$i['status'] = 'joined';
-				BCP_Store::put( 's_interests', $iid, $i );
-			}
-		}
+		self::mark_activated( $u );
 		self::notify( 'role:nsoadmin', "{$u['firstName']} {$u['lastName']} activated their portal account.", 'USERS' );
 		wp_set_current_user( $wp->ID );
 		wp_set_auth_cookie( $wp->ID, true, is_ssl() );
@@ -680,12 +672,86 @@ class BCP_REST {
 		return array( 'ok' => true, 'email' => $u['email'], 'activation' => is_array( $after ) && isset( $after['activation'] ) ? array( 'createdAt' => $after['activation']['createdAt'], 'expiresAt' => $after['activation']['expiresAt'] ) : null );
 	}
 
+	/** The account is active from now on: status, dates, and any "interested" sign-up under the same email. */
+	private static function mark_activated( $u, $by = '' ) {
+		$now                       = gmdate( 'Y-m-d\TH:i:s\Z' );
+		$u['status']               = 'approved';
+		$u['activatedAt']          = $now;
+		$u['activation']           = isset( $u['activation'] ) && is_array( $u['activation'] ) ? $u['activation'] : array();
+		$u['activation']['usedAt'] = $now;
+		if ( $by ) {
+			$u['activatedBy'] = $by;
+		}
+		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		if ( ! empty( $u['email'] ) ) {
+			foreach ( BCP_Store::all( 's_interests' ) as $iid => $i ) {
+				if ( isset( $i['email'] ) && strtolower( $i['email'] ) === strtolower( $u['email'] ) ) {
+					$i['status'] = 'joined';
+					BCP_Store::put( 's_interests', $iid, $i );
+				}
+			}
+		}
+		return $u;
+	}
+
+	/**
+	 * An administrator activates a member's account for them, without any email: NSO Administrators for anyone,
+	 * PTSO Administrators for members in their province (not other administrators).
+	 *  mode "link":     a fresh activation link and code, shown to the administrator to pass on (by text, phone...).
+	 *                   The member still chooses their own password.
+	 *  mode "password": the account is active at once, with a password the administrator chose and gives the member.
+	 */
+	public static function activate_admin( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( ! BCP_Access::is_admin( $c ) ) {
+			return self::err( 'bcp_forbidden', 'Only administrators can activate accounts for members.', 403 );
+		}
+		$all = BCP_Store::all( 's_users' );
+		$sid = BCP_Store::safe_id( (string) $req->get_param( 'userId' ) );
+		$u   = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
+		if ( ! $u ) {
+			return self::err( 'bcp_missing', 'Member not found.', 404 );
+		}
+		if ( 'nsoadmin' !== $c['role'] && ( 'ptso' !== $c['role'] || $u['province'] !== $c['province'] ) ) {
+			return self::err( 'bcp_forbidden', 'PTSO administrators can only activate accounts in their own province.', 403 );
+		}
+		if ( in_array( $u['role'], BCP_Access::ADMIN_ROLES, true ) && 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only Boxing Canada can activate administrator accounts.', 403 );
+		}
+		if ( ! in_array( isset( $u['status'] ) ? $u['status'] : '', array( 'invited', 'lapsed' ), true ) ) {
+			return self::err( 'bcp_active', $u['firstName'] . '’s account is already activated.' );
+		}
+		$by = isset( $c['id'] ) ? (string) $c['id'] : '';
+		if ( 'password' === $req->get_param( 'mode' ) ) {
+			$pw = (string) $req->get_param( 'password' );
+			if ( strlen( $pw ) < 8 ) {
+				return self::err( 'bcp_pw', 'Use a password of at least 8 characters.' );
+			}
+			$wp = BCP_Accounts::ensure_wp_user( $u, $pw );
+			if ( is_wp_error( $wp ) ) {
+				return self::err( 'bcp_wp', $wp->get_error_message() );
+			}
+			self::mark_activated( $u, $by );
+			$d   = is_array( $c['doc'] ) ? $c['doc'] : array();
+			$who = trim( ( isset( $d['firstName'] ) ? $d['firstName'] : '' ) . ' ' . ( isset( $d['lastName'] ) ? $d['lastName'] : '' ) );
+			self::notify( 'role:nsoadmin', "{$u['firstName']} {$u['lastName']}’s portal account was activated by " . ( $who ? $who : 'an administrator' ) . '.', 'USERS' );
+			return array( 'ok' => true, 'login' => ! empty( $u['email'] ) ? $u['email'] : $u['membershipId'], 'membershipId' => $u['membershipId'] );
+		}
+		$a = self::issue_activation( $u );
+		return array( 'ok' => true, 'code' => $a['code'], 'link' => self::portal_url() . '#activate-' . $a['code'], 'expiresAt' => $a['expiresAt'] );
+	}
+
+	/** A fresh 14-day activation code for a member who hasn't activated yet (replaces any earlier code). */
+	private static function issue_activation( $u ) {
+		$u['status']     = 'invited';
+		$u['activation'] = array( 'code' => BCP_Accounts::new_code(), 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
+		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		return $u['activation'];
+	}
+
 	/** A fresh activation code for a member who hasn't activated yet, emailed to them (the email settings apply). */
 	public static function send_activation( $u ) {
-		$code            = BCP_Accounts::new_code();
-		$u['status']     = 'invited';
-		$u['activation'] = array( 'code' => $code, 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
-		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		$code = self::issue_activation( $u )['code'];
 		$link = self::portal_url() . '#activate-' . $code;
 		$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
 		$body = $fr
