@@ -2590,7 +2590,7 @@ function UsersView({ part = 'members' }) {
     <AdminClubManagersSection />
     <Section tab="Member directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<>{WP && viewer.role === 'nsoadmin' && <Btn onClick={() => setAutoSync(true)}>Automatic import</Btn>}<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn></>}>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
-      {viewer.role === 'nsoadmin' && dupGroups.length > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setDupOpen(true)}>Review</Btn>}>{dupGroups.length} possible duplicate account{dupGroups.length === 1 ? '' : 's'}: the same Trackie person number, the same name and date of birth, or the same name in one province with different dates of birth.</Banner>}
+      {viewer.role === 'nsoadmin' && dupGroups.length > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setDupOpen(true)}>Review</Btn>}>{dupGroups.length} possible duplicate account{dupGroups.length === 1 ? '' : 's'}: the same Trackie person number, the same name and date of birth, or the same name in one province with dates of birth that look like a typo.</Banner>}
       {(() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setHeldOpen(true)}>Review</Btn>}>{n} field{n === 1 ? '' : 's'} changed in the portal {n === 1 ? 'has' : 'have'} a different value in the last Trackie import. The portal value was kept; choose which to keep.</Banner>; })()}
       <div className="mb-3 flex flex-wrap gap-2">
         <input className="field max-w-xs" placeholder="Search name, ID, email, club or NCCP #" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} aria-label="Search members" />
@@ -2658,17 +2658,36 @@ function MembershipHistoryModal({ userId, onClose }) {
    date of birth (usually a renewal under a new email). The NSO keeps one and merges the other into it: the
    newer Trackie record and the other account's member numbers carry over, and the other account is removed.
    Only accounts that were never activated can be merged away, so no one's activity is lost. */
+/* Could two different dates of birth be one date entered wrong? Yes when only one part differs (the day, the month,
+   or one digit of the year), or the day and month are swapped. */
+function dobTypo(a, b) {
+  const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobKey(a)), y = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobKey(b));
+  if (!x || !y || x[0] === y[0]) return false;
+  const [, ya, ma, da] = x, [, yb, mb, db] = y;
+  if (ma === db && da === mb && ya === yb) return true; // day and month swapped
+  const diff = [ya !== yb, ma !== mb, da !== db].filter(Boolean).length;
+  if (diff !== 1) return false;
+  return ya === yb || [...ya].filter((c, i) => c !== yb[i]).length === 1; // a year: one digit typed wrong
+}
 function duplicateGroups(users) {
   const groups = new Map();
   const add = (k, u) => { if (!k || !u) return; const g = groups.get(k) || []; if (!g.includes(u)) g.push(u); groups.set(k, g); };
   users.filter(u => !['declined'].includes(u.status)).forEach(u => {
     if (trackiePersonNo(u)) add('p:' + trackiePersonNo(u), u);
+    // A record that holds another person's Trackie registration (an earlier import matched a parent and child by
+    // their shared email) is listed under Merged records, not compared by name here: its name is one person's
+    // and its registration another's, so it would pair the parent with their own record.
+    if (!samePersonAs(u, trackieOf(u))) return;
     const nd = nameDobKey(u.firstName, u.lastName, u.dob); if (nd) add('n:' + nd, u);
     // same name in the same province with a different date of birth: possibly a date of birth typed wrong
     if (pdName(`${u.firstName} ${u.lastName}`) && u.province) add('s:' + pdName(`${u.firstName} ${u.lastName}`) + '|' + u.province, u);
   });
   const seen = new Set(), out = [];
-  groups.forEach((g, gk) => { if (g.length < 2) return;
+  groups.forEach((g, gk) => {
+    // same name, different date of birth: only when the dates could be one date typed wrong. A parent and child
+    // with the same name (often sharing an email) have dates years apart and are never listed.
+    if (gk.startsWith('s:')) g = g.filter(a => g.some(b => b !== a && dobTypo(a.dob, b.dob)));
+    if (g.length < 2) return;
     if (gk.startsWith('s:') && new Set(g.map(u => dobKey(u.dob))).size < 2) return; // same date of birth: already listed by name and date of birth
     const key = g.map(u => u.id).sort().join(','); if (seen.has(key)) return; seen.add(key);
     if (g.every((a, i) => g.every((b, j) => i === j || (a.notDuplicateOf || []).includes(b.id) || (b.notDuplicateOf || []).includes(a.id)))) return;
@@ -2697,7 +2716,7 @@ function DuplicatesModal({ groups, onClose }) {
     notify(`Merged into ${fullName(g.find(u => u.id === kid))}.`);
   };
   const dismiss = g => update(d => g.forEach(u0 => { const u = d.users.find(x => x.id === u0.id); if (u) u.notDuplicateOf = [...new Set([...(u.notDuplicateOf || []), ...g.filter(x => x.id !== u.id).map(x => x.id)])]; }));
-  return <Modal size="xl" title="Possible duplicate accounts" subtitle="Accounts with the same Trackie person number, the same name and date of birth, or the same name in the same province with different dates of birth. Keep one and merge the other into it (the kept account’s date of birth is kept), or mark them as different people." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+  return <Modal size="xl" title="Possible duplicate accounts" subtitle="Accounts with the same Trackie person number, the same name and date of birth, or the same name in the same province with dates of birth that differ by what looks like a typo. Keep one and merge the other into it (the kept account’s date of birth is kept), or mark them as different people." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
     {!groups.length ? <p className="text-sm text-muted">No possible duplicates.</p> : <div className="space-y-3">{groups.map((g, i) => { const kid = keepOf(g, i); const blocked = g.some(u => u.id !== kid && u.status === 'approved'); return <div key={g.map(u => u.id).join()} className="rounded-md border border-line p-3">
       <div className="mb-1.5 text-xs font-semibold text-muted">{g.kind === 'dob' ? 'Same name and province, different date of birth: check whether a date of birth was entered wrong' : g.kind === 'number' ? 'Same Trackie person number' : 'Same name and date of birth'}</div>
       {(() => { const same = f => new Set(g.map(f)).size === 1; const hl = f => same(f) ? '' : 'bg-warnsoft font-semibold'; return <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-fixed text-sm">
@@ -6720,13 +6739,13 @@ function mergedRecords(data) {
   const byNd = new Map(); data.users.forEach(u => { const k = nameDobKey(u.firstName, u.lastName, u.dob); if (k) { const l = byNd.get(k); if (l) l.push(u); else byNd.set(k, [u]); } });
   const used = new Set(data.users.map(u => String(u.membershipId || '')));
   const evalIds = new Set((data.evalRequests || []).flatMap(r => [r.requesterId, r.assignedEvaluatorId]));
-  return data.users.filter(u => u.trackie && !u.mergeChecked && !['ptso', 'nsoadmin', 'evaluator'].includes(u.role) && !samePersonAs(u, u.trackie)).map(u => {
+  return data.users.filter(u => u.trackie && !['ptso', 'nsoadmin', 'evaluator'].includes(u.role) && !samePersonAs(u, u.trackie)).map(u => {
     const t = u.trackie;
     const own = (byNd.get(nameDobKey(u.firstName, u.lastName, u.dob)) || []).filter(x => x.id !== u.id);
     const twin = (byNd.get(nameDobKey(t['FIRST NAME'], t['LAST NAME'], t['DATE OF BIRTH'])) || []).filter(x => x.id !== u.id);
     const certs = Object.entries(u.certs || {}).filter(([, l]) => l);
     const pn = personNoOf(t['MEMBER #']);
-    const kind = !own.length || twin.length || u.status === 'approved' || evalIds.has(u.id) ? 'check' : certs.length ? 'certs' : 'simple';
+    const kind = u.mergeChecked ? 'kept' : !own.length || twin.length || u.status === 'approved' || evalIds.has(u.id) ? 'check' : certs.length ? 'certs' : 'simple';
     return { u, t, own, twin, certs, kind, newNo: pn && pn !== String(u.membershipId) && !used.has(pn) ? pn : '' };
   }).sort((a, b) => `${a.u.lastName} ${a.u.firstName}`.localeCompare(`${b.u.lastName} ${b.u.firstName}`));
 }
@@ -6747,12 +6766,12 @@ function MergedRecordsSection() {
   const { data, update, notify, viewer } = useApp();
   const [busy, setBusy] = useState(false); const [show, setShow] = useState('simple');
   const list = useMemo(() => mergedRecords(data), [data.users, data.evalRequests]);
-  const groups = { simple: list.filter(x => x.kind === 'simple'), certs: list.filter(x => x.kind === 'certs'), check: list.filter(x => x.kind === 'check') };
+  const groups = { simple: list.filter(x => x.kind === 'simple'), certs: list.filter(x => x.kind === 'certs'), check: list.filter(x => x.kind === 'check'), kept: list.filter(x => x.kind === 'kept') };
   const fixed = data.users.filter(u => u.mergeFix).length;
   const fix = items => { if (!items.length) return; setBusy(true); const at = nowIso(); update(d => items.forEach(x => giveRecordToTrackiePerson(d, x.u.id, viewer, at))); notify(items.length === 1 ? `${trackieName(items[0].t)} now has this record.` : `${items.length} records given to the people whose Trackie registrations they hold.`); setBusy(false); };
   const keep = x => { update(d => { const y = d.users.find(z => z.id === x.u.id); y.mergeChecked = { at: nowIso(), by: viewer.id }; }); notify(`Left as it is: ${fullName(x.u)}.`); };
   const certText = x => x.certs.map(([p, l]) => { const lv = levelOf(data, p, l); return lv ? lvName(lv) : l; }).join(', ');
-  const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).']];
+  const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).'], ['kept', 'Left as it is', 'You chose to leave these as they are. Each still shows one person’s name and date of birth with another person’s Trackie registration (often a parent’s name on their child’s registration), so the child’s membership is listed under the parent. Give the record to the Trackie person to fix it.']].filter(x => x[0] !== 'kept' || groups.kept.length);
   const cur = groups[show] || [];
   return <Section tab="Merged records" title="Merged records" sub="Records that hold another person’s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and member number). Nothing else on the record changes."
     actions={show === 'simple' && groups.simple.length ? <Btn variant="primary" disabled={busy} onClick={() => fix(groups.simple)}>{busy ? 'Fixing…' : `Fix all ${groups.simple.length}`}</Btn> : null}>
@@ -6768,7 +6787,7 @@ function MergedRecordsSection() {
             {x.u.status === 'approved' && <div className="text-warn">Activated: someone signs in with this record.</div>}
             {x.certs.length > 0 && <div>Certifications: {certText(x)}</div>}
             {x.newNo && <div>Member number becomes {x.newNo}.</div>}</td>
-          <td className="p-2"><div className="flex flex-col items-end gap-1"><Btn size="sm" variant={show === 'simple' ? 'default' : 'primary'} onClick={() => fix([x])}>Give to {x.t['FIRST NAME'] || 'Trackie person'}</Btn>{show !== 'simple' && <Btn size="sm" onClick={() => keep(x)}>Leave as it is</Btn>}</div></td>
+          <td className="p-2"><div className="flex flex-col items-end gap-1"><Btn size="sm" variant={show === 'simple' ? 'default' : 'primary'} onClick={() => fix([x])}>Give to {x.t['FIRST NAME'] || 'Trackie person'}</Btn>{show !== 'simple' && show !== 'kept' && <Btn size="sm" onClick={() => keep(x)}>Leave as it is</Btn>}</div></td>
         </tr>)}</tbody></table></div>}
     </>}
   </Section>;

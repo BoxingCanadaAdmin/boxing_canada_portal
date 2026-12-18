@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.81
+Stable tag: 0.5.82
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.82 =
+* Possible duplicate accounts no longer lists a parent and child who share a name and email. Two people with the same name and different dates of birth are listed only when the dates look like one date typed wrong (one part differs, or the day and month are swapped); dates years apart are different people.
+* A record that holds another person's Trackie registration (an earlier import put a child's registration on the parent's record, for example Oscar's on his father's) is no longer paired with the parent's own record as a duplicate. Merged records has a new "Left as it is" group listing the records left as they were, so each can still be given to the person on the registration.
 
 = 0.5.81 =
 * Administrators can activate a member's portal account for them, without the portal sending any email (useful while emails are held). In Members, search for the member and choose Activate (also "Activate for them" on a coach's evaluation). Either get a fresh activation link and code to pass on yourself by text, phone or your own email, so the member still chooses their own password, or activate the account at once with a password you choose (a "Suggest one" button makes a strong one) and give them the sign-in details. NSO Administrators can do it for anyone; PTSO Administrators for members of their own province.
