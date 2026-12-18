@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.80
+Stable tag: 0.5.81
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.81 =
+* Administrators can activate a member's portal account for them, without the portal sending any email (useful while emails are held). In Members, search for the member and choose Activate (also "Activate for them" on a coach's evaluation). Either get a fresh activation link and code to pass on yourself by text, phone or your own email, so the member still chooses their own password, or activate the account at once with a password you choose (a "Suggest one" button makes a strong one) and give them the sign-in details. NSO Administrators can do it for anyone; PTSO Administrators for members of their own province.
 
 = 0.5.80 =
 * Screening Policy online. NSO Administrators add staff, coaches, board and committee members to screening (new Screening tab). Each person answers a few questions about their role (My Screening), which place them at Level 1, 2 or 3 of the policy; the level sets the documents they need: Application, Disclosure and Orientation forms, CAC Safe Sport Training, MED for coaches, E-PIC, VSC, letters of reference, the extra references for people under 18, the yearly Renewal Form and a driver's abstract when asked. Each requirement has its own upload box and links (the order page for the E-PIC, viaSport in BC, the training sites, and printable forms filled in with the member's name). Members see what is still outstanding each time they sign in.

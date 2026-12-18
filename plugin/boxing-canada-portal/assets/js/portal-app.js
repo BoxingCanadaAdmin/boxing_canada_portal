@@ -3807,6 +3807,7 @@ function UsersView({ part = 'members' }) {
     const [heldOpen, setHeldOpen] = useState(false);
     const [autoSync, setAutoSync] = useState(false);
     const [editUser, setEditUser] = useState(null);
+    const [activateId, setActivateId] = useState(null);
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" });
     const pending = data.users.filter(u => u.status === 'pending');
@@ -3920,6 +3921,7 @@ function UsersView({ part = 'members' }) {
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setHistoryId(u.id) }, "History"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setPrintId(u.id) }, "Print"),
                         WP && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardId(u.id) }, "Card"),
+                        canActivateFor(viewer, u) && React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setActivateId(u.id) }, "Activate"),
                         hasRole(u, 'boxer') && u.status === 'approved' ? React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(u.id) }, "Open Record Book") : u.status === 'declined' ? React.createElement(Btn, { size: "sm", onClick: () => setStatus(u, 'approved') }, "Approve") : null)))),
                 list.length > limit && React.createElement("div", { className: "mt-2 text-center" },
                     React.createElement(Btn, { size: "sm", onClick: () => setLimit(l => l + 100) },
@@ -3934,7 +3936,8 @@ function UsersView({ part = 'members' }) {
         cardId && React.createElement(MemberCardModal, { userId: cardId, onClose: () => setCardId(null) }),
         dupOpen && React.createElement(DuplicatesModal, { groups: dupGroups, onClose: () => setDupOpen(false) }),
         historyId && React.createElement(MembershipHistoryModal, { userId: historyId, onClose: () => setHistoryId(null) }),
-        printId && React.createElement(PrintMaterialsModal, { userId: printId, onClose: () => setPrintId(null) }));
+        printId && React.createElement(PrintMaterialsModal, { userId: printId, onClose: () => setPrintId(null) }),
+        activateId && React.createElement(ActivateForMemberModal, { userId: activateId, onClose: () => setActivateId(null) }));
 }
 /* A member's membership history: every season they appear in (from the season history kept from each Trackie
    import), matched by name and date of birth, by any of their Trackie member #s or person numbers, or by email. */
@@ -11780,11 +11783,121 @@ async function cleanSignatureImage(file) {
     out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
     return out.toDataURL('image/png');
 }
+/* An administrator activates a member's portal account for them, with no email: either a fresh activation link to
+   pass on by text or phone (the member still chooses their own password), or the account activated at once with a
+   password the administrator gives them. Useful while emails are held for testing. */
+const canActivateFor = (viewer, u) => !!(WP && viewer && u && ['invited', 'lapsed'].includes(u.status) && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && u.province === viewer.province && !['ptso', 'nsoadmin'].includes(u.role))));
+function ActivateForMemberModal({ userId, onClose }) {
+    const { data, notify } = useApp();
+    const u = data.users.find(x => x.id === userId) || {};
+    const [mode, setMode] = useState('link');
+    const [pw, setPw] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    const [link, setLink] = useState(null);
+    const [done, setDone] = useState(null);
+    const copy = async (t) => { try {
+        await navigator.clipboard.writeText(t);
+        notify('Copied.');
+    }
+    catch (e) {
+        notify('Couldn’t copy. Select the text and copy it instead.', 'warn');
+    } };
+    const suggest = () => { const w = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; const a = new Uint32Array(12); (window.crypto || window.msCrypto).getRandomValues(a); setPw(Array.from(a, n => w[n % w.length]).join('')); };
+    const go = () => {
+        if (mode === 'password' && pw.length < 8) {
+            setErr('Use a password of at least 8 characters.');
+            return;
+        }
+        setBusy(true);
+        setErr('');
+        wpApi('activate/admin', mode === 'password' ? { userId, mode, password: pw } : { userId, mode }).then(r => {
+            if (mode === 'password') {
+                setDone({ login: r.login, membershipId: r.membershipId, password: pw });
+                notify(`${u.firstName}’s account is activated.`);
+            }
+            else
+                setLink(r);
+            if (WP_LISTENERS.resync)
+                WP_LISTENERS.resync();
+        }).catch(e => setErr(e.message)).finally(() => setBusy(false));
+    };
+    const name = fullName(u);
+    return React.createElement(Modal, { size: "md", title: `Activate ${name}’s portal account`, subtitle: u.email || 'No email address on file', onClose: onClose, footer: done || link ? React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") : React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "primary", disabled: busy || (mode === 'password' && !pw), onClick: go }, busy ? 'Working…' : mode === 'password' ? 'Activate now' : 'Create activation link')) }, done ? React.createElement("div", { className: "space-y-3 text-sm" },
+        React.createElement(Banner, { tone: "ok" },
+            React.createElement("b", null,
+                name,
+                "\u2019s account is active."),
+            " Give them these sign-in details yourself. Nothing was emailed."),
+        React.createElement("dl", { className: "grid grid-cols-[auto,1fr] gap-x-3 gap-y-1" },
+            React.createElement("dt", { className: "text-muted" }, "Sign in with"),
+            React.createElement("dd", { className: "font-semibold" },
+                done.login,
+                done.login !== done.membershipId && done.membershipId ? React.createElement("span", { className: "font-normal text-muted" },
+                    " or membership ID ",
+                    done.membershipId) : null),
+            React.createElement("dt", { className: "text-muted" }, "Password"),
+            React.createElement("dd", { className: "font-mono font-semibold" }, done.password)),
+        React.createElement(Btn, { size: "sm", onClick: () => copy(`Boxing Canada portal: ${window.location.origin + window.location.pathname}\nSign in with: ${done.login}\nPassword: ${done.password}`) }, "Copy sign-in details"),
+        React.createElement("p", { className: "text-xs text-muted" },
+            "Ask ",
+            u.firstName,
+            " to change the password after signing in (Forgot your password? on the sign-in page works too).")) : link ? React.createElement("div", { className: "space-y-3 text-sm" },
+        React.createElement(Banner, { tone: "ok" },
+            React.createElement("b", null, "Activation link ready."),
+            " Send it to ",
+            u.firstName,
+            " yourself (text message, phone, your own email). Nothing was emailed by the portal. ",
+            u.firstName,
+            " opens it and chooses their own password."),
+        React.createElement("div", null,
+            React.createElement("div", { className: "mb-1 text-xs font-semibold uppercase tracking-wide text-muted" }, "Activation link"),
+            React.createElement("div", { className: "flex gap-2" },
+                React.createElement("input", { readOnly: true, className: "field font-mono text-xs", value: link.link, onFocus: e => e.target.select(), "aria-label": "Activation link" }),
+                React.createElement(Btn, { size: "sm", onClick: () => copy(link.link) }, "Copy"))),
+        React.createElement("p", null,
+            "Or they choose \u201CActivate My Account\u201D in the portal and enter the code ",
+            React.createElement("b", { className: "font-mono" }, link.code),
+            "."),
+        React.createElement("p", { className: "text-xs text-muted" },
+            "Works until ",
+            fmtDate(String(link.expiresAt).slice(0, 10)),
+            ". Any earlier activation code for ",
+            u.firstName,
+            " no longer works.")) : React.createElement("div", { className: "space-y-3 text-sm" },
+        React.createElement("p", null,
+            u.firstName,
+            " hasn\u2019t activated their account yet. Choose how to get them in without the portal sending an email."),
+        React.createElement("label", { className: cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2', mode === 'link' ? 'border-rope bg-ropesoft' : 'border-line') },
+            React.createElement("input", { type: "radio", name: "actmode", className: "mt-1", checked: mode === 'link', onChange: () => setMode('link') }),
+            React.createElement("span", null,
+                React.createElement("b", null, "Get an activation link to send them"),
+                React.createElement("span", { className: "block text-muted" },
+                    "Recommended. You pass the link on; ",
+                    u.firstName,
+                    " chooses their own password."))),
+        React.createElement("label", { className: cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2', mode === 'password' ? 'border-rope bg-ropesoft' : 'border-line') },
+            React.createElement("input", { type: "radio", name: "actmode", className: "mt-1", checked: mode === 'password', onChange: () => setMode('password') }),
+            React.createElement("span", null,
+                React.createElement("b", null, "Activate now with a password I choose"),
+                React.createElement("span", { className: "block text-muted" },
+                    "The account is active right away. You give ",
+                    u.firstName,
+                    " the password."))),
+        mode === 'password' && React.createElement(Field, { label: `Password for ${u.firstName}`, hint: "At least 8 characters." },
+            React.createElement("div", { className: "flex gap-2" },
+                React.createElement("input", { className: "field font-mono", value: pw, onChange: e => setPw(e.target.value), "aria-label": "Password", autoComplete: "new-password" }),
+                React.createElement(Btn, { size: "sm", onClick: suggest }, "Suggest one"))),
+        err && React.createElement(Banner, { tone: "bad" }, err)));
+}
 /* For an evaluator or administrator: the coach hasn't activated their portal account, so they can't see their evaluation yet. */
 function ActivationNudge({ user, hidden }) {
-    const { notify } = useApp();
+    const { notify, viewer } = useApp();
     const [busy, setBusy] = useState(false);
     const [sent, setSent] = useState(null);
+    const [act, setAct] = useState(false);
     if (hidden || !user || !user.id || !['invited', 'lapsed'].includes(user.status))
         return null;
     const last = (sent && sent.createdAt) || (user.activation && user.activation.createdAt) || '';
@@ -11803,7 +11916,9 @@ function ActivationNudge({ user, hidden }) {
                 last && React.createElement("span", { className: "block text-xs" },
                     sent ? 'Sent just now' : `Last activation code issued ${fmtDate(last.slice(0, 10))}`,
                     ".")),
-            WP && user.email && React.createElement(Btn, { size: "sm", variant: "primary", disabled: busy, onClick: send }, busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email')));
+            WP && user.email && React.createElement(Btn, { size: "sm", variant: "primary", disabled: busy, onClick: send }, busy ? 'Sending…' : sent ? 'Send again' : 'Send activation email'),
+            canActivateFor(viewer, user) && React.createElement(Btn, { size: "sm", onClick: () => setAct(true) }, "Activate for them")),
+        act && React.createElement(ActivateForMemberModal, { userId: user.id, onClose: () => setAct(false) }));
 }
 function ManualWeeklySection() {
     const { data, update, notify } = useApp();
