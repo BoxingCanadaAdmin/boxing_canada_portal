@@ -1,0 +1,38 @@
+"""Record Book: Bout History and Concussion Screenings share the Bout History sub-tab; each has its own Show / Hide button,
+and showing the screenings keeps Bout History on screen."""
+import json, os, subprocess, sys
+from playwright.sync_api import sync_playwright
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
+def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
+php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
+fails = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok: fails.append(msg)
+with sync_playwright() as pw:
+    b = pw.chromium.launch(); ctx = b.new_context(viewport={'width': 1366, 'height': 900})
+    ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
+    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(700)
+    p.get_by_role('textbox', name='Search members').first.fill('Liam Tremblay'); p.wait_for_timeout(700)
+    p.get_by_role('button', name='Open Record Book').first.click(); p.wait_for_timeout(900)
+    tl = p.get_by_role('tablist', name='Sections')
+    tabs = tl.get_by_role('tab').all_inner_texts(); print(tabs)
+    check(tabs[0] == 'Bout History' and not any('Concussion' in t for t in tabs), 'screenings are not a sub-tab of their own')
+    bh = p.locator('h3', has_text='Bout History')
+    check(bh.is_visible(), 'Bout History shown')
+    scat_btn = p.locator('#s-bout-history').get_by_role('button', name='Show', exact=True)
+    check(scat_btn.count() == 1, 'collapsed screenings bar with Show')
+    scat_btn.click(); p.wait_for_timeout(500)
+    check(bh.is_visible() and p.locator('h3', has_text='Concussion Screenings (SCAT6)').is_visible(), 'showing screenings keeps Bout History on screen')
+    check(tl.get_by_role('tab', selected=True).inner_text() == 'Bout History', 'still on the Bout History sub-tab')
+    p.locator('section', has=p.locator('h3', has_text='Bout History')).get_by_role('button', name='Hide').click(); p.wait_for_timeout(400)
+    check(not bh.is_visible() and p.locator('#s-bout-history').get_by_text('Bout History', exact=True).is_visible(), 'Bout History can be hidden to a bar')
+    p.locator('#s-bout-history').get_by_role('button', name='Show', exact=True).first.click(); p.wait_for_timeout(400)
+    check(bh.is_visible(), 'and shown again')
+    tl.get_by_role('tab', name='Pre-Bout Questionnaires').click(); p.wait_for_timeout(400)
+    check(not p.locator('h3', has_text='Concussion Screenings (SCAT6)').is_visible(), 'screenings stay with Bout History, not on other sub-tabs')
+    check(not errs, 'no page errors ' + str(errs[:2]))
+    b.close()
+print('FAILURES:', fails) if fails else print('ALL PASS'); sys.exit(1 if fails else 0)

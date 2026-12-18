@@ -1337,6 +1337,7 @@ function RecordBook({ boxerId, onBack, backLabel }) {
     const { data, viewer, update, notify, go } = useApp();
     const b = getUser(data, boxerId);
     const [modal, setModal] = useState(null);
+    const [boutsOpen, setBoutsOpen] = useState(true);
     if (!b)
         return React.createElement(Banner, { tone: "bad" }, "This Record Book could not be found.");
     const meds = medicalsOf(data, b.id), latest = meds[0], mst = medState(latest);
@@ -1432,19 +1433,27 @@ function RecordBook({ boxerId, onBack, backLabel }) {
                     " bout",
                     bouts.length === 1 ? '' : 's',
                     " recorded, including scheduled"))),
-        React.createElement(Section, { title: "Bout History", sub: fought.length > 10 ? `Showing the 10 most recent of ${fought.length} bouts.` : 'Most recent bouts first, up to 10.' },
-            React.createElement(Table, { head: ['Date', 'Event', 'Weight class', 'Corner', 'Opponent', 'Result', 'Method'], isEmpty: !recentBouts.length, empty: "No bouts on record." }, recentBouts.map(({ ev, bt, corner, opp, result }) => React.createElement("tr", { key: bt.id },
-                React.createElement(Td, { className: "whitespace-nowrap" }, fmtDate(ev.date)),
-                React.createElement(Td, null, ev.name),
-                React.createElement(Td, null, bt.weightClass),
-                React.createElement(Td, null,
-                    React.createElement("span", { className: cx('inline-block h-2.5 w-2.5 rounded-full align-middle', corner === 'red' ? 'bg-[#C8102E]' : 'bg-[#1D4E89]') }),
-                    " ",
-                    React.createElement("span", { className: "capitalize" }, corner)),
-                React.createElement(Td, null, opp),
-                React.createElement(Td, null,
-                    React.createElement(Badge, { tone: result === 'Win' ? 'ok' : result === 'Loss' ? 'bad' : 'neutral' }, result)),
-                React.createElement(Td, null, bt.method ? `${bt.method}${bt.round ? ', R' + bt.round : ''}` : '—'))))),
+        React.createElement(SubPanel, { title: "Bout History", className: "space-y-3" },
+            React.createElement(SubTabCtx.Provider, { value: null },
+                !boutsOpen ? React.createElement("div", { className: "flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm" },
+                    React.createElement("span", { className: "font-semibold" }, "Bout History"),
+                    React.createElement("span", { className: "text-muted" }, fought.length ? `${fought.length} bout${fought.length === 1 ? '' : 's'} on record.` : 'No bouts on record.'),
+                    React.createElement("span", { className: "ml-auto flex gap-2" },
+                        React.createElement(Btn, { size: "xs", onClick: () => setBoutsOpen(true) }, "Show"))) :
+                    React.createElement(Section, { title: "Bout History", sub: fought.length > 10 ? `Showing the 10 most recent of ${fought.length} bouts.` : 'Most recent bouts first, up to 10.', actions: React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setBoutsOpen(false) }, "Hide") },
+                        React.createElement(Table, { head: ['Date', 'Event', 'Weight class', 'Corner', 'Opponent', 'Result', 'Method'], isEmpty: !recentBouts.length, empty: "No bouts on record." }, recentBouts.map(({ ev, bt, corner, opp, result }) => React.createElement("tr", { key: bt.id },
+                            React.createElement(Td, { className: "whitespace-nowrap" }, fmtDate(ev.date)),
+                            React.createElement(Td, null, ev.name),
+                            React.createElement(Td, null, bt.weightClass),
+                            React.createElement(Td, null,
+                                React.createElement("span", { className: cx('inline-block h-2.5 w-2.5 rounded-full align-middle', corner === 'red' ? 'bg-[#C8102E]' : 'bg-[#1D4E89]') }),
+                                " ",
+                                React.createElement("span", { className: "capitalize" }, corner)),
+                            React.createElement(Td, null, opp),
+                            React.createElement(Td, null,
+                                React.createElement(Badge, { tone: result === 'Win' ? 'ok' : result === 'Loss' ? 'bad' : 'neutral' }, result)),
+                            React.createElement(Td, null, bt.method ? `${bt.method}${bt.round ? ', R' + bt.round : ''}` : '—'))))),
+                React.createElement(ScatSection, { b: b, onRun: () => setModal({ kind: 'scat' }), onFollowUp: sc => setModal({ kind: 'scatfu', screen: sc }) }))),
         React.createElement(Section, { title: "Pre-Bout Questionnaires", sub: "Required for every event the boxer is entered in. The window opens 24 hours before the first pre-bout check." },
             React.createElement(Table, { head: ['Event', 'Date', 'Boxer readiness', 'Coach co-sign', ...(b.gender === 'F' ? ['Non-pregnancy'] : []), ...(evs.some(e => e.scatRequired) ? ['SCAT6'] : []), ''], isEmpty: !evs.length, empty: "Not entered in any events." }, evs.map(ev => {
                 const s = qStatus(data, ev, b), ws = windowStatus(ev);
@@ -1484,7 +1493,6 @@ function RecordBook({ boxerId, onBack, backLabel }) {
                     React.createElement(Td, null, nameOf(data, x.physicianId)));
             }))),
         React.createElement(CoachHistorySection, { b: b }),
-        React.createElement(ScatSection, { b: b, onRun: () => setModal({ kind: 'scat' }), onFollowUp: sc => setModal({ kind: 'scatfu', screen: sc }) }),
         React.createElement(Section, { title: "Mandatory Rest Periods & Post-Rest Recovery Clearances" },
             React.createElement(Table, { head: ['Rest start', 'Length', 'Exam due', 'Status', 'Clearance exam', ''], isEmpty: !rests.length, empty: "No rest periods on record." }, rests.map(r => {
                 const st = getRestExamStatusForCoachAndAdmin(r);
