@@ -61,7 +61,10 @@ Object.keys(ROLES).forEach(k => { const t = ROLES[k].tabs; if (!t.includes('SAFE
 TAB_LABELS.boxer.COACHES = 'My Coaches';
 ['coach', 'official'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'EVALS'); });
 ['nsoadmin', 'ptso'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'COACHPROG', 'OFFPROG'); });
-{ const t = ROLES.nsoadmin.tabs; t.splice(t.indexOf('OFFPROG') + 1, 0, 'SSPROG', 'UPLOADS'); TAB_LABELS.nsoadmin.SSPROG = 'Safe Sport Programs'; TAB_LABELS.nsoadmin.UPLOADS = 'NSO Uploads'; }
+{ const t = ROLES.nsoadmin.tabs; t.splice(t.indexOf('OFFPROG') + 1, 0, 'SSPROG', 'UPLOADS', 'SCREENING'); TAB_LABELS.nsoadmin.SSPROG = 'Safe Sport Programs'; TAB_LABELS.nsoadmin.UPLOADS = 'NSO Uploads'; }
+/* Screening Policy: NSO Administrators always have the Screening tab; anyone Boxing Canada adds to screening gets My Screening. */
+Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin' ? 'Screening' : 'My Screening'; });
+let SCREENING_USERS = new Set(); // members with a screening record (set from the data on every redraw of the app)
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
 TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
@@ -286,6 +289,8 @@ function makeSeed() {
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
   out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
+  out.screening = []; // Screening Policy: one record per member in screening (s_screening: the member and NSO Administrators)
+  out.screeningConfig = undefined; // Screening Policy settings, { links: { key: url } } (meta, NSO only); kept undefined until Boxing Canada saves some, so no one else's browser tries to save it
   out.importReview = []; // imported people Boxing Canada matched, or still has to match, to a member (s_importReview, NSO only)
   return out;
 }
@@ -6243,7 +6248,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -8437,6 +8442,7 @@ function migrateData(d) {
   if (d.version !== 26) return null;
   (d.users || []).forEach(u => { if (u.role === 'super' + 'admin') u.role = 'nsoadmin'; });
   if (!Array.isArray(d.cards)) d.cards = [];
+  if (!Array.isArray(d.screening)) d.screening = [];
   return d;
 }
 // The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
@@ -8672,6 +8678,58 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"My Screening": "Ma vérification",
+"Go to My Screening": "Aller à Ma vérification",
+"Open My Screening": "Ouvrir Ma vérification",
+"Screening: what you still need to do": "Vérification : ce qu’il vous reste à faire",
+"Boxing Canada Screening Policy": "Politique de vérification de Boxe Canada",
+"Later": "Plus tard",
+"Step 1: Your role": "Étape 1 : votre rôle",
+"Step 2: Send your documents": "Étape 2 : envoyez vos documents",
+"Change answers": "Modifier mes réponses",
+"Save my answers": "Enregistrer mes réponses",
+"Read the policy": "Lire la politique",
+"Recommended training (not required)": "Formation recommandée (facultative)",
+"Upload this document": "Téléverser ce document",
+"Upload a new copy": "Téléverser une nouvelle copie",
+"Add another file": "Ajouter un autre fichier",
+"Uploading…": "Téléversement…",
+"Photo or PDF, up to 20 MB. Only you and Boxing Canada can open it.": "Photo ou PDF, jusqu’à 20 Mo. Seuls vous et Boxe Canada pouvez l’ouvrir.",
+"Needed": "À fournir",
+"Returned: send again": "Retourné : à renvoyer",
+"Expired: send a new one": "Expiré : envoyez-en un nouveau",
+"Sent: waiting for review": "Envoyé : en attente de révision",
+"Not required for you": "Non requis pour vous",
+"Questions not answered": "Questions sans réponse",
+"Documents outstanding": "Documents manquants",
+"Waiting for review": "En attente de révision",
+"All requirements approved": "Toutes les exigences sont approuvées",
+"Level 1: Low risk": "Niveau 1 : risque faible",
+"Level 2: Medium risk": "Niveau 2 : risque moyen",
+"Level 3: High risk": "Niveau 3 : risque élevé",
+"Application Form": "Formulaire de demande",
+"Screening Disclosure Form": "Formulaire de divulgation",
+"Screening Renewal Form": "Formulaire de renouvellement de la vérification",
+"Orientation and Training Acknowledgement": "Attestation d’orientation et de formation",
+"CAC Safe Sport Training": "Formation Sport sécuritaire de l’ACE",
+"NCCP Make Ethical Decisions (MED)": "PNCE Prise de décisions éthiques (PDE)",
+"Respect in Sport for Activity Leaders": "Respect et sport pour leaders d’activités",
+"Enhanced Police Information Check (E-PIC)": "Vérification améliorée des renseignements policiers (VARP)",
+"Vulnerable Sector Check (VSC)": "Vérification des antécédents en vue d’un travail auprès de personnes vulnérables (VAPV)",
+"Letter of reference": "Lettre de référence",
+"Second letter of reference, from a sport organization": "Deuxième lettre de référence, d’un organisme de sport",
+"Driver’s abstract": "Dossier de conduite",
+"Which of these describe your role with Boxing Canada? Tick all that apply.": "Lesquels décrivent votre rôle auprès de Boxe Canada? Cochez tout ce qui s’applique.",
+"Are you under 18?": "Avez-vous moins de 18 ans?",
+"Are you a full-time coach?": "Êtes-vous entraîneur à temps plein?",
+"Do you travel with athletes (to competitions, camps or tournaments)?": "Voyagez-vous avec des athlètes (compétitions, camps ou tournois)?",
+"Could you be alone with athletes, with no other adult present?": "Pourriez-vous être seul avec des athlètes, sans autre adulte présent?",
+"Do you officiate at the national level?": "Officiez-vous au niveau national?",
+"Do you supervise or direct other people (staff, volunteers or coaches)?": "Supervisez-vous ou dirigez-vous d’autres personnes (personnel, bénévoles ou entraîneurs)?",
+"Are you involved with finances (budgets, payments, signing authority)?": "Participez-vous aux finances (budgets, paiements, pouvoir de signature)?",
+"How much access do you have to athletes under 18 or other vulnerable participants?": "Quel accès avez-vous aux athlètes de moins de 18 ans ou à d’autres participants vulnérables?",
+"Limited, or always with another adult present": "Limité, ou toujours avec un autre adulte présent",
+"Frequent, or without another adult present": "Fréquent, ou sans autre adulte présent",
 "My card": "Ma carte",
 "Scan card": "Numériser une carte",
 "My membership card": "Ma carte de membre",
@@ -10423,6 +10481,539 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
     {profile && <MembershipProfileModal userId={m.id} onClose={() => setProfile(false)} />}
   </Modal>;
 }
+/* =========================================================
+   Screening Policy (Boxing Canada Screening Policy, Appendix A–F)
+   Boxing Canada adds staff, coaches, board and committee members to screening (s_screening, one record per
+   member, id = member id). The member answers a few questions that place them at a risk level; the level sets
+   which documents they must send. They upload each document into its own box; an NSO Administrator approves
+   or returns it. Records: the member and NSO Administrators only (the server checks every read, write and file).
+   ========================================================= */
+const SCREEN_GROUPS = { staff: 'Staff', coach: 'Coach', board: 'Board member', committee: 'Committee member' };
+const SCREEN_LEVELS = {
+  1: { label: 'Level 1: Low risk', short: 'Level 1', tone: 'ok', about: 'Not in a supervisory role, not directing others, not involved with finances and no unsupervised access to vulnerable participants.' },
+  2: { label: 'Level 2: Medium risk', short: 'Level 2', tone: 'warn', about: 'May supervise or direct others, may be involved with finances, or may have limited access to vulnerable participants.' },
+  3: { label: 'Level 3: High risk', short: 'Level 3', tone: 'bad', about: 'A position of trust or authority with frequent or unsupervised access to vulnerable participants.' }
+};
+const SCREEN_ROLE_OPTS = [
+  ['staff', 'Employee or manager of Boxing Canada'],
+  ['board', 'Director (board member)'],
+  ['committee', 'Committee member'],
+  ['coach', 'Coach'],
+  ['official', 'Official'],
+  ['support', 'Athlete support personnel (team manager, therapist, other team staff)'],
+  ['volunteer', 'Volunteer helping on an occasional or informal basis']
+];
+/* Links members follow to complete a requirement. NSO Administrators can change any of them (Screening › Settings). */
+const SCREEN_LINK_DEFAULTS = {
+  policy: { label: 'Boxing Canada policies', url: 'https://boxingcanada.org/documents/' },
+  epic: { label: 'Order an E-PIC (Sterling Backcheck, CAC rate)', url: 'https://www.sterlingtalentsolutions.ca/landing-pages/c/cac_ace/' },
+  epicBC: { label: 'Criminal record checks in British Columbia (viaSport)', url: 'https://viasport.ca/resources/criminal-record-checks-for-volunteers-government-of-british-columbia' },
+  safesport: { label: 'CAC Safe Sport Training (free)', url: 'https://coach.ca/sport-safety/safe-sport-training' },
+  med: { label: 'NCCP Make Ethical Decisions (The Locker)', url: 'https://thelocker.coach.ca/' },
+  ris: { label: 'Respect in Sport for Activity Leaders', url: 'https://respectgroupinc.com/respect-in-sport' },
+  c2k: { label: 'Commit to Kids for Coaches', url: 'https://protectchildren.ca/en/get-involved/online-training/commit-to-kids-for-coaches-foundation-safeguarding-children/' },
+  application: { label: 'Application Form', url: '' },
+  disclosure: { label: 'Screening Disclosure Form', url: '' },
+  renewal: { label: 'Screening Renewal Form', url: '' },
+  orientation: { label: 'Orientation and Training Acknowledgement Form', url: '' }
+};
+const screenLink = (d, k) => { const o = ((d.screeningConfig || {}).links || {})[k]; const def = SCREEN_LINK_DEFAULTS[k] || { label: k, url: '' }; return { label: def.label, url: (o && typeof o === 'string' ? o : def.url) || '' }; };
+/* Every requirement the policy can ask for. form: a form in the policy's appendices (the portal prints it filled in). */
+const SCREEN_REQS = {
+  application: { title: 'Application Form', ref: 'Appendix B', form: 'application', help: 'Fill in the form for the position you hold, sign it and upload it. A new form is needed if you take on a new position.' },
+  disclosure: { title: 'Screening Disclosure Form', ref: 'Appendix C', form: 'disclosure', years: 3, help: 'Answer the three questions truthfully, sign the form and upload it. Renewed every three years.' },
+  renewal: { title: 'Screening Renewal Form', ref: 'Appendix D', form: 'renewal', years: 1, help: 'Each year, confirm that nothing has changed since your last screening documents. If something has changed, send a new disclosure form and police check instead.' },
+  orientation: { title: 'Orientation and Training Acknowledgement', ref: 'Appendix E', form: 'orientation', help: 'List the orientation and training you have completed for your role, sign the form and upload it.' },
+  safesport: { title: 'CAC Safe Sport Training', ref: 'Appendix A', links: ['safesport'], locker: 'safesport', help: 'Complete the free online module and upload your certificate of completion.' },
+  med: { title: 'NCCP Make Ethical Decisions (MED)', ref: 'Appendix A, coaches', links: ['med'], locker: 'med', help: 'Coaches must be MED certified. Upload your MED certificate or a screenshot of your Locker transcript.' },
+  ris: { title: 'Respect in Sport for Activity Leaders', ref: 'Appendix A, national officials', links: ['ris'], locker: 'ris', help: 'Required for national officials. Upload your certificate of completion.' },
+  epic: { title: 'Enhanced Police Information Check (E-PIC)', ref: 'Section 17, 27–29', links: ['epic'], years: 3, help: 'A criminal record check plus local police information. Renewed every three years. Upload the results you receive.' },
+  vsc: { title: 'Vulnerable Sector Check (VSC)', ref: 'Section 17, 30–32', years: 0, help: 'Only available in person from your local police service or RCMP detachment: bring two pieces of government ID (one with a photo). The police may ask for a letter from Boxing Canada describing your role: ask Boxing Canada for a “Request for Vulnerable Sector Check” letter. Needed once. Upload the result.' },
+  ref1: { title: 'Letter of reference', ref: 'Section 17', help: 'One letter of reference related to your position.' },
+  ref2: { title: 'Second letter of reference, from a sport organization', ref: 'Appendix A, Level 3', help: 'A second letter of reference, written by a sport organization.' },
+  youth1: { title: 'Additional letter of reference (under 18)', ref: 'Section 18', help: 'People under 18 don’t get a police check. Instead, send an additional letter of reference.' },
+  youth2: { title: 'Second additional letter of reference (under 18)', ref: 'Section 18', help: 'A second additional letter of reference, in place of a police check.' },
+  abstract: { title: 'Driver’s abstract', ref: 'Section 17', years: 3, help: 'Boxing Canada has asked for your driver’s abstract (driving record). Order it from your province’s driver licensing office and upload it.' }
+};
+const SCREEN_REQ_ORDER = ['application', 'disclosure', 'renewal', 'orientation', 'safesport', 'med', 'ris', 'epic', 'vsc', 'ref1', 'ref2', 'youth1', 'youth2', 'abstract'];
+const SCREEN_SHORT = { application: 'App', disclosure: 'Discl', renewal: 'Renew', orientation: 'Orient', safesport: 'SST', med: 'MED', ris: 'RiS', epic: 'E-PIC', vsc: 'VSC', ref1: 'Ref 1', ref2: 'Ref 2', youth1: 'Y-Ref 1', youth2: 'Y-Ref 2', abstract: 'Abstr' };
+const SCREEN_DECISIONS = {
+  passed: { label: 'Passed screening', tone: 'ok' },
+  conditions: { label: 'Passed with conditions', tone: 'warn' },
+  not_passed: { label: 'Did not pass screening', tone: 'bad' },
+  more_info: { label: 'More information required', tone: 'info' }
+};
+const SCREEN_STATE = {
+  missing: { label: 'Needed', tone: 'neutral', icon: '○', cell: 'bg-sunk text-muted' },
+  rejected: { label: 'Returned: send again', tone: 'bad', icon: '✕', cell: 'bg-maplesoft text-maple' },
+  expired: { label: 'Expired: send a new one', tone: 'bad', icon: '!', cell: 'bg-maplesoft text-maple' },
+  pending: { label: 'Sent: waiting for review', tone: 'info', icon: '⏳', cell: 'bg-ropesoft text-rope' },
+  approved: { label: 'Approved', tone: 'ok', icon: '✓', cell: 'bg-oksoft text-ok' },
+  waived: { label: 'Not required for you', tone: 'neutral', icon: '–', cell: 'bg-surface text-muted' }
+};
+const screenAddYears = (date, y) => date ? String(Number(date.slice(0, 4)) + y) + date.slice(4, 10) : '';
+const screeningOf = (d, id) => (d.screening || []).find(s => s.id === id || s.userId === id) || null;
+const screenUnder18 = (u, ans) => u && u.dob ? ageOn(u.dob, REF_DATE) < 18 : !!(ans && ans.under18 === 'yes');
+/* The risk level the answers point to, with the reasons (Screening Policy, section 4). */
+function screenComputedLevel(ans) {
+  if (!ans) return { level: null, reasons: [] };
+  const r = new Set(ans.roles || []); const yes = k => ans[k] === 'yes';
+  const coach = r.has('coach');
+  const high = [coach && yes('fullTime') && 'Full-time coach', coach && yes('travel') && 'Coach who travels with athletes', coach && yes('alone') && 'Coach who could be alone with athletes', ans.access === 'frequent' && 'Frequent or unsupervised access to vulnerable participants'].filter(Boolean);
+  if (high.length) return { level: 3, reasons: high };
+  const med = [r.has('board') && 'Director (board member)', r.has('staff') && 'Employee or manager', coach && 'Coach under the supervision of another coach', r.has('official') && 'Official', r.has('support') && 'Athlete support personnel', yes('supervises') && 'Supervises or directs others', yes('finances') && 'Involved with finances', ans.access === 'limited' && 'Limited access to vulnerable participants'].filter(Boolean);
+  if (med.length) return { level: 2, reasons: med };
+  return { level: 1, reasons: ['No supervision of others, no finances and no unsupervised access to vulnerable participants'] };
+}
+function screenLevel(sc) {
+  const c = screenComputedLevel(sc && sc.answers);
+  const o = sc && [1, 2, 3].includes(Number(sc.levelOverride)) ? Number(sc.levelOverride) : null;
+  return { level: o || c.level, computed: c.level, reasons: c.reasons, override: o };
+}
+/* What a Locker or Sport Integrity Canada record already shows for a training requirement. */
+function screenLockerEvidence(d, u, kind) {
+  if (!u) return null;
+  if (kind === 'safesport') { const s = u.cssp && u.cssp.status === 'complete' ? { level: 'Safe Sport (Sport Integrity Canada)', date: u.cssp.date } : null; if (s) return s; }
+  const rec = nccpRecord(d, nccpOf(u)); if (!rec) return null;
+  const re = kind === 'safesport' ? /safe sport training/i : kind === 'med' ? /ethical decisions/i : /respect in sport/i;
+  const m = (rec.modules || []).filter(x => re.test(x.module)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  if (m) return { level: m.module, date: m.date };
+  if (kind === 'ris') { const p = (rec.pd || []).filter(x => /respect in sport/i.test(x.course)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]; if (p) return { level: p.course, date: p.date }; }
+  return null;
+}
+function screenItemState(sc, key) {
+  if (sc.waived && sc.waived[key]) return 'waived';
+  const it = (sc.items || {})[key] || {};
+  const def = SCREEN_REQS[key];
+  if (it.status === 'submitted') return 'pending';
+  if (it.status === 'approved') return def && def.years && it.expiresAt && it.expiresAt < REF_DATE ? 'expired' : 'approved';
+  if (it.status === 'rejected') return 'rejected';
+  return 'missing';
+}
+/* The requirements that apply to this member now, in order, each with its state. */
+function screenRequirements(d, sc, u) {
+  if (!sc) return [];
+  const { level } = screenLevel(sc);
+  if (!level) return [];
+  const ans = sc.answers || {}; const roles = new Set(ans.roles || []); const young = screenUnder18(u, ans);
+  const keys = ['application', 'disclosure', 'orientation'];
+  const disc = (sc.items || {}).disclosure || {};
+  // Screening Renewal Form: every year after the disclosure form, until a new disclosure form is due
+  if (disc.status === 'approved' && disc.approvedAt && daysBetween(String(disc.approvedAt).slice(0, 10), REF_DATE) > 365) keys.push('renewal');
+  if (level >= 2) keys.push('safesport');
+  if (level >= 2 && roles.has('coach')) keys.push('med');
+  if (level >= 2 && roles.has('official') && ans.nationalOfficial === 'yes') keys.push('ris');
+  if (level >= 2 && !young) keys.push('epic');
+  if (level >= 3 && !young) keys.push('vsc');
+  if (level >= 2) keys.push('ref1');
+  if (level >= 3) keys.push('ref2');
+  if (level >= 2 && young) keys.push('youth1', 'youth2');
+  if (sc.abstractRequested) keys.push('abstract');
+  (sc.extraReqs || []).forEach(k => { if (SCREEN_REQS[k] && !keys.includes(k)) keys.push(k); });
+  return SCREEN_REQ_ORDER.filter(k => keys.includes(k)).map(key => ({ key, def: SCREEN_REQS[key], item: (sc.items || {})[key] || {}, state: screenItemState(sc, key), evidence: SCREEN_REQS[key].locker ? screenLockerEvidence(d, u, SCREEN_REQS[key].locker) : null }));
+}
+/* One line for the member or an administrator: where this person stands. */
+function screenSummary(d, sc, u) {
+  const lv = screenLevel(sc);
+  if (!sc) return { level: null, reqs: [], todo: [], pending: [], done: [], status: 'none' };
+  if (!lv.level) return { ...lv, reqs: [], todo: [], pending: [], done: [], status: 'questions' };
+  const reqs = screenRequirements(d, sc, u);
+  const todo = reqs.filter(r => ['missing', 'rejected', 'expired'].includes(r.state));
+  const pending = reqs.filter(r => r.state === 'pending');
+  const done = reqs.filter(r => ['approved', 'waived'].includes(r.state));
+  return { ...lv, reqs, todo, pending, done, status: todo.length ? 'todo' : pending.length ? 'review' : 'complete' };
+}
+const SCREEN_STATUS = {
+  none: { label: 'Not in screening', tone: 'neutral' },
+  questions: { label: 'Questions not answered', tone: 'bad' },
+  todo: { label: 'Documents outstanding', tone: 'warn' },
+  review: { label: 'Waiting for review', tone: 'info' },
+  complete: { label: 'All requirements approved', tone: 'ok' }
+};
+/* Does this member have anything to do for screening? (the sign-in reminder and the tab’s count) */
+const screenTodoCount = (d, u) => { const sc = u ? screeningOf(d, u.id) : null; if (!sc) return 0; const s = screenSummary(d, sc, u); return s.status === 'questions' ? 1 : s.todo.length; };
+
+async function uploadScreeningFile(file, userId) {
+  if (WP) {
+    if (WP.maxUpload && file.size > WP.maxUpload) throw new Error(`Files can be up to ${Math.round(WP.maxUpload / 1048576)} MB.`);
+    const fd = new FormData(); fd.append('screeningFor', userId); fd.append('file', file);
+    const r = await fetch(WP.rest + 'files', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce }, body: fd });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.message) || 'The upload didn’t finish. Try again.');
+    return j.file;
+  }
+  if (file.size > 1.5 * 1048576) throw new Error('In this test version, files can be up to 1.5 MB.');
+  return { fileId: uid('f'), name: file.name, mime: file.type, size: file.size, dataUrl: await readFileAsDataUrl(file) };
+}
+
+/* ---------- Printable forms (Appendices B, C, D, E), filled in with what the portal knows ---------- */
+function openScreeningForm(key, u, position) {
+  const w = window.open('', '_blank'); if (!w) return false;
+  const line = (label, value) => `<div class="f"><span class="l">${esc(label)}</span><span class="v">${esc(value || '')}</span></div>`;
+  const name = u ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '';
+  const who = line('Name (first, middle, last)', name) + line('Current permanent address (street, city, province, postal code)', '') + `<div class="row">${line('Date of birth', u && u.dob ? u.dob : '')}${line('Gender identity', '')}</div><div class="row">${line('Email', u ? u.email : '')}${line('Phone', u ? u.phone : '')}</div>`;
+  const sign = `<div class="row sig">${line('Name (print)', name)}${line('Date', '')}</div>${line('Signature', '')}`;
+  const forms = {
+    application: ['Appendix B: Application Form', `<p class="n">Participants applying to volunteer or work in certain positions with Boxing Canada complete this form once for the position sought. A new form is needed for a new position.</p>${who}${line('Position sought', position || '')}<p>By signing this document below, I agree to adhere to the policies and procedures of Boxing Canada including but not limited to the Code of Conduct and Ethics. Policies are located at boxingcanada.org/documents.</p><p>I recognize that I must pass certain screening requirements depending on the position sought, as outlined in the Screening Policy, and that the Screening Committee will determine my eligibility to volunteer or work in the position.</p>${sign}`],
+    disclosure: ['Appendix C: Screening Disclosure Form', `${line('Name (first, middle, last)', name)}${line('Other names you have used', '')}${line('Current permanent address (street, city, province, postal code)', '')}<div class="row">${line('Date of birth', u && u.dob ? u.dob : '')}${line('Gender identity', '')}</div><div class="row">${line('Club (if applicable)', u ? u.club : '')}${line('Email', u ? u.email : '')}</div><p class="n">Failure to disclose truthful information below may be considered an intentional omission and the loss of volunteer responsibilities or other privileges.</p>
+      <h3>1. Have you been convicted of a crime?</h3><p>☐ No &nbsp; ☐ Yes. If yes, for each conviction (attach pages as needed):</p>${line('Name or type of offense', '')}${line('Name and jurisdiction of court/tribunal', '')}<div class="row">${line('Year convicted', '')}${line('Penalty or punishment imposed', '')}</div>${line('Further explanation', '')}
+      <h3>2. Have you ever been disciplined or sanctioned by a sport governing body or by an independent body (e.g., private tribunal, government agency) or dismissed from a coaching or volunteer position?</h3><p>☐ No &nbsp; ☐ Yes. If yes, for each:</p>${line('Name of disciplining or sanctioning body', '')}<div class="row">${line('Date of discipline, sanction or dismissal', '')}${line('Penalty or punishment imposed', '')}</div>${line('Reasons for discipline, sanction or dismissal', '')}${line('Further explanation', '')}
+      <h3>3. Are criminal charges or any other sanctions, including those from a sport body, private tribunal or government agency, currently pending or threatened against you?</h3><p>☐ No &nbsp; ☐ Yes. If yes, for each:</p>${line('Name or type of offense', '')}${line('Name and jurisdiction of court/tribunal', '')}${line('Name of disciplining or sanctioning body', '')}${line('Further explanation', '')}
+      <h3>Privacy statement</h3><p>By completing and submitting this Screening Disclosure Form, I consent and authorize Boxing Canada to collect, use and disclose my personal information, including all information provided on the Screening Disclosure Form as well as my Enhanced Police Information Check and/or Vulnerable Sector Check (when permitted by law) for the purposes of screening, implementation of the Screening Policy, administering membership services, and communicating with National Sport Organizations, Provincial/Territorial Sport Organizations, Clubs, and other organizations involved in the governance of sport. Boxing Canada does not distribute personal information for commercial purposes.</p>
+      <h3>Certification</h3><p>I hereby certify that the information contained in this Screening Disclosure Form is accurate, correct, truthful and complete.</p><p>I further certify that I will immediately inform Boxing Canada of any changes in circumstances that would alter my original responses to this Screening Disclosure Form. Failure to do so may result in the withdrawal of volunteer responsibilities or other privileges and/or disciplinary action.</p>${sign}`],
+    renewal: ['Appendix D: Screening Renewal Form', `${who}<p>By signing this document below, I certify that there have been no changes to my criminal record since I last submitted an Enhanced Police Information Check and/or Vulnerable Sector Check and/or Screening Disclosure Form and/or Driver’s Abstract (“Personal Document”) to Boxing Canada. I further certify that there are no outstanding charges and warrants, judicial orders, peace bonds, probation or prohibition orders, or applicable non-conviction information, and there have been no absolute and conditional discharges.</p><p>I agree that any Personal Document that I would obtain or submit on the date indicated below would be no different than the last Personal Document that I submitted to Boxing Canada. I understand that if there have been any changes, or if I suspect that there have been any changes, it is my responsibility to obtain and submit a new Personal Document to the Organization’s Screening Committee instead of this form.</p><p>I recognize that if there have been changes to the results available from any Personal Document and if I submit this form improperly, then I am subject to disciplinary action and/or the removal of volunteer responsibilities or other privileges at the discretion of the Screening Committee.</p>${sign}`],
+    orientation: ['Appendix E: Volunteer Orientation and Training Acknowledgement Form', `${line('Name', name)}<h3>1. I have the following role(s) with Boxing Canada (tick all that apply)</h3><p>☐ Parent / Guardian &nbsp; ☐ Coach &nbsp; ☐ Director / Volunteer &nbsp; ☐ Athlete &nbsp; ☐ Official &nbsp; ☐ Committee Member</p><h3>2. As an individual affiliated with Boxing Canada, I acknowledge I have received and completed the following orientation and training:</h3>${[1, 2, 3].map(() => `${line('Name of training or orientation', '')}<div class="row">${line('Instructor', '')}${line('Date completed', '')}</div>`).join('')}${sign}`]
+  };
+  const f = forms[key]; if (!f) { w.close(); return false; }
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(f[0])}</title><style>
+    body{font:14px/1.45 Arial,Helvetica,sans-serif;color:#111;max-width:760px;margin:24px auto;padding:0 20px}
+    h1{font-size:20px;margin:0 0 2px}h2{font-size:13px;font-weight:normal;color:#555;margin:0 0 18px}h3{font-size:14px;margin:18px 0 6px}
+    .f{display:flex;flex-direction:column;margin:8px 0}.l{font-size:11px;color:#555;text-transform:uppercase;letter-spacing:.03em}.v{border-bottom:1px solid #333;min-height:24px;padding:2px 0}
+    .row{display:flex;gap:16px}.row .f{flex:1}.sig{margin-top:26px}.n{font-style:italic;color:#444}
+    .bar{background:#f3f3f3;border:1px solid #ddd;border-radius:6px;padding:10px 12px;margin-bottom:18px;font-size:13px}.bar button{font:inherit;padding:6px 14px;margin-right:8px;cursor:pointer}
+    @media print{.bar{display:none}body{margin:0}}
+  </style></head><body><div class="bar"><button onclick="window.print()">Print or save as PDF</button>Fill it in, sign it, then upload a photo or PDF of it in the portal (Screening).</div>
+  <h1>Boxing Canada: ${esc(f[0])}</h1><h2>Screening Policy</h2>${f[1]}</body></html>`);
+  w.document.close();
+  return true;
+}
+
+/* ---------- The member’s screening page ---------- */
+function ScreeningQuestions({ sc, user, onSave, onCancel }) {
+  const [a, setA] = useState(() => ({ ...(sc.answers || {}), roles: (sc.answers && sc.answers.roles) || (sc.groups || []).filter(g => ['staff', 'board', 'committee', 'coach'].includes(g)) }));
+  const set = (k, v) => setA(x => ({ ...x, [k]: v }));
+  const has = k => (a.roles || []).includes(k);
+  const toggle = k => set('roles', has(k) ? a.roles.filter(x => x !== k) : [...(a.roles || []), k]);
+  const needDob = !(user && user.dob);
+  const qs = [
+    has('coach') && ['fullTime', 'Are you a full-time coach?'],
+    has('coach') && ['travel', 'Do you travel with athletes (to competitions, camps or tournaments)?'],
+    has('coach') && ['alone', 'Could you be alone with athletes, with no other adult present?'],
+    has('official') && ['nationalOfficial', 'Do you officiate at the national level?'],
+    ['supervises', 'Do you supervise or direct other people (staff, volunteers or coaches)?'],
+    ['finances', 'Are you involved with finances (budgets, payments, signing authority)?']
+  ].filter(Boolean);
+  const missing = [!(a.roles || []).length && 'your role', needDob && !a.under18 && 'your age', ...qs.filter(([k]) => !a[k]).map(([, q]) => q), !a.access && 'access to vulnerable participants'].filter(Boolean);
+  const preview = screenComputedLevel(a);
+  return <div className="space-y-4">
+    <Field label="1. Which of these describe your role with Boxing Canada? Tick all that apply.">
+      <div className="mt-1 grid gap-1.5 sm:grid-cols-2">{SCREEN_ROLE_OPTS.map(([k, l]) => <label key={k} className={cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm', has(k) ? 'border-rope bg-ropesoft' : 'border-line')}><input type="checkbox" className="mt-0.5 h-4 w-4" checked={has(k)} onChange={() => toggle(k)} /><span>{l}</span></label>)}</div>
+    </Field>
+    <Field label="2. Your position (optional)" hint="For example: Head Coach, National Team Coach, Director, Finance Committee member. It goes on your Application Form."><input className="field" value={a.position || ''} onChange={e => set('position', e.target.value)} /></Field>
+    {needDob && <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span>Are you under 18?</span><YesNo value={a.under18} onChange={v => set('under18', v)} /></div>}
+    {qs.map(([k, q]) => <div key={k} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span className="min-w-0 flex-1">{q}</span><YesNo value={a[k]} onChange={v => set(k, v)} /></div>)}
+    <Field label="How much access do you have to athletes under 18 or other vulnerable participants?">
+      <div className="mt-1 grid gap-1.5 sm:grid-cols-3">{[['none', 'None'], ['limited', 'Limited, or always with another adult present'], ['frequent', 'Frequent, or without another adult present']].map(([k, l]) => <label key={k} className={cx('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm', a.access === k ? 'border-rope bg-ropesoft' : 'border-line')}><input type="radio" name="screen-access" className="mt-0.5 h-4 w-4" checked={a.access === k} onChange={() => set('access', k)} /><span>{l}</span></label>)}</div>
+    </Field>
+    {!missing.length && preview.level && <Banner tone="info">Your answers place you at <b>{SCREEN_LEVELS[preview.level].label}</b>: {preview.reasons.join('; ')}.</Banner>}
+    <div className="flex flex-wrap items-center gap-2">
+      <Btn variant="primary" disabled={missing.length > 0} onClick={() => onSave(a)}>Save my answers</Btn>
+      {onCancel && <Btn onClick={onCancel}>Cancel</Btn>}
+      {missing.length > 0 && <span className="text-xs text-muted">Still to answer: {missing.length} question{missing.length === 1 ? '' : 's'}.</span>}
+    </div>
+  </div>;
+}
+
+/* One requirement with its upload box. Kept at the top level: a component defined inside another is rebuilt at
+   every redraw, and a file picked in Safari is lost (NSO Uploads, Dec 2026). */
+function ScreeningReqCard({ r, sc, user, mine, admin, onReview }) {
+  const { data, update, notify, viewer } = useApp();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const st = SCREEN_STATE[r.state];
+  const it = r.item || {};
+  const subs = it.submissions || [];
+  const reviewedAt = it.reviewedAt || '';
+  const isReviewed = s => !!reviewedAt && String(s.at) <= String(reviewedAt);
+  const prov = user && user.province;
+  const links = [];
+  if (r.def.form) { const l = screenLink(data, r.def.form); links.push(l.url ? { label: `Open the ${l.label}`, url: l.url } : { label: `Open the ${l.label} to print`, form: r.def.form }); }
+  (r.def.links || []).forEach(k => { if (k === 'epic' && prov === 'BC') { const l = screenLink(data, 'epicBC'); if (l.url) links.push(l); } const l = screenLink(data, k); if (l.url) links.push(l); });
+  const canUpload = (mine || admin) && r.state !== 'waived';
+  const onFile = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    setBusy(true); setErr('');
+    try {
+      const up = await uploadScreeningFile(f, sc.userId);
+      update(d => {
+        const x = screeningOf(d, sc.userId); if (!x) return;
+        x.items = x.items || {}; const item = x.items[r.key] = x.items[r.key] || {};
+        item.submissions = [...(item.submissions || []), { id: uid('sub'), fileId: up.fileId, name: up.name, mime: up.mime, size: up.size, dataUrl: up.dataUrl, at: nowIso(), by: viewer.id }];
+        item.status = 'submitted'; item.submittedAt = nowIso();
+        if (mine) notifyUsers(d, 'role:nsoadmin', `${fullName(user)} sent a screening document: ${r.def.title}.`, 'SCREENING');
+      });
+      notify(`${r.def.title}: file sent to Boxing Canada for review.`);
+    } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const withdraw = s => {
+    update(d => { const x = screeningOf(d, sc.userId); const item = x && x.items && x.items[r.key]; if (!item) return; item.submissions = (item.submissions || []).filter(y => y.id !== s.id); if (!item.submissions.some(y => !isReviewed(y))) item.status = item.lastDecision || 'missing'; });
+    if (WP && s.fileId && !s.dataUrl) wpApi('files/' + s.fileId, null, 'DELETE').catch(() => {});
+  };
+  return <li className={cx('rounded-md border p-3', r.state === 'rejected' || r.state === 'expired' ? 'border-maple' : r.state === 'approved' ? 'border-ok' : 'border-line')}>
+    <div className="flex flex-wrap items-start gap-2">
+      <div className="min-w-0 flex-1"><div className="font-semibold">{r.def.title} <span className="text-xs font-normal text-muted">({r.def.ref})</span></div><p className="text-xs text-muted">{r.def.help}</p></div>
+      <Badge tone={st.tone}>{st.icon} {st.label}</Badge>
+    </div>
+    {r.state === 'approved' && <p className="mt-1 text-xs text-ok">Approved {fmtDate(String(it.approvedAt || '').slice(0, 10))}{it.expiresAt ? `, valid until ${fmtDate(it.expiresAt)}` : ''}.</p>}
+    {(r.state === 'rejected') && it.note && <Banner tone="bad" className="mt-2">Boxing Canada: {it.note}</Banner>}
+    {r.state === 'approved' && it.note && <p className="mt-1 text-xs text-muted">Note: {it.note}</p>}
+    {r.state === 'waived' && sc.waived[r.key] && typeof sc.waived[r.key] === 'string' && <p className="mt-1 text-xs text-muted">{sc.waived[r.key]}</p>}
+    {r.key === 'epic' && prov === 'ON' && r.state !== 'approved' && <p className="mt-1 text-xs text-muted">Ontario: the Police Record Checks Reform Act requires your written consent to request the check and to share its results with Boxing Canada.</p>}
+    {r.key === 'epic' && prov === 'BC' && r.state !== 'approved' && <p className="mt-1 text-xs text-muted">British Columbia: the process is different. Use the viaSport link, or ask Boxing Canada for directions.</p>}
+    {r.evidence && r.state !== 'approved' && <p className="mt-1 text-xs text-ok">The Locker shows {r.evidence.level}{r.evidence.date ? `, ${fmtDate(r.evidence.date)}` : ''}. {admin ? 'You can approve from this record.' : 'Boxing Canada can approve this from your Locker record; uploading your certificate is still welcome.'}</p>}
+    {(links.length > 0 && r.state !== 'approved' && r.state !== 'waived') && <div className="mt-2 flex flex-wrap gap-2">{links.map((l, i) => l.form ? <Btn key={i} size="sm" onClick={() => { if (!openScreeningForm(l.form, user, (sc.answers && sc.answers.position) || '')) notify('Your browser blocked the new window. Allow pop-ups for this site and try again.', 'warn'); }}>🖨 {l.label}</Btn> : <a key={i} href={l.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk">↗ {l.label}</a>)}</div>}
+    {subs.length > 0 && <ul className="mt-2 space-y-1 text-sm">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-2"><span aria-hidden="true">📄</span><a className="font-semibold text-rope underline" href={fileHref(s)} target="_blank" rel="noopener">{s.name}</a><span className="text-xs text-muted">sent {fmtStamp(s.at)}{isReviewed(s) ? ', reviewed' : ''}</span>{!isReviewed(s) && (mine || admin) && <Btn size="xs" variant="ghost" onClick={() => withdraw(s)}>Remove</Btn>}</li>)}</ul>}
+    {canUpload && r.state !== 'pending' && r.state !== 'approved' && <label className={cx('mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm', busy ? 'border-line text-muted' : 'border-rope text-rope hover:bg-ropesoft')}>
+      <span className="font-semibold">{busy ? 'Uploading…' : r.state === 'missing' ? 'Upload this document' : 'Upload a new copy'}</span>
+      <span className="text-xs text-muted">Photo or PDF, up to 20 MB. Only you and Boxing Canada can open it.</span>
+      <input type="file" accept="image/*,application/pdf,.doc,.docx" className="sr-only" disabled={busy} onChange={onFile} />
+    </label>}
+    {canUpload && (r.state === 'pending' || r.state === 'approved') && <label className="mt-2 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-rope underline">{busy ? 'Uploading…' : 'Add another file'}<input type="file" accept="image/*,application/pdf,.doc,.docx" className="sr-only" disabled={busy} onChange={onFile} /></label>}
+    {err && <Banner tone="bad" className="mt-2">{err}</Banner>}
+    {admin && onReview && <ScreeningReviewBar r={r} sc={sc} user={user} onReview={onReview} />}
+  </li>;
+}
+
+/* Approve or return one requirement (NSO Administrators). */
+function ScreeningReviewBar({ r, sc, user, onReview }) {
+  const [mode, setMode] = useState(null); const [note, setNote] = useState(''); const [docDate, setDocDate] = useState(REF_DATE);
+  const years = r.def.years || 0;
+  const canApprove = r.state === 'pending' || ((r.state === 'missing' || r.state === 'expired' || r.state === 'rejected') && !!r.evidence);
+  return <div className="mt-2 border-t border-line pt-2">
+    {!mode && <div className="flex flex-wrap items-center gap-2">
+      {canApprove && <Btn size="sm" variant="ok" onClick={() => { setMode('approve'); setDocDate(r.evidence && r.state !== 'pending' && r.evidence.date ? r.evidence.date.slice(0, 10) : REF_DATE); }}>✓ {r.state === 'pending' ? 'Approve' : 'Approve from The Locker'}</Btn>}
+      {r.state === 'pending' && <Btn size="sm" variant="danger" onClick={() => setMode('reject')}>Return to member</Btn>}
+      {r.state === 'approved' && <Btn size="sm" variant="ghost" onClick={() => setMode('reject')}>Withdraw approval</Btn>}
+      {r.state !== 'waived' ? <Btn size="sm" variant="ghost" onClick={() => setMode('waive')}>Not required for this person</Btn> : <Btn size="sm" variant="ghost" onClick={() => onReview(r.key, 'unwaive')}>Require again</Btn>}
+    </div>}
+    {mode === 'approve' && <div className="flex flex-wrap items-end gap-2">
+      {years > 0 && <Field label={r.key === 'epic' || r.key === 'vsc' ? 'Date on the check' : 'Date on the document'} hint={`Valid ${years} year${years === 1 ? '' : 's'} from this date: until ${fmtDate(screenAddYears(docDate, years))}.`}><input type="date" className="field" style={{ width: 'auto' }} value={docDate} max={REF_DATE} onChange={e => setDocDate(e.target.value)} /></Field>}
+      <Field label="Note to the member (optional)" className="min-w-[200px] flex-1"><input className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
+      <Btn variant="ok" onClick={() => { onReview(r.key, 'approve', { note, docDate, years, fromLocker: r.state !== 'pending' }); setMode(null); setNote(''); }}>Approve</Btn><Btn onClick={() => setMode(null)}>Cancel</Btn>
+    </div>}
+    {(mode === 'reject' || mode === 'waive') && <div className="flex flex-wrap items-end gap-2">
+      <Field label={mode === 'reject' ? 'What the member needs to fix (they will see this)' : 'Why (the member will see this)'} className="min-w-[240px] flex-1" required={mode === 'reject'}><input className="field" value={note} onChange={e => setNote(e.target.value)} placeholder={mode === 'reject' ? 'For example: the page with your signature is missing.' : 'For example: the Screening Committee modified your requirements.'} /></Field>
+      <Btn variant={mode === 'reject' ? 'danger' : 'primary'} disabled={mode === 'reject' && !note.trim()} onClick={() => { onReview(r.key, mode, { note: note.trim() }); setMode(null); setNote(''); }}>{mode === 'reject' ? 'Return to member' : 'Mark not required'}</Btn><Btn onClick={() => setMode(null)}>Cancel</Btn>
+    </div>}
+  </div>;
+}
+/* Record an administrator’s decision on a requirement (inside update()). */
+function screenApplyReview(d, viewer, userId, key, action, o = {}) {
+  const x = screeningOf(d, userId); if (!x) return;
+  const u = getUser(d, userId); const def = SCREEN_REQS[key];
+  x.items = x.items || {}; const item = x.items[key] = x.items[key] || {};
+  const at = nowIso();
+  if (action === 'approve') {
+    const exp = o.years ? screenAddYears(o.docDate || REF_DATE, o.years) : '';
+    Object.assign(item, { status: 'approved', lastDecision: 'approved', reviewedAt: at, reviewedBy: viewer.id, approvedAt: at, docDate: o.docDate || '', expiresAt: exp, note: o.note || '', fromLocker: !!o.fromLocker });
+    item.reviews = [...(item.reviews || []), { at, by: viewer.id, outcome: 'approved', note: o.note || '', docDate: o.docDate || '', expiresAt: exp }];
+    if (u) notifyUsers(d, userId, `Screening: your ${def.title} was approved.`, 'SCREENING');
+  } else if (action === 'reject') {
+    Object.assign(item, { status: 'rejected', lastDecision: 'rejected', reviewedAt: at, reviewedBy: viewer.id, note: o.note || '' });
+    item.reviews = [...(item.reviews || []), { at, by: viewer.id, outcome: 'returned', note: o.note || '' }];
+    if (u) notifyUsers(d, userId, `Screening: your ${def.title} needs another look. ${o.note || ''}`.trim(), 'SCREENING');
+  } else if (action === 'waive') {
+    x.waived = { ...(x.waived || {}), [key]: o.note || 'Not required for you.' };
+  } else if (action === 'unwaive') {
+    const w = { ...(x.waived || {}) }; delete w[key]; x.waived = w;
+  }
+  x.updatedAt = at;
+}
+
+function ScreeningMemberView({ userId, admin }) {
+  const { data, update, viewer, notify } = useApp();
+  const user = getUser(data, userId);
+  const sc = screeningOf(data, userId);
+  const [editing, setEditing] = useState(false);
+  if (!sc) return <p className="text-sm text-muted">Not in screening.</p>;
+  const s = screenSummary(data, sc, user);
+  const mine = viewer.id === userId;
+  const saveAnswers = a => {
+    update(d => { const x = screeningOf(d, userId); if (!x) return; x.answers = a; x.answeredAt = nowIso(); });
+    setEditing(false); notify('Your answers are saved. Your requirements are listed below.');
+  };
+  const review = (key, action, o) => update(d => screenApplyReview(d, viewer, userId, key, action, o));
+  const rec = [s.level === 1 && 'safesport', 'ris', s.level >= 2 && 'c2k'].filter(Boolean).filter(k => !s.reqs.some(r => r.key === k));
+  const dec = sc.decision && SCREEN_DECISIONS[sc.decision.outcome];
+  return <div className="space-y-4">
+    {dec && <Banner tone={dec.tone}><b>Screening Committee: {dec.label}</b>{sc.decision.at ? ` (${fmtDate(sc.decision.at.slice(0, 10))})` : ''}.{sc.decision.conditions ? ` Conditions: ${sc.decision.conditions}` : ''}</Banner>}
+    <div className="rounded-md border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2"><h4 className="font-display text-base font-bold">{admin ? 'Their answers' : 'Step 1: Your role'}</h4>{s.level && <Badge tone={SCREEN_LEVELS[s.level].tone}>{SCREEN_LEVELS[s.level].label}</Badge>}{s.override && <Badge tone="info">Set by Boxing Canada</Badge>}{(sc.groups || []).map(g => <Badge key={g}>{SCREEN_GROUPS[g] || g}</Badge>)}{!editing && sc.answers && (mine || admin) && <Btn size="xs" variant="ghost" className="ml-auto" onClick={() => setEditing(true)}>Change answers</Btn>}</div>
+      {(!sc.answers || editing) && (mine || admin) ? <div className="mt-3">{!sc.answers && <p className="mb-3 text-sm">Boxing Canada’s Screening Policy applies to you. Answer these questions about your role: they set your risk level, and your risk level sets the documents you need to send.</p>}<ScreeningQuestions sc={sc} user={user} onSave={saveAnswers} onCancel={sc.answers ? () => setEditing(false) : null} /></div>
+        : sc.answers ? <p className="mt-1 text-sm text-muted">{s.reasons.length ? `Why: ${s.reasons.join('; ')}.` : ''}{s.override && s.computed !== s.override ? ` Your answers point to ${SCREEN_LEVELS[s.computed].short}; Boxing Canada set ${SCREEN_LEVELS[s.override].short}.` : ''} {SCREEN_LEVELS[s.level].about}</p>
+        : <p className="mt-1 text-sm text-muted">Not answered yet.</p>}
+    </div>
+    {s.level && <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2"><h4 className="font-display text-base font-bold">{admin ? 'Requirements' : 'Step 2: Send your documents'}</h4><Badge tone={SCREEN_STATUS[s.status].tone}>{SCREEN_STATUS[s.status].label}</Badge><span className="text-xs text-muted">{s.done.length} of {s.reqs.length} approved{s.pending.length ? `, ${s.pending.length} waiting for review` : ''}</span></div>
+      <ul className="space-y-2">{s.reqs.map(r => <ScreeningReqCard key={r.key} r={r} sc={sc} user={user} mine={mine} admin={admin} onReview={admin ? review : null} />)}</ul>
+      {rec.length > 0 && <div className="mt-3 rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Recommended training (not required)</div><div className="mt-1 flex flex-wrap gap-2">{rec.map(k => { const l = screenLink(data, k); return l.url ? <a key={k} href={l.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk">↗ {l.label}</a> : null; })}</div></div>}
+      {!admin && <p className="mt-3 text-xs text-muted">If you are charged with, convicted of or found guilty of an offence, or anything changes that would alter your answers on your Screening Disclosure Form, you must tell Boxing Canada immediately (Screening Policy, section 17 d). Your documents are kept confidential: only you and Boxing Canada’s screening administrators can open them.</p>}
+    </div>}
+  </div>;
+}
+
+function MyScreeningView() {
+  const { viewer, data } = useApp();
+  const l = screenLink(data, 'policy');
+  return <Section logo title="My Screening" sub={<>Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs. {l.url && <a className="underline" href={l.url} target="_blank" rel="noopener">Read the policy</a>}</>}>
+    <ScreeningMemberView userId={viewer.id} />
+  </Section>;
+}
+
+/* Shown once each time a member signs in while something is outstanding. */
+function ScreeningSignInReminder() {
+  const { data, viewer, go } = useApp();
+  const sc = viewer ? screeningOf(data, viewer.id) : null;
+  const key = 'bcp.screening.reminded.' + (viewer ? viewer.id : '') + '.' + ((WP && WP.nonce) || 'demo');
+  const [open, setOpen] = useState(() => { try { return !sessionStorage.getItem(key); } catch (e) { return true; } });
+  if (!sc || !open) return null;
+  const s = screenSummary(data, sc, viewer);
+  if (s.status !== 'questions' && s.status !== 'todo') return null;
+  const close = () => { try { sessionStorage.setItem(key, '1'); } catch (e) {} setOpen(false); };
+  return <Modal size="md" title="Screening: what you still need to do" subtitle="Boxing Canada Screening Policy" onClose={close}
+    footer={<><Btn onClick={close}>Later</Btn><Btn variant="primary" onClick={() => { close(); go('SCREENING'); }}>Go to My Screening</Btn></>}>
+    {s.status === 'questions' ? <p className="text-sm">Answer a few questions about your role with Boxing Canada. Your answers set the documents you need to send.</p> : <>
+      <p className="mb-2 text-sm">You’re at <b>{SCREEN_LEVELS[s.level].label}</b>. These requirements are still outstanding:</p>
+      <ul className="space-y-1 text-sm">{s.todo.map(r => <li key={r.key} className="flex flex-wrap items-center gap-2"><Badge tone={SCREEN_STATE[r.state].tone}>{SCREEN_STATE[r.state].icon}</Badge><span className="font-semibold">{r.def.title}</span>{r.state !== 'missing' && <span className="text-xs text-maple">{SCREEN_STATE[r.state].label}</span>}</li>)}</ul>
+      {s.pending.length > 0 && <p className="mt-2 text-xs text-muted">{s.pending.length} more {s.pending.length === 1 ? 'is' : 'are'} with Boxing Canada for review.</p>}
+    </>}
+  </Modal>;
+}
+const ScreeningBanner = () => {
+  const { data, viewer, go } = useApp();
+  const n = screenTodoCount(data, viewer);
+  if (!n) return null;
+  const sc = screeningOf(data, viewer.id); const s = screenSummary(data, sc, viewer);
+  return <Banner tone="warn" className="mb-4" action={<Btn size="sm" variant="primary" onClick={() => go('SCREENING')}>Open My Screening</Btn>}>Screening Policy: {s.status === 'questions' ? 'answer the questions about your role.' : `${n} requirement${n === 1 ? '' : 's'} still outstanding (${s.todo.map(r => r.def.title).join(', ')}).`}</Banner>;
+};
+
+/* ---------- NSO Administrators ---------- */
+function ScreeningCell({ r }) {
+  if (!r) return <span className="block text-center text-xs text-line" aria-label="Not required">·</span>;
+  const st = SCREEN_STATE[r.state];
+  return <span title={`${r.def.title}: ${st.label}`} className={cx('mx-auto flex h-6 w-6 items-center justify-center rounded text-xs font-bold', st.cell)}>{st.icon}<span className="sr-only">{r.def.title}: {st.label}</span></span>;
+}
+function ScreeningProgressBar({ rows }) {
+  const n = rows.length || 1; const c = k => rows.filter(x => x.s.status === k).length;
+  const parts = [['complete', 'bg-ok'], ['review', 'bg-rope'], ['todo', 'bg-warn'], ['questions', 'bg-maple']];
+  return <div><div className="flex h-2.5 w-full overflow-hidden rounded-full bg-sunk" role="img" aria-label={parts.map(([k]) => `${c(k)} ${SCREEN_STATUS[k].label}`).join(', ')}>{parts.map(([k, cl]) => c(k) ? <span key={k} className={cl} style={{ width: (100 * c(k) / n) + '%' }} /> : null)}</div>
+    <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">{parts.map(([k, cl]) => <span key={k} className="inline-flex items-center gap-1"><span className={cx('inline-block h-2 w-2 rounded-full', cl)} />{c(k)} {SCREEN_STATUS[k].label.toLowerCase()}</span>)}</div></div>;
+}
+function ScreeningAddModal({ onClose }) {
+  const { data, update, notify, viewer } = useApp();
+  const [q, setQ] = useState(''); const [groups, setGroups] = useState(['coach']); const [picked, setPicked] = useState([]);
+  const inScreen = new Set((data.screening || []).map(s => s.userId));
+  const t = q.trim().toLowerCase();
+  const list = t.length < 2 ? [] : data.users.filter(u => u.status === 'approved' && !inScreen.has(u.id) && (fullName(u).toLowerCase().includes(t) || String(u.membershipId || '').toLowerCase().includes(t) || String(u.email || '').toLowerCase().includes(t))).slice(0, 30);
+  const add = () => {
+    update(d => { d.screening = d.screening || []; picked.forEach(id => { if (screeningOf(d, id)) return; d.screening.push({ id, userId: id, groups: groups.slice(), addedAt: nowIso(), addedBy: viewer.id, items: {} }); notifyUsers(d, id, 'Boxing Canada’s Screening Policy now applies to you. Open My Screening to answer a few questions and see the documents you need.', 'SCREENING'); }); });
+    notify(`${picked.length} ${picked.length === 1 ? 'person' : 'people'} added to screening. They’ll see their requirements when they next sign in.`); onClose();
+  };
+  return <Modal size="lg" title="Add people to screening" subtitle="The Screening Policy applies to Boxing Canada staff, coaches, board members and committee members." onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!picked.length || !groups.length} onClick={add}>Add {picked.length || ''} to screening</Btn></>}>
+    <Field label="They are (tick all that apply)"><div className="mt-1 flex flex-wrap gap-2">{Object.entries(SCREEN_GROUPS).map(([k, l]) => <label key={k} className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={groups.includes(k)} onChange={() => setGroups(g => g.includes(k) ? g.filter(x => x !== k) : [...g, k])} />{l}</label>)}</div></Field>
+    <Field label="Find members by name, membership ID or email" className="mt-3"><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="At least 2 letters" /></Field>
+    <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{list.map(u => <li key={u.id}><label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-sunk"><input type="checkbox" className="h-4 w-4" checked={picked.includes(u.id)} onChange={() => setPicked(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])} /><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{[u.membershipId, u.province, ROLES[u.role] ? ROLES[u.role].label : u.role].filter(Boolean).join(' · ')}</span></label></li>)}{t.length >= 2 && !list.length && <li className="px-3 py-3 text-sm text-muted">No matching members who aren’t already in screening.</li>}</ul>
+    {picked.length > 0 && <p className="mt-2 text-xs text-muted">Selected: {picked.map(id => fullName(getUser(data, id))).join(', ')}</p>}
+  </Modal>;
+}
+function ScreeningPersonModal({ userId, onClose }) {
+  const { data, update, viewer, notify } = useApp();
+  const sc = screeningOf(data, userId); const u = getUser(data, userId);
+  const [dec, setDec] = useState(() => ({ outcome: '', conditions: '', ...((sc && sc.decision) || {}) }));
+  const [note, setNote] = useState((sc && sc.internalNote) || '');
+  if (!sc) return null;
+  const s = screenSummary(data, sc, u);
+  const set = fn => update(d => { const x = screeningOf(d, userId); if (x) { fn(x); x.updatedAt = nowIso(); } });
+  const remove = () => { if (!window.confirm(`Remove ${fullName(u)} from screening? Their answers and the record of what they sent are removed from the portal.`)) return; update(d => { d.screening = (d.screening || []).filter(x => x.userId !== userId); }); notify(`${fullName(u)} removed from screening.`); onClose(); };
+  return <Modal size="xl" title={fullName(u)} subtitle={[u && u.membershipId, u && u.province, u && u.email].filter(Boolean).join(' · ')} onClose={onClose} footer={<><Btn variant="danger" onClick={remove} className="mr-auto">Remove from screening</Btn><Btn variant="primary" onClick={onClose}>Done</Btn></>}>
+    <div className="mb-4 grid gap-3 md:grid-cols-3">
+      <Field label="Groups">{<div className="flex flex-wrap gap-2">{Object.entries(SCREEN_GROUPS).map(([k, l]) => <label key={k} className="flex items-center gap-1 text-sm"><input type="checkbox" className="h-4 w-4" checked={(sc.groups || []).includes(k)} onChange={() => set(x => { const g = x.groups || []; x.groups = g.includes(k) ? g.filter(y => y !== k) : [...g, k]; })} />{l}</label>)}</div>}</Field>
+      <Field label="Risk level" hint={s.computed ? `Their answers point to ${SCREEN_LEVELS[s.computed].short}.` : 'Not answered yet.'}><select className="field" value={sc.levelOverride || ''} onChange={e => set(x => { x.levelOverride = e.target.value ? Number(e.target.value) : null; })}><option value="">From their answers{s.computed ? ` (${SCREEN_LEVELS[s.computed].short})` : ''}</option>{[1, 2, 3].map(l => <option key={l} value={l}>{SCREEN_LEVELS[l].label}</option>)}</select></Field>
+      <Field label="Driver’s abstract"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={!!sc.abstractRequested} onChange={e => set(x => { x.abstractRequested = e.target.checked; })} />Ask for a driver’s abstract</label></Field>
+    </div>
+    <ScreeningMemberView userId={userId} admin />
+    <div className="mt-4 rounded-md border border-line p-3">
+      <h4 className="font-display text-base font-bold">Screening Committee decision</h4>
+      <p className="text-xs text-muted">Section 37 of the policy. The member sees the decision and any conditions.</p>
+      <div className="mt-2 grid gap-2 md:grid-cols-[220px_1fr_auto] md:items-end">
+        <Field label="Decision"><select className="field" value={dec.outcome || ''} onChange={e => setDec(x => ({ ...x, outcome: e.target.value }))}><option value="">No decision yet</option>{Object.entries(SCREEN_DECISIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
+        <Field label={dec.outcome === 'more_info' ? 'What is needed' : 'Conditions (if any)'}><input className="field" value={dec.conditions || ''} onChange={e => setDec(x => ({ ...x, conditions: e.target.value }))} /></Field>
+        <Btn variant="primary" onClick={() => { set(x => { x.decision = dec.outcome ? { outcome: dec.outcome, conditions: dec.conditions || '', at: nowIso(), by: viewer.id } : null; }); if (dec.outcome) update(d => notifyUsers(d, userId, `Screening Committee decision: ${SCREEN_DECISIONS[dec.outcome].label}.`, 'SCREENING')); notify('Decision saved.'); }}>Save decision</Btn>
+      </div>
+      {s.status !== 'complete' && dec.outcome === 'passed' && <p className="mt-1 text-xs text-warn">Not every requirement is approved yet.</p>}
+    </div>
+    <Field label="Internal note (Boxing Canada only; the member never sees it)" className="mt-4"><textarea className="field" rows={2} value={note} onChange={e => setNote(e.target.value)} onBlur={() => note !== (sc.internalNote || '') && set(x => { x.internalNote = note; })} /></Field>
+  </Modal>;
+}
+function ScreeningSettings() {
+  const { data, update, notify } = useApp();
+  const [links, setLinks] = useState(() => { const o = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { o[k] = screenLink(data, k).url; }); return o; });
+  const save = () => { update(d => { const out = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { const v = String(links[k] || '').trim(); if (v !== SCREEN_LINK_DEFAULTS[k].url) out[k] = v; }); d.screeningConfig = { ...(d.screeningConfig || {}), links: out }; }); notify('Screening links saved.'); };
+  return <Section title="Settings" tab="Settings" sub="The links members follow for each requirement. Leave a form’s link empty to use the portal’s printable form (filled in with the member’s name).">
+    <div className="grid gap-3 md:grid-cols-2">{Object.entries(SCREEN_LINK_DEFAULTS).map(([k, def]) => <Field key={k} label={def.label} hint={links[k] !== def.url && def.url ? `Default: ${def.url}` : ''}><input className="field" value={links[k]} placeholder={def.url ? def.url : 'Printable form in the portal'} onChange={e => setLinks(x => ({ ...x, [k]: e.target.value }))} /></Field>)}</div>
+    <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={save}>Save links</Btn><Btn onClick={() => setLinks(Object.fromEntries(Object.entries(SCREEN_LINK_DEFAULTS).map(([k, v]) => [k, v.url])))}>Back to defaults</Btn></div>
+  </Section>;
+}
+function ScreeningAdminView() {
+  const { data, update, viewer, notify } = useApp();
+  const [adding, setAdding] = useState(false); const [openId, setOpenId] = useState(null);
+  const [q, setQ] = useState(''); const [lvF, setLvF] = useState(''); const [grpF, setGrpF] = useState(''); const [stF, setStF] = useState('');
+  const rows = useMemo(() => (data.screening || []).map(sc => { const u = getUser(data, sc.userId); return u ? { sc, u, s: screenSummary(data, sc, u) } : null; }).filter(Boolean).sort((a, b) => fullName(a.u).localeCompare(fullName(b.u))), [data]);
+  const byLevel = l => rows.filter(x => (x.s.level || 0) === l);
+  const t = q.trim().toLowerCase();
+  const shown = rows.filter(x => (!t || fullName(x.u).toLowerCase().includes(t) || String(x.u.membershipId || '').toLowerCase().includes(t)) && (!lvF || String(x.s.level || 0) === lvF) && (!grpF || (x.sc.groups || []).includes(grpF)) && (!stF || x.s.status === stF));
+  const queue = rows.flatMap(x => x.s.reqs.filter(r => r.state === 'pending').map(r => ({ ...x, r }))).sort((a, b) => String(a.r.item.submittedAt || '').localeCompare(String(b.r.item.submittedAt || '')));
+  const cols = SCREEN_REQ_ORDER.filter(k => shown.some(x => x.s.reqs.some(r => r.key === k)));
+  const mine = screeningOf(data, viewer.id);
+  const levelCard = l => { const list = l ? byLevel(l) : byLevel(0); const meta = l ? SCREEN_LEVELS[l] : { label: 'Questions not answered yet', tone: 'neutral', about: 'Added to screening, but they haven’t answered the questions that set their level.' };
+    return <button key={l} type="button" onClick={() => { setLvF(String(l)); openSubTab('SCREENING', 's-people'); }} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft">
+      <div className="flex items-center gap-2"><Badge tone={meta.tone}>{l ? meta.short : 'Not answered'}</Badge><span className="font-display text-2xl font-extrabold tabular-nums">{list.length}</span><span className="text-xs text-muted">{list.length === 1 ? 'person' : 'people'}</span></div>
+      <div className="mt-1 text-sm font-semibold">{meta.label}</div><div className="mb-2 text-xs text-muted">{meta.about}</div>
+      {l ? <ScreeningProgressBar rows={list} /> : null}
+    </button>; };
+  return <div className="space-y-4">
+    <Section logo title="Screening overview" tab="Overview" sub="Everyone the Screening Policy applies to, by risk level. Choose a level to see its people." actions={<Btn variant="primary" onClick={() => setAdding(true)}>Add people to screening</Btn>}>
+      {!rows.length ? <p className="text-sm text-muted">No one is in screening yet. Choose “Add people to screening” to add staff, coaches, board and committee members.</p> : <>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{[3, 2, 1, 0].map(levelCard)}</div>
+        <h4 className="mb-2 mt-5 font-display text-base font-bold">Requirements across everyone</h4>
+        <div className="overflow-x-auto rounded-md border border-line"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Requirement</th><th className="px-3 py-2">Needed by</th><th className="px-3 py-2 w-1/2">Progress</th></tr></thead><tbody className="divide-y divide-line">
+          {SCREEN_REQ_ORDER.map(k => { const rs = rows.flatMap(x => x.s.reqs.filter(r => r.key === k)); if (!rs.length) return null; const c = st => rs.filter(r => r.state === st).length; const ok = c('approved') + c('waived');
+            return <tr key={k}><td className="px-3 py-2 font-semibold">{SCREEN_REQS[k].title}</td><td className="px-3 py-2 tabular-nums">{rs.length}</td><td className="px-3 py-2"><div className="flex h-2.5 w-full overflow-hidden rounded-full bg-sunk">{[[ok, 'bg-ok'], [c('pending'), 'bg-rope'], [c('missing'), 'bg-warn'], [c('rejected') + c('expired'), 'bg-maple']].map(([n, cl], i) => n ? <span key={i} className={cl} style={{ width: (100 * n / rs.length) + '%' }} /> : null)}</div><div className="mt-0.5 text-xs text-muted">{ok} approved · {c('pending')} to review · {c('missing')} not sent · {c('rejected') + c('expired')} returned or expired</div></td></tr>; })}
+        </tbody></table></div>
+      </>}
+    </Section>
+    <Section title={`Review queue${queue.length ? ` (${queue.length})` : ''}`} tab={`Review queue${queue.length ? ` (${queue.length})` : ''}`} id="s-review" sub="Documents members have sent, oldest first. Open each file, then approve it or return it with a note.">
+      {!queue.length ? <p className="text-sm text-muted">Nothing waiting for review.</p> : <ul className="space-y-2">{queue.map(x => <li key={x.u.id + x.r.key}><div className="mb-1 flex flex-wrap items-center gap-2 text-sm"><button type="button" className="font-semibold text-rope underline" onClick={() => setOpenId(x.u.id)}>{fullName(x.u)}</button>{x.s.level && <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge>}<span className="text-xs text-muted">sent {fmtStamp(x.r.item.submittedAt)}</span></div><ul><ScreeningReqCard r={x.r} sc={x.sc} user={x.u} admin onReview={(key, action, o) => update(d => screenApplyReview(d, viewer, x.u.id, key, action, o))} /></ul></li>)}</ul>}
+    </Section>
+    <SubPanel title="People" id="s-people"><div className="rounded-lg border border-line bg-surface">
+      <div className="flex flex-wrap items-end gap-2 border-b border-line px-4 py-3">
+        <h3 className="mr-auto font-display text-lg font-bold">People in screening <span className="text-sm font-normal text-muted">({shown.length} of {rows.length})</span></h3>
+        <input className="field py-1 text-sm" style={{ width: '12rem' }} placeholder="Search name or ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search" />
+        <select className="field py-1 text-sm" style={{ width: 'auto' }} value={lvF} onChange={e => setLvF(e.target.value)} aria-label="Risk level"><option value="">All levels</option>{[3, 2, 1].map(l => <option key={l} value={l}>{SCREEN_LEVELS[l].label}</option>)}<option value="0">Not answered</option></select>
+        <select className="field py-1 text-sm" style={{ width: 'auto' }} value={grpF} onChange={e => setGrpF(e.target.value)} aria-label="Group"><option value="">All groups</option>{Object.entries(SCREEN_GROUPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select className="field py-1 text-sm" style={{ width: 'auto' }} value={stF} onChange={e => setStF(e.target.value)} aria-label="Status"><option value="">Any status</option>{['questions', 'todo', 'review', 'complete'].map(k => <option key={k} value={k}>{SCREEN_STATUS[k].label}</option>)}</select>
+        <Btn size="sm" variant="primary" onClick={() => setAdding(true)}>Add people</Btn>
+      </div>
+      <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Member</th><th className="px-3 py-2">Level</th><th className="px-3 py-2">Status</th>{cols.map(k => <th key={k} className="px-1 py-2 text-center" title={SCREEN_REQS[k].title}>{SCREEN_SHORT[k]}</th>)}<th className="px-3 py-2">Decision</th></tr></thead>
+        <tbody className="divide-y divide-line">{shown.map(x => { const dec = x.sc.decision && SCREEN_DECISIONS[x.sc.decision.outcome]; return <tr key={x.u.id} className="cursor-pointer hover:bg-sunk" onClick={() => setOpenId(x.u.id)}>
+          <td className="px-3 py-2"><div className="font-semibold text-rope">{fullName(x.u)}</div><div className="text-xs text-muted">{(x.sc.groups || []).map(g => SCREEN_GROUPS[g]).join(', ')}{x.u.province ? ` · ${x.u.province}` : ''}</div></td>
+          <td className="px-3 py-2">{x.s.level ? <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge> : <Badge>—</Badge>}</td>
+          <td className="px-3 py-2"><Badge tone={SCREEN_STATUS[x.s.status].tone}>{SCREEN_STATUS[x.s.status].label}</Badge></td>
+          {cols.map(k => <td key={k} className="px-1 py-2"><ScreeningCell r={x.s.reqs.find(r => r.key === k)} /></td>)}
+          <td className="px-3 py-2">{dec ? <Badge tone={dec.tone}>{dec.label}</Badge> : <span className="text-xs text-muted">—</span>}</td>
+        </tr>; })}</tbody></table>
+        {!shown.length && <p className="px-4 py-4 text-sm text-muted">{rows.length ? 'No one matches these filters.' : 'No one is in screening yet.'}</p>}
+      </div>
+      <div className="flex flex-wrap gap-3 border-t border-line px-4 py-2 text-xs text-muted">{['approved', 'pending', 'missing', 'rejected', 'expired', 'waived'].map(k => <span key={k} className="inline-flex items-center gap-1"><span className={cx('flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold', SCREEN_STATE[k].cell)}>{SCREEN_STATE[k].icon}</span>{SCREEN_STATE[k].label}</span>)}</div>
+    </div></SubPanel>
+    {mine && <Section title="My Screening" tab="My Screening"><ScreeningMemberView userId={viewer.id} /></Section>}
+    <ScreeningSettings />
+    {adding && <ScreeningAddModal onClose={() => setAdding(false)} />}
+    {openId && <ScreeningPersonModal userId={openId} onClose={() => setOpenId(null)} />}
+  </div>;
+}
+
 /* "Scan card" for officials, medical staff and administrators. */
 function useCardScanner() {
   const { notify } = useApp();
@@ -10991,6 +11582,7 @@ function App() {
     setActingAs(r); LS.set('bc-acting-as', r); setActiveTab(ROLES[r].defaultTab); setNav({});
   };
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
+  SCREENING_USERS = new Set((data.screening || []).map(x => x.userId));
   const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : tabsFor(viewer)[0])) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
@@ -11029,7 +11621,7 @@ function App() {
   const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData, saving: shared.saving || 0 };
   const approvedUsers = data.users.filter(u => u.status === 'approved');
   const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
-  const tabCount = t => t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
+  const tabCount = t => t === 'SCREENING' ? (viewer.role === 'nsoadmin' ? (data.screening || []).reduce((n, x) => { const u = getUser(data, x.userId); return n + (u ? screenSummary(data, x, u).pending.length : 0); }, 0) : screenTodoCount(data, viewer)) : t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
   const openPending = (data.openRequests || []).filter(r => r.status === 'pending' && (() => { const b = getUser(data, r.boxerId); return b && canDecideOpen(viewer, b); })()).length;
   const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
   const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
@@ -11063,6 +11655,7 @@ function App() {
   if (tab === 'OFFPROG') main = <EvalAdminView kind="official" />;
   if (tab === 'SSPROG' && viewer.role === 'nsoadmin') main = <SafeSportProgramsView />;
   if (tab === 'UPLOADS' && viewer.role === 'nsoadmin') main = <NsoUploadsView />;
+  if (tab === 'SCREENING') main = viewer.role === 'nsoadmin' ? <ScreeningAdminView /> : <MyScreeningView />;
   if (tab === 'EVALUATOR') main = <EvaluatorView />;
   if (extOf(tab || '')) main = <EmbeddedPage key={tab} link={extOf(tab)} lang={lang} />;
 
@@ -11106,6 +11699,8 @@ function App() {
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{[viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(', ')}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
         {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
+        {tab !== 'SCREENING' && <ScreeningBanner />}
+        <ScreeningSignInReminder key={viewer.id} />
         <SubTabsHost key={tab} tabKey={tab}>{main}</SubTabsHost>
       </main>
       <footer className="border-t border-line bg-surface">

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.79
+Stable tag: 0.5.80
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.80 =
+* Screening Policy online. NSO Administrators add staff, coaches, board and committee members to screening (new Screening tab). Each person answers a few questions about their role (My Screening), which place them at Level 1, 2 or 3 of the policy; the level sets the documents they need: Application, Disclosure and Orientation forms, CAC Safe Sport Training, MED for coaches, E-PIC, VSC, letters of reference, the extra references for people under 18, the yearly Renewal Form and a driver's abstract when asked. Each requirement has its own upload box and links (the order page for the E-PIC, viaSport in BC, the training sites, and printable forms filled in with the member's name). Members see what is still outstanding each time they sign in.
+* NSO Administrators see everyone by risk level with progress bars, a grid of every requirement per person, and a review queue: open each file, approve it (with the date on the document, so E-PIC and disclosure forms expire after 3 years) or return it with a note. They can approve training straight from The Locker record, mark a requirement not required, change a person's level, ask for a driver's abstract and record the Screening Committee's decision. Links can be changed under Screening › Settings.
+* Screening records and files are seen only by the member and NSO Administrators (not PTSOs). Members can change only their answers and send files; files Boxing Canada has reviewed stay on record.
 
 = 0.5.79 =
 * NSO Uploads: fixed uploads that were silently ignored, mostly in Safari. The upload buttons were rebuilt every few seconds as new data arrived, so a file picked while the file window was open never reached the page. Each upload now shows "Reading…" right away, the result says "Saving to the portal…" and then "Saved", and a "Saved" notice confirms the file is in Upload history.
