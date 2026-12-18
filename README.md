@@ -41,6 +41,8 @@ python3 tests/multi_role_test.py  # members with several roles: switching, coach
 python3 tests/trackie_sync_test.py  # automatic Trackie import: schedule, fetching, importing, the screen
 python3 tests/cards_test.py  # membership cards: issuing, who sees what, app keys, replacing, scan log, rate limit
 python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera scanning, printing
+python3 tests/screening_test.py  # Screening Policy: who sees records and files, what members may change
+python3 tests/screening_ui_test.py  # needs Playwright: sign-in reminder, uploading a document, approving it
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
 

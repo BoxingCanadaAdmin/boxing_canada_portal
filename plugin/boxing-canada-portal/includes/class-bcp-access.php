@@ -535,6 +535,17 @@ class BCP_Access {
 				// File records stay on the server; downloads are checked one by one.
 				return null;
 
+			case 's_screening':
+				// Screening Policy files (criminal record checks, disclosures): Boxing Canada and the member only.
+				if ( 'nsoadmin' === $role ) {
+					return $d;
+				}
+				if ( $authd && isset( $d['userId'] ) && $d['userId'] === $me ) {
+					unset( $d['internalNote'] );
+					return $d;
+				}
+				return null;
+
 			case 's_clubs':
 				// The club directory is public.
 				return $d;
@@ -548,6 +559,106 @@ class BCP_Access {
 		}
 		// Unknown collections: administrators only.
 		return $admin ? $d : null;
+	}
+
+	/**
+	 * A member's own screening record (Screening Policy). Boxing Canada adds people to screening and
+	 * reviews what they send; the member may only answer the questions and add or withdraw files that
+	 * haven't been reviewed yet. Everything else is kept as it was.
+	 */
+	private static function write_screening( $old, $new, $c ) {
+		$me = $c['id'];
+		if ( null === $old || null === $new ) {
+			return array( 'deny', null, 'Boxing Canada adds and removes people from screening.' );
+		}
+		if ( ! $me || ! isset( $old['userId'] ) || $old['userId'] !== $me ) {
+			return array( 'deny', null, 'You can only change your own screening.' );
+		}
+		$out = $old;
+		foreach ( array( 'answers', 'answeredAt' ) as $k ) {
+			if ( array_key_exists( $k, $new ) ) {
+				$out[ $k ] = $new[ $k ];
+			}
+		}
+		$old_items = isset( $old['items'] ) && is_array( $old['items'] ) ? $old['items'] : array();
+		$new_items = isset( $new['items'] ) && is_array( $new['items'] ) ? $new['items'] : array();
+		foreach ( array_unique( array_merge( array_keys( $old_items ), array_keys( $new_items ) ) ) as $key ) {
+			$key = (string) $key;
+			if ( ! preg_match( '/^[a-z0-9_-]{1,40}$/i', $key ) ) {
+				continue;
+			}
+			$o        = isset( $old_items[ $key ] ) && is_array( $old_items[ $key ] ) ? $old_items[ $key ] : array();
+			$n        = isset( $new_items[ $key ] ) && is_array( $new_items[ $key ] ) ? $new_items[ $key ] : array();
+			$reviewed = isset( $o['reviewedAt'] ) ? (string) $o['reviewedAt'] : '';
+			$subs     = array();
+			$old_ids  = array();
+			foreach ( (array) ( isset( $o['submissions'] ) ? $o['submissions'] : array() ) as $s ) {
+				if ( ! is_array( $s ) || empty( $s['id'] ) ) {
+					continue;
+				}
+				$old_ids[ $s['id'] ] = $s;
+			}
+			$wanted = array();
+			foreach ( (array) ( isset( $n['submissions'] ) ? $n['submissions'] : array() ) as $s ) {
+				if ( is_array( $s ) && ! empty( $s['id'] ) ) {
+					$wanted[ $s['id'] ] = $s;
+				}
+			}
+			// Files already reviewed stay; files not reviewed yet may be withdrawn.
+			foreach ( $old_ids as $id => $s ) {
+				$was_reviewed = '' !== $reviewed && isset( $s['at'] ) && (string) $s['at'] <= $reviewed;
+				if ( $was_reviewed || isset( $wanted[ $id ] ) ) {
+					$subs[] = $s;
+				}
+			}
+			$added = false;
+			foreach ( $wanted as $id => $s ) {
+				if ( isset( $old_ids[ $id ] ) ) {
+					continue;
+				}
+				$fid  = isset( $s['fileId'] ) ? BCP_Store::safe_id( (string) $s['fileId'] ) : '';
+				$file = $fid ? BCP_Store::get( 's_files', $fid ) : null;
+				if ( ! $file || ! isset( $file['screeningUser'] ) || $file['screeningUser'] !== $me ) {
+					continue; // only files this member uploaded for their own screening
+				}
+				$subs[] = array(
+					'id'     => (string) $id,
+					'fileId' => $fid,
+					'name'   => $file['name'],
+					'mime'   => $file['mime'],
+					'size'   => (int) $file['size'],
+					'at'     => gmdate( 'Y-m-d\TH:i:s\Z' ),
+					'by'     => $me,
+					'note'   => isset( $s['note'] ) ? substr( wp_strip_all_tags( (string) $s['note'] ), 0, 500 ) : '',
+				);
+				$added = true;
+			}
+			if ( ! $subs && ! $o ) {
+				continue;
+			}
+			$item                = $o;
+			$item['submissions'] = $subs;
+			$pending             = false;
+			foreach ( $subs as $s ) {
+				if ( '' === $reviewed || ( isset( $s['at'] ) && (string) $s['at'] > $reviewed ) ) {
+					$pending = true;
+				}
+			}
+			if ( $added || $pending ) {
+				$item['status'] = 'submitted';
+				if ( $added ) {
+					$item['submittedAt'] = gmdate( 'Y-m-d\TH:i:s\Z' );
+				}
+			} elseif ( isset( $o['status'] ) && 'submitted' === $o['status'] ) {
+				// everything waiting for review was withdrawn: back to the last decision, if any
+				$item['status'] = isset( $o['lastDecision'] ) ? $o['lastDecision'] : 'missing';
+			}
+			$out['items'][ $key ] = $item;
+		}
+		if ( isset( $new['_o'] ) ) {
+			$out['_o'] = $new['_o'];
+		}
+		return array( 'ok', $out, '' );
 	}
 
 	/** Add the sanction level (NSO/PTSO) to events created from a sanction. */
@@ -616,6 +727,12 @@ class BCP_Access {
 		}
 		if ( 's_importReview' === $coll || 's_seasons' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators match imported records.' );
+		}
+		if ( 'meta' === $coll && 'screeningConfig' === $doc_id ) {
+			return $deny( 'Only Boxing Canada changes the screening settings.' );
+		}
+		if ( 's_screening' === $coll ) {
+			return self::write_screening( $old, $new, $c );
 		}
 		switch ( $coll ) {
 			case 'meta':

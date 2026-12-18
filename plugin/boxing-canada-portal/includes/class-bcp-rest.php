@@ -748,18 +748,18 @@ class BCP_REST {
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'Evaluation Assignments',
-		'USERS' => 'Members', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads',
+		'USERS' => 'Members', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
 		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'CLUBS' => 'Clubs', 'ORGS' => 'Boxing Canada & PTSOs',
 	);
 	/** The sections each role can have (the same lists as the portal's own code). */
 	const ROLE_TABS = array(
-		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'medical'  => array( 'EVENTS', 'DASHBOARD', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
+		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'medical'  => array( 'EVENTS', 'DASHBOARD', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
+		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'ORGS' ),
 	);
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section. */

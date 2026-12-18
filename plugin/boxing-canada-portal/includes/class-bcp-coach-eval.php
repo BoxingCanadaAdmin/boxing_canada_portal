@@ -1113,10 +1113,20 @@ class BCP_Coach_Eval {
 		if ( in_array( $c['role'], array( 'public', 'guardian' ), true ) ) {
 			return self::err( 'bcp_forbidden', 'Sign in to upload files.', 403 );
 		}
-		$rid = BCP_Store::safe_id( (string) $req->get_param( 'requestId' ) );
-		$er  = BCP_Store::get( 's_evalRequests', $rid );
-		if ( ! self::party( $er, $c ) ) {
-			return self::err( 'bcp_forbidden', 'You can only add files to your own evaluation.', 403 );
+		// Screening Policy documents: the member for their own screening, or Boxing Canada.
+		$for = (string) $req->get_param( 'screeningFor' );
+		$rid = '';
+		if ( '' !== $for ) {
+			$for = BCP_Store::safe_id( $for );
+			if ( ! BCP_Store::get( 's_screening', $for ) || ( $for !== $c['id'] && 'nsoadmin' !== $c['role'] ) ) {
+				return self::err( 'bcp_forbidden', 'You can only add files to your own screening.', 403 );
+			}
+		} else {
+			$rid = BCP_Store::safe_id( (string) $req->get_param( 'requestId' ) );
+			$er  = BCP_Store::get( 's_evalRequests', $rid );
+			if ( ! self::party( $er, $c ) ) {
+				return self::err( 'bcp_forbidden', 'You can only add files to your own evaluation.', 403 );
+			}
 		}
 		$files = $req->get_file_params();
 		$f     = isset( $files['file'] ) ? $files['file'] : null;
@@ -1150,6 +1160,10 @@ class BCP_Coach_Eval {
 			'by'        => $c['id'],
 			'at'        => self::now(),
 		);
+		if ( '' !== $for ) {
+			unset( $doc['requestId'] );
+			$doc['screeningUser'] = $for;
+		}
 		BCP_Store::put( 's_files', $fid, $doc );
 		return array( 'ok' => true, 'file' => array( 'fileId' => $fid, 'name' => $doc['name'], 'mime' => $doc['mime'], 'size' => $doc['size'] ) );
 	}
@@ -1157,8 +1171,12 @@ class BCP_Coach_Eval {
 	public static function download( WP_REST_Request $req ) {
 		$c   = BCP_Access::context();
 		$doc = BCP_Store::get( 's_files', BCP_Store::safe_id( (string) $req['id'] ) );
-		$er  = $doc ? BCP_Store::get( 's_evalRequests', $doc['requestId'] ) : null;
-		$can = $er && ( self::party( $er, $c ) || ( 'ptso' === $c['role'] && null !== BCP_Access::read( 's_evalRequests', $er['id'], $er, $c ) ) );
+		if ( $doc && isset( $doc['screeningUser'] ) ) {
+			$can = ( $c['id'] && $doc['screeningUser'] === $c['id'] ) || 'nsoadmin' === $c['role'];
+		} else {
+			$er  = $doc && isset( $doc['requestId'] ) ? BCP_Store::get( 's_evalRequests', $doc['requestId'] ) : null;
+			$can = $er && ( self::party( $er, $c ) || ( 'ptso' === $c['role'] && null !== BCP_Access::read( 's_evalRequests', $er['id'], $er, $c ) ) );
+		}
 		if ( ! $doc || ! $can ) {
 			return self::err( 'bcp_forbidden', 'File not found, or you don’t have access to it.', 404 );
 		}
@@ -1183,6 +1201,18 @@ class BCP_Coach_Eval {
 		$doc = BCP_Store::get( 's_files', $fid );
 		if ( ! $doc || ( $doc['by'] !== $c['id'] && 'nsoadmin' !== $c['role'] ) ) {
 			return self::err( 'bcp_forbidden', 'Only the person who uploaded a file can remove it.', 403 );
+		}
+		if ( isset( $doc['screeningUser'] ) && 'nsoadmin' !== $c['role'] ) {
+			// a screening document Boxing Canada has already reviewed stays on file (Screening Policy, Records)
+			$sc = BCP_Store::get( 's_screening', BCP_Store::safe_id( $doc['screeningUser'] ) );
+			foreach ( (array) ( $sc && isset( $sc['items'] ) ? $sc['items'] : array() ) as $item ) {
+				$rev = is_array( $item ) && isset( $item['reviewedAt'] ) ? (string) $item['reviewedAt'] : '';
+				foreach ( (array) ( is_array( $item ) && isset( $item['submissions'] ) ? $item['submissions'] : array() ) as $s ) {
+					if ( is_array( $s ) && isset( $s['fileId'] ) && $s['fileId'] === $fid && '' !== $rev && isset( $s['at'] ) && (string) $s['at'] <= $rev ) {
+						return self::err( 'bcp_forbidden', 'Boxing Canada has already reviewed this file, so it stays on your screening record.', 403 );
+					}
+				}
+			}
 		}
 		$path = self::dir() . '/' . $doc['path'];
 		if ( file_exists( $path ) ) {
