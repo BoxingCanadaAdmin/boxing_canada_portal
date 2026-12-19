@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     p.wait_for_selector('div[role="dialog"] svg path', timeout=10000)
     dlg = p.locator('div[role="dialog"]')
     svg = dlg.locator('svg').first.inner_html()
-    check('Liam Tremblay' in svg and 'BC-2025-8821' in svg and 'Scan to check status' in svg, 'My card shows the name, membership ID and QR code')
+    check('Liam Tremblay' in svg and 'BC-2025-8821' in svg and 'Scan Membership Info' in svg, 'My card shows the name, membership ID and QR code')
     check('2026-12-31' not in svg and 'Dec' not in svg, 'no expiry date printed on the card')
     check(p.get_by_role('button', name='Scan card').count() == 0, 'boxers have no Scan card button')
     dlg.screenshot(path=SHOTS + 'card-01-my-card.png')

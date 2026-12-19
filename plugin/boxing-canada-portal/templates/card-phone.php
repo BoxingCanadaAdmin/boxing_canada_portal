@@ -124,8 +124,8 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 	<div class="card" role="img" aria-label="<?php echo esc_attr( $t( 'Boxing Canada participant card: ', 'Carte de participant Boxe Canada : ' ) . $m['firstName'] . ' ' . $m['lastName'] ); ?>">
 		<?php if ( $flag ) : ?>
 		<div class="band2">
-			<div class="bc"><div class="em"><img src="<?php echo esc_attr( $logo ); ?>" alt=""></div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Boxe Canada', 'Boxing Canada' ) ); ?></div></div>
-			<div class="pt"><div class="em"><img src="<?php echo esc_attr( $flag ); ?>" alt="<?php echo esc_attr( $t( 'Flag of ', 'Drapeau : ' ) . $m['provinceName'] ); ?>"></div><div class="t1"><?php $e( $ptso_name ); ?></div><div class="t2"><?php $e( $m['provinceName'] ); ?></div></div>
+			<div class="bc"><div class="em"><img src="<?php echo esc_attr( $logo ); ?>" alt=""></div><div class="t1"><?php $e( 'QC' === $prov ? 'Boxe Canada' : 'Boxing Canada' ); ?></div></div>
+			<div class="pt"><div class="em"><img src="<?php echo esc_attr( $flag ); ?>" alt="<?php echo esc_attr( $t( 'Flag of ', 'Drapeau : ' ) . $m['provinceName'] ); ?>"></div><div class="t1"><?php $e( $ptso_name ); ?></div></div>
 		</div>
 		<?php else : ?>
 		<div class="band">
