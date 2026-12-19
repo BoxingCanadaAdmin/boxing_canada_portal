@@ -68,7 +68,7 @@ let SCREENING_USERS = new Set(); // members with a screening record (set from th
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
 TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
-TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'Evaluation Assignments';
+TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
 /* Who sees which section is set in WordPress (Boxing Canada > Settings > Sections by type of access): WP.hiddenTabs = { role: [sections hidden for it] }. */
@@ -6211,7 +6211,7 @@ function EvalAdminView({ kind = 'coach' }) {
   const ro = viewer.role !== 'nsoadmin';
   const prov = ro ? viewer.province : null;
   const ptsoName = prov ? PROVINCE_INFO[prov].ptso : '';
-  const toggleEval = (u, pid, on) => { update(d => { const x = d.users.find(y => y.id === u.id); x.evaluatorPrograms = on ? [...new Set([...(x.evaluatorPrograms || []), pid])] : (x.evaluatorPrograms || []).filter(p => p !== pid); if (on) notifyUsers(d, u.id, 'You can now evaluate coaches. See the Evaluation Assignments tab.', 'EVALUATOR'); }); notify(on ? `${fullName(u)} is now an evaluator.` : `${fullName(u)} is no longer an evaluator.`); };
+  const toggleEval = (u, pid, on) => { update(d => { const x = d.users.find(y => y.id === u.id); x.evaluatorPrograms = on ? [...new Set([...(x.evaluatorPrograms || []), pid])] : (x.evaluatorPrograms || []).filter(p => p !== pid); if (on) notifyUsers(d, u.id, 'You can now evaluate coaches. See the My Evaluation Assignments tab.', 'EVALUATOR'); }); notify(on ? `${fullName(u)} is now an evaluator.` : `${fullName(u)} is no longer an evaluator.`); };
   if (openId) return <EvaluationWorkspace reqId={openId} onBack={() => setOpenId(null)} />;
   const reqs = (data.evalRequests || []).filter(r => progs.some(p => p.id === r.programId) && (!prov || (getUser(data, r.requesterId) || {}).province === prov)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const waiting = reqs.filter(r => r.status === 'paid');
@@ -6233,7 +6233,7 @@ function EvalAdminView({ kind = 'coach' }) {
     <Section tab="All evaluations" title={`All ${who} evaluations`} actions={<div className="flex flex-wrap gap-2">{kind === 'coach' && <select className="field w-auto" value={lvf} onChange={e => setLvf(e.target.value)} aria-label="Level"><option value="">All levels</option>{(progs[0] || { levels: [] }).levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select>}<select className="field w-auto" value={stat} onChange={e => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(EVAL_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>}>
       <Table head={['Participant', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" onRemove={ro ? null : setRemoveReq} />)}</Table>
     </Section>
-    <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Registered Participants who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
+    <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Registered Participants who can be assigned evaluations. Evaluators get a My Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
       <div className="grid gap-4">{progs.map(p => { const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName)); return <div key={p.id}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted">{evals.length} evaluator{evals.length === 1 ? '' : 's'}</span>{!ro && <Btn size="sm" variant="primary" onClick={() => setAddFor(p)}>Add evaluator</Btn>}</div>
         <Table head={['Evaluator', 'Level', 'Open', 'Completed', 'Avg. days to complete', '']} isEmpty={!evals.length} empty={`No evaluators yet.${p.evaluationsEnabled ? '' : ' Evaluations for this pathway aren’t open yet.'}`}>{evals.map(u => { const lv = (u.certs || {})[p.id]; const mineR = (data.evalRequests || []).filter(r => r.assignedEvaluatorId === u.id && r.programId === p.id); const open = mineR.filter(r => ['assigned', 'not_ready', 'in_progress'].includes(r.status)).length; const doneR = mineR.filter(r => r.status === 'completed' && r.assignedAt && r.outcome && (r.outcome.at || r.outcome.date)); const avgDays = doneR.length ? Math.max(0, Math.round(doneR.reduce((a, r) => a + (Date.parse(r.outcome.at || r.outcome.date) - Date.parse(r.assignedAt)) / DAY, 0) / doneR.length)) : null; return <tr key={u.id}>
@@ -8893,7 +8893,7 @@ const FR_DICT = {
 "Document Library": "Bibliothèque de documents",
 "Boxing Canada & PTSOs": "Boxe Canada et OPTS",
 "Certification & Evaluations": "Certification et évaluations",
-"Evaluation Assignments": "Évaluations assignées",
+"My Evaluation Assignments": "Mes évaluations assignées",
 "Coach Programs": "Programmes des entraîneurs",
 "Officials Programs": "Programmes des officiels",
 "Pre-bout and Post-bout Medical Checks": "Examens médicaux avant et après combat",

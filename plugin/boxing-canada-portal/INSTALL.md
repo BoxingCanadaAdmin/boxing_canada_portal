@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.89
+Version 0.5.90
 
 ## What this plugin does
 
@@ -182,7 +182,7 @@ An evaluator doesn't have to be a member of Boxing Canada. In **Coach Programs â
 A guest evaluator:
 
 - can be assigned evaluations straight away, even before they activate (they're marked "Guest" in the assignment list);
-- sees only Evaluation Assignments (the evaluations assigned to them), the Calendar, Safe Sport, Documents and Boxing Canada & PTSOs;
+- sees only My Evaluation Assignments (the evaluations assigned to them), the Calendar, Safe Sport, Documents and Boxing Canada & PTSOs;
 - has no membership card, isn't counted as a member and can't change their own type of access.
 
 Their sections can be adjusted in WordPress > Boxing Canada > Settings > Sections by type of access ("Guest Evaluator (not a member)"). To remove one, use Remove in the Evaluators list.
