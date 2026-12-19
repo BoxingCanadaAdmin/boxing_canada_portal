@@ -72,6 +72,23 @@ class BCP_Cards {
 		'YT' => array( 'Yukon', 'Boxing Yukon' ),
 	);
 
+	/** The PTSO names printed beside each flag on the card (the same names the portal app prints). */
+	const CARD_PTSO = array(
+		'AB' => 'Boxing Alberta',
+		'BC' => 'Boxing BC',
+		'MB' => 'Boxing Manitoba',
+		'NB' => 'Boxing New Brunswick',
+		'NL' => 'Boxing Newfoundland and Labrador',
+		'NS' => 'Boxing Nova Scotia',
+		'NT' => 'Boxing NWT',
+		'NU' => 'Boxing Nunavut',
+		'ON' => 'Boxing Ontario',
+		'PE' => 'Boxing PEI',
+		'QC' => 'FQBO / Boxing Québec',
+		'SK' => 'Boxing Saskatchewan',
+		'YT' => 'Boxing Yukon',
+	);
+
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'scan_page' ), 0 );

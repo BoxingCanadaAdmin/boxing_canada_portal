@@ -10130,38 +10130,68 @@ function qrModules(text) {
 /* What is printed on a card: no expiry date (the scan shows today's status) and nothing a stranger could misuse. */
 // Every membership the member holds this season, in the usual order (Senior before Coach, and so on).
 const cardTypesOf = u => { const t = membershipTypesOf(u); return [...t].sort((a, b) => { const ia = MEMBERSHIP_TYPE_ORDER.indexOf(a), ib = MEMBERSHIP_TYPE_ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).join(' + '); };
-const cardFaceOf = (u, url) => ({ name: fullName(u), type: cardTypesOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', province: PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].name : (u.province || ''), club: u.club || trackieOf(u)['CLUB NAME'] || '', url });
-/* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre. */
+const cardFaceOf = (u, url) => { const P = PROVINCE_INFO[u.province]; return { name: fullName(u), type: cardTypesOf(u), role: ROLES[u.role] ? ROLES[u.role].label : '', memberId: u.membershipId || '', prov: P ? u.province : '', province: P ? P.name : (u.province || ''), ptso: P ? P.ptso : '', club: u.club || trackieOf(u)['CLUB NAME'] || '', url }; };
+/* Each PTSO's provincial or territorial flag (assets/img/flags/XX.png, 240 px high), width ÷ height. */
+const FLAG_RATIO = { AB: 2, BC: 5 / 3, MB: 2, NB: 1.6, NL: 2, NS: 2, NT: 2, NU: 426 / 240, ON: 2, PE: 1.5, QC: 1.5, SK: 2, YT: 2 };
+const cardFlagUrl = prov => FLAG_RATIO[prov] && cardAssets() && cardAssets().flags ? cardAssets().flags + prov + '.png' : '';
+const cardFlagData = {};
+const cardFlagDataUrl = prov => !cardFlagUrl(prov) ? Promise.resolve('') : cardFlagData[prov] || (cardFlagData[prov] = fetch(cardFlagUrl(prov), { credentials: 'same-origin' }).then(r => r.blob()).then(b => readFileAsDataUrl(b)).catch(() => { delete cardFlagData[prov]; return ''; }));
+/* Faces with their flags embedded, for drawings that can't load files (the PDF, the PNG, the print frame). */
+const withFlagData = faces => Promise.all(faces.map(async f => ({ ...f, flagHref: await cardFlagDataUrl(f.prov) })));
+/* The card as an SVG, 85.6 × 54 mm (CR80), drawn in tenths of a millimetre.
+   The top is shared equally by the two affiliations: Boxing Canada on the left (red) and the member's
+   PTSO with its provincial or territorial flag on the right (dark), each the same size. */
 function cardSvg(f, logoHref, printer) {
   const { n, d } = qrModules(f.url);
-  const qs = 270, qx = 560, qy = 138, sc = qs / (n + 2);
-  const fit = (s, max, base) => Math.max(18, Math.min(base, Math.floor(max / (Math.max(1, String(s).length) * 0.56))));
+  const qs = 250, qx = 584, qy = 212, sc = qs / (n + 2);
+  const fit = (s, max, base) => Math.max(15, Math.min(base, Math.floor(max / (Math.max(1, String(s).length) * 0.56))));
   const clip = (s, k) => (s = String(s || '')).length > k ? s.slice(0, k - 1) + '…' : s;
   // The portal role is added only when it says something the memberships don't ("Senior · Boxer", not "Coach · Coach").
   const typeLine = f.type && f.role && !f.type.toLowerCase().split(' + ').includes(f.role.toLowerCase()) ? `${f.type} · ${f.role}` : (f.type || f.role);
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card: ' + f.name)}">
+  const ratio = FLAG_RATIO[f.prov], flag = f.flagHref != null ? f.flagHref : cardFlagUrl(f.prov);
+  const two = !!(ratio && f.ptso);
+  const HH = 196, half = two ? 428 : 856, mid = half / 2;
+  // Boxing Canada: logo on a white tile, then the name in English and French
+  const bc = `<rect width="${half}" height="${HH}" fill="#C8102E"/>
+<rect x="${mid - 50}" y="16" width="100" height="100" rx="12" fill="#fff"/>${logoHref ? `<image x="${mid - 46}" y="20" width="92" height="92" href="${xmlEsc(logoHref)}" xlink:href="${xmlEsc(logoHref)}" preserveAspectRatio="xMidYMid meet"/>` : ''}
+<text x="${mid}" y="152" fill="#fff" font-size="29" font-weight="700" letter-spacing="1.5" text-anchor="middle">BOXING CANADA</text>
+<text x="${mid}" y="179" fill="#fff" font-size="18" letter-spacing="1.2" text-anchor="middle">BOXE CANADA</text>`;
+  let pt = '';
+  if (two) {
+    const fh = 100, fw = Math.round(fh * ratio), fx = 428 + 214 - fw / 2;
+    // A long PTSO name goes on two lines in place of the province line (which it already names).
+    const name = String(f.ptso).toUpperCase(), cap = (t, max, base) => Math.max(15, Math.min(base, Math.floor(max / (Math.max(1, t.length) * 0.7))));
+    let lines = [name];
+    if (name.length > 22) { const w = name.split(' '); let best = null; for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(' '), b = w.slice(i).join(' '); const m = Math.max(a.length, b.length); if (!best || m < best[0]) best = [m, a, b]; } if (best) lines = [best[1], best[2]]; }
+    const txt = lines.length > 1
+      ? `<text x="642" y="150" fill="#fff" font-size="${cap(lines[0].length > lines[1].length ? lines[0] : lines[1], 390, 25)}" font-weight="700" letter-spacing="1" text-anchor="middle"><tspan x="642">${xmlEsc(clip(lines[0], 30))}</tspan><tspan x="642" dy="1.15em">${xmlEsc(clip(lines[1], 30))}</tspan></text>`
+      : `<text x="642" y="152" fill="#fff" font-size="${cap(name, 390, 29)}" font-weight="700" letter-spacing="1" text-anchor="middle">${xmlEsc(clip(name, 40))}</text>
+<text x="642" y="179" fill="#fff" font-size="18" letter-spacing="1.2" text-anchor="middle">${xmlEsc(clip(String(f.province).toUpperCase(), 40))}</text>`;
+    pt = `<rect x="428" width="428" height="${HH}" fill="#1B1F27"/>
+<rect x="${fx - 2}" y="14" width="${fw + 4}" height="${fh + 4}" fill="#fff"/>${flag ? `<image x="${fx}" y="16" width="${fw}" height="${fh}" href="${xmlEsc(flag)}" xlink:href="${xmlEsc(flag)}" preserveAspectRatio="none"/>` : ''}
+${txt}`;
+  }
+  const strip = two ? '<rect y="518" width="428" height="22" fill="#C8102E"/><rect x="428" y="518" width="428" height="22" fill="#1B1F27"/>' : '<rect y="518" width="856" height="22" fill="#C8102E"/>';
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card' + (two ? ' and ' + f.ptso : '') + ': ' + f.name)}">
 <defs><clipPath id="cc"><rect width="856" height="540" rx="${printer ? 0 : 30}"/></clipPath></defs>
-<g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/><rect width="856" height="112" fill="#C8102E"/><rect y="112" width="856" height="6" fill="#1B1F27"/>
-<rect x="22" y="14" width="84" height="84" rx="12" fill="#fff"/>${logoHref ? `<image x="26" y="18" width="76" height="76" href="${xmlEsc(logoHref)}" xlink:href="${xmlEsc(logoHref)}" preserveAspectRatio="xMidYMid meet"/>` : ''}
-<text x="124" y="60" fill="#fff" font-size="40" font-weight="700" letter-spacing="2">BOXING CANADA</text>
-<text x="124" y="94" fill="#fff" font-size="21" letter-spacing="1.5">BOXE CANADA · MEMBER / MEMBRE</text>
-<text x="40" y="196" fill="#1B1F27" font-size="${fit(f.name, 500, 44)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
-<text x="40" y="242" fill="#C8102E" font-size="${fit(typeLine, 500, 27)}" font-weight="700">${xmlEsc(clip(typeLine, 40))}</text>
-<text x="40" y="300" fill="#5A5F6B" font-size="18" letter-spacing="1">MEMBER # / N° DE MEMBRE</text>
-<text x="40" y="338" fill="#1B1F27" font-size="${Math.max(16, Math.min(31, Math.floor(500 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
-<text x="40" y="386" fill="#5A5F6B" font-size="18" letter-spacing="1">PROVINCE / CLUB</text>
-<text x="40" y="420" fill="#1B1F27" font-size="25" font-weight="700">${xmlEsc(clip(f.province, 34))}</text>
-<text x="40" y="452" fill="#1B1F27" font-size="22">${xmlEsc(clip(f.club, 38))}</text>
+<g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/>${bc}${pt}
+<text x="40" y="252" fill="#1B1F27" font-size="${fit(f.name, 520, 40)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
+<text x="40" y="292" fill="#C8102E" font-size="${fit(typeLine, 520, 25)}" font-weight="700">${xmlEsc(clip(typeLine, 42))}</text>
+<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">MEMBER # / N° DE MEMBRE</text>
+<text x="40" y="376" fill="#1B1F27" font-size="${Math.max(16, Math.min(29, Math.floor(520 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
+<text x="40" y="424" fill="#5A5F6B" font-size="16" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
+${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
+    : `<text x="40" y="456" fill="#1B1F27" font-size="22" font-weight="700">${xmlEsc(clip(f.province, 34))}</text><text x="40" y="486" fill="#1B1F27" font-size="20">${xmlEsc(clip(f.club, 40))}</text>`}
 <g transform="translate(${qx} ${qy}) scale(${sc})"><rect width="${n + 2}" height="${n + 2}" fill="#fff"/><path transform="translate(1 1)" d="${d}" fill="#000" shape-rendering="crispEdges"/></g>
-<text x="${qx + qs / 2}" y="${qy + qs + 34}" fill="#1B1F27" font-size="19" font-weight="700" text-anchor="middle">Scan to check status</text>
-<text x="${qx + qs / 2}" y="${qy + qs + 58}" fill="#5A5F6B" font-size="17" text-anchor="middle">Numérisez pour vérifier</text>
-<rect x="0" y="518" width="856" height="22" fill="#C8102E"/></g>
+<text x="${qx + qs / 2}" y="${qy + qs + 22}" fill="#1B1F27" font-size="17" font-weight="700" text-anchor="middle">Scan to check status</text>
+<text x="${qx + qs / 2}" y="${qy + qs + 42}" fill="#5A5F6B" font-size="15" text-anchor="middle">Numérisez pour vérifier</text>
+${strip}</g>
 ${printer ? '' : '<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/>'}</svg>`;
 }
 function MemberCardView({ face }) {
   const [svg, setSvg] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { let off = false; loadQrLib().then(() => { if (!off) setSvg(cardSvg(face, cardAssets().logo)); }).catch(e => { if (!off) setErr(e.message); }); return () => { off = true; }; }, [face.url, face.name, face.type, face.memberId, face.club]);
+  useEffect(() => { let off = false; loadQrLib().then(() => { if (!off) setSvg(cardSvg(face, cardAssets().logo)); }).catch(e => { if (!off) setErr(e.message); }); return () => { off = true; }; }, [face.url, face.name, face.type, face.memberId, face.club, face.prov]);
   if (err) return <Banner tone="bad">{err}</Banner>;
   return <div data-i18n-skip="" className="mx-auto w-full max-w-[430px] overflow-hidden rounded-[14px] shadow-lg" style={{ aspectRatio: '856 / 540' }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -10174,6 +10204,7 @@ const CARD_LAYOUTS = {
 async function printCards(faces, layoutKey) {
   if ((CARD_LAYOUTS[layoutKey] || {}).pdf) return downloadCardsPdf(faces);
   await loadQrLib();
+  faces = await withFlagData(faces);
   const L = CARD_LAYOUTS[layoutKey] || CARD_LAYOUTS.sheet8, per = L.cols * L.rows, logo = cardAssets().logo;
   const pages = [];
   for (let i = 0; i < faces.length; i += per) pages.push(faces.slice(i, i + per));
@@ -10213,6 +10244,7 @@ async function deflateBytes(u8) {
 async function cardsPdfBlob(faces, onProgress) {
   await loadQrLib();
   const logo = await cardLogoDataUrl();
+  faces = await withFlagData(faces);
   const PW = 85.6 / 25.4 * 72, PH = 54 / 25.4 * 72; // points
   const W = Math.round(85.6 / 25.4 * 600), H = Math.round(54 / 25.4 * 600); // 600 dpi
   const enc = new TextEncoder();
@@ -10255,6 +10287,7 @@ const CARD_PRINTER_STEPS = ['Load blank CR80 cards (standard 30 mil PVC) and the
 async function cardPng(face) {
   await loadQrLib();
   const logo = await cardLogoDataUrl();
+  [face] = await withFlagData([face]);
   const svg = cardSvg(face, logo).replace('width="100%"', 'width="1712" height="1080"');
   const img = new Image();
   await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Couldn’t draw the card.')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
