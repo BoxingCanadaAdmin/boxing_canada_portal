@@ -21,7 +21,7 @@ def api(ctx, p, path, body):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     ctx, p, errs, _ = login(b, 'philippe.stlaurent@example.ca')
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members').click(); p.wait_for_timeout(600)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants').click(); p.wait_for_timeout(600)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Priya'); p.wait_for_timeout(400)
     row = p.locator('tr', has_text='Priya Shah')
     check(row.get_by_role('button', name='Activate', exact=True).count() == 1, 'the member directory offers Activate for a member who hasn’t activated')

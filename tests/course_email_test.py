@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     check('Tyler Okafor' in txt and 'Julie Tremblay' in txt, 'new IB and CI completions listed')
     check('Sam Evaluated' not in txt, 'evaluations are not courses')
     check('Old Course' not in txt, 'old courses outside the window')
-    check('Member (NCCP #)' in txt, 'member email found by NCCP #')
+    check('Registered Participant (NCCP #)' in txt, 'member email found by NCCP #')
     check('No email on file' in txt, 'coach without email flagged')
     # Julie: French course -> French by default
     julie_lang = dlg.locator('tr', has_text='Julie Tremblay').locator('select').input_value()

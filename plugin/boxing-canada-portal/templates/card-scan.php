@@ -22,10 +22,10 @@ $date = function ( $d ) use ( $fr ) {
 $m      = $view ? $view['member'] : null;
 $status = $m ? $m['status'] : ( is_wp_error( $res ) ? $res->get_error_code() : '' );
 $tone   = array(
-	'current'          => array( '#1C7548', '#E6F4EA', '✓', $t( 'Current member', 'Membre en règle' ) ),
+	'current'          => array( '#1C7548', '#E6F4EA', '✓', $t( 'Current registered participant', 'Participant inscrit en règle' ) ),
 	'expired'          => array( '#9A5B00', '#FFF4E0', '!', $t( 'Membership expired', 'Adhésion expirée' ) ),
 	'pending'          => array( '#9A5B00', '#FFF4E0', '…', $t( 'Membership pending approval', 'Adhésion en attente d’approbation' ) ),
-	'inactive'         => array( '#8A1020', '#FDECEE', '✕', $t( 'Not an active member', 'Membre inactif' ) ),
+	'inactive'         => array( '#8A1020', '#FDECEE', '✕', $t( 'Not an active registered participant', 'Participant inscrit inactif' ) ),
 	'sign_in_required' => array( '#1D4E89', '#E8F0FA', '?', $t( 'Valid card: sign in to see the membership', 'Carte valide : connectez-vous pour voir l’adhésion' ) ),
 	'bcp_card_revoked' => array( '#8A1020', '#FDECEE', '✕', $t( 'This card has been cancelled', 'Cette carte a été annulée' ) ),
 	'bcp_card_unknown' => array( '#8A1020', '#FDECEE', '✕', $t( 'Not a valid Boxing Canada card', 'Carte de Boxe Canada non valide' ) ),
@@ -59,7 +59,7 @@ $roles = array(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title><?php $e( $t( 'Membership card check', 'Vérification de la carte de membre' ) ); ?> · Boxing Canada</title>
+<title><?php $e( $t( 'Participant card check', 'Vérification de la carte de participant' ) ); ?> · Boxing Canada</title>
 <link rel="icon" href="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>">
 <style>
 :root { --ink:#1B1F27; --muted:#5A5F6B; --line:#E1E3E8; --maple:#C8102E; }
@@ -108,7 +108,7 @@ $bcp_site_head = (bool) has_action( 'bcp_site_header' );
 			<div class="sub"><?php $e( $m['membershipType'] ); ?><?php if ( ! empty( $m['expiresOn'] ) ) : ?> · <?php $e( ( $m['current'] ? $t( 'valid until ', 'valide jusqu’au ' ) : $t( 'expired ', 'expirée le ' ) ) . $date( $m['expiresOn'] ) ); ?><?php endif; ?></div>
 		<?php endif; ?>
 		<?php if ( 'bcp_card_revoked' === $status ) : ?>
-			<div class="sub"><?php $e( $t( 'Ask the member for their current card.', 'Demandez au membre sa carte actuelle.' ) ); ?></div>
+			<div class="sub"><?php $e( $t( 'Ask the registered participant for their current card.', 'Demandez au participant inscrit sa carte actuelle.' ) ); ?></div>
 		<?php endif; ?>
 	</section>
 
@@ -121,7 +121,7 @@ $bcp_site_head = (bool) has_action( 'bcp_site_header' );
 			<div class="big"><?php $e( ( isset( $m['firstName'] ) ? $m['firstName'] . ' ' . $m['lastName'] : '' ) ); ?></div>
 			<dl>
 				<?php
-				$row( $t( 'Membership number', 'Numéro de membre' ), isset( $m['membershipId'] ) ? $m['membershipId'] : '' );
+				$row( $t( 'Participant number', 'Numéro de participant' ), isset( $m['membershipId'] ) ? $m['membershipId'] : '' );
 				$row( $t( 'Trackie number', 'Numéro Trackie' ), isset( $m['trackieNumber'] ) ? $m['trackieNumber'] : '' );
 				$row( $t( 'Role', 'Rôle' ), isset( $roles[ $m['role'] ] ) ? $roles[ $m['role'] ] : $m['role'] );
 				$row( $t( 'Membership type', 'Type d’adhésion' ), $m['membershipType'] . ( ! empty( $m['category'] ) && $m['category'] !== $m['membershipType'] ? ' (' . $m['category'] . ')' : '' ) );

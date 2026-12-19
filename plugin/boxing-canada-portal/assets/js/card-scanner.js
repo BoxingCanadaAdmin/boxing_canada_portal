@@ -16,7 +16,7 @@
 
 	var fr = /^fr/i.test(document.documentElement.lang || navigator.language || '');
 	var T = fr ? {
-		title: 'Numériser une carte de membre', cancel: 'Annuler', paste: 'Ou collez le lien de la carte', use: 'Utiliser',
+		title: 'Numériser une carte de participant', cancel: 'Annuler', paste: 'Ou collez le lien de la carte', use: 'Utiliser',
 		noCam: 'La caméra n’est pas disponible. Collez ou tapez le lien de la carte ci-dessous.', hint: 'Placez le code QR dans le cadre.'
 	} : {
 		title: 'Scan a membership card', cancel: 'Cancel', paste: 'Or paste the card link', use: 'Use',

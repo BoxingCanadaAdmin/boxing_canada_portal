@@ -38,7 +38,7 @@ with sync_playwright() as pw:
         p.evaluate("""() => { const f = document.querySelector('#loginform'); f.querySelector('#user_login').value = 'liam.tremblay@example.ca'; f.querySelector('#user_pass').value = 'wrong-password'; f.submit(); }""")
         p.wait_for_timeout(1500)
         check('/portal/' in p.url and 'wp-login' not in p.url, 'a wrong password still lands on the portal sign-in, not WordPress (' + p.url[:80] + ')')
-        check('isn’t right' in p.inner_text('body') and p.get_by_label('Email address or Boxing Canada Membership ID').input_value() == 'liam.tremblay@example.ca', 'with the error and the name already filled in')
+        check('isn’t right' in p.inner_text('body') and p.get_by_label('Email address or Boxing Canada Participant ID').input_value() == 'liam.tremblay@example.ca', 'with the error and the name already filled in')
         p.get_by_label('Password', exact=True).fill('Password123!'); p.get_by_role('button', name='Sign in', exact=True).click(); p.wait_for_timeout(2500)
         check(p.url.rstrip('/').endswith('/remote-judging'), 'signing in there goes back to the page they wanted (' + p.url + ')')
     else:
@@ -51,7 +51,7 @@ with sync_playwright() as pw:
     # someone with a website account but no membership (for example a committee member)
     ctx = b.new_context(); p = ctx.new_page()
     p.goto(BASE + '/wp-login.php?redirect_to=' + BASE + '/'); p.wait_for_timeout(1200)
-    p.get_by_label('Email address or Boxing Canada Membership ID').fill('committee.only@example.ca'); p.get_by_label('Password', exact=True).fill('Committee123!')
+    p.get_by_label('Email address or Boxing Canada Participant ID').fill('committee.only@example.ca'); p.get_by_label('Password', exact=True).fill('Committee123!')
     p.get_by_role('button', name='Sign in', exact=True).click(); p.wait_for_timeout(2000)
     check('/portal/' not in p.url and 'wp-login' not in p.url and php('$u=get_user_by("login","committee.only"); echo $u ? "y":"n";').strip() == 'y', 'a website-only account signs in through the portal and goes on to its page (' + p.url + ')')
     ctx.close()

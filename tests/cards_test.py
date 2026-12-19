@@ -143,13 +143,13 @@ wp('BCP_Plugin::update_settings(array("card_public_view" => "status_name"));')
 
 # --- The page a phone camera opens --------------------------------------
 code, html = public.page(url)
-check(code == 200 and 'Current member' in html and 'Liam T.' in html and 'BC-2025-8821' not in html, 'scan page for the public')
+check(code == 200 and 'Current registered participant' in html and 'Liam T.' in html and 'BC-2025-8821' not in html, 'scan page for the public')
 code, html = official.page(url)
 check('BC-2025-8821' in html and 'Eligible to compete' in html, 'scan page for a signed-in official shows details')
 code, html = liam.page(url)
 check('This is your own card' in html and 'BC-2025-8821' in html, 'the member sees their own card details')
 code, html = public.page(url + '&lang=fr')
-check('Membre en règle' in html, 'the scan page in French')
+check('Participant inscrit en règle' in html, 'the scan page in French')
 code, html = public.page(BASE + '/?mc=' + 'C' * 26)
 check('Not a valid Boxing Canada card' in html, 'scan page for an unknown card')
 
@@ -173,7 +173,7 @@ check('This card has been cancelled' in public.page(url)[1], 'scan page says the
 check(liam.call('cards/mine', {})[1]['card']['token'] == res['newCard']['token'], 'the member sees the new card')
 check(mine['card']['id'] not in liam.docs('s_cards'), 'the member no longer syncs the cancelled card')
 notes = liam.docs('s_notifications')
-check(any('membership card was cancelled' in n.get('text', '') for n in notes.values()), 'the member is told')
+check(any('participant card was cancelled' in n.get('text', '') for n in notes.values()), 'the member is told')
 new_url = liam.call('cards/mine', {})[1]['url']
 
 # --- Printing -----------------------------------------------------------

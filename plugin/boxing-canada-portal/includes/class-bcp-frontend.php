@@ -72,7 +72,7 @@ class BCP_Frontend {
 			. '#' . $form_id . ' .bcp-sso small{display:block;margin-top:8px;opacity:.75;font-size:13px;text-align:center}';
 		return $content . '<style>' . $css . '</style><div class="bcp-sso"><a href="' . esc_url( $url ) . '">'
 			. esc_html( $fr ? 'Se connecter avec Boxe Canada' : 'Sign in with Boxing Canada' ) . '</a><small>'
-			. esc_html( $fr ? 'Avec votre courriel, votre numéro de membre ou votre carte de membre.' : 'With your email, membership ID or membership card.' )
+			. esc_html( $fr ? 'Avec votre courriel, votre numéro de participant ou votre carte de participant.' : 'With your email, participant ID or participant card.' )
 			. '</small></div>';
 	}
 

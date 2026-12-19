@@ -34,7 +34,7 @@ with sync_playwright() as pw:
     try: p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     except Exception: p.screenshot(path='/tmp/mn.png'); print(errors, p.inner_text('body')[:500]); raise
     p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
     # Trackie import: Maya renewed with a new member # and a new email -> matched by person number, no new account
     maya = users['u-b2']; tm = maya['trackie']['MEMBER #'].split('-'); tm[1] = '2027'; tm[-1] = '999555'
     head = ['MEMBER #', 'FIRST NAME', 'LAST NAME', 'INDIVIDUAL EMAIL', 'DATE OF BIRTH', 'GENDER', 'PTSO', 'MEMBERSHIP TYPE', 'SEASON YEAR', 'NSO EXPIRY']
@@ -47,8 +47,8 @@ with sync_playwright() as pw:
     dlg.locator('input[type=file][accept=".csv,text/csv"]').set_input_files(csv); p.wait_for_timeout(800)
     t = dlg.inner_text()
     import re
-    m = re.search(r'Match existing members\s*(\d+)', t) or re.search(r'(\d+)\s*Match existing members', t)
-    nums = re.findall(r'(\d+)\s*\n?\s*(?:Rows in file|Match existing members|New to the portal)', t)
+    m = re.search(r'Match existing registered participants\s*(\d+)', t) or re.search(r'(\d+)\s*Match existing registered participants', t)
+    nums = re.findall(r'(\d+)\s*\n?\s*(?:Rows in file|Match existing registered participants|New to the portal)', t)
     check('New to the portal' in t and re.search(r'New to the portal\s*\n?\s*0|0\s*\n?\s*New to the portal', t) is not None, 'renewals matched: by person number and by name + date of birth (none new)')
     dlg.get_by_role('button', name=re.compile(r'^Import')).click()
     p.wait_for_selector('text=Import complete', timeout=30000)
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
     check(len(us) == len(users), 'no duplicate accounts created')
     # duplicates review + merge
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]'); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Liam')
     p.wait_for_timeout(300)
     check('possible duplicate account' in p.inner_text('main'), 'duplicates banner shown')

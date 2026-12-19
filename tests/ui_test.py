@@ -121,7 +121,7 @@ with sync_playwright() as pw:
     open_portal(p)
     tab(p, 'Coach Programs')
     shot(p, '09-admin-coach-programs')
-    p.get_by_role('button', name='Match to member').first.click()
+    p.get_by_role('button', name='Match to registered participant').first.click()
     p.wait_for_timeout(600)
     shot(p, '10-admin-match-order', full=False)
     p.get_by_role('button', name='Cancel').click()

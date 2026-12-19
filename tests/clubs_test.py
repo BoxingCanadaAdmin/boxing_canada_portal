@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); allerr = []
     ctx, p, e = login(b, 'claire.vance@example.ca'); allerr += e   # PTSO Ontario
     check('No clubs yet' in p.inner_text('main'), 'the list starts empty')
-    check('Riverside Boxing Club' in p.inner_text('main') and '2 members' in p.inner_text('main'), 'clubs members name but that aren’t listed are suggested')
+    check('Riverside Boxing Club' in p.inner_text('main') and '2 registered participants' in p.inner_text('main'), 'clubs members name but that aren’t listed are suggested')
     p.get_by_role('button', name='Add a club').click(); dlg = p.locator('[role=dialog]').last
     check(dlg.get_by_label(re.compile('^Province or territory')).is_disabled() and dlg.get_by_label(re.compile('^Province or territory')).input_value() == 'ON', 'a PTSO adds clubs in their own province')
     dlg.get_by_label(re.compile('^Club name')).fill('Lakeshore Boxing Academy'); dlg.get_by_label('City or town').fill('Kingston')

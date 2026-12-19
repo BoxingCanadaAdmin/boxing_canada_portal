@@ -485,7 +485,7 @@ class BCP_Coach_Eval {
 			}
 		}
 		if ( ! $user ) {
-			return self::err( 'bcp_missing', 'Choose the member and the level.' );
+			return self::err( 'bcp_missing', 'Choose the registered participant and the level.' );
 		}
 		$track = 'challenge' === $req->get_param( 'track' ) ? 'challenge' : 'regular';
 		$nccp  = preg_replace( '/\D/', '', (string) $req->get_param( 'nccp' ) );
@@ -559,7 +559,7 @@ class BCP_Coach_Eval {
 		}
 		foreach ( $users as $u ) {
 			if ( is_array( $u ) && ! empty( $u['email'] ) && strtolower( $u['email'] ) === $email ) {
-				return self::err( 'bcp_person', "{$u['firstName']} {$u['lastName']} already has an account with this email. Choose them from the member list instead." );
+				return self::err( 'bcp_person', "{$u['firstName']} {$u['lastName']} already has an account with this email. Choose them from the participant list instead." );
 			}
 		}
 		// Their last Trackie membership number, if they were a member before: the full member # or the person number.
@@ -711,7 +711,7 @@ class BCP_Coach_Eval {
 		if ( ! $match['user'] || ! $level ) {
 			$why = array();
 			if ( ! $match['user'] ) {
-				$why[] = $parsed['nccp'] ? 'no member has NCCP # ' . $parsed['nccp'] . ( $parsed['email'] ? ' or email ' . $parsed['email'] : '' ) : 'no NCCP # or matching member email was found in the email';
+				$why[] = $parsed['nccp'] ? 'no registered participant has NCCP # ' . $parsed['nccp'] . ( $parsed['email'] ? ' or email ' . $parsed['email'] : '' ) : 'no NCCP # or matching member email was found in the email';
 			}
 			if ( ! $level ) {
 				$why[] = 'the level couldn’t be read';

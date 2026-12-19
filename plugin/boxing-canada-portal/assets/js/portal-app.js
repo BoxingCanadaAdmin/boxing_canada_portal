@@ -43,9 +43,9 @@ const TAB_LABELS = {
     coach: { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
     official: { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
     medical: { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
-    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' },
+    ptso: { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' },
     evaluator: {},
-    nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' }
+    nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
 TAB_LABELS.ptso.DOCS = TAB_LABELS.nsoadmin.DOCS = 'Document Library';
@@ -767,7 +767,7 @@ function ScanPage({ med, boxer, page }) {
             React.createElement("div", null,
                 "Athlete: ",
                 React.createElement("b", null, fullName(boxer)),
-                " \u00A0 Membership ID: ",
+                " \u00A0 Participant ID: ",
                 React.createElement("b", null, boxer.membershipId)),
             React.createElement("div", null,
                 "Date of birth: ",
@@ -1564,7 +1564,7 @@ function CoachDashboard() {
                     React.createElement(Count, { n: sanctionedEvents.length, label: "sanctioned events" }),
                     React.createElement(Count, { n: pending, label: "pending sanctions you submitted", tone: "warn" })))),
         drill === 'BOXERS_LIST' && React.createElement(Section, { title: "Assigned Boxers", sub: "Boxers who list you as their coach." },
-            React.createElement(Table, { head: ['Boxer', 'Membership ID', 'Date of birth', 'Latest Annual Medical', 'Rest status', 'Bouts', ''], isEmpty: !boxers.length, empty: "No boxers are assigned to you yet." }, boxers.map(b => {
+            React.createElement(Table, { head: ['Boxer', 'Participant ID', 'Date of birth', 'Latest Annual Medical', 'Rest status', 'Bouts', ''], isEmpty: !boxers.length, empty: "No boxers are assigned to you yet." }, boxers.map(b => {
                 const m = latestMedical(data, b.id), st = medState(m), open = restOf(data, b.id).filter(restOpen);
                 return React.createElement("tr", { key: b.id },
                     React.createElement(Td, { className: "font-semibold" },
@@ -1649,11 +1649,11 @@ function AthleteDirectory({ onOpen, title = 'Athlete Record Books' }) {
     const list = allBoxers(data).filter(b => (!prov || b.province === prov) && (fullName(b) + b.membershipId).toLowerCase().includes(q.toLowerCase()));
     return React.createElement(Section, { title: title, sub: "Open any athlete\u2019s Digital Competitor Record Book." },
         React.createElement("div", { className: "mb-3 flex flex-wrap gap-2" },
-            React.createElement("input", { className: "field max-w-xs", placeholder: "Search name or membership ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search athletes" }),
+            React.createElement("input", { className: "field max-w-xs", placeholder: "Search name or participant ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search athletes" }),
             React.createElement("select", { className: "field max-w-[200px]", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                 React.createElement("option", { value: "" }, "All provinces"),
                 PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
-        React.createElement(Table, { head: ['Boxer', 'Membership ID', 'Province', 'Annual Medical', 'Eligibility', ''], isEmpty: !list.length, empty: "No athletes match these filters." }, list.map(b => {
+        React.createElement(Table, { head: ['Boxer', 'Participant ID', 'Province', 'Annual Medical', 'Eligibility', ''], isEmpty: !list.length, empty: "No athletes match these filters." }, list.map(b => {
             const m = latestMedical(data, b.id), st = medState(m), el = eligibility(data, b);
             return React.createElement("tr", { key: b.id },
                 React.createElement(Td, { className: "font-semibold" },
@@ -1733,7 +1733,7 @@ const holderOfLastNo = (users, v) => { const pn = lastNoPerson(v), t = String(v 
     return null; return users.find(u => String(u.membershipId || '') === pn || trackiePersonNo(u) === pn || (u.legacyIds || []).includes(t)) || null; };
 function LastMemberNoField({ value, onChange, users }) {
     const t = String(value || '').trim(), pn = lastNoPerson(t), holder = t && holderOfLastNo(users, t);
-    return React.createElement(Field, { label: "Last Trackie membership number (optional)", className: "sm:col-span-2", hint: "If they were a member before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account." },
+    return React.createElement(Field, { label: "Last Trackie membership number (optional)", className: "sm:col-span-2", hint: "If they were a registered participant before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account." },
         React.createElement("input", { className: "field", value: value, onChange: e => onChange(e.target.value), placeholder: "ON-2024-OF-M-12345-67890 or 12345", "aria-label": "Last Trackie membership number" }),
         t && !pn && React.createElement("span", { className: "mt-1 block text-xs text-maple" }, "That doesn\u2019t look like a Trackie membership number."),
         holder && React.createElement("span", { className: "mt-1 block text-xs text-warn" },
@@ -1969,7 +1969,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
         return { y, ...mw }; return { y, ...registrationWeeks(data, y, province, unit), finalOnly: mw && mw.totalOnly ? mw.total : null }; }).filter(x => x.total > x.undated), [data.seasons, data.users, province, unit, years.join()]);
     const finals = years.map(y => { const mw = useManual(y) && manualWeeks(data, y); return mw && mw.totalOnly ? [y, mw.total] : null; }).filter(Boolean);
     const hasManual = years.some(y => y !== cur && manualWeeks(data, y));
-    const noun = unit === 'people' ? 'members' : 'registrations';
+    const noun = unit === 'people' ? 'registered participants' : 'registrations';
     const byYear = Object.fromEntries(series.map(x => [x.y, x]));
     const shown = series.filter(x => x.y === cur || x.y === last || earlier).sort((a, b) => Number(a.y) - Number(b.y));
     const C = byYear[cur], L = byYear[last];
@@ -2005,7 +2005,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
         React.createElement("div", { className: "text-sm text-muted" }, label),
         note && React.createElement("div", { className: "text-xs text-muted" }, note));
     return React.createElement(React.Fragment, null,
-        React.createElement(Section, { id: "registrations-by-week", tab: "Registrations by week", title: `Registrations by week · ${where}`, sub: `${unit === 'people' ? 'Members (people) registered for each season, week by week; each member counts once.' : 'Registrations for each season, week by week: a member who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A member’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).` },
+        React.createElement(Section, { id: "registrations-by-week", tab: "Registrations by week", title: `Registrations by week · ${where}`, sub: `${unit === 'people' ? 'Registered Participants (people) registered for each season, week by week; each registered participant counts once.' : 'Registrations for each season, week by week: a registered participant who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A registered participant’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).` },
             !fixedProv && React.createElement("div", { className: "mb-3 flex flex-wrap gap-1.5", role: "group", "aria-label": "Province or territory" }, ['', ...PROVINCE_CODES].map(c => React.createElement("button", { key: c || 'all', type: "button", "aria-pressed": prov === c, onClick: () => setProv(c), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') }, c || 'All PTSOs'))),
             React.createElement("div", { className: "mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3" },
                 React.createElement(Tile, { n: soFar.toLocaleString(), label: `${noun[0].toUpperCase() + noun.slice(1)}, ${cur} season so far`, note: `to the end of week ${nowWeek}` }),
@@ -2013,7 +2013,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
                 React.createElement(Tile, { n: L ? lastFinal.toLocaleString() : '—', label: `${last} season, final total`, note: L && lastFinal ? `${Math.round(soFar / lastFinal * 100)}% reached so far` : '' })),
             React.createElement("div", { className: "mb-2 flex flex-wrap items-center gap-3 text-sm" },
                 React.createElement("div", { className: "inline-flex overflow-hidden rounded-md border border-line", role: "group", "aria-label": "What to show" }, [['cumul', 'Total so far'], ['weekly', 'New each week']].map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": mode === k, onClick: () => setMode(k), className: cx('px-3 py-1 font-semibold', mode === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk') }, l))),
-                React.createElement("div", { className: "inline-flex overflow-hidden rounded-md border border-line", role: "group", "aria-label": "What to count" }, [['regs', 'Registrations'], ['people', 'Members']].map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": unit === k, onClick: () => setUnit(k), className: cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk') }, l))),
+                React.createElement("div", { className: "inline-flex overflow-hidden rounded-md border border-line", role: "group", "aria-label": "What to count" }, [['regs', 'Registrations'], ['people', 'Registered Participants']].map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": unit === k, onClick: () => setUnit(k), className: cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk') }, l))),
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: earlier, onChange: e => setEarlier(e.target.checked) }),
                     "Show earlier seasons"),
@@ -2076,7 +2076,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
                 " without a registration date (",
                 undatedAll.join(', '),
                 "). Past seasons get dates when their Trackie export is imported again."),
-            years.filter(y => !byYear[y]).length > 0 && earlier && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Seasons without registration dates aren\u2019t drawn. To add one, import that season\u2019s Trackie export (Members \u203A Import from Trackie); it is kept for history only."),
+            years.filter(y => !byYear[y]).length > 0 && earlier && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Seasons without registration dates aren\u2019t drawn. To add one, import that season\u2019s Trackie export (Registered Participants \u203A Import from Trackie); it is kept for history only."),
             React.createElement("details", { className: "mt-3" },
                 React.createElement("summary", { className: "cursor-pointer text-sm font-semibold" }, "Show as a table"),
                 React.createElement("div", { className: "mt-2 max-h-80 overflow-auto rounded-md border border-line" },
@@ -2164,25 +2164,25 @@ function MembershipBreakdown({ province }) {
         React.createElement("div", { className: "text-sm font-semibold" }, label),
         React.createElement("div", { className: "text-xs text-muted" }, note));
     return React.createElement(React.Fragment, null,
-        React.createElement(Section, { tab: "Members and registrations", logo: true, title: (season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : ''), sub: "Members are individual people. Registrations are what they registered for (Senior, Coach, Official\u2026): a member can hold more than one, so there are more registrations than members. Categories come from each member\u2019s Trackie membership type; members without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs font-semibold" },
+        React.createElement(Section, { tab: "Registered Participants and registrations", logo: true, title: (season === 'current' ? 'Registered Participants and Registrations' : `Registered Participants and Registrations: ${season} season`) + (province ? ` · ${where}` : ''), sub: "Registered Participants are individual people. Registrations are what they registered for (Senior, Coach, Official\u2026): a registered participant can hold more than one, so there are more registrations than registered participants. Categories come from each registered participant\u2019s Trackie membership type; registered participants without a Trackie record are counted by their portal role.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-3 text-xs font-semibold" },
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     "Show",
-                    React.createElement("select", { className: "field w-auto py-1 text-sm", value: season, onChange: e => setSeason(e.target.value), "aria-label": "Which members to show" },
-                        React.createElement("option", { value: "current" }, "All current members"),
+                    React.createElement("select", { className: "field w-auto py-1 text-sm", value: season, onChange: e => setSeason(e.target.value), "aria-label": "Which registered participants to show" },
+                        React.createElement("option", { value: "current" }, "All current registered participants"),
                         years.map(y => { const n = seasonCount(y); return React.createElement("option", { key: y, value: y },
                             y,
                             " season only",
-                            n ? ` (${n.toLocaleString()} members)` : ' (no data)'); }))),
+                            n ? ` (${n.toLocaleString()} registered participants)` : ' (no data)'); }))),
                 season === 'current' && React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: includeInvited, onChange: e => setIncludeInvited(e.target.checked) }),
-                    "Include members who haven\u2019t activated their portal account"),
+                    "Include registered participants who haven\u2019t activated their portal account"),
                 React.createElement("label", { className: "flex items-center gap-1.5" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: staffToo, onChange: e => setStaffToo(e.target.checked) }),
                     "Include administrators")) },
             React.createElement("div", { className: "mb-4 grid gap-3 sm:grid-cols-3" },
-                React.createElement(Tile, { big: true, n: members.length, label: `Members · ${where}`, note: "Individual people" }),
+                React.createElement(Tile, { big: true, n: members.length, label: `Registered Participants · ${where}`, note: "Individual people" }),
                 React.createElement(Tile, { n: regs, label: "Registrations", note: "All categories together" }),
-                React.createElement(Tile, { n: multi.length, label: "Members with more than one registration", note: members.length ? `${Math.round(multi.length / members.length * 100)}% of members` : '—' })),
+                React.createElement(Tile, { n: multi.length, label: "Registered Participants with more than one registration", note: members.length ? `${Math.round(multi.length / members.length * 100)}% of registered participants` : '—' })),
             React.createElement("div", null,
                 React.createElement("div", null,
                     React.createElement("div", { className: "mb-2 flex items-baseline justify-between" },
@@ -2190,7 +2190,7 @@ function MembershipBreakdown({ province }) {
                         React.createElement("span", { className: "text-xs text-muted" }, "Percentages are of registrations")),
                     React.createElement("div", { className: "mb-3 flex h-3 overflow-hidden rounded-full bg-sunk", role: "img", "aria-label": "Share of registrations by category" }, national.filter(r => r[1]).map(([t, n]) => React.createElement("span", { key: t, title: `${t}: ${n}`, style: { width: `${n / Math.max(1, regs) * 100}%`, background: color(t) } }))),
                     React.createElement(Bars, { rows: national, max: natMax, total: regs, showTotal: true })))),
-        !province && React.createElement(Section, { tab: "By province", title: 'Members and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`), sub: "Members and their registrations by category in each province and territory." },
+        !province && React.createElement(Section, { tab: "By province", title: 'Registered Participants and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`), sub: "Registered Participants and their registrations by category in each province and territory." },
             React.createElement("div", null,
                 React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 xl:grid-cols-3" }, byProv.map(({ c, list, regs: pr, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
                     React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-2" },
@@ -2199,12 +2199,12 @@ function MembershipBreakdown({ province }) {
                             React.createElement("b", { className: "text-base" }, list.length.toLocaleString()),
                             " ",
                             React.createElement("span", { className: "text-xs text-muted" },
-                                "members \u00B7 ",
+                                "registered participants \u00B7 ",
                                 pr.toLocaleString(),
                                 " registrations"))),
                     list.length ? React.createElement(React.Fragment, null,
                         React.createElement("div", { className: "mb-2 flex h-2 overflow-hidden rounded-full bg-sunk", "aria-hidden": "true" }, rows.map(([t, n]) => React.createElement("span", { key: t, style: { width: `${n / Math.max(1, pr) * 100}%`, background: color(t) } }))),
-                        React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No members recorded.")))))),
+                        React.createElement(Bars, { rows: rows, max: Math.max(1, ...rows.map(r => r[1])) })) : React.createElement("p", { className: "text-sm text-muted" }, "No registered participants recorded.")))))),
         React.createElement(GenderBalance, { members: members, types: types, province: province }));
 }
 /* ---------- Gender balance by membership type, nationally and for each province ---------- */
@@ -2246,7 +2246,7 @@ function GenderBalance({ members, types, province }) {
             React.createElement("span", { className: "inline-block h-2.5 w-2.5 rounded-sm", style: { background: col } }),
             l)));
     const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-    return React.createElement(Section, { tab: "Gender balance", title: "Gender Balance by Registration Category", sub: `The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`, actions: province ? null : React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
+    return React.createElement(Section, { tab: "Gender balance", title: "Gender Balance by Registration Category", sub: `The overall figure counts registered participants (people); each category counts its registrations, so a registered participant registered as both Senior and Coach is in both rows. Uses the gender each registered participant gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`, actions: province ? null : React.createElement("select", { className: "field max-w-[220px] py-1 text-sm", value: scope, onChange: e => setScope(e.target.value), "aria-label": "Show gender balance for" },
             React.createElement("option", { value: "" }, "Canada (all provinces)"),
             provs.map(p => React.createElement("option", { key: p.c, value: p.c }, PROVINCE_INFO[p.c].name))) },
         React.createElement("div", { className: cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]') },
@@ -2257,7 +2257,7 @@ function GenderBalance({ members, types, province }) {
                         " ",
                         React.createElement("span", { className: "text-sm font-semibold text-muted" },
                             list.length.toLocaleString(),
-                            " members"),
+                            " registered participants"),
                         scope && !province && React.createElement("button", { type: "button", className: "ml-2 align-middle text-xs font-semibold text-rope underline", onClick: () => setScope('') }, "Back to Canada")),
                     React.createElement("span", { className: "text-sm tabular-nums" }, used.map(([k, l]) => React.createElement("span", { key: k, className: "ml-3" },
                         React.createElement("b", null, all[k].toLocaleString()),
@@ -2329,8 +2329,8 @@ function markCardMailed(update, viewer, rid, note) {
             return;
         const at = nowIso();
         x.cardMail = { ...x.cardMail, status: 'done', doneAt: at, doneBy: viewer.id, note: (note || '').trim() };
-        x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach membership card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
-        notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach membership card.', 'EVALS', { evalId: x.id });
+        x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
+        notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach card.', 'EVALS', { evalId: x.id });
     });
 }
 function CardTasks({ compact }) {
@@ -2339,7 +2339,7 @@ function CardTasks({ compact }) {
     const [note, setNote] = useState({});
     if (!tasks.length || viewer.role !== 'nsoadmin')
         return null;
-    return React.createElement(Section, { title: "Membership cards to mail", sub: "Coaches certified by evaluation need an updated coach membership card sent by mail. When it\u2019s in the mail, mark it here: it disappears for every NSO administrator.", actions: React.createElement(Badge, { tone: "warn" },
+    return React.createElement(Section, { title: "Participant cards to mail", sub: "Coaches certified by evaluation need an updated coach card sent by mail. When it\u2019s in the mail, mark it here: it disappears for every NSO administrator.", actions: React.createElement(Badge, { tone: "warn" },
             tasks.length,
             " to mail") },
         React.createElement("ul", { className: "divide-y divide-line" }, tasks.map(r => {
@@ -2391,7 +2391,7 @@ function NationalOverview({ onOpen }) {
     const upcoming = data.events.filter(isUpcoming).length;
     const rest = data.restPeriodExams.filter(restOpen).length;
     const stats = [
-        ['Members (current)', currentMembersOf(data).length.toLocaleString(), null],
+        ['Registered Participants (current)', currentMembersOf(data).length.toLocaleString(), null],
         ['Registrations (current)', registrationsOf(currentMembersOf(data)).toLocaleString(), null],
         ['Accounts awaiting approval', pending, () => go('APPROVALS')],
         ['NSO sanctions awaiting you', sub.filter(s => s.type === 'NSO').length, () => go('SANCTIONS')],
@@ -3531,8 +3531,8 @@ function SanctionWizardModal({ initial, onClose, startStep = 1 }) {
         'All participants and volunteers will follow the Universal Code of Conduct to Prevent and Address Maltreatment in Sport, anti-doping rules and Boxing Canada competition rules.'
     ];
     const part2 = [
-        `Insurance: the event is covered by the ${meta.org} member insurance program only while this sanction is valid and all participants are registered members.`,
-        'Eligibility: only registered members whose Digital Competitor Record Books show them eligible to compete may box. Boxers on mandatory rest may not compete until a Post-Rest Recovery Clearance is signed.',
+        `Insurance: the event is covered by the ${meta.org} member insurance program only while this sanction is valid and all participants are registered participants.`,
+        'Eligibility: only registered participants whose Digital Competitor Record Books show them eligible to compete may box. Boxers on mandatory rest may not compete until a Post-Rest Recovery Clearance is signed.',
         `Liquor: if alcohol is served or sold, the club will obtain the required permit from the ${meta.liquor} and display it at the venue.`,
         `Gaming and raffles: any raffle, 50/50 draw or gaming activity requires a licence from the ${meta.gaming}.`,
         `Combative sport legislation: the club will comply with ${meta.combative}, and with all municipal bylaws.`,
@@ -3817,7 +3817,7 @@ function UsersView({ part = 'members' }) {
     const [editUser, setEditUser] = useState(null);
     const [activateId, setActivateId] = useState(null);
     if (recordId)
-        return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" });
+        return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Registered Participants" });
     const pending = data.users.filter(u => u.status === 'pending');
     const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
     const scoped = data.users.filter(u => u.status !== 'pending' && (!scopeProv || u.province === scopeProv));
@@ -3829,7 +3829,7 @@ function UsersView({ part = 'members' }) {
     if (part === 'approvals')
         return React.createElement("div", { className: "space-y-5" },
             React.createElement(Section, { title: "Accounts awaiting approval", sub: "New accounts can\u2019t sign in until approved." },
-                React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Date of birth', 'Email', ''], isEmpty: !pending.filter(u => !scopeProv || u.province === scopeProv).length, empty: "No registrations waiting for approval." }, pending.filter(u => !scopeProv || u.province === scopeProv).map(u => React.createElement("tr", { key: u.id },
+                React.createElement(Table, { head: ['Participant', 'Role', 'Province', 'Date of birth', 'Email', ''], isEmpty: !pending.filter(u => !scopeProv || u.province === scopeProv).length, empty: "No registrations waiting for approval." }, pending.filter(u => !scopeProv || u.province === scopeProv).map(u => React.createElement("tr", { key: u.id },
                     React.createElement(Td, { className: "font-semibold" },
                         fullName(u),
                         React.createElement("div", { className: "text-xs font-normal text-muted" }, u.membershipId)),
@@ -3852,14 +3852,14 @@ function UsersView({ part = 'members' }) {
         React.createElement(BatchPrintSection, null),
         React.createElement(CardsAdminSection, null),
         React.createElement(AdminClubManagersSection, null),
-        React.createElement(Section, { tab: "Member directory", tabOrder: -1, title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory', sub: "Find a member by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(React.Fragment, null,
+        React.createElement(Section, { tab: "Registered Participant directory", tabOrder: -1, title: scopeProv ? `${PROVINCE_INFO[scopeProv].name} Registered Participant Directory` : 'National Registered Participant Directory', sub: "Find a registered participant by searching or filtering. Membership details come from the Trackie membership database.", actions: React.createElement(React.Fragment, null,
                 WP && viewer.role === 'nsoadmin' && React.createElement(Btn, { onClick: () => setAutoSync(true) }, "Automatic import"),
                 React.createElement(Btn, { variant: "primary", onClick: () => setImporting(true) }, "Import from Trackie")) },
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
                 React.createElement("span", null,
                     React.createElement("b", { className: "tabular-nums" }, scoped.filter(u => u.status === 'approved').length),
                     " ",
-                    React.createElement("span", { className: "text-muted" }, "active members")),
+                    React.createElement("span", { className: "text-muted" }, "active registered participants")),
                 roleCounts.map(([k, n]) => React.createElement("button", { key: k, type: "button", onClick: () => { setRole(k); setLimit(50); }, className: "text-muted hover:text-ink" },
                     React.createElement("span", { "aria-hidden": "true" }, ROLES[k].emoji),
                     " ",
@@ -3883,7 +3883,7 @@ function UsersView({ part = 'members' }) {
                 n === 1 ? 'has' : 'have',
                 " a different value in the last Trackie import. The portal value was kept; choose which to keep."); })(),
             React.createElement("div", { className: "mb-3 flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, ID, email, club or NCCP #", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, "aria-label": "Search members" }),
+                React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, ID, email, club or NCCP #", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, "aria-label": "Search registered participants" }),
                 React.createElement("select", { className: "field max-w-[220px]", value: role, onChange: e => { setRole(e.target.value); setLimit(50); }, "aria-label": "Role" },
                     React.createElement("option", { value: "" }, "All roles"),
                     Object.entries(ROLES).map(([k, r]) => React.createElement("option", { key: k, value: k },
@@ -3900,15 +3900,15 @@ function UsersView({ part = 'members' }) {
                     React.createElement("option", { value: "lapsed" }, "Invitation lapsed"),
                     React.createElement("option", { value: "declined" }, "Declined")),
                 searching && React.createElement(Btn, { variant: "ghost", onClick: () => { setQ(''); setRole(''); setProv(''); setStat(''); setLimit(50); } }, "Clear")),
-            !searching ? React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-5 text-center text-sm text-muted" }, "Search for a member, or choose a role, province or status, to see matching members.") : React.createElement(React.Fragment, null,
+            !searching ? React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-5 text-center text-sm text-muted" }, "Search for a registered participant, or choose a role, province or status, to see matching registered participants.") : React.createElement(React.Fragment, null,
                 React.createElement("p", { className: "mb-2 text-xs text-muted" },
                     list.length,
-                    " member",
+                    " registered participant",
                     list.length === 1 ? '' : 's',
                     " found",
                     list.length > limit ? `, showing the first ${limit}` : '',
                     "."),
-                React.createElement(Table, { head: ['Member', 'Member #', 'Role', 'Province', 'Status', ''], isEmpty: !list.length, empty: "No members match." }, list.slice(0, limit).map(u => React.createElement("tr", { key: u.id },
+                React.createElement(Table, { head: ['Participant', 'Participant #', 'Role', 'Province', 'Status', ''], isEmpty: !list.length, empty: "No registered participants match." }, list.slice(0, limit).map(u => React.createElement("tr", { key: u.id },
                     React.createElement(Td, { className: "font-semibold" },
                         React.createElement("span", { "aria-hidden": "true" }, ROLES[u.role].emoji),
                         " ",
@@ -3974,8 +3974,8 @@ function MembershipHistoryModal({ userId, onClose }) {
         return null;
     const rows = membershipHistoryOf(data, u);
     const t = trackieOf(u);
-    return React.createElement(Modal, { size: "lg", title: `${fullName(u)}: membership history`, subtitle: `Member # ${u.membershipId || '—'}${u.dob ? ` · born ${fmtDate(u.dob)}` : ''}${u.legacyIds && u.legacyIds.length ? ` · earlier IDs ${u.legacyIds.join(', ')}` : ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Close") },
-        React.createElement(Table, { head: ['Season', 'Memberships', 'Province', 'Trackie member #'], isEmpty: !rows.length, empty: "No seasons recorded for this member yet." }, rows.map(r => React.createElement("tr", { key: r.year },
+    return React.createElement(Modal, { size: "lg", title: `${fullName(u)}: membership history`, subtitle: `Participant # ${u.membershipId || '—'}${u.dob ? ` · born ${fmtDate(u.dob)}` : ''}${u.legacyIds && u.legacyIds.length ? ` · earlier IDs ${u.legacyIds.join(', ')}` : ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Close") },
+        React.createElement(Table, { head: ['Season', 'Memberships', 'Province', 'Trackie member #'], isEmpty: !rows.length, empty: "No seasons recorded for this registered participant yet." }, rows.map(r => React.createElement("tr", { key: r.year },
             React.createElement(Td, { className: "font-semibold" },
                 r.year,
                 r.year === seasonOfRow(t) && isCurrentMember(u) ? React.createElement(Badge, { tone: "ok", className: "ml-2" }, "Current") : null),
@@ -3990,7 +3990,7 @@ function MembershipHistoryModal({ userId, onClose }) {
         React.createElement("p", { className: "mt-3 text-xs text-muted" },
             "Seasons come from every Trackie export imported, current and older seasons",
             viewer.role === 'ptso' ? ', for your province only' : '',
-            ". Import older seasons\u2019 exports in Members to fill in earlier years.",
+            ". Import older seasons\u2019 exports in Registered Participants to fill in earlier years.",
             t['NSO EXPIRY'] ? ` Current membership ${isCurrentMember(u) ? 'valid until' : 'expired'} ${fmtDate(String(t['NSO EXPIRY']).slice(0, 10))}.` : ''));
 }
 /* Possible duplicate accounts: two portal accounts with the same Trackie person number, or the same name and
@@ -4111,7 +4111,7 @@ function DuplicatesModal({ groups, onClose }) {
                             React.createElement("tr", { className: "text-left text-xs text-muted" },
                                 React.createElement("th", { className: "py-1 pr-2 font-semibold" }, "Keep"),
                                 React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Name"),
-                                React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Member #"),
+                                React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Participant #"),
                                 React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Date of birth"),
                                 React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Province"),
                                 React.createElement("th", { className: "py-1 pr-3 font-semibold" }, "Trackie member #"),
@@ -4149,8 +4149,8 @@ const DEMO_CARDS = [
     { id: 'u-c5', label: 'Coach being evaluated', scope: 'An Instruction Beginner evaluation in progress: tasks, uploads and feedback.' },
     { id: 'u-o1', label: 'Official', scope: 'Assigned bout sheets, check-ins and their own sanction requests.' },
     { id: 'u-m1', label: 'Medical Official', scope: 'Ringside exams, mandatory rest and recovery clearances.' },
-    { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and member approvals.' },
-    { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all members.' }
+    { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and registered participant approvals.' },
+    { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all registered participants.' }
 ];
 /* Signing in with a membership card: scan it (camera, or a USB scanner typing into the box), then prove it's you
    with your password or a code emailed to you. A card alone never signs anyone in. */
@@ -4190,7 +4190,7 @@ function CardSignIn({ initialCode, onCancel }) {
                     React.createElement("p", null, inactive.message),
                     inactive.canResend && React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: resendActivation }, busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`)),
             React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted underline", onClick: () => { setInactive(null); setActSent(''); setCode(''); } }, "Scan another card")) : !who ? React.createElement(React.Fragment, null,
-            React.createElement("p", { className: "text-sm text-muted" }, "Scan the QR code on your membership card. You\u2019ll then confirm it\u2019s you with your password or a code sent to your email."),
+            React.createElement("p", { className: "text-sm text-muted" }, "Scan the QR code on your participant card. You\u2019ll then confirm it\u2019s you with your password or a code sent to your email."),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: scan }, busy ? 'Checking the card…' : 'Scan my card with the camera'),
             React.createElement(Field, { label: "Or scan with a USB scanner, or paste the card link" },
                 React.createElement("input", { className: "field", value: code, onChange: e => setCode(e.target.value), onKeyDown: e => e.key === 'Enter' && lookup(), placeholder: "https://\u2026?mc=\u2026", "aria-label": "Card code" })),
@@ -4234,7 +4234,7 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
     const [err, setErr] = useState('');
     const [sent, setSent] = useState('');
     const ask = () => { if (!login.trim()) {
-        setErr('Enter your email or membership ID.');
+        setErr('Enter your email or participant ID.');
         return;
     } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim(), return: signInReturn() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
     const save = () => { if (p1.length < 8) {
@@ -4261,8 +4261,8 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
             React.createElement("p", { className: "text-xs text-muted" }, "At least 8 characters."),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: save }, busy ? 'Saving…' : 'Save and sign in')) : sent ? React.createElement(Banner, { tone: "ok" }, sent) : React.createElement(React.Fragment, null,
             React.createElement("h3", { className: "font-display text-lg font-bold" }, "Forgot your password?"),
-            React.createElement("p", { className: "text-sm text-muted" }, "Enter your email or Boxing Canada membership ID. We\u2019ll email you a link to choose a new password."),
-            React.createElement(Field, { label: "Email address or membership ID" },
+            React.createElement("p", { className: "text-sm text-muted" }, "Enter your email or Boxing Canada Participant ID. We\u2019ll email you a link to choose a new password."),
+            React.createElement(Field, { label: "Email address or participant ID" },
                 React.createElement("input", { className: "field", autoFocus: true, value: login, onChange: e => setLogin(e.target.value), onKeyDown: e => e.key === 'Enter' && ask() })),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: ask }, busy ? 'Sending…' : 'Email me a link')),
         React.createElement(Btn, { variant: "ghost", className: "w-full", onClick: onDone }, "Back to sign in"));
@@ -4302,7 +4302,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     const signIn = (identifier, password) => {
         if (WP) {
             if (!identifier.trim() || !password) {
-                setErr('Enter your email or membership ID and your password.');
+                setErr('Enter your email or participant ID and your password.');
                 return;
             }
             setBusy(true);
@@ -4314,7 +4314,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
         const id = identifier.trim().toLowerCase();
         const u = users.find(x => x.email.toLowerCase() === id || x.membershipId.toLowerCase() === id);
         if (!u || u.password !== password) {
-            setErr('Email, membership ID or password is incorrect.');
+            setErr('Email, participant ID or password is incorrect.');
             return;
         }
         if (u.status !== 'approved') {
@@ -4371,8 +4371,8 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
             React.createElement("div", { className: "rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start" },
                 React.createElement("div", { className: "flex items-center gap-3 border-b border-line px-4 py-3" },
                     React.createElement(BoxingCanadaLogo, { size: "sm" }),
-                    React.createElement("h2", { className: "font-display text-xl font-bold" }, "Member access")),
-                React.createElement("div", { role: "tablist", className: "flex border-b border-line" }, [['signin', 'Member Sign In'], ['create', 'Create Account']].map(([k, l]) => React.createElement("button", { key: k, role: "tab", "aria-selected": tab === k, type: "button", onClick: () => { setTab(k); setErr(''); setInfo(''); }, className: cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, l))),
+                    React.createElement("h2", { className: "font-display text-xl font-bold" }, "Participant access")),
+                React.createElement("div", { role: "tablist", className: "flex border-b border-line" }, [['signin', 'Participant Sign In'], ['create', 'Create Account']].map(([k, l]) => React.createElement("button", { key: k, role: "tab", "aria-selected": tab === k, type: "button", onClick: () => { setTab(k); setErr(''); setInfo(''); }, className: cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, l))),
                 React.createElement("div", { className: "space-y-3 p-4" },
                     err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
                     info && !err && React.createElement(Banner, { tone: "info", onClose: () => setInfo('') }, info),
@@ -4384,12 +4384,12 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                         catch (e) {
                             return 'the page you were on';
                         } })()),
-                        ". Members and website accounts both sign in here."),
+                        ". Registered Participants and website accounts both sign in here."),
                     tab === 'signin' && pwMode ? React.createElement(PasswordHelp, { mode: pwMode, params: resetParams, initialLogin: ident, onDone: () => { setPwMode(''); try {
                             history.replaceState(null, '', window.location.pathname);
                         }
                         catch (e) { } } }) : tab === 'signin' && byCard ? React.createElement(CardSignIn, { initialCode: cardParam, onCancel: () => setByCard(false) }) : tab === 'signin' ? React.createElement(React.Fragment, null,
-                        React.createElement(Field, { label: "Email address or Boxing Canada Membership ID" },
+                        React.createElement(Field, { label: "Email address or Boxing Canada Participant ID" },
                             React.createElement("input", { className: "field", autoComplete: "username", placeholder: "BC-2025-8821", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Field, { label: "Password" },
                             React.createElement("input", { type: "password", className: "field", autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
@@ -4402,7 +4402,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                                 React.createElement("span", { className: "h-px flex-1 bg-line" })),
                             React.createElement(Btn, { className: "w-full", onClick: () => { setErr(''); setInfo(''); setByCard(true); } },
                                 React.createElement("span", { "aria-hidden": "true" }, "\u25A3"),
-                                " Sign in with my membership card")),
+                                " Sign in with my participant card")),
                         WP ? React.createElement("p", { className: "flex flex-wrap justify-between gap-2 text-xs text-muted" },
                             WP.testMode ? React.createElement("span", null, "Demo password for every account: Password123!") : React.createElement("span", null),
                             React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => { setErr(''); setInfo(''); setPwMode('forgot'); } }, "Forgot your password?")) : React.createElement("p", { className: "text-xs text-muted" }, "Demo password for every account: Password123!")) : React.createElement(React.Fragment, null,
@@ -4480,17 +4480,17 @@ const ITP_PTSO_CHECKS = [
     ['declarations', 'I confirm, on behalf of the PTSO, that every traveller holds a current-year membership with no outstanding fees owed to the PTSO, and I agree to the declarations above.']
 ];
 const ITP_NSO_CHECKS = [
-    ['confirm', 'I confirm, on behalf of Boxing Canada, that every traveller holds a current-year Boxing Canada membership with no outstanding fees owed to Boxing Canada, that no traveller is under an open Safe Sport investigation or current Safe Sport sanction, and that I have checked the Safe Sport education above for every coach, official and team staff member.']
+    ['confirm', 'I confirm, on behalf of Boxing Canada, that every traveller holds a current-year Boxing Canada registration with no outstanding fees owed to Boxing Canada, that no traveller is under an open Safe Sport investigation or current Safe Sport sanction, and that I have checked the Safe Sport education above for every coach, official and team staff registered participant.']
 ];
 const ITP_DECLARATIONS = [
-    'Confirms that all individuals included in the application are members in good standing.',
+    'Confirms that all individuals included in the application are registered participants in good standing.',
     'Agrees to indemnify and hold Boxing Canada harmless from all liabilities associated with this international event, and confirms that issuing this pass does not breach any regulation or guideline of the province or territory making the request.',
     'Confirms that it has verified that no individual travelling under this pass is under Safe Sport investigation or sanction.',
     'Confirms that the information in this pass is accurate.'
 ];
 const ITP_NOTICES = [
-    'Boxing Canada members have no insurance coverage abroad. All travellers are strongly encouraged to buy private medical insurance.',
-    'Members travelling under this pass do not represent Canada and are not a national team. They must not wear national team uniforms, and results must not identify them as national team members.',
+    'Boxing Canada registered participants have no insurance coverage abroad. All travellers are strongly encouraged to buy private medical insurance.',
+    'Registered Participants travelling under this pass do not represent Canada and are not a national team. They must not wear national team uniforms, and results must not identify them as national team members.',
     'Coaches, officials and other team staff must be ready to prove their Safe Sport education through thelocker.ca: the NCCP Making Ethical Decisions, Respect in Sport, or Safe Sport Training assessment.',
     'After the event, the Team Leader sends a complete copy of the competition results to the PTSO and to Boxing Canada.'
 ];
@@ -4531,7 +4531,7 @@ const itpLate = x => x.departureDate && daysBetween((x.submittedAt || REF_DATE +
 function itpMemberFlags(d, m, x) {
     const out = [];
     if (!m.userId) {
-        out.push({ tone: 'warn', text: 'Not linked to a member record' });
+        out.push({ tone: 'warn', text: 'Not linked to a participant record' });
         return out;
     }
     const u = getUser(d, m.userId);
@@ -4568,7 +4568,7 @@ table.kv th{width:240px;color:#444;font-weight:600}.grid th{background:#f2f2f2;b
 <div class="head"><img src="${DEFAULT_LOGO}" alt="Boxing Canada"><div><h1>BOXING CANADA / BOXE CANADA</h1><div style="font-size:15px;font-weight:700">International Travel Pass / Formulaire d’avis de voyage</div><div class="stamp">${valid ? 'APPROVED: VALID FOR TRAVEL' : 'NOT VALID: ' + esc(ITP_STATUS[x.status].label.toUpperCase())}</div></div></div>
 <h2>Tour or competition</h2><table class="kv">${row('Name of competition', x.competitionName)}${row('Location', [x.city, x.state, x.country].filter(Boolean).join(', '))}${row('First day of competition', x.firstCompetitionDate)}${row('Departure and return', `${x.departureDate} to ${x.returnDate}`)}${row('Team Leader', `${x.teamLeaderName} (${x.teamLeaderEmail})`)}${row('Main contact abroad', x.contactAbroad)}${row('Approving provincial/territorial association', PROVINCE_INFO[x.province].ptso)}${row('Pass reference', x.id.toUpperCase())}</table>
 <h2>Athletes</h2>${people(x.members.filter(m => m.role === 'Athlete'), false)}
-<h2>Coaches, managers, officials and other members</h2>${people(x.members.filter(m => m.role !== 'Athlete'))}
+<h2>Coaches, managers, officials and other registered participants</h2>${people(x.members.filter(m => m.role !== 'Athlete'))}
 <h2>By approving this pass the PTSO</h2><ul>${ITP_DECLARATIONS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
 <div class="sigs">${sign('Approved on behalf of the PTSO by', x.ptso)}${sign('Approved on behalf of the NSO (Boxing Canada) by', x.nso)}</div>
 <h2>Additional information</h2><ol>${ITP_NOTICES.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
@@ -4684,7 +4684,7 @@ function ItpEditorModal({ initial, onClose }) {
                         ")"),
                     React.createElement(Btn, { size: "sm", variant: "ghost", onClick: addManual }, "Add someone manually")),
                 React.createElement("div", { className: "relative mb-3" },
-                    React.createElement("input", { className: "field", placeholder: "Add a Boxing Canada member: type a name, membership ID or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search members to add" }),
+                    React.createElement("input", { className: "field", placeholder: "Add a Boxing Canada registered participant: type a name, participant ID or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search registered participants to add" }),
                     found.length > 0 && React.createElement("ul", { className: "absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-line bg-surface shadow-lg" }, found.map(u => React.createElement("li", { key: u.id },
                         React.createElement("button", { type: "button", onClick: () => addUser(u), className: "flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk" },
                             React.createElement("span", { "aria-hidden": "true" }, ROLES[u.role].emoji),
@@ -4695,7 +4695,7 @@ function ItpEditorModal({ initial, onClose }) {
                                 u.province,
                                 ", ",
                                 u.club || ROLES[u.role].label))))),
-                    term.length >= 2 && !found.length && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "No matching members who aren\u2019t already listed.")),
+                    term.length >= 2 && !found.length && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "No matching registered participants who aren\u2019t already listed.")),
                 React.createElement("div", { className: "space-y-3" },
                     x.members.map((m, i) => {
                         const flags = itpMemberFlags(data, m, x);
@@ -4706,7 +4706,7 @@ function ItpEditorModal({ initial, onClose }) {
                                     "."),
                                 React.createElement("select", { className: "field w-auto py-1.5", value: m.role, onChange: e => setM(m.id, 'role', e.target.value), "aria-label": "Role" }, ITP_ROLES.map(r => React.createElement("option", { key: r }, r))),
                                 React.createElement("input", { className: "field max-w-xs flex-1 py-1.5 font-semibold", placeholder: "Full name", value: m.name, readOnly: !!m.userId, onChange: e => setM(m.id, 'name', e.target.value), "aria-label": "Name" }),
-                                React.createElement(Badge, { tone: m.userId ? 'info' : 'neutral' }, m.userId ? 'Linked to member record' : 'Entered manually'),
+                                React.createElement(Badge, { tone: m.userId ? 'info' : 'neutral' }, m.userId ? 'Linked to participant record' : 'Entered manually'),
                                 flags.map((f, j) => React.createElement(Badge, { key: j, tone: f.tone }, f.text)),
                                 React.createElement(Btn, { size: "xs", variant: "ghost", className: "ml-auto", onClick: () => setX(p => ({ ...p, members: p.members.filter(y => y.id !== m.id) })) }, "Remove")),
                             React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-5" },
@@ -4726,7 +4726,7 @@ function ItpEditorModal({ initial, onClose }) {
                                         React.createElement("option", null, "Yes"),
                                         React.createElement("option", null, "No")))));
                     }),
-                    !x.members.length && React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-muted" }, "No travellers yet. Search for members above."))),
+                    !x.members.length && React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-muted" }, "No travellers yet. Search for registered participants above."))),
             React.createElement("section", { className: "rounded-md bg-sunk p-3 text-sm" },
                 React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, "Before you travel"),
                 React.createElement("ol", { className: "list-decimal space-y-1 pl-5" }, ITP_NOTICES.map((t, i) => React.createElement("li", { key: i }, t))))));
@@ -4952,7 +4952,7 @@ function TravelPassView() {
     const term = q.trim().toLowerCase();
     const found = term.length >= 2 ? visible.filter(x => [x.competitionName, x.city, x.country, x.teamLeaderName, x.id, ...x.members.map(m => m.name)].join(' ').toLowerCase().includes(term)).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || '')) : null;
     const years = [...new Set(archived.map(passYear))].sort().reverse();
-    const sub = viewer.role === 'nsoadmin' ? 'Co-sign passes once the PTSO has approved them.' : viewer.role === 'ptso' ? `Approve passes for ${PROVINCE_INFO[viewer.province].ptso} members. Boxing Canada co-signs after you.` : 'Passes you submitted or are travelling on. Submit at least 4 weeks before departure.';
+    const sub = viewer.role === 'nsoadmin' ? 'Co-sign passes once the PTSO has approved them.' : viewer.role === 'ptso' ? `Approve passes for ${PROVINCE_INFO[viewer.province].ptso} registered participants. Boxing Canada co-signs after you.` : 'Passes you submitted or are travelling on. Submit at least 4 weeks before departure.';
     const PassTable = ({ rows, empty }) => React.createElement(Table, { head: ['Competition', 'Travel dates', 'PTSO', 'Travellers', 'Submitted by', 'Status', ''], isEmpty: !rows.length, empty: empty }, rows.map(x => {
         const st = ITP_STATUS[x.status];
         return React.createElement("tr", { key: x.id, className: needsMe(x) ? 'bg-warnsoft' : '' },
@@ -4977,7 +4977,7 @@ function TravelPassView() {
     }));
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: "International Travel Passes", sub: sub, actions: React.createElement(Btn, { variant: "primary", onClick: () => setEdit(blankItp(viewer)) }, "New Travel Pass") },
-            React.createElement("p", { className: "mb-3 max-w-prose text-sm" }, "An International Travel Pass confirms that each traveller is a Boxing Canada member in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada."),
+            React.createElement("p", { className: "mb-3 max-w-prose text-sm" }, "An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada."),
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
                 React.createElement("input", { className: "field max-w-sm", placeholder: "Search all passes: competition, country, traveller\u2026", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search all travel passes" }),
                 found && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setQ('') }, "Clear search")),
@@ -5042,7 +5042,7 @@ function makeDocs() {
         D({ id: 'doc-2', title: 'Ringside Concussion Assessment Protocol', description: 'Step-by-step assessment, mandatory rest periods and return-to-box clearance for ringside medical practitioners.', category: 'Medical & Safety', audience: ['medical'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-02-03T10:00:00', status: 'published' }),
         D({ id: 'doc-3', title: 'Officials’ Scoring and Judging Guide', description: '10-point must system, common scoring errors and referee signals.', category: 'Officiating', audience: ['official'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-02-20T10:00:00', status: 'published' }),
         D({ id: 'doc-4', title: 'PTSO Sanctioning Procedures Manual', description: 'How PTSOs review sanction applications, approve travel passes and report results to Boxing Canada.', category: 'Policies & Governance', audience: ['ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-03-01T10:00:00', status: 'published' }),
-        D({ id: 'doc-5', title: 'Safe Sport: Code of Conduct Summary', description: 'What the Universal Code of Conduct to Prevent and Address Maltreatment in Sport means for every member, and how to report a concern.', category: 'Safe Sport', audience: ['boxer', 'coach', 'official', 'medical', 'ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-04-15T10:00:00', status: 'published' }),
+        D({ id: 'doc-5', title: 'Safe Sport: Code of Conduct Summary', description: 'What the Universal Code of Conduct to Prevent and Address Maltreatment in Sport means for every registered participant, and how to report a concern.', category: 'Safe Sport', audience: ['boxer', 'coach', 'official', 'medical', 'ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-04-15T10:00:00', status: 'published' }),
         D({ id: 'doc-6', title: 'Boxing Ontario Club Show Calendar, Fall 2026', description: 'Sanctioned Ontario club shows from September to December 2026.', category: 'Announcements', audience: ['boxer', 'coach'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-09-02T10:00:00', status: 'published', decidedBy: 'u-s1', decidedAt: '2026-09-03T09:00:00', size: 96000 }),
         D({ id: 'doc-7', title: 'Ontario Officials Clinic, November 2026', description: 'Registration details and agenda for the provincial officials clinic in Toronto.', category: 'Officiating', audience: ['official'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-10-21T15:00:00', status: 'pending', size: 54000 }),
         D({ id: 'doc-8', title: 'Weight Management Tips for Club Shows', description: 'Advice for athletes making weight before Ontario club shows.', category: 'Medical & Safety', audience: ['boxer'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-10-01T12:00:00', status: 'rejected', decidedBy: 'u-s1', decidedAt: '2026-10-03T10:00:00', rejectionReason: 'Needs review by a Boxing Canada medical official before it goes to athletes. Please resubmit once reviewed.' }),
@@ -5113,7 +5113,7 @@ function DocUploadModal({ onClose, initial }) {
         notify(nso ? `“${doc.title}” published to ${f.audience.map(a => DOC_AUDIENCE_LABEL[a]).join(', ')}.` : `“${doc.title}” sent to Boxing Canada for approval.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: initial ? 'Edit Document' : 'Upload a Document', subtitle: nso ? 'Published immediately to the groups you choose.' : `For ${PROVINCE_INFO[viewer.province].ptso} members. Published once a Boxing Canada NSO Administrator approves it.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: initial ? 'Edit Document' : 'Upload a Document', subtitle: nso ? 'Published immediately to the groups you choose.' : `For ${PROVINCE_INFO[viewer.province].ptso} registered participants. Published once a Boxing Canada NSO Administrator approves it.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: busy, onClick: save }, initial ? (nso ? 'Save changes' : 'Save & resubmit') : nso ? 'Publish document' : 'Submit for approval')) },
         React.createElement("div", { className: "space-y-3" },
@@ -5129,7 +5129,7 @@ function DocUploadModal({ onClose, initial }) {
                     React.createElement("option", { value: "national" }, "All of Canada (Boxing Canada)"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c },
                         PROVINCE_INFO[c].name,
-                        " members only"))) : React.createElement("input", { className: "field", readOnly: true, value: `${PROVINCE_INFO[viewer.province].name} members only` }))),
+                        " registered participants only"))) : React.createElement("input", { className: "field", readOnly: true, value: `${PROVINCE_INFO[viewer.province].name} registered participants only` }))),
             React.createElement(Field, { label: "Who can see it", required: true, hint: f.audience.length > 1 ? 'Shared with several groups.' : f.audience.length === 1 ? `Exclusive to ${DOC_AUDIENCE_LABEL[f.audience[0]]}.` : 'Choose one group for an exclusive document, or several to share it.' },
                 React.createElement("div", { className: "flex flex-wrap gap-2" },
                     options.map(a => React.createElement("label", { key: a, className: cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold', f.audience.includes(a) ? 'border-rope bg-ropesoft text-rope' : 'border-line') },
@@ -5199,7 +5199,7 @@ function DocAdminTable({ docs, mode }) {
     const [reject, setReject] = useState(null);
     const [editDoc, setEditDoc] = useState(null);
     const nso = viewer.role === 'nsoadmin';
-    const approve = d => { update(x => { Object.assign(x.docs.find(y => y.id === d.id), { status: 'published', decidedBy: viewer.id, decidedAt: nowIso(), rejectionReason: '' }); }); notify(`“${d.title}” approved and published to ${docSource(d)} members.`); };
+    const approve = d => { update(x => { Object.assign(x.docs.find(y => y.id === d.id), { status: 'published', decidedBy: viewer.id, decidedAt: nowIso(), rejectionReason: '' }); }); notify(`“${d.title}” approved and published to ${docSource(d)} registered participants.`); };
     const setStatus = (d, status, text) => { update(x => { x.docs.find(y => y.id === d.id).status = status; }); notify(text); };
     const remove = d => { update(x => { x.docs = x.docs.filter(y => y.id !== d.id); }); notify(`“${d.title}” deleted.`, 'warn'); };
     const canManage = d => nso || d.uploadedBy === viewer.id;
@@ -5265,7 +5265,7 @@ function DocumentLibraryView() {
     const all = docs.filter(d => (!src || (src === 'national' ? d.scope === 'national' : d.scope === src)) && (!aud || d.audience.includes(aud)) && (!stat || d.status === stat));
     const provs = [...new Set(docs.filter(d => d.scope !== 'national').map(d => d.scope))].sort();
     return React.createElement("div", { className: "space-y-4" },
-        React.createElement(Section, { tab: "Awaiting approval", logo: true, title: "PTSO Documents Awaiting Approval", sub: "PTSO uploads are published to their members only after you approve them.", actions: React.createElement(Badge, { tone: pending.length ? 'warn' : 'ok' },
+        React.createElement(Section, { tab: "Awaiting approval", logo: true, title: "PTSO Documents Awaiting Approval", sub: "PTSO uploads are published to their registered participants only after you approve them.", actions: React.createElement(Badge, { tone: pending.length ? 'warn' : 'ok' },
                 pending.length,
                 " waiting") },
             React.createElement(DocAdminTable, { docs: pending, mode: "pending" })),
@@ -5300,7 +5300,7 @@ function makeCalendar() {
         C({ id: 'cal-1', title: 'Boxing Ontario Board Meeting', type: 'PTSO Meeting', province: 'ON', location: 'Boxing Ontario office and online', startDate: '2026-11-12', startTime: '19:00', endTime: '21:00', description: 'Quarterly board meeting. Members may observe the open session online.', contactName: 'Claire Vance', contactEmail: 'claire.vance@example.ca', createdBy: 'u-p1', ptsoApproval: { by: 'u-p1', at: '2026-10-05T10:00:00' }, nsoApproval: { by: 'u-s1', at: '2026-10-06T10:00:00' } }),
         C({ id: 'cal-2', title: 'NCCP Competition Coach: Introduction', type: 'Coaching Course', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-11-21', endDate: '2026-11-22', startTime: '09:00', endTime: '17:00', description: 'Two-day NCCP course for new competition coaches. Lunch included.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', ptsoApproval: { by: 'u-p1', at: '2026-10-18T10:00:00' } }),
         C({ id: 'cal-3', title: 'Level 1 Officials Course', type: 'Officiating Course', province: 'QC', location: 'Centre sportif Mont-Royal, Montréal', hostClub: 'Club de boxe Mont-Royal', startDate: '2026-11-14', endDate: '2026-11-15', startTime: '09:00', endTime: '16:00', description: 'Theory and practical judging for new officials. Bilingual delivery.', contactName: 'Jean-Luc Picard', contactEmail: 'jeanluc.picard@example.ca', createdBy: 'u-o1', ptsoApproval: { byName: 'Nathalie Gagné', at: '2026-10-08T10:00:00' }, nsoApproval: { by: 'u-s1', at: '2026-10-09T10:00:00' } }),
-        C({ id: 'cal-4', title: 'Open Sparring Night', type: 'Open Sparring', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-10-29', startTime: '18:30', endTime: '20:30', description: 'Supervised sparring for registered members. Bring your Record Book, headguard and mouthguard.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', createdAt: '2026-10-22T10:00:00' }),
+        C({ id: 'cal-4', title: 'Open Sparring Night', type: 'Open Sparring', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-10-29', startTime: '18:30', endTime: '20:30', description: 'Supervised sparring for registered participants. Bring your Record Book, headguard and mouthguard.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', createdAt: '2026-10-22T10:00:00' }),
         C({ id: 'cal-5', title: 'Eastern Canada Training Camp', type: 'Training Camp', province: 'ON', location: 'Carleton Athletics Centre, Ottawa', startDate: '2026-12-12', endDate: '2026-12-14', description: 'Invitational camp for Youth and Elite athletes from Ontario, Québec and the Atlantic provinces.', contactName: 'Philippe St-Laurent', contactEmail: 'philippe.stlaurent@example.ca', createdBy: 'u-s1', nsoApproval: { by: 'u-s1', at: '2026-10-20T10:00:00' } }),
         C({ id: 'cal-6', title: 'Ringside Physician Workshop', type: 'Medical Course', province: 'national', location: 'Online', startDate: '2026-11-05', startTime: '18:00', endTime: '20:00', description: 'Concussion assessment and post-bout rest decisions for event medical practitioners.', contactName: 'Dr. Elena Rostova', contactEmail: 'elena.rostova@example.ca', createdBy: 'u-m1', createdAt: '2026-10-21T10:00:00' }),
         C({ id: 'cal-7', title: 'Boxing Canada Annual General Meeting', type: 'Other', province: 'national', location: 'Online', startDate: '2026-11-28', startTime: '13:00', endTime: '16:00', description: 'Annual general meeting of members.', contactName: 'Philippe St-Laurent', contactEmail: 'philippe.stlaurent@example.ca', createdBy: 'u-s1', nsoApproval: { by: 'u-s1', at: '2026-09-15T10:00:00' } })
@@ -5572,7 +5572,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
         const x = d.calendar.find(y => y.id === e.id);
         if (x)
             x.isPublic = v;
-    } }); notify(v ? `“${e.title}” will show on the public calendar once published.` : `“${e.title}” is now members only.`); };
+    } }); notify(v ? `“${e.title}” will show on the public calendar once published.` : `“${e.title}” is now registered participants only.`); };
     const downloadIcs = async () => { const r = await saveFile(`${calSlug(e.title)}-${e.startDate}.ics`, toIcs([e])); notify(r.ok ? `${r.msg} Open it to add the event to Outlook, Apple Calendar or Google Calendar.` : r.msg, r.ok ? 'ok' : 'warn'); };
     return React.createElement(Modal, { size: "lg", title: e.title, subtitle: `${e.type} · ${calWhere(e)}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { variant: "primary", onClick: downloadIcs }, "\uD83D\uDCC5 Add to my calendar (.ics)"),
@@ -5595,7 +5595,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
                 "More information: ",
                 React.createElement("span", { className: "font-semibold text-rope break-all" }, e.link)),
             viewer.role !== 'public' && React.createElement("div", { className: "flex flex-wrap items-center gap-3 rounded-md border border-line px-3 py-2 text-sm" },
-                React.createElement("span", null, calIsPublic(e) ? '🌐 Shown on the public calendar (no sign-in needed)' : '🔒 Members only'),
+                React.createElement("span", null, calIsPublic(e) ? '🌐 Shown on the public calendar (no sign-in needed)' : '🔒 Registered Participants only'),
                 canPublic && React.createElement("label", { className: "ml-auto flex items-center gap-2 font-semibold" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: calIsPublic(e), onChange: x => setPublic(x.target.checked) }),
                     "Public")),
@@ -5894,7 +5894,7 @@ function TrackieHeldModal({ members, onClose }) {
     const label = f => f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase());
     return React.createElement(Modal, { size: "xl", title: "Trackie Differences to Review", subtitle: "Fields changed in the portal that have a different value in the latest Trackie import. Nothing was replaced.", onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") },
         React.createElement("p", { className: "mb-3 text-sm text-muted" }, "Keep the portal\u2019s value if your change is right (the same Trackie value won\u2019t be raised again; a new one will). Use Trackie\u2019s if Trackie has been corrected since. To stop the difference for good, update Trackie too."),
-        React.createElement(Table, { head: ['Member', 'Field', 'In the portal', 'In Trackie', ''], isEmpty: !rows.length, empty: "Nothing to review." }, rows.map(r => React.createElement("tr", { key: r.u.id + r.f },
+        React.createElement(Table, { head: ['Participant', 'Field', 'In the portal', 'In Trackie', ''], isEmpty: !rows.length, empty: "Nothing to review." }, rows.map(r => React.createElement("tr", { key: r.u.id + r.f },
             React.createElement(Td, { className: "font-semibold" },
                 fullName(r.u),
                 React.createElement("div", { className: "text-xs font-normal text-muted" },
@@ -5915,7 +5915,7 @@ function TrackieHeldModal({ members, onClose }) {
 function ImportPeopleReport({ result, fileName }) {
     const mm = result.mismatched || [], sep = result.separated || [];
     if (!mm.length && !sep.length)
-        return React.createElement("p", { className: "mt-4 text-sm text-ok" }, "\u2713 Every Trackie row matched the person on the member\u2019s record.");
+        return React.createElement("p", { className: "mt-4 text-sm text-ok" }, "\u2713 Every Trackie row matched the person on the registered participant\u2019s record.");
     const dl = () => {
         const rows = [['Problem', 'Portal record', 'Record date of birth', 'Trackie name', 'Trackie date of birth', 'MEMBER #', 'Email', 'Shares the email with'], ...mm.map(x => ['Record holds another person’s Trackie row', x.name, x.dob, x.rowName, x.rowDob, x.member, x.email, '']), ...sep.map(x => ['New record: shares an email', '', '', x.rowName, x.rowDob, x.member, x.email, x.with])];
         const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
@@ -5937,7 +5937,7 @@ function ImportPeopleReport({ result, fileName }) {
                 sep.length,
                 " new record",
                 sep.length === 1 ? '' : 's',
-                " for people who share an email with another member."),
+                " for people who share an email with another registered participant."),
             " They are now kept as separate people."),
         React.createElement("details", { open: mm.length <= 25 },
             React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Show the list"),
@@ -6002,7 +6002,7 @@ function TrackieImportModal({ onClose }) {
         const all = parseCsv(text);
         if (all.length < 2 || !all[0].includes('MEMBER #')) {
             setRows(null);
-            setErr('This doesn’t look like a Trackie member export: the MEMBER # column is missing.');
+            setErr('This doesn’t look like a Trackie participant export: the MEMBER # column is missing.');
             return;
         }
         const head = all[0].map(h => h.trim());
@@ -6132,7 +6132,7 @@ function TrackieImportModal({ onClose }) {
                 created++;
             });
         });
-        notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
+        notify(`Trackie import: ${updated} registered participant${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Registered Participant Directory.` : ''}`, heldCount ? 'info' : undefined);
         setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, mismatched, separated, secs: (performance.now() - t0) / 1000 });
         setPhase('saving');
     };
@@ -6146,13 +6146,13 @@ function TrackieImportModal({ onClose }) {
                         React.createElement("b", null,
                             "1. Matching ",
                             scoped.length.toLocaleString(),
-                            " rows to members"),
+                            " rows to registered participants"),
                         phase === 'working' ? React.createElement("div", { className: "text-muted" }, "This takes a few seconds for a large file; the page may pause briefly.") : result && React.createElement("div", { className: "text-muted" },
                             "Done in ",
                             result.secs.toFixed(1),
                             " s: ",
                             result.updated.toLocaleString(),
-                            " member",
+                            " registered participant",
                             result.updated === 1 ? '' : 's',
                             " updated",
                             createNew ? `, ${result.created.toLocaleString()} added` : '',
@@ -6175,12 +6175,12 @@ function TrackieImportModal({ onClose }) {
                                 ". Keep this page open until it finishes.")))))),
             result && phase === 'saving' && React.createElement(ImportPeopleReport, { result: result, fileName: fileName }));
     }
-    return React.createElement(Modal, { size: "lg", title: "Import Members from Trackie", subtitle: viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Import Registered Participants from Trackie", subtitle: viewer.role === 'nsoadmin' ? 'Upload a Trackie participant export (CSV). Every column is stored on the registered participant’s record.' : `Upload a Trackie participant export. Only ${PROVINCE_INFO[viewer.province].name} registered participants are imported.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: !scoped.length, onClick: run },
                 "Import ",
                 scoped.length ? (createNew ? scoped.length : matched.length) : '',
-                " member",
+                " registered participant",
                 scoped.length === 1 ? '' : 's')) },
         React.createElement("div", { className: "space-y-3" },
             emailHeldNote() && React.createElement(Banner, { tone: "info" }, emailHeldNote()),
@@ -6188,7 +6188,7 @@ function TrackieImportModal({ onClose }) {
             React.createElement(Field, { label: "Trackie export file (.csv)" },
                 React.createElement("input", { type: "file", accept: ".csv,text/csv", className: "text-sm", onChange: onFile })),
             rows && React.createElement(React.Fragment, null,
-                React.createElement("div", { className: "grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line text-center" }, [['Rows in file', rows.length], ['Match existing members', matched.length], ['New to the portal', fresh.length]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
+                React.createElement("div", { className: "grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line text-center" }, [['Rows in file', rows.length], ['Match existing registered participants', matched.length], ['New to the portal', fresh.length]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
                     React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, n),
                     React.createElement("div", { className: "text-xs text-muted" }, l)))),
                 skipped > 0 && React.createElement(Banner, { tone: "info" },
@@ -6196,27 +6196,27 @@ function TrackieImportModal({ onClose }) {
                     " row",
                     skipped === 1 ? '' : 's',
                     " from other provinces will be skipped."),
-                React.createElement("p", { className: "text-sm text-muted" }, "Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes."),
+                React.createElement("p", { className: "text-sm text-muted" }, "Registered Participants are matched by Trackie member #, then by their permanent participant number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched registered participants get their Trackie record refreshed; nothing else on their portal account changes."),
                 React.createElement("label", { className: "flex items-start gap-2 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: createNew, onChange: e => setCreateNew(e.target.checked) }),
                     React.createElement("span", null,
                         "Create portal accounts for the ",
                         fresh.length,
-                        " new member",
+                        " new registered participant",
                         fresh.length === 1 ? '' : 's',
-                        ". Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new member is emailed an activation code to set their own password.")),
+                        ". Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new registered participant is emailed an activation code to set their own password.")),
                 createNew && React.createElement("label", { className: "flex items-start gap-2 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: testMode, onChange: e => setTestMode(e.target.checked) }),
                     React.createElement("span", null,
                         React.createElement("b", null, "Testing only:"),
-                        " activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.")),
+                        " activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real registered participants.")),
                 React.createElement(Banner, { tone: "warn" }, WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.')),
-            !rows && !err && React.createElement("p", { className: "text-sm text-muted" }, fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.')));
+            !rows && !err && React.createElement("p", { className: "text-sm text-muted" }, fileName ? 'Reading…' : 'In Trackie, export your participant list as CSV, then choose the file here.')));
 }
 /* Members › Automatic Trackie import (NSO Administrators, WordPress only): how often the portal fetches the
    Trackie member export and imports it on the server (BCP_Trackie_Sync), where it fetches it from, and recent runs. */
 const SYNC_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new members not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
+const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new registered participants not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
 function TrackieAutoSyncModal({ onClose }) {
     const { notify } = useApp();
     const [st, setSt] = useState(null);
@@ -6254,7 +6254,7 @@ function TrackieAutoSyncModal({ onClose }) {
     const dirty = st && f && (secret || ['freq', 'hour', 'weekday', 'url', 'auth', 'header_name', 'username'].some(k => String(f[k]) !== String(st[k])) || f.create_new !== !!st.create_new);
     const timed = f && (f.freq === 'daily' || f.freq === 'weekly');
     const last = st && st.log && st.log[0];
-    return React.createElement(Modal, { size: "lg", title: "Automatic Trackie Import", subtitle: "The portal fetches the Trackie member export on a schedule and imports it the same way as Import from Trackie.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Automatic Trackie Import", subtitle: "The portal fetches the Trackie participant export on a schedule and imports it the same way as Import from Trackie.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             React.createElement(Btn, { disabled: !st || !st.url || !!busy || dirty, onClick: () => run(true) }, busy === 'test' ? 'Checking…' : 'Test connection'),
             React.createElement(Btn, { disabled: !st || !st.url || !!busy || dirty, onClick: () => run(false) }, busy === 'run' ? 'Importing…' : 'Import now'),
@@ -6273,10 +6273,10 @@ function TrackieAutoSyncModal({ onClose }) {
                     ":00"))))),
         React.createElement("p", { className: "text-xs text-muted" },
             st.freq === 'off' ? 'Automatic import is off.' : `Next import: ${st.next ? fmtStamp(st.next) : 'waiting to be scheduled'}.`,
-            " Changes take effect when you save. Members \u203A Import from Trackie still works for a file you export yourself."),
+            " Changes take effect when you save. Registered Participants \u203A Import from Trackie still works for a file you export yourself."),
         React.createElement("fieldset", { className: "space-y-3 rounded-md border border-line p-3" },
             React.createElement("legend", { className: "px-1 text-xs font-semibold text-muted" }, "Where the export comes from"),
-            React.createElement(Field, { label: "Trackie export address", hint: "The private https:// address Trackie gives you for the member export. It returns the same CSV as Export Data \u203A Spreadsheet (or a JSON list of rows)." },
+            React.createElement(Field, { label: "Trackie export address", hint: "The private https:// address Trackie gives you for the participant export. It returns the same CSV as Export Data \u203A Spreadsheet (or a JSON list of rows)." },
                 React.createElement("input", { className: "field", value: f.url, onChange: e => set('url', e.target.value.trim()), placeholder: "https://\u2026", "aria-label": "Trackie export address" })),
             React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 React.createElement(Field, { label: "Sign-in" },
@@ -6292,8 +6292,8 @@ function TrackieAutoSyncModal({ onClose }) {
                     React.createElement("input", { type: "password", className: "field", value: secret, onChange: e => setSecret(e.target.value), autoComplete: "new-password", placeholder: st.hasSecret ? '••••••••' : '' })))),
         React.createElement("label", { className: "flex items-start gap-2 text-sm" },
             React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: f.create_new, onChange: e => set('create_new', e.target.checked) }),
-            React.createElement("span", null, "Create portal accounts for new members. Each one is emailed an activation code (the portal\u2019s email settings apply). Unticked, only members already in the portal are updated.")),
-        test && React.createElement(Banner, { tone: test.ok ? 'ok' : 'bad' }, test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing members and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error),
+            React.createElement("span", null, "Create portal accounts for new registered participants. Each one is emailed an activation code (the portal\u2019s email settings apply). Unticked, only registered participants already in the portal are updated.")),
+        test && React.createElement(Banner, { tone: test.ok ? 'ok' : 'bad' }, test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing registered participants and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error),
         last && !last.ok && React.createElement(Banner, { tone: "bad" },
             "The last import failed (",
             fmtStamp(last.at),
@@ -6314,8 +6314,8 @@ function TrackieAutoSyncModal({ onClose }) {
                         " s"),
                     (e.sum.mismatched > 0 || e.sum.separated > 0) && React.createElement("div", { className: "text-xs text-warn" },
                         e.sum.mismatched > 0 ? `${e.sum.mismatched} record${e.sum.mismatched === 1 ? '' : 's'} hold another person’s Trackie row. ` : '',
-                        e.sum.separated > 0 ? `${e.sum.separated} new member${e.sum.separated === 1 ? '' : 's'} share an email with an existing member.` : '',
-                        " Review them in the Member Directory.")) : React.createElement("span", { className: "text-maple" }, e.error))))))));
+                        e.sum.separated > 0 ? `${e.sum.separated} new registered participant${e.sum.separated === 1 ? '' : 's'} share an email with an existing registered participant.` : '',
+                        " Review them in the Registered Participant Directory.")) : React.createElement("span", { className: "text-maple" }, e.error))))))));
 }
 function MembershipProfileModal({ userId, onClose }) {
     const { data, viewer, update, notify } = useApp();
@@ -6346,7 +6346,7 @@ function MembershipProfileModal({ userId, onClose }) {
         });
         setEditing(false);
         setDraft({});
-        notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Member Directory.', 'info');
+        notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Registered Participant Directory.', 'info');
     };
     if (!u)
         return null;
@@ -6396,7 +6396,7 @@ function MembershipProfileModal({ userId, onClose }) {
                     u.nccpLinked && React.createElement("span", { className: "ml-2 text-xs font-normal text-muted" },
                         "NCCP # ",
                         u.nccpLinked,
-                        ", matched to this member by Boxing Canada",
+                        ", matched to this registered participant by Boxing Canada",
                         trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : '')),
                 React.createElement(NccpSummaryBlock, { no: nccpOf(u) })),
             (self || adminHere) && hasRole(u, 'official') && (() => { const prog = offProgram(data); const q = offQualsOf(data, u); const held = prog ? prog.levels.filter(l => q[l.id]) : []; return held.length ? React.createElement("div", { className: "rounded-md border border-line p-3 text-sm" },
@@ -6411,7 +6411,7 @@ function MembershipProfileModal({ userId, onClose }) {
                         c.name,
                         " course",
                         c.instructorId ? `, instructor ${fullName(getUser(data, c.instructorId) || {})}` : c.instructorName ? `, instructor ${c.instructorName}` : '') : null); }))) : null; })(),
-            !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this member yet. Import a Trackie export from Members."),
+            !Object.keys(t).length && React.createElement(Banner, { tone: "warn" }, "No Trackie record is linked to this registered participant yet. Import a Trackie export from Registered Participants."),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-2" },
                 groups.map(g => {
                     const fs = g.fields.filter(f => showEmpty || editing || (t[f] !== undefined && t[f] !== ''));
@@ -6513,7 +6513,7 @@ function makeEvalRequests() {
 }
 function makeEvalIntake() {
     return [
-        { id: 'in-1', at: '2026-10-23T21:40:00', source: 'postmark', subject: 'You have a new order: #ZZ99AA11', from: 'Square (noreply@messaging.squareup.com)', status: 'unmatched', parsed: { firstName: 'Jordan', lastName: 'Nouveau', fullName: 'Jordan Nouveau', nccp: '9999999', email: 'jordan.n@example.ca', phone: '', province: 'NB', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: 'ZZ99AA11', amount: 180 }, suggest: [], notes: ['Needs review: no member has NCCP # 9999999 or email jordan.n@example.ca.'], raw: 'New order from Boxing Canada Online Store\nOrder\n#ZZ99AA11\nItem\nCoach Evaluation Request / Demande d’évaluation de l’entraîneur\nOption\nRegular Evaluation\nLevel / Niveau\nCompetition Introduction\nCoach Name / Nom de l’entraîneur\nJordan Nouveau\nNCCP # / No PNCE\n9999999\nEmail\njordan.n@example.ca\nProvince\nNB\nTotal\n$180.00' },
+        { id: 'in-1', at: '2026-10-23T21:40:00', source: 'postmark', subject: 'You have a new order: #ZZ99AA11', from: 'Square (noreply@messaging.squareup.com)', status: 'unmatched', parsed: { firstName: 'Jordan', lastName: 'Nouveau', fullName: 'Jordan Nouveau', nccp: '9999999', email: 'jordan.n@example.ca', phone: '', province: 'NB', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: 'ZZ99AA11', amount: 180 }, suggest: [], notes: ['Needs review: no registered participant has NCCP # 9999999 or email jordan.n@example.ca.'], raw: 'New order from Boxing Canada Online Store\nOrder\n#ZZ99AA11\nItem\nCoach Evaluation Request / Demande d’évaluation de l’entraîneur\nOption\nRegular Evaluation\nLevel / Niveau\nCompetition Introduction\nCoach Name / Nom de l’entraîneur\nJordan Nouveau\nNCCP # / No PNCE\n9999999\nEmail\njordan.n@example.ca\nProvince\nNB\nTotal\n$180.00' },
         { id: 'in-2', at: '2026-10-23T19:12:00', source: 'postmark', subject: 'You have a new order: #7HQ2K9P4XW', from: 'Square (noreply@messaging.squareup.com)', status: 'matched', matchedBy: 'nccp', userId: 'u-c1', requestId: 'er-2', parsed: { firstName: 'Marc', lastName: 'Bélanger', fullName: 'Marc Bélanger', nccp: '5512093', email: 'marc.belanger@example.ca', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: '7HQ2K9P4XW', amount: 180 }, notes: [], raw: '' }
     ];
 }
@@ -6565,14 +6565,14 @@ function RemoveEvalModal({ req, onClose }) {
             React.createElement(Btn, { variant: "danger", disabled: busy, onClick: go }, busy ? 'Removing…' : 'Remove request')) },
         React.createElement("div", { className: "space-y-3 text-sm" },
             err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-            React.createElement("p", null, req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.'),
+            React.createElement("p", null, req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong registered participant. The coach isn’t notified.'),
             req.payment && !req.test && React.createElement(Banner, { tone: "warn" },
                 "Removing it doesn\u2019t refund the Square order",
                 req.payment.transactionId ? ` (${req.payment.transactionId})` : '',
                 ". To turn the coach down and refund them, use Assign evaluator, then Decline."),
             req.intakeId && !req.test && React.createElement("label", { className: "flex items-start gap-2" },
                 React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: reopen, onChange: e => setReopen(e.target.checked) }),
-                React.createElement("span", null, "Put the Square order back under \u201CSquare orders that need a person\u201D so it can be matched to the right member"))));
+                React.createElement("span", null, "Put the Square order back under \u201CSquare orders that need a person\u201D so it can be matched to the right registered participant"))));
 }
 const TASK_STATUS = { pending: { tone: 'neutral', label: 'Not submitted' }, submitted: { tone: 'warn', label: 'Submitted for review' }, needs_work: { tone: 'bad', label: 'Needs more work' }, complete: { tone: 'ok', label: '✓ Complete' } };
 const taskState = t => (t.review && t.review.status === 'complete') ? 'complete' : (t.review && t.review.status === 'needs_work' && !(t.submittedAt && t.review.at && t.submittedAt > t.review.at)) ? 'needs_work' : t.submittedAt ? 'submitted' : 'pending';
@@ -6695,7 +6695,7 @@ function upgradeTo25(d) {
         d.evalRequests = [...fresh, ...(d.evalRequests || []).filter(r => !fresh.some(f => f.id === r.id))];
         d.evalIntake = makeEvalIntake();
         notifyUsers(d, 'u-c2', 'Tyler Okafor submitted Instruction Beginner task 9a for review.', 'EVALUATOR', { evalId: 'er-4' });
-        notifyUsers(d, 'role:nsoadmin', 'A Square evaluation order needs review: Jordan Nouveau, NCCP 9999999. Match it to a member in Coach Programs.', 'COACHPROG');
+        notifyUsers(d, 'role:nsoadmin', 'A Square evaluation order needs review: Jordan Nouveau, NCCP 9999999. Match it to a registered participant in Coach Programs.', 'COACHPROG');
     }
     d.version = 25;
     return d;
@@ -6737,7 +6737,7 @@ function reqStatus1(d, user, r, request, prog) {
         const exp = t['NSO EXPIRY'];
         if (exp)
             return exp >= REF_DATE ? { met: true, detail: `Valid until ${fmtDate(exp)}`, source: 'trackie' } : { met: false, detail: `Expired ${fmtDate(exp)}`, source: 'trackie' };
-        return user.status === 'approved' ? { met: true, detail: 'Portal member (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' };
+        return user.status === 'approved' ? { met: true, detail: 'Portal registered participant (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' };
     }
     if (r.kind === 'nccp')
         return no ? { met: true, detail: `NCCP # ${no}`, source: 'locker' } : { met: false, detail: 'No NCCP # on file', source: 'trackie' };
@@ -7866,7 +7866,7 @@ function ReadinessMailModal({ req, onClose }) {
     const lname = lvName(level);
     const go = () => {
         if (send && !coach.email) {
-            setErr('There is no email address on this coach’s account. Untick “Email” or add one in Members.');
+            setErr('There is no email address on this coach’s account. Untick “Email” or add one in Registered Participants.');
             return;
         }
         update(d => {
@@ -8271,11 +8271,11 @@ function EvaluationWorkspace({ reqId, onBack }) {
                 "\uD83E\uDEAA ",
                 req.cardMail.status === 'done' ? React.createElement(Badge, { tone: "ok" },
                     "\u2713 ",
-                    isCoach ? 'Your updated coach membership card was mailed' : 'Membership card mailed',
+                    isCoach ? 'Your updated coach card was mailed' : 'Participant card mailed',
                     " ",
                     fmtDate(req.cardMail.doneAt.slice(0, 10)),
-                    !isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : '') : isCoach ? React.createElement("span", null, "Boxing Canada will mail you an updated coach membership card.") : React.createElement(React.Fragment, null,
-                    React.createElement("span", null, "An updated coach membership card needs to be mailed."),
+                    !isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : '') : isCoach ? React.createElement("span", null, "Boxing Canada will mail you an updated coach card.") : React.createElement(React.Fragment, null,
+                    React.createElement("span", null, "An updated coach card needs to be mailed."),
                     isNso && React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => { markCardMailed(update, viewer, req.id); notify('Card marked as mailed.'); } }, "\u2713 Card mailed")),
                 !isCoach && isNso && req.cardMail.status === 'done' && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => update(d => { const x = d.evalRequests.find(y => y.id === req.id); x.cardMail = { status: 'todo', createdAt: x.cardMail.createdAt }; }) }, "Undo"),
                 req.cardMail.note && !isCoach && React.createElement("span", { className: "text-xs text-muted" }, req.cardMail.note)),
@@ -8678,7 +8678,7 @@ function TestRequestModal({ onClose }) {
         React.createElement("div", { className: "grid gap-4 lg:grid-cols-2" },
             React.createElement("div", { className: "space-y-3" },
                 err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-                React.createElement(Field, { label: "Coach", required: true, hint: "Members with a Coach membership. Coaches with an NCCP # are listed first." },
+                React.createElement(Field, { label: "Coach", required: true, hint: "Registered Participants with a Coach membership. Coaches with an NCCP # are listed first." },
                     React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search name, email, NCCP # or club", autoFocus: true })),
                 React.createElement("div", { className: "max-h-64 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(u => React.createElement("label", { key: u.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft') },
                     React.createElement("input", { type: "radio", checked: uid2 === u.id, onChange: () => setUid2(u.id) }),
@@ -8751,7 +8751,7 @@ function IntakeMatchModal({ item, onClose }) {
                 return;
             }
             if (npTaken) {
-                setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`);
+                setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the participant list instead.`);
                 return;
             }
             if (np.lastMemberNo.trim() && !lastNoPerson(np.lastMemberNo)) {
@@ -8759,12 +8759,12 @@ function IntakeMatchModal({ item, onClose }) {
                 return;
             }
             if (np.lastMemberNo.trim() && holderOfLastNo(data.users, np.lastMemberNo)) {
-                setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the member list instead.`);
+                setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the participant list instead.`);
                 return;
             }
         }
         else if (!uid2 || !lv) {
-            setErr('Choose the member and the level.');
+            setErr('Choose the registered participant and the level.');
             return;
         }
         setBusy(true);
@@ -8791,7 +8791,7 @@ function IntakeMatchModal({ item, onClose }) {
             d.users.push(nu);
             queueActivation(d, nu);
             newId = nu.id;
-        } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
+        } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the registered participant by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
         notify(isNew ? 'Account created with a Boxing Canada number and an activation email queued. Evaluation request created: assign an evaluator next.' : 'Evaluation request created. Assign an evaluator next.');
         setBusy(false);
         onClose();
@@ -8810,9 +8810,9 @@ function IntakeMatchModal({ item, onClose }) {
                     React.createElement("summary", { className: "cursor-pointer px-3 py-1.5 text-xs font-semibold" }, "Original email"),
                     React.createElement("pre", { className: "max-h-72 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs" }, item.raw))),
             React.createElement("div", { className: "space-y-3" },
-                React.createElement("div", { className: "flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm", role: "tablist" }, [['member', 'Already in the portal'], ['new', 'Not a member: give them a number']].map(([k, l]) => React.createElement("button", { key: k, type: "button", role: "tab", "aria-selected": mode === k, onClick: () => { setMode(k); setErr(''); }, className: cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted') }, l))),
+                React.createElement("div", { className: "flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm", role: "tablist" }, [['member', 'Already in the portal'], ['new', 'Not a registered participant: give them a number']].map(([k, l]) => React.createElement("button", { key: k, type: "button", role: "tab", "aria-selected": mode === k, onClick: () => { setMode(k); setErr(''); }, className: cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted') }, l))),
                 mode === 'new' ? React.createElement("div", { className: "space-y-3" },
-                    React.createElement(Banner, { tone: "info" }, "The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn\u2019t a membership: no membership card, and they aren\u2019t counted as a member. If they buy a membership later, Trackie\u2019s record joins this account."),
+                    React.createElement(Banner, { tone: "info" }, "The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn\u2019t a membership: no participant card, and they aren\u2019t counted as a registered participant. If they buy a membership later, Trackie\u2019s record joins this account."),
                     React.createElement("div", { className: "grid gap-2 sm:grid-cols-2" },
                         React.createElement(Field, { label: "First name", required: true },
                             React.createElement("input", { className: "field", value: np.firstName, onChange: e => setN('firstName', e.target.value) })),
@@ -8836,8 +8836,8 @@ function IntakeMatchModal({ item, onClose }) {
                     npTaken && React.createElement(Banner, { tone: "warn" },
                         fullName(npTaken),
                         " already uses this email. Choose them under \u201CAlready in the portal\u201D instead.")) : React.createElement(React.Fragment, null,
-                    React.createElement(Field, { label: "Member", required: true, hint: "Search by name, email, NCCP # or membership ID. Not in the portal? Choose \u201CNot a member: give them a number\u201D above." },
-                        React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search members" })),
+                    React.createElement(Field, { label: "Participant", required: true, hint: "Search by name, email, NCCP # or participant ID. Not in the portal? Choose \u201CNot a registered participant: give them a number\u201D above." },
+                        React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), placeholder: "Search registered participants" })),
                     React.createElement("div", { className: "max-h-56 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(u => React.createElement("label", { key: u.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft') },
                         React.createElement("input", { type: "radio", checked: uid2 === u.id, onChange: () => { setUid2(u.id); if (!nccp && nccpOf(u))
                                 setNccp(nccpOf(u)); } }),
@@ -8852,7 +8852,7 @@ function IntakeMatchModal({ item, onClose }) {
                                 " \u00B7 NCCP ",
                                 nccpOf(u) || '—',
                                 u.status !== 'approved' ? ` · ${u.status}` : '')),
-                        (item.suggest || []).includes(u.id) && React.createElement(Badge, { tone: "info" }, "Same name"))) : React.createElement("p", { className: "px-3 py-3 text-sm text-muted" }, "No members match."))),
+                        (item.suggest || []).includes(u.id) && React.createElement(Badge, { tone: "info" }, "Same name"))) : React.createElement("p", { className: "px-3 py-3 text-sm text-muted" }, "No registered participants match."))),
                 React.createElement("div", { className: "grid gap-2 sm:grid-cols-3" },
                     React.createElement(Field, { label: "Level", required: true },
                         React.createElement("select", { className: "field", value: lv, onChange: e => setLv(e.target.value) },
@@ -9022,7 +9022,7 @@ async function readMailFile(file) {
         throw new Error('No email text found in the file.');
     return m;
 }
-const INTAKE_STATUS = { unmatched: ['warn', 'Needs a member'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'], notEval: ['neutral', 'Not an evaluation order'] };
+const INTAKE_STATUS = { unmatched: ['warn', 'Needs a registered participant'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'], notEval: ['neutral', 'Not an evaluation order'] };
 /* Drop order emails here: for testing, and as a backup if the automatic forwarding stops. */
 function OrderDropZone({ onPasteText }) {
     const { data, notify } = useApp();
@@ -9080,9 +9080,9 @@ function OrderDropZone({ onPasteText }) {
             React.createElement(Btn, { size: "sm", disabled: busy, onClick: () => input.current && input.current.click() }, "Choose files"),
             React.createElement("input", { ref: input, type: "file", multiple: true, accept: ".eml,.msg,.txt,message/rfc822,application/vnd.ms-outlook", className: "hidden", onChange: e => { run(e.target.files); e.target.value = ''; } })),
         results && React.createElement(Modal, { size: "xl", title: results.checkOnly ? 'How the Emails Read' : 'Order Emails Added', subtitle: results.checkOnly ? 'Nothing was added. Untick “Only check how they read” and drop them again to add them.' : 'Matched orders are now waiting for an evaluator. The rest are in the list to review.', onClose: () => setResults(null), footer: React.createElement(Btn, { variant: "primary", onClick: () => setResults(null) }, "Done") },
-            React.createElement(Table, { head: ['File', 'Coach', 'Level', 'Order', results.checkOnly ? 'Member found' : 'Result'] }, results.rows.map((r, i) => {
+            React.createElement(Table, { head: ['File', 'Coach', 'Level', 'Order', results.checkOnly ? 'Registered Participant found' : 'Result'] }, results.rows.map((r, i) => {
                 const p = r.parsed || {};
-                const [tone, label] = r.error ? ['bad', 'Couldn’t read'] : p.isEvaluation === false ? INTAKE_STATUS.notEval : results.checkOnly ? (r.member ? ['ok', nameOf(data, r.member)] : ['warn', 'No member found']) : (INTAKE_STATUS[r.status] || ['neutral', r.status || '—']);
+                const [tone, label] = r.error ? ['bad', 'Couldn’t read'] : p.isEvaluation === false ? INTAKE_STATUS.notEval : results.checkOnly ? (r.member ? ['ok', nameOf(data, r.member)] : ['warn', 'No registered participant found']) : (INTAKE_STATUS[r.status] || ['neutral', r.status || '—']);
                 return React.createElement("tr", { key: i },
                     React.createElement(Td, { className: "max-w-[14rem] break-words text-xs" },
                         r.name,
@@ -9130,7 +9130,7 @@ function PasteOrderModal({ onClose, initial }) {
             React.createElement(Btn, { disabled: !WP || busy || !text.trim(), onClick: () => call(true) }, "Check how it reads"),
             React.createElement(Btn, { variant: "primary", disabled: !WP || busy || !text.trim(), onClick: () => call(false) }, "Add order")) },
         React.createElement("div", { className: "space-y-3" },
-            !WP && React.createElement(Banner, { tone: "info" }, "Reading order emails happens on the WordPress server. In this test version, use \u201CMatch to member\u201D on the demo order below."),
+            !WP && React.createElement(Banner, { tone: "info" }, "Reading order emails happens on the WordPress server. In this test version, use \u201CMatch to registered participant\u201D on the demo order below."),
             err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
             React.createElement(Field, { label: "Subject (optional)" },
                 React.createElement("input", { className: "field", value: subject, onChange: e => setSubject(e.target.value) })),
@@ -9138,7 +9138,7 @@ function PasteOrderModal({ onClose, initial }) {
                 React.createElement("textarea", { rows: 12, className: "field font-mono text-xs", value: text, onChange: e => { setText(e.target.value); setPrev(null); }, placeholder: "Select all in the email, copy, and paste here" })),
             prev && React.createElement("div", { className: "rounded-md border border-line bg-sunk p-3 text-sm" },
                 React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "The portal reads:"),
-                React.createElement("dl", { className: "grid grid-cols-2 gap-2 sm:grid-cols-4" }, [['Name', prev.parsed.fullName], ['NCCP #', prev.parsed.nccp], ['Email', prev.parsed.email], ['Level', prev.parsed.levelId ? levelName(data, 'prog-coach', prev.parsed.levelId) : ''], ['Option', prev.parsed.track], ['Order', prev.parsed.orderNo], ['Total', prev.parsed.amount ? money(prev.parsed.amount) : ''], ['Member', prev.member ? `${nameOf(data, prev.member)} (by ${prev.matchedBy})` : 'No match']].map(([k, v]) => React.createElement("div", { key: k },
+                React.createElement("dl", { className: "grid grid-cols-2 gap-2 sm:grid-cols-4" }, [['Name', prev.parsed.fullName], ['NCCP #', prev.parsed.nccp], ['Email', prev.parsed.email], ['Level', prev.parsed.levelId ? levelName(data, 'prog-coach', prev.parsed.levelId) : ''], ['Option', prev.parsed.track], ['Order', prev.parsed.orderNo], ['Total', prev.parsed.amount ? money(prev.parsed.amount) : ''], ['Participant', prev.member ? `${nameOf(data, prev.member)} (by ${prev.matchedBy})` : 'No match']].map(([k, v]) => React.createElement("div", { key: k },
                     React.createElement("dt", { className: "text-xs text-muted" }, k),
                     React.createElement("dd", { className: "font-semibold" }, v || '—')))))));
 }
@@ -9153,7 +9153,7 @@ function IntakeSection() {
     const list = showAll ? items : open;
     const dismiss = i => { update(d => { const x = d.evalIntake.find(y => y.id === i.id); x.status = 'dismissed'; x.notes = [...(x.notes || []), `Dismissed by ${fullName(viewer)} on ${fmtDate(REF_DATE)}.`]; }); notify('Order dismissed. Refund it in Square if needed.', 'info'); };
     const SL = INTAKE_STATUS;
-    return React.createElement(Section, { tab: "Square orders", logo: true, title: "Square evaluation orders", sub: "Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+    return React.createElement(Section, { tab: "Square orders", logo: true, title: "Square evaluation orders", sub: "Order emails from the Boxing Canada store. Orders matched to a registered participant by NCCP # or email become requests automatically; the rest wait here.", actions: React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
             React.createElement(Badge, { tone: open.length ? 'warn' : 'ok' },
                 open.length,
                 " to review"),
@@ -9186,7 +9186,7 @@ function IntakeSection() {
                 React.createElement(Td, { className: "text-right" },
                     React.createElement("div", { className: "flex flex-wrap justify-end gap-1" },
                         ['unmatched', 'review', 'ignored'].includes(i.status) && React.createElement(React.Fragment, null,
-                            React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => setMatch(i) }, "Match to member"),
+                            React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => setMatch(i) }, "Match to registered participant"),
                             React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => dismiss(i) }, "Dismiss")),
                         i.status === 'matched' && i.requestId && React.createElement("span", { className: "text-xs text-muted" }, nameOf(data, i.userId)))));
         })),
@@ -9453,7 +9453,7 @@ function ProgramEditor({ prog }) {
                             React.createElement(Btn, { size: "xs", variant: "rope", onClick: () => setEdit(l.id) }, "Edit"),
                             React.createElement(Btn, { size: "xs", variant: "ghost", disabled: i === 0, onClick: () => move(i, -1), "aria-label": "Move up" }, "\u2191"),
                             React.createElement(Btn, { size: "xs", variant: "ghost", disabled: i === prog.levels.length - 1, onClick: () => move(i, 1), "aria-label": "Move down" }, "\u2193"),
-                            React.createElement(Btn, { size: "xs", variant: "ghost", disabled: used(l.id), title: used(l.id) ? 'In use by members or requests' : 'Remove level', onClick: () => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); }) }, "Remove")));
+                            React.createElement(Btn, { size: "xs", variant: "ghost", disabled: used(l.id), title: used(l.id) ? 'In use by registered participants or requests' : 'Remove level', onClick: () => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); }) }, "Remove")));
                 })))),
         React.createElement("div", { className: "px-3 py-2" },
             React.createElement(Btn, { size: "sm", onClick: () => { const id = uid('lv'); mut(p => { p.levels.push({ id, code: '', name: 'New level', nameFr: '', fee: 0, description: '', renames: [], aliases: [], reqs: [], tasks: [], evaluated: true, offeredFrom: '' }); }); setEdit(id); } }, "Add a level (new course)")),
@@ -9474,11 +9474,11 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
     const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
     if (mode === 'guest')
         return React.createElement(GuestEvaluatorForm, { prog: prog, onBack: () => setMode('member'), onClose: onClose });
-    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator", subtitle: `${prog.name}: choose any member. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`, onClose: onClose },
+    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator", subtitle: `${prog.name}: choose any registered participant. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`, onClose: onClose },
         React.createElement("div", { className: "space-y-3" },
             React.createElement("div", { className: "flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm" },
-                React.createElement("span", { className: "flex-1" }, "Evaluator isn\u2019t a member of Boxing Canada?"),
-                React.createElement(Btn, { size: "sm", onClick: () => setMode('guest') }, "Add someone who isn\u2019t a member")),
+                React.createElement("span", { className: "flex-1" }, "Evaluator isn\u2019t a registered participant of Boxing Canada?"),
+                React.createElement(Btn, { size: "sm", onClick: () => setMode('guest') }, "Add someone who isn\u2019t a registered participant")),
             React.createElement("div", { className: "flex flex-wrap gap-2" },
                 React.createElement("input", { className: "field max-w-xs", autoFocus: true, placeholder: `Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`, value: q, onChange: e => setQ(e.target.value), "aria-label": "Search" }),
                 React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
@@ -9500,7 +9500,7 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
                         React.createElement(Badge, { tone: lv ? 'ok' : 'neutral' }, lv ? levelName(data, prog.id, lv) : 'Level not recorded'),
                         React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => { onAdd(u); onClose(); } }, "Add"));
                 })) : React.createElement("p", { className: "px-3 py-6 text-center text-sm text-muted" },
-                    "No members match",
+                    "No registered participants match",
                     term || prov ? ' these filters' : '',
                     "."),
                 list.length > 100 && React.createElement("p", { className: "px-3 py-2 text-xs text-muted" },
@@ -9528,7 +9528,7 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
             return;
         }
         if (taken) {
-            setErr(`${fullName(taken)} already has an account with this email. Go back and add them from the member list.`);
+            setErr(`${fullName(taken)} already has an account with this email. Go back and add them from the participant list.`);
             return;
         }
         const name = `${f.firstName.trim()} ${f.lastName.trim()}`;
@@ -9540,8 +9540,8 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
         notify(`${name} added as a guest evaluator. An activation email is on its way to ${email}. You can assign evaluations to them now.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator Who Isn\u2019t a Member", subtitle: `${prog.name}: they get a Guest Evaluator account with only their evaluation assignments. No membership, no membership card.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
-            React.createElement(Btn, { variant: "ghost", className: "mr-auto", onClick: onBack }, "\u2190 Choose a member instead"),
+    return React.createElement(Modal, { size: "lg", title: "Add an Evaluator Who Isn\u2019t a Registered Participant", subtitle: `${prog.name}: they get a Guest Evaluator account with only their evaluation assignments. No membership, no participant card.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { variant: "ghost", className: "mr-auto", onClick: onBack }, "\u2190 Choose a registered participant instead"),
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", onClick: save }, "Add and send activation email")) },
         React.createElement("div", { className: "space-y-3" },
@@ -9575,7 +9575,7 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
                 fullName(taken),
                 " already uses ",
                 email,
-                ". Go back and choose them from the member list instead.")));
+                ". Go back and choose them from the participant list instead.")));
 }
 function ProgramReadOnly({ prog }) {
     return React.createElement("div", { className: "rounded-lg border border-line" },
@@ -9695,20 +9695,20 @@ function applyOffCourse(d, course, by) {
 }
 const memberMatches = (u, term) => { const t = term.trim().toLowerCase(); if (!t)
     return false; const hay = `${fullName(u)} ${u.lastName}, ${u.firstName} ${u.membershipId || ''} ${u.email || ''} ${trackieOf(u)['MEMBER #'] || ''}`.toLowerCase(); return t.split(/\s+/).every(w => hay.includes(w)); };
-function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, member # or email', autoFocus, rank }) {
+function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, participant # or email', autoFocus, rank }) {
     const { data } = useApp();
     const [q, setQ] = useState('');
     const ex = new Set(exclude);
     const list = q.trim().length < 2 ? [] : data.users.filter(u => !ex.has(u.id) && memberMatches(u, q)).sort((a, b) => (rank ? rank(b) - rank(a) : 0) || a.lastName.localeCompare(b.lastName)).slice(0, 12);
     return React.createElement("div", null,
-        React.createElement("input", { className: "field", autoFocus: autoFocus, placeholder: placeholder, value: q, onChange: e => setQ(e.target.value), "aria-label": "Find a member" }),
-        q.trim().length >= 2 && React.createElement("ul", { className: "mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line", "aria-label": "Matching members" }, list.length ? list.map(u => {
+        React.createElement("input", { className: "field", autoFocus: autoFocus, placeholder: placeholder, value: q, onChange: e => setQ(e.target.value), "aria-label": "Find a registered participant" }),
+        q.trim().length >= 2 && React.createElement("ul", { className: "mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line", "aria-label": "Matching registered participants" }, list.length ? list.map(u => {
             const qual = offQualText(data, u);
             return React.createElement("li", { key: u.id, className: "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm" },
                 React.createElement("span", { className: "min-w-0 flex-1" },
                     React.createElement("span", { className: "font-semibold" }, fullName(u)),
                     React.createElement("span", { className: "block text-xs text-muted" },
-                        u.membershipId || 'No member #',
+                        u.membershipId || 'No participant #',
                         " \u00B7 ",
                         u.province || '—',
                         u.club ? ` · ${u.club}` : '',
@@ -9718,7 +9718,7 @@ function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, mem
                 qual && React.createElement(Badge, { tone: "info" }, qual),
                 React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => { onPick(u); setQ(''); } }, "Add"));
         }) : React.createElement("li", { className: "px-3 py-4 text-center text-sm text-muted" },
-            "No members match \u201C",
+            "No registered participants match \u201C",
             q.trim(),
             "\u201D.")));
 }
@@ -9940,7 +9940,7 @@ function certificateCanvas(c, logo) {
         g.font = `500 ${8 * u}px ${SANS}`;
         g.fillStyle = MUTED;
         g.textAlign = 'right';
-        g.fillText(`Member # ${c.memberNo}  ·  Membre no ${c.memberNo}`, R, H - 0.32 * D);
+        g.fillText(`Participant # ${c.memberNo}  ·  Participant no ${c.memberNo}`, R, H - 0.32 * D);
     }
     // gold seal with ribbons, bottom right
     const sx = R - 0.8 * D, syc = H - 1.62 * D, sr = 0.66 * D;
@@ -10095,16 +10095,16 @@ function OfficialsCourseModal({ id, onClose }) {
                 ins || c.instructorName ? React.createElement("div", { className: "flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm" },
                     React.createElement("span", { className: "flex-1" },
                         React.createElement("b", null, ins ? fullName(ins) : c.instructorName),
-                        React.createElement("span", { className: "block text-xs text-muted" }, ins ? `${ins.membershipId || 'No member #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal')),
+                        React.createElement("span", { className: "block text-xs text-muted" }, ins ? `${ins.membershipId || 'No participant #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal')),
                     !done && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => set({ instructorId: '', instructorName: '' }) }, "Change"))
                     : extName ? React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
                         React.createElement(Field, { label: "Instructor\u2019s name" },
                             React.createElement("input", { className: "field", autoFocus: true, id: "oc-ext", placeholder: "First and last name" })),
                         React.createElement(Btn, { variant: "primary", onClick: () => { const v = (document.getElementById('oc-ext').value || '').trim(); if (v)
                                 set({ instructorName: v, instructorId: '' }); } }, "Use this name"),
-                        React.createElement(Btn, { variant: "ghost", onClick: () => setExtName(false) }, "Look up a member instead"))
+                        React.createElement(Btn, { variant: "ghost", onClick: () => setExtName(false) }, "Look up a registered participant instead"))
                         : React.createElement(React.Fragment, null,
-                            React.createElement(MemberLookup, { autoFocus: true, onPick: u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' }), placeholder: "Find the instructor: name, member # or email", rank: qualRank }),
+                            React.createElement(MemberLookup, { autoFocus: true, onPick: u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' }), placeholder: "Find the instructor: name, participant # or email", rank: qualRank }),
                             React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => setExtName(true) }, "The instructor isn\u2019t in the portal"))),
             React.createElement("section", { className: "space-y-2" },
                 React.createElement(H, { n: 2 }, "Course"),
@@ -10130,16 +10130,16 @@ function OfficialsCourseModal({ id, onClose }) {
                     "Officials who completed it (",
                     officials.length,
                     ")"),
-                !done && React.createElement(MemberLookup, { onPick: u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] }), exclude: (c.officials || []).map(o => o.userId), placeholder: "Add an official: name, member # or email" }),
+                !done && React.createElement(MemberLookup, { onPick: u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] }), exclude: (c.officials || []).map(o => o.userId), placeholder: "Add an official: name, participant # or email" }),
                 !done && React.createElement(NonMemberOfficial, { course: c }),
-                React.createElement(Table, { head: ['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', ''], isEmpty: !officials.length, empty: "No officials added yet. Look them up above." }, officials.map(o => {
+                React.createElement(Table, { head: ['Official', 'Participant #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', ''], isEmpty: !officials.length, empty: "No officials added yet. Look them up above." }, officials.map(o => {
                     const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]);
                     const differs = o.earned.key !== c.typeKey;
                     return React.createElement("tr", { key: o.userId },
                         React.createElement(Td, { className: "font-semibold" },
                             fullName(o.u),
                             isNonMember(o.u) ? React.createElement("div", { className: "text-xs font-normal" },
-                                React.createElement(Badge, { tone: "info" }, "Not a member")) : !isCurrentMember(o.u) && React.createElement("div", { className: "text-xs font-normal text-warn" }, "Membership not current")),
+                                React.createElement(Badge, { tone: "info" }, "Not a registered participant")) : !isCurrentMember(o.u) && React.createElement("div", { className: "text-xs font-normal text-warn" }, "Membership not current")),
                         React.createElement(Td, { className: "tabular-nums" }, o.u.membershipId || '—'),
                         React.createElement(Td, null, o.u.province || '—'),
                         React.createElement(Td, { className: "text-xs" },
@@ -10175,7 +10175,7 @@ function OfficialsCourseModal({ id, onClose }) {
                     " officials: ",
                     gs.map(g => `${g.n} ${g.e.name}`).join(', '),
                     "?"); })(),
-                " This can\u2019t be undone here; levels can be changed later in each member\u2019s account.")));
+                " This can\u2019t be undone here; levels can be changed later in each registered participant\u2019s account.")));
 }
 /* Someone taking an officials course who isn't a member: a Boxing Canada number and an account (not a membership),
    like coaches who order an evaluation without being members. */
@@ -10239,9 +10239,9 @@ function NonMemberOfficial({ course }) {
         setBusy(false);
     };
     if (!open)
-        return React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => { setNp(blank()); setOpen(true); } }, "The official isn\u2019t a member");
+        return React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => { setNp(blank()); setOpen(true); } }, "The official isn\u2019t a registered participant");
     return React.createElement("div", { className: "space-y-2 rounded-md border border-line bg-sunk p-3" },
-        React.createElement("p", { className: "text-sm" }, "They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn\u2019t a membership: no membership card, and they aren\u2019t counted as a member. If they buy a membership later, Trackie\u2019s record joins this account."),
+        React.createElement("p", { className: "text-sm" }, "They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn\u2019t a membership: no participant card, and they aren\u2019t counted as a registered participant. If they buy a membership later, Trackie\u2019s record joins this account."),
         err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
         React.createElement("div", { className: "grid gap-2 sm:grid-cols-3" },
             React.createElement(Field, { label: "First name", required: true },
@@ -10297,10 +10297,10 @@ function EvalAdminView({ kind = 'coach' }) {
         kind === 'coach' && React.createElement(EvalStats, { reqs: reqs.filter(r => !r.test) }),
         kind === 'coach' && !ro && React.createElement(CardTasks, { compact: true }),
         kind === 'coach' && !ro && React.createElement(IntakeSection, null),
-        React.createElement(Section, { tab: "Waiting for an evaluator", logo: ro || kind !== 'coach', title: ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`, sub: ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`, actions: React.createElement(Badge, { tone: waiting.length ? 'warn' : 'ok' },
+        React.createElement(Section, { tab: "Waiting for an evaluator", logo: ro || kind !== 'coach', title: ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`, sub: ro ? `Requests from ${PROVINCE_INFO[prov].name} registered participants. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`, actions: React.createElement(Badge, { tone: waiting.length ? 'warn' : 'ok' },
                 waiting.length,
                 " waiting") },
-            React.createElement(Table, { head: ['Member', 'Level', 'Square order', 'Requested', ''], isEmpty: !waiting.length, empty: "Nothing waiting. New paid requests appear here." }, waiting.map(r => { const c = getUser(data, r.requesterId); return React.createElement("tr", { key: r.id, className: "bg-warnsoft" },
+            React.createElement(Table, { head: ['Participant', 'Level', 'Square order', 'Requested', ''], isEmpty: !waiting.length, empty: "Nothing waiting. New paid requests appear here." }, waiting.map(r => { const c = getUser(data, r.requesterId); return React.createElement("tr", { key: r.id, className: "bg-warnsoft" },
                 React.createElement(Td, { className: "font-semibold" },
                     fullName(c),
                     React.createElement("div", { className: "text-xs font-normal text-muted" },
@@ -10339,8 +10339,8 @@ function EvalAdminView({ kind = 'coach' }) {
                 React.createElement("select", { className: "field w-auto", value: stat, onChange: e => setStat(e.target.value), "aria-label": "Status" },
                     React.createElement("option", { value: "" }, "All statuses"),
                     Object.entries(EVAL_STATUS).map(([k, s]) => React.createElement("option", { key: k, value: k }, s.label)))) },
-            React.createElement(Table, { head: ['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', ''], isEmpty: !list.length, empty: "No requests." }, list.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "admin", onRemove: ro ? null : setRemoveReq })))),
-        React.createElement(Section, { title: "Evaluators", sub: ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Members who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.' },
+            React.createElement(Table, { head: ['Participant', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', ''], isEmpty: !list.length, empty: "No requests." }, list.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "admin", onRemove: ro ? null : setRemoveReq })))),
+        React.createElement(Section, { title: "Evaluators", sub: ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Registered Participants who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.' },
             React.createElement("div", { className: "grid gap-4" }, progs.map(p => {
                 const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName));
                 return React.createElement("div", { key: p.id },
@@ -10364,7 +10364,7 @@ function EvalAdminView({ kind = 'coach' }) {
                                     u.province,
                                     p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''),
                                 (u.role === 'evaluator' || u.status === 'invited') && React.createElement("div", { className: "mt-0.5 flex flex-wrap gap-1" },
-                                    u.role === 'evaluator' && React.createElement(Badge, { tone: "info" }, "Guest, not a member"),
+                                    u.role === 'evaluator' && React.createElement(Badge, { tone: "info" }, "Guest, not a registered participant"),
                                     u.status === 'invited' && React.createElement(Badge, { tone: "warn" }, "Not activated yet"),
                                     u.role === 'evaluator' && u.club && React.createElement("span", { className: "text-xs font-normal text-muted" }, u.club))),
                             React.createElement(Td, null, lv ? levelName(data, p.id, lv) : React.createElement("span", { className: "text-muted" }, "Not recorded")),
@@ -10392,7 +10392,7 @@ function EvalAdminView({ kind = 'coach' }) {
                                     " will stay with them.")));
                     })));
             })),
-            !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Members.")),
+            !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Registered Participants.")),
         kind === 'coach' && React.createElement(NccpAdminSection, { province: prov }),
         kind === 'coach' && !ro && React.createElement(CourseEmailsSection, null),
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
@@ -10406,7 +10406,7 @@ function NotificationBell() {
     const { data, update, viewer, go } = useApp();
     const [open, setOpen] = useState(false);
     const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
-        ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach membership card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
+        ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
     const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
     const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
     const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id))
@@ -10606,7 +10606,7 @@ function mergeCssp(d, rows, hi, fileName, by) {
         const linked = rv && rv.state === 'matched' ? d.users.find(x => x.id === rv.userId) : null;
         const u = linked || (g(c.email) && byEmail.get(g(c.email).toLowerCase())) || byName.get(pdName(name)) || null;
         if (!u) {
-            const why = byName.get(pdName(name)) === null ? 'More than one member has this name' : 'No member with this email or name';
+            const why = byName.get(pdName(name)) === null ? 'More than one registered participant has this name' : 'No registered participant with this email or name';
             const row = { name, email: g(c.email), status: done ? 'Complete' : g(c.status) || 'In progress', date, org: g(c.dept), why };
             out.unmatched.push(row);
             // Kept for matching by hand in Coach Programs › Imported records to match.
@@ -10679,7 +10679,7 @@ function mergePd(d, all, col, fileName) {
         if (!no) {
             const u = (get(col.email) && byEmail.get(get(col.email).toLowerCase())) || (nm && byName.get(pdName(nm))) || null;
             if (!u)
-                why = nm && byName.get(pdName(nm)) === null ? 'More than one member has this name' : 'No member with this email or name';
+                why = nm && byName.get(pdName(nm)) === null ? 'More than one registered participant has this name' : 'No registered participant with this email or name';
             else if (!nccpOf(u))
                 why = `${fullName(u)} has no NCCP # in Trackie`;
             else
@@ -10978,7 +10978,7 @@ function CourseEmailsSection({ autoOpenAfter }) {
         delete r.courseMail[c.eventId];
     } });
     const allOn = rows.length > 0 && rows.every(c => sel[c.key]);
-    const howLabel = { nccp: 'Member (NCCP #)', name: 'Member (matched by name)', entered: 'Entered here' };
+    const howLabel = { nccp: 'Registered Participant (NCCP #)', name: 'Registered Participant (matched by name)', entered: 'Entered here' };
     return React.createElement(Section, { tab: "Course emails", logo: true, title: "Course Completion Emails", sub: "Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker\u2019s Events \u2013 Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once.", actions: React.createElement(Btn, { onClick: () => setTpl(true) }, "Edit email text") },
         React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2 text-sm" },
             React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['todo', `To send (${todo.length})`], ['sent', `Sent (${all.filter(c => c.mail && !c.mail.skipped).length})`], ['skipped', `Not sending (${all.filter(c => c.mail && c.mail.skipped).length})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setShow(k); setSel({}); }, className: cx('rounded px-3 py-1 text-xs font-semibold', show === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
@@ -11212,7 +11212,7 @@ function MergedRecordsSection() {
     const certText = x => x.certs.map(([p, l]) => { const lv = levelOf(data, p, l); return lv ? lvName(lv) : l; }).join(', ');
     const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).'], ['kept', 'Left as it is', 'You chose to leave these as they are. Each still shows one person’s name and date of birth with another person’s Trackie registration (often a parent’s name on their child’s registration), so the child’s membership is listed under the parent. Give the record to the Trackie person to fix it.']].filter(x => x[0] !== 'kept' || groups.kept.length);
     const cur = groups[show] || [];
-    return React.createElement(Section, { tab: "Merged records", title: "Merged records", sub: "Records that hold another person\u2019s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and member number). Nothing else on the record changes.", actions: show === 'simple' && groups.simple.length ? React.createElement(Btn, { variant: "primary", disabled: busy, onClick: () => fix(groups.simple) }, busy ? 'Fixing…' : `Fix all ${groups.simple.length}`) : null }, !list.length ? React.createElement("p", { className: "text-sm text-ok" },
+    return React.createElement(Section, { tab: "Merged records", title: "Merged records", sub: "Records that hold another person\u2019s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and participant number). Nothing else on the record changes.", actions: show === 'simple' && groups.simple.length ? React.createElement(Btn, { variant: "primary", disabled: busy, onClick: () => fix(groups.simple) }, busy ? 'Fixing…' : `Fix all ${groups.simple.length}`) : null }, !list.length ? React.createElement("p", { className: "text-sm text-ok" },
         "\u2713 No merged records.",
         fixed ? ` ${fixed} fixed so far.` : '') : React.createElement(React.Fragment, null,
         React.createElement("div", { className: "mb-3 flex flex-wrap gap-2", role: "tablist", "aria-label": "Merged record groups" }, tabs.map(([k, l]) => React.createElement("button", { key: k, type: "button", role: "tab", "aria-selected": show === k, onClick: () => setShow(k), className: cx('rounded-full border px-3 py-1 text-sm font-semibold', show === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') },
@@ -11267,7 +11267,7 @@ function MergedRecordsSection() {
                             "Certifications: ",
                             certText(x)),
                         x.newNo && React.createElement("div", null,
-                            "Member number becomes ",
+                            "Participant number becomes ",
                             x.newNo,
                             ".")),
                     React.createElement("td", { className: "p-2" },
@@ -11301,7 +11301,7 @@ function ImportReviewSection() {
     const dismiss = it => { update(d => { d.importReview = d.importReview || []; const x = d.importReview.find(y => y.kind === it.kind && y.key === it.key); if (x)
         Object.assign(x, { state: 'dismissed', by: viewer.id, decidedAt: nowIso() });
     else
-        d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a member.`, 'info'); };
+        d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a registered participant.`, 'info'); };
     const undo = it => {
         update(d => {
             const x = (d.importReview || []).find(y => y.kind === it.kind && y.key === it.key);
@@ -11324,18 +11324,18 @@ function ImportReviewSection() {
         notify('Undone. The record is back in the list to match.', 'info');
     };
     const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
-    return React.createElement(Section, { title: "Imported records to match", sub: "People in an imported report the portal couldn\u2019t match to a member by itself. Search for the member and match them here, without changing the report file. Matches are remembered for the next import.", actions: React.createElement(Badge, { tone: counts.cssp ? 'warn' : 'ok' },
+    return React.createElement(Section, { title: "Imported records to match", sub: "People in an imported report the portal couldn\u2019t match to a registered participant by itself. Search for the registered participant and match them here, without changing the report file. Matches are remembered for the next import.", actions: React.createElement(Badge, { tone: counts.cssp ? 'warn' : 'ok' },
             counts.cssp,
             " Safe Sport to match") },
         React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
-            React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no member (${counts.locker})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setTab(k); setLimit(50); }, className: cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
+            React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no registered participant (${counts.locker})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setTab(k); setLimit(50); }, className: cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
             React.createElement("select", { className: "field w-auto py-1 text-sm", value: show, onChange: e => { setShow(e.target.value); setLimit(50); }, "aria-label": "Show" },
                 React.createElement("option", { value: "open" }, "To match"),
                 React.createElement("option", { value: "matched" }, "Matched by hand"),
-                React.createElement("option", { value: "dismissed" }, "Not members")),
+                React.createElement("option", { value: "dismissed" }, "Not registered participants")),
             React.createElement("input", { className: "field max-w-xs py-1 text-sm", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, placeholder: tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province', "aria-label": "Search" })),
-        React.createElement("p", { className: "mb-2 text-xs text-muted" }, tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a member.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any member: a coach who isn’t a member, or a member whose NCCP # is missing or different in Trackie. Matching links the Locker record to the member in the portal; Trackie isn’t changed.'),
-        React.createElement(Table, { head: tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', ''], isEmpty: !rows.length, empty: show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a member.' }, rows.slice(0, limit).map(it => {
+        React.createElement("p", { className: "mb-2 text-xs text-muted" }, tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a registered participant.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any registered participant: a coach who isn’t a registered participant, or a registered participant whose NCCP # is missing or different in Trackie. Matching links the Locker record to the registered participant in the portal; Trackie isn’t changed.'),
+        React.createElement(Table, { head: tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', ''], isEmpty: !rows.length, empty: show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.' }, rows.slice(0, limit).map(it => {
             const u = it.userId ? getUser(data, it.userId) : null;
             const r = it.rec || nccpRecord(data, it.key);
             return React.createElement("tr", { key: it.kind + it.key },
@@ -11359,8 +11359,8 @@ function ImportReviewSection() {
                     React.createElement("div", { className: "flex flex-wrap justify-end gap-1" },
                         tab === 'locker' && r && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setTx(it.key) }, "Transcript"),
                         show === 'open' ? React.createElement(React.Fragment, null,
-                            React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => setMatch(it) }, "Match to member"),
-                            React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => dismiss(it) }, "Not a member")) : React.createElement(Btn, { size: "xs", onClick: () => undo(it) }, "Undo"))));
+                            React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => setMatch(it) }, "Match to registered participant"),
+                            React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => dismiss(it) }, "Not a registered participant")) : React.createElement(Btn, { size: "xs", onClick: () => undo(it) }, "Undo"))));
         })),
         rows.length > limit && React.createElement("div", { className: "mt-2 flex items-center gap-2 text-xs text-muted" },
             "Showing ",
@@ -11412,13 +11412,13 @@ function MatchImportModal({ item, onClose }) {
         notify(`${item.name || item.key} matched to ${fullName(u)}.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: "Match to a Member", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Match to a Registered Participant", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: !u, onClick: go },
                 "Match",
                 u ? ` to ${fullName(u)}` : '')) },
         React.createElement("div", { className: "space-y-3" },
-            React.createElement(Field, { label: "Find the member", hint: "Search by name, email, membership ID, club or NCCP #. Any word you type must appear." },
+            React.createElement(Field, { label: "Find the registered participant", hint: "Search by name, email, participant ID, club or NCCP #. Any word you type must appear." },
                 React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), autoFocus: true })),
             React.createElement("div", { className: "max-h-72 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(x => React.createElement("label", { key: x.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft') },
                 React.createElement("input", { type: "radio", checked: pick === x.id, onChange: () => setPick(x.id) }),
@@ -11435,7 +11435,7 @@ function MatchImportModal({ item, onClose }) {
                         x.membershipId || 'No ID',
                         " \u00B7 NCCP ",
                         nccpOf(x) || '—',
-                        x.status !== 'approved' ? ' · not activated' : '')))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No members match. Try fewer words.")),
+                        x.status !== 'approved' ? ' · not activated' : '')))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No registered participants match. Try fewer words.")),
             u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && React.createElement(Banner, { tone: "warn" },
                 fullName(u),
                 " has NCCP # ",
@@ -11447,7 +11447,7 @@ function MatchImportModal({ item, onClose }) {
             otherLinked && React.createElement(Banner, { tone: "warn" },
                 "This Locker record is linked to ",
                 fullName(otherLinked),
-                " now. Matching moves it to the member you choose."),
+                " now. Matching moves it to the registered participant you choose."),
             u && item.kind === 'cssp' && u.cssp && u.cssp.status === 'complete' && React.createElement(Banner, { tone: "info" },
                 fullName(u),
                 " already has Safe Sport completed",
@@ -11617,7 +11617,7 @@ function useReportImport() {
             promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
         setCourseNews(n => ({ fresh: ((n && n.fresh) || 0) + fresh, pending }));
         setLockerResult(r => [...(r || []), { fileName: f.name, kind, rows: rows.length, coaches: new Set(rows.map(r => r['Nccp#'])).size, added, promoted }]);
-        notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
+        notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} registered participant${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
     };
     const modals = React.createElement(React.Fragment, null,
         lockerResult && !courseMailOpen && React.createElement(Modal, { size: "md", title: "Imported from The Locker", onClose: () => { setLockerResult(null); setCourseNews(null); }, footer: courseNews && courseNews.pending > 0 ? React.createElement(React.Fragment, null,
@@ -11634,7 +11634,7 @@ function useReportImport() {
                     " coaches, ",
                     x.added.toLocaleString(),
                     " new or changed.",
-                    x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : '')))),
+                    x.kind === 'cert' ? ` ${x.promoted} registered participant${x.promoted === 1 ? '' : 's'} now shown as certified.` : '')))),
             React.createElement(SaveLine, { saving: saving }),
             courseNews && courseNews.pending > 0 && React.createElement("div", { className: "mt-3 rounded-md border border-ok bg-oksoft p-3 text-sm", role: "status" },
                 React.createElement("div", { className: "font-semibold" }, "Send congratulations emails?"),
@@ -11662,9 +11662,9 @@ function useReportImport() {
                     csspResult.inProgress,
                     " in progress. ",
                     React.createElement("b", null, csspResult.matched),
-                    " matched to members by email or name; ",
+                    " matched to registered participants by email or name; ",
                     csspResult.updated,
-                    " member record",
+                    " participant record",
                     csspResult.updated === 1 ? '' : 's',
                     " updated."),
                 csspResult.unmatched.length > 0 && React.createElement(React.Fragment, null,
@@ -11672,7 +11672,7 @@ function useReportImport() {
                         csspResult.unmatched.length,
                         " ",
                         csspResult.unmatched.length === 1 ? 'person' : 'people',
-                        " couldn\u2019t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under ",
+                        " couldn\u2019t be matched to a registered participant automatically (the report has no NCCP # or participant ID, so matching uses email, then name). Match them by hand under ",
                         React.createElement("b", null, "Imported records to match"),
                         " in NSO Uploads; the portal remembers the match for next week\u2019s report."),
                     React.createElement(Table, { head: ['Name', 'Email', 'Status', 'Completed', 'Why'] }, csspResult.unmatched.slice(0, 300).map((u, i) => React.createElement("tr", { key: i },
@@ -11694,7 +11694,7 @@ function useReportImport() {
                     pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''),
                 (() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return React.createElement("p", { className: "text-xs text-muted" },
                     mem,
-                    " of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join."); })(),
+                    " of these coaches are Boxing Canada registered participants (matched by NCCP #). The rest are kept with their Locker record in case they join."); })(),
                 React.createElement("p", { className: "text-xs text-muted" },
                     "Columns used: course \u201C",
                     pdResult.head[pdResult.col.course],
@@ -11709,7 +11709,7 @@ function useReportImport() {
                         pdResult.unmatched.length,
                         " row",
                         pdResult.unmatched.length === 1 ? '' : 's',
-                        " couldn\u2019t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again."),
+                        " couldn\u2019t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the registered participant in Trackie, then import it again."),
                     React.createElement(Table, { head: ['Name', 'Email', 'Course', 'Date', 'Why'] }, pdResult.unmatched.slice(0, 200).map((u, i) => React.createElement("tr", { key: i },
                         React.createElement(Td, { className: "font-semibold" }, u.name),
                         React.createElement(Td, { className: "text-xs" }, u.email || '—'),
@@ -11867,7 +11867,7 @@ function ActivateForMemberModal({ userId, onClose }) {
             React.createElement("dd", { className: "font-semibold" },
                 done.login,
                 done.login !== done.membershipId && done.membershipId ? React.createElement("span", { className: "font-normal text-muted" },
-                    " or membership ID ",
+                    " or participant ID ",
                     done.membershipId) : null),
             React.createElement("dt", { className: "text-muted" }, "Password"),
             React.createElement("dd", { className: "font-mono font-semibold" }, done.password)),
@@ -12062,7 +12062,7 @@ function NsoUploadsView() {
     const { onFiles, modals } = useReportImport();
     const imp = (data.nccp || {}).imports || [];
     return React.createElement("div", { className: "space-y-4" },
-        React.createElement(Section, { logo: true, title: "NSO Uploads", sub: "The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to members; anyone who can\u2019t be matched is listed below to match by hand. Only NSO Administrators see this page." },
+        React.createElement(Section, { logo: true, title: "NSO Uploads", sub: "The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to registered participants; anyone who can\u2019t be matched is listed below to match by hand. Only NSO Administrators see this page." },
             React.createElement(NccpUploadStatus, null),
             React.createElement("div", { className: "grid gap-3 lg:grid-cols-3" },
                 React.createElement(UploadCard, { title: "The Locker (NCCP)", who: "Coaching and officiating records from the NCCP database: export from The Locker as CSV.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Locker reports") },
@@ -12071,20 +12071,20 @@ function NsoUploadsView() {
                         React.createElement(UploadLast, { imp: imp, k: "multi", label: "Multi-Sport \u2013 Detail (weekly)" }),
                         React.createElement(UploadLast, { imp: imp, k: "cert", label: "Certification \u2013 Detail" }),
                         React.createElement(UploadLast, { imp: imp, k: "pd", label: "Non-NCCP External PD \u2013 Detail" })),
-                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Matched to members by NCCP #. Certification \u2013 Detail sets coaches\u2019 NCCP status; officials\u2019 qualifications in the same reports are kept on their Locker record. You can choose several files at once.")),
+                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Matched to registered participants by NCCP #. Certification \u2013 Detail sets coaches\u2019 NCCP status; officials\u2019 qualifications in the same reports are kept on their Locker record. You can choose several files at once.")),
                 React.createElement(UploadCard, { title: "Sport Integrity Canada", who: "Canadian Safe Sport Program: \u201COnline Course Activities\u201D report (.xlsx), weekly.", button: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Safe Sport report") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
                         React.createElement(UploadLast, { imp: imp, k: "cssp", label: "Safe Sport course report (weekly)" })),
                     React.createElement("p", { className: "mt-2 text-xs text-muted" },
-                        "No NCCP # or membership ID in this report, so people are matched by email, then name. Results are in ",
+                        "No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in ",
                         React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('SSPROG') }, "Safe Sport Programs"),
                         ".")),
-                React.createElement(UploadCard, { title: "Trackie (memberships)", who: "Member registrations exported from Trackie (.csv).", button: React.createElement(Btn, { onClick: () => go('USERS') }, "Go to Import from Trackie") },
+                React.createElement(UploadCard, { title: "Trackie (memberships)", who: "Registered Participant registrations exported from Trackie (.csv).", button: React.createElement(Btn, { onClick: () => go('USERS') }, "Go to Import from Trackie") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
                         React.createElement("li", { className: "flex justify-between gap-3" },
                             React.createElement("span", null, "Last import"),
                             React.createElement("span", { className: "text-muted" }, (() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()))),
-                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Trackie imports are in Members \u203A Import from Trackie, where new members can be added and differences reviewed."))),
+                    React.createElement("p", { className: "mt-2 text-xs text-muted" }, "Trackie imports are in Registered Participants \u203A Import from Trackie, where new registered participants can be added and differences reviewed."))),
             React.createElement("h4", { className: "mb-1 mt-5 font-display text-base font-bold" }, "Upload history"),
             React.createElement(ImportHistory, null)),
         React.createElement(SignatureSection, null),
@@ -12101,14 +12101,14 @@ function SafeSportProgramsView() {
     const [prof, setProf] = useState(null);
     const current = data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && u.role !== 'nsoadmin' && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE));
     const state = u => u.cssp && u.cssp.status === 'complete' ? 'cssp' : safeSportOf(data, u) ? 'locker' : u.cssp ? 'progress' : 'none';
-    const groups = [['All current members', () => true], ['Coaches', u => hasRole(u, 'coach')], ['Officials', u => hasRole(u, 'official')], ['Boxers', u => hasRole(u, 'boxer')]];
+    const groups = [['All current registered participants', () => true], ['Coaches', u => hasRole(u, 'coach')], ['Officials', u => hasRole(u, 'official')], ['Boxers', u => hasRole(u, 'boxer')]];
     const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
     const open = (title, people) => setList({ title, people: people.slice().sort((a, b) => (a.lastName || '').localeCompare(b.lastName || '')) });
     const cols = [['cssp', 'Completed (Sport Integrity Canada)'], ['locker', 'Safe Sport in The Locker only'], ['progress', 'In progress'], ['none', 'Not on record']];
     const toMatch = (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length;
     const Num = ({ people, title }) => React.createElement("button", { type: "button", disabled: !people.length, onClick: () => open(title, people), className: "w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted" }, people.length.toLocaleString());
     return React.createElement("div", { className: "space-y-4" },
-        React.createElement(Section, { tab: "Summary", logo: true, title: "Safe Sport Programs", sub: "Safe Sport education across Boxing Canada\u2019s current members, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page.", actions: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Sport Integrity Canada report") },
+        React.createElement(Section, { tab: "Summary", logo: true, title: "Safe Sport Programs", sub: "Safe Sport education across Boxing Canada\u2019s current registered participants, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page.", actions: React.createElement(UploadButton, { onFiles: onFiles }, "Upload Sport Integrity Canada report") },
             React.createElement("div", { className: cx('mb-3 rounded-md border p-3 text-sm', lastCssp && Date.now() - Date.parse(lastCssp.at) < 7 * DAY ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft') },
                 lastCssp ? React.createElement(React.Fragment, null,
                     "Last Sport Integrity Canada report: ",
@@ -12119,29 +12119,29 @@ function SafeSportProgramsView() {
                     (lastCssp.rows || 0).toLocaleString(),
                     " people, ",
                     (lastCssp.people || 0).toLocaleString(),
-                    " matched to members). Upload it every week.") : React.createElement("b", null, "The Sport Integrity Canada report hasn\u2019t been imported yet. Upload it with the button above (the \u201COnline Course Activities\u201D .xlsx file, as received)."),
+                    " matched to registered participants). Upload it every week.") : React.createElement("b", null, "The Sport Integrity Canada report hasn\u2019t been imported yet. Upload it with the button above (the \u201COnline Course Activities\u201D .xlsx file, as received)."),
                 toMatch > 0 && React.createElement(React.Fragment, null,
                     " ",
                     React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('UPLOADS') },
                         toMatch,
                         " ",
                         toMatch === 1 ? 'person' : 'people',
-                        " in the report still to match to a member"),
+                        " in the report still to match to a registered participant"),
                     ".")),
             React.createElement(Table, { head: ['', ...cols.map(c => c[1]), 'Completed'] }, groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return React.createElement("tr", { key: g },
                 React.createElement(Td, { className: "font-semibold" },
                     g,
                     React.createElement("div", { className: "text-xs font-normal text-muted" },
                         ppl.length.toLocaleString(),
-                        " members")),
+                        " registered participants")),
                 cols.map(([k, l]) => React.createElement(Td, { key: k, className: "p-0" },
                     React.createElement(Num, { people: by(k), title: `${g}: ${l}` }))),
                 React.createElement(Td, { className: "text-right font-bold tabular-nums" },
                     ppl.length ? Math.round(done / ppl.length * 100) : 0,
                     "%")); })),
-            React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Click a number to see the members. \u201CCompleted\u201D counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).")),
-        React.createElement(Section, { tab: "By province", title: "By province and territory", sub: "Current members and their Safe Sport education, by province or territory." },
-            React.createElement(Table, { head: ['Province or territory', 'Current members', 'Completed', 'In progress', 'Not on record', '%'] }, PROVINCE_CODES.map(c => { const ppl = current.filter(u => u.province === c); if (!ppl.length)
+            React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Click a number to see the registered participants. \u201CCompleted\u201D counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).")),
+        React.createElement(Section, { tab: "By province", title: "By province and territory", sub: "Current registered participants and their Safe Sport education, by province or territory." },
+            React.createElement(Table, { head: ['Province or territory', 'Current registered participants', 'Completed', 'In progress', 'Not on record', '%'] }, PROVINCE_CODES.map(c => { const ppl = current.filter(u => u.province === c); if (!ppl.length)
                 return null; const done = ppl.filter(u => ['cssp', 'locker'].includes(state(u))), prog = ppl.filter(u => state(u) === 'progress'), none = ppl.filter(u => state(u) === 'none'); return React.createElement("tr", { key: c },
                 React.createElement(Td, { className: "font-semibold" }, PROVINCE_INFO[c].name),
                 React.createElement(Td, { className: "text-right tabular-nums" }, ppl.length.toLocaleString()),
@@ -12156,8 +12156,8 @@ function SafeSportProgramsView() {
                     "%")); }))),
         React.createElement(Section, { tab: "Uploads", title: "Sport Integrity Canada uploads", sub: "The reports imported so far, newest first." },
             React.createElement(ImportHistory, { kinds: ['cssp'], limit: 10 })),
-        list && React.createElement(Modal, { size: "xl", title: list.title, subtitle: `${list.people.length.toLocaleString()} member${list.people.length === 1 ? '' : 's'}`, onClose: () => setList(null), footer: React.createElement(Btn, { variant: "primary", onClick: () => setList(null) }, "Close") },
-            React.createElement(Table, { head: ['Member', 'Roles', 'Province', 'Club', 'Safe Sport'] }, list.people.slice(0, 500).map(u => { const ss = safeSportOf(data, u); return React.createElement("tr", { key: u.id },
+        list && React.createElement(Modal, { size: "xl", title: list.title, subtitle: `${list.people.length.toLocaleString()} registered participant${list.people.length === 1 ? '' : 's'}`, onClose: () => setList(null), footer: React.createElement(Btn, { variant: "primary", onClick: () => setList(null) }, "Close") },
+            React.createElement(Table, { head: ['Participant', 'Roles', 'Province', 'Club', 'Safe Sport'] }, list.people.slice(0, 500).map(u => { const ss = safeSportOf(data, u); return React.createElement("tr", { key: u.id },
                 React.createElement(Td, { className: "font-semibold" },
                     React.createElement("button", { type: "button", className: "text-left hover:text-rope hover:underline", onClick: () => setProf(u.id) }, fullName(u)),
                     React.createElement("div", { className: "text-xs font-normal text-muted" }, u.email || '')),
@@ -12199,20 +12199,20 @@ function NccpAdminSection({ province }) {
         React.createElement("div", { className: "text-sm font-semibold leading-tight" }, label),
         sub && React.createElement("div", { className: "text-xs text-muted" }, sub),
         React.createElement("div", { className: "mt-1 text-[11px] font-semibold text-rope" }, "View coaches \u203A"));
-    const Cell = ({ list, title }) => React.createElement("button", { type: "button", disabled: !list.length, onClick: () => open(title, `${list.length} of ${coaches.length} current coach members`, list.map(u => ({ u }))), className: "w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted" },
+    const Cell = ({ list, title }) => React.createElement("button", { type: "button", disabled: !list.length, onClick: () => open(title, `${list.length} of ${coaches.length} current coach registered participants`, list.map(u => ({ u }))), className: "w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted" },
         React.createElement("b", null, list.length),
         " ",
         React.createElement("span", { className: "text-xs text-muted" }, pct(list.length, coaches.length)));
-    return React.createElement(Section, { tab: "NCCP (The Locker)", title: province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)', sub: province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.', actions: !province && viewer.role === 'nsoadmin' && React.createElement(Btn, { variant: "primary", onClick: () => go('UPLOADS') }, "Upload reports in NSO Uploads") },
+    return React.createElement(Section, { tab: "NCCP (The Locker)", title: province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)', sub: province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to registered participants by NCCP #. Click any figure to see the coaches behind it.', actions: !province && viewer.role === 'nsoadmin' && React.createElement(Btn, { variant: "primary", onClick: () => go('UPLOADS') }, "Upload reports in NSO Uploads") },
         !province && React.createElement(NccpUploadStatus, null),
         province && (store.imports || []).length > 0 && React.createElement("p", { className: "mb-3 text-xs text-muted" },
             "Locker data last imported by Boxing Canada on ",
             fmtStamp(store.imports[0].at),
             "."),
         React.createElement("div", { className: "mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" },
-            React.createElement(Tile, { label: "NCCP # holders who are current members", value: `${lockerMembers.length} of ${recs.length}`, sub: `${pct(lockerMembers.length, recs.length)} of coaches in the Locker data`, onClick: () => open('NCCP # holders who are current members', `${lockerMembers.length} of ${recs.length} coaches in the Locker data`, lockerMembers.map(r => ({ u: byNccp.get(r.no), r }))) }),
-            React.createElement(Tile, { label: "NCCP # holders who aren\u2019t current members", value: lockerOnly.length, sub: `${pct(lockerOnly.length, recs.length)} of coaches in the Locker data`, onClick: () => open('NCCP # holders who aren’t current members', 'In The Locker, but no current Boxing Canada membership with that NCCP #', lockerOnly.map(r => ({ r }))) }),
-            React.createElement(Tile, { tone: noNumber.length ? 'warn' : '', label: "Current coach members without an NCCP #", value: `${noNumber.length} of ${coaches.length}`, sub: `${pct(noNumber.length, coaches.length)} of current coach members`, onClick: () => open('Current coach members without an NCCP #', `${noNumber.length} of ${coaches.length} current coach members`, noNumber.map(u => ({ u }))) }),
+            React.createElement(Tile, { label: "NCCP # holders who are current registered participants", value: `${lockerMembers.length} of ${recs.length}`, sub: `${pct(lockerMembers.length, recs.length)} of coaches in the Locker data`, onClick: () => open('NCCP # holders who are current registered participants', `${lockerMembers.length} of ${recs.length} coaches in the Locker data`, lockerMembers.map(r => ({ u: byNccp.get(r.no), r }))) }),
+            React.createElement(Tile, { label: "NCCP # holders who aren\u2019t current registered participants", value: lockerOnly.length, sub: `${pct(lockerOnly.length, recs.length)} of coaches in the Locker data`, onClick: () => open('NCCP # holders who aren’t current registered participants', 'In The Locker, but no current Boxing Canada registration with that NCCP #', lockerOnly.map(r => ({ r }))) }),
+            React.createElement(Tile, { tone: noNumber.length ? 'warn' : '', label: "Current coach registered participants without an NCCP #", value: `${noNumber.length} of ${coaches.length}`, sub: `${pct(noNumber.length, coaches.length)} of current coach registered participants`, onClick: () => open('Current coach registered participants without an NCCP #', `${noNumber.length} of ${coaches.length} current coach registered participants`, noNumber.map(u => ({ u }))) }),
             React.createElement(Tile, { tone: noSafeSport.length ? 'warn' : '', label: "Current coaches with no Safe Sport education on record", value: `${noSafeSport.length} of ${coaches.length}`, sub: `Neither the Sport Integrity Canada report nor a Locker Safe Sport module; ${noSafeSport.filter(u => !nccpOf(u)).length} have no NCCP #`, onClick: () => open('Current coaches with no Safe Sport education on record', 'Not in the Sport Integrity Canada Safe Sport report, and no Safe Sport Training, Make Ethical Decisions or Respect in Sport in The Locker', noSafeSport.map(u => ({ u }))) })),
         prog && React.createElement(React.Fragment, null,
             React.createElement("h4", { className: "mb-1 font-display text-base font-bold" },
@@ -12220,7 +12220,7 @@ function NccpAdminSection({ province }) {
                 React.createElement("span", { className: "text-sm font-normal text-muted" },
                     "(",
                     coaches.length,
-                    " current coach members)")),
+                    " current coach registered participants)")),
             React.createElement("div", { className: "overflow-x-auto rounded-md border border-line" },
                 React.createElement("table", { className: "w-full text-sm" },
                     React.createElement("thead", { className: "bg-sunk text-xs text-muted" },
@@ -12257,7 +12257,7 @@ function NccpAdminSection({ province }) {
                 return React.createElement("tr", { key: (u ? u.id : '') + (rec ? rec.no : '') + i },
                     React.createElement(Td, { className: "font-semibold" },
                         u ? fullName(u) : `${r.firstName} ${r.lastName}`,
-                        React.createElement("div", { className: "text-xs font-normal text-muted" }, u ? u.email : 'Not a current member')),
+                        React.createElement("div", { className: "text-xs font-normal text-muted" }, u ? u.email : 'Not a current registered participant')),
                     React.createElement(Td, null, no || React.createElement(Badge, { tone: "warn" }, "Missing")),
                     React.createElement(Td, null,
                         u ? u.province : rec.region,
@@ -12347,7 +12347,7 @@ function NccpUploadStatus() {
             React.createElement("label", { className: "ml-auto flex items-center gap-2 text-xs font-semibold" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: rm.enabled, onChange: e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); } }),
                 "Weekly reminders for NSO Administrators")),
-        React.createElement("p", { className: "mt-1 text-xs text-muted" }, "The \u201CCertification \u2013 Detail\u201D report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Import \u201CNon-NCCP External PD \u2013 Detail\u201D too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada \u201COnline Course Activities\u201D report (.xlsx, the Safe Sport course) too; it\u2019s matched to members by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the \uD83D\uDD14 bell, on the National Overview and on this tab once a report is more than 7 days old."));
+        React.createElement("p", { className: "mt-1 text-xs text-muted" }, "The \u201CCertification \u2013 Detail\u201D report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the registered participant. Export both reports from The Locker for the last 12 months each week and import them here. Import \u201CNon-NCCP External PD \u2013 Detail\u201D too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada \u201COnline Course Activities\u201D report (.xlsx, the Safe Sport course) too; it\u2019s matched to registered participants by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the \uD83D\uDD14 bell, on the National Overview and on this tab once a report is more than 7 days old."));
 }
 /* =========================================================
    National Team Program
@@ -12454,7 +12454,7 @@ function NationalTeamSection({ onOpen }) {
                     React.createElement("div", { className: "font-display text-3xl font-extrabold tabular-nums" }, n));
             })),
             React.createElement("div", { className: "relative mb-3 flex flex-wrap items-center gap-2" },
-                React.createElement("input", { className: "field max-w-sm flex-1", placeholder: "Add an athlete: search name, membership ID or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers to add" }),
+                React.createElement("input", { className: "field max-w-sm flex-1", placeholder: "Add an athlete: search name, participant ID or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers to add" }),
                 React.createElement("select", { className: "field w-auto", value: addLevel, onChange: e => setAddLevel(e.target.value), "aria-label": "Level for new athlete" }, NT_LEVELS.map(l => React.createElement("option", { key: l.key, value: l.key },
                     "Add as ",
                     l.label))),
@@ -12523,7 +12523,7 @@ function queueActivation(d, u) {
     u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
     d.outbox = d.outbox || [];
     d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Welcome to Boxing Canada: activate your portal account',
-        body: `Hi ${u.firstName},\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+        body: `Hi ${u.firstName},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
     return code;
 }
 function queueGuestEvaluatorActivation(d, u, progName) {
@@ -12571,7 +12571,7 @@ function AddAdminModal({ onClose }) {
         }
         if (mode === 'member') {
             if (!person) {
-                setErr('Choose the member.');
+                setErr('Choose the registered participant.');
                 return;
             }
             if (person.role === kind && (kind === 'nsoadmin' || person.province === prov)) {
@@ -12605,7 +12605,7 @@ function AddAdminModal({ onClose }) {
             return;
         }
         if (emailTaken) {
-            setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing member” instead.`);
+            setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing registered participant” instead.`);
             return;
         }
         const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
@@ -12617,7 +12617,7 @@ function AddAdminModal({ onClose }) {
         notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}. An activation email is on its way to ${email}.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: "Add an administrator", subtitle: "Administrators manage members, sanctions, documents and records in the portal.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Add an administrator", subtitle: "Administrators manage registered participants, sanctions, documents and records in the portal.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", onClick: save }, mode === 'member' ? `Make ${target}` : `Add and send activation email`)) },
         React.createElement("div", { className: "space-y-4" },
@@ -12635,10 +12635,10 @@ function AddAdminModal({ onClose }) {
                             " (",
                             PROVINCE_INFO[c].ptso,
                             ")"))))),
-            React.createElement("div", { className: "flex gap-1" }, [['member', 'An existing member'], ['new', 'Someone new']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setMode(k); setErr(''); }, "aria-pressed": mode === k, className: cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))),
+            React.createElement("div", { className: "flex gap-1" }, [['member', 'An existing registered participant'], ['new', 'Someone new']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setMode(k); setErr(''); }, "aria-pressed": mode === k, className: cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))),
             mode === 'member' ? React.createElement("div", { className: "space-y-2" },
-                React.createElement(Field, { label: "Find the member" },
-                    React.createElement("input", { className: "field", autoFocus: true, placeholder: "Name, email or membership ID", value: q, onChange: e => { setQ(e.target.value); setPick(null); } })),
+                React.createElement(Field, { label: "Find the registered participant" },
+                    React.createElement("input", { className: "field", autoFocus: true, placeholder: "Name, email or participant ID", value: q, onChange: e => { setQ(e.target.value); setPick(null); } })),
                 !person && hits.length > 0 && React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, hits.map(u => React.createElement("li", { key: u.id },
                     React.createElement("button", { type: "button", onClick: () => { setPick(u.id); setQ(fullName(u)); setErr(''); }, className: "flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk" },
                         React.createElement("span", { className: "font-semibold" }, fullName(u)),
@@ -12649,7 +12649,7 @@ function AddAdminModal({ onClose }) {
                             u.membershipId,
                             " \u00B7 ",
                             u.province))))),
-                !person && term.length >= 2 && !hits.length && React.createElement("p", { className: "text-sm text-muted" }, "No member matches. Choose \u201CSomeone new\u201D to add them."),
+                !person && term.length >= 2 && !hits.length && React.createElement("p", { className: "text-sm text-muted" }, "No registered participant matches. Choose \u201CSomeone new\u201D to add them."),
                 person && React.createElement("div", { className: "rounded-md border border-line bg-sunk p-3 text-sm" },
                     React.createElement("div", { className: "font-semibold" },
                         fullName(person),
@@ -12737,7 +12737,7 @@ function upgradeTo12(d) {
     (d.calendar || []).forEach(e => { if (e.isPublic === undefined)
         e.isPublic = ['cal-2', 'cal-3', 'cal-7'].includes(e.id); });
     if (!d.membershipLinks)
-        d.membershipLinks = { national: { url: 'https://www.trackie.com', label: 'Join Boxing Canada on Trackie', note: 'Choose your province and club during registration. Your club can help you pick the right membership type.' }, provinces: { ON: { url: 'https://www.trackie.com', label: 'Join Boxing Ontario on Trackie', note: 'Ontario members register with their club through Boxing Ontario’s Trackie page.' } } };
+        d.membershipLinks = { national: { url: 'https://www.trackie.com', label: 'Join Boxing Canada on Trackie', note: 'Choose your province and club during registration. Your club can help you pick the right membership type.' }, provinces: { ON: { url: 'https://www.trackie.com', label: 'Join Boxing Ontario on Trackie', note: 'Ontario registered participants register with their club through Boxing Ontario’s Trackie page.' } } };
     if (!d.interests)
         d.interests = [
             { id: 'int-1', name: 'Jordan Ellis', email: 'jordan.ellis@example.ca', phone: '', province: 'ON', areas: ['Boxing as an athlete'], message: 'Looking for a club in Ottawa for my first competition.', at: '2026-10-29T18:20:00', status: 'new' },
@@ -12750,7 +12750,7 @@ function upgradeTo12(d) {
         u.activation = { code: 'BXC7K2QM', createdAt: '2026-10-30T09:00:00', expiresAt: '2026-12-31T23:59:00' };
         d.users.push(u);
         d.outbox = d.outbox || [];
-        d.outbox.unshift({ id: 'mail-1', kind: 'activation', to: u.email, userId: u.id, code: 'BXC7K2QM', at: '2026-10-30T09:00:00', subject: 'Welcome to Boxing Canada: activate your portal account', body: `Hi Amara,\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink('BXC7K2QM')}\nOr go to the portal, choose “Activate my account” and enter this code: BXC7K2QM\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+        d.outbox.unshift({ id: 'mail-1', kind: 'activation', to: u.email, userId: u.id, code: 'BXC7K2QM', at: '2026-10-30T09:00:00', subject: 'Welcome to Boxing Canada: activate your portal account', body: `Hi Amara,\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink('BXC7K2QM')}\nOr go to the portal, choose “Activate my account” and enter this code: BXC7K2QM\n\nThe code expires in 14 days.\n\nBoxing Canada` });
     }
     d.outbox = d.outbox || [];
     d.version = 12;
@@ -12790,7 +12790,7 @@ function PublicJoinView({ onActivate }) {
         setStep('done');
     };
     return React.createElement("div", { className: "grid gap-5 lg:grid-cols-[1fr_360px]" },
-        React.createElement(Section, { logo: true, title: "Become a Member", sub: "Boxing Canada membership is run through Trackie with your provincial or territorial association and your club." },
+        React.createElement(Section, { logo: true, title: "Become a Registered Participant", sub: "Boxing Canada registration is run through Trackie with your provincial or territorial association and your club." },
             React.createElement("ol", { className: "mb-4 grid gap-2 sm:grid-cols-3" }, [['1', 'Register on Trackie', 'Choose your province, club and membership type, and pay your fee.'], ['2', 'Watch for our email', 'Once your membership is confirmed, you’ll get an activation code by email.'], ['3', 'Activate your account', 'Use the code to set your password and sign in to this portal.']].map(([n, t, s]) => React.createElement("li", { key: n, className: "rounded-md border border-line p-3" },
                 React.createElement("div", { className: "font-display text-2xl font-extrabold text-maple" }, n),
                 React.createElement("div", { className: "font-semibold" }, t),
@@ -12843,7 +12843,7 @@ function PublicJoinView({ onActivate }) {
                 React.createElement("label", { className: "flex items-start gap-2 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: f.consent, onChange: e => setF(p => ({ ...p, consent: e.target.checked })) }),
                     React.createElement("span", null, "Boxing Canada and my provincial association may contact me about membership.")),
-                React.createElement(Btn, { variant: "primary", className: "w-full", onClick: submit }, "I\u2019m interested in becoming a member"))));
+                React.createElement(Btn, { variant: "primary", className: "w-full", onClick: submit }, "I\u2019m interested in becoming a registered participant"))));
 }
 function ActivateAccountView({ initialCode, onActivated }) {
     const { data, update } = useApp();
@@ -12922,10 +12922,10 @@ function ActivateAccountView({ initialCode, onActivated }) {
             u.status = 'invited';
             queueActivation(d, u);
         } });
-        setLostMsg('If that email belongs to a new member, a fresh activation code is on its way. Check your inbox and spam folder.');
+        setLostMsg('If that email belongs to a new registered participant, a fresh activation code is on its way. Check your inbox and spam folder.');
     };
     return React.createElement("div", { className: "mx-auto max-w-lg" },
-        React.createElement(Section, { logo: true, title: "Activate My Account", sub: "For new Boxing Canada members. Use the code from your welcome email." },
+        React.createElement(Section, { logo: true, title: "Activate My Account", sub: "For new Boxing Canada registered participants. Use the code from your welcome email." },
             err && React.createElement(Banner, { tone: "bad", className: "mb-3", onClose: () => setErr('') }, err),
             !found ? React.createElement("div", { className: "space-y-3" },
                 React.createElement(Field, { label: "Activation code" },
@@ -12960,7 +12960,7 @@ function ActivateAccountView({ initialCode, onActivated }) {
 }
 function PublicPortal({ data, onSignIn, onRegister, tab, setTab, activationCode, guardianCode }) {
     const liveToday = publicLivestreams(data).some(x => x.days === 0);
-    const tabs = [['signin', 'Member Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Member'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
+    const tabs = [['signin', 'Participant Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Registered Participant'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
     const nav = React.createElement("nav", { className: "border-b border-line bg-surface", "aria-label": "Public sections" },
         React.createElement("div", { className: "pt-2 md:pt-0" },
             React.createElement(MobileSectionMenu, { items: tabs.map(([k, l]) => ({ key: k, label: l })), current: tab, onPick: setTab })),
@@ -13010,10 +13010,10 @@ function PublicAccessAdmin() {
         React.createElement(Td, null,
             React.createElement("input", { className: "field min-w-[220px] py-1.5", placeholder: "Short note shown to the public", defaultValue: val.note || '', onBlur: e => e.target.value !== (val.note || '') && setLink(scope, 'note', e.target.value), "aria-label": `${label} note` })),
         React.createElement(Td, null, val.url ? React.createElement("a", { href: val.url, target: "_blank", rel: "noopener noreferrer", className: "text-xs font-semibold text-rope" }, "Test \u2197") : React.createElement("span", { className: "text-xs text-muted" }, scope === 'national' ? 'Not set' : 'Uses national link')));
-    return React.createElement(Section, { logo: true, title: "Membership Set-up", sub: "What non-members see, who has asked to join, and activation of new members' portal accounts." },
+    return React.createElement(Section, { logo: true, title: "Membership Set-up", sub: "What people who aren\u2019t registered participants see, who has asked to join, and activation of new registered participants' portal accounts." },
         React.createElement("div", { className: "mb-3 flex flex-wrap gap-1" }, [['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setTab(k), className: cx('rounded-md border px-3 py-1 text-xs font-semibold', tab === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))),
         tab === 'links' && React.createElement(React.Fragment, null,
-            React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "The public \u201CBecome a Member\u201D page sends visitors to their province\u2019s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field."),
+            React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "The public \u201CBecome a Registered Participant\u201D page sends visitors to their province\u2019s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field."),
             React.createElement(Table, { head: ['Applies to', 'Trackie link', 'Button text', 'Note for the public', ''] },
                 nso ? React.createElement(LinkRow, { scope: "national", label: "Boxing Canada (national)", val: ml.national || {} }) : React.createElement("tr", null,
                     React.createElement(Td, { className: "font-semibold" }, "Boxing Canada (national)"),
@@ -13034,11 +13034,11 @@ function PublicAccessAdmin() {
             React.createElement(Td, null,
                 React.createElement("select", { className: "field w-auto py-1 text-xs", value: i.status, onChange: e => update(d => { d.interests.find(x => x.id === i.id).status = e.target.value; }), "aria-label": "Status" }, Object.entries(INTEREST_STATUS).map(([k, s]) => React.createElement("option", { key: k, value: k }, s.label))))))),
         tab === 'activation' && React.createElement("div", { className: "space-y-3" },
-            React.createElement("p", { className: "max-w-prose text-sm text-muted" }, "New members found in a Trackie import get a portal account in \u201Cinvited\u201D state and an activation email with a one-time code (valid 14 days). The member opens the link or enters the code, sets a password, and is signed in. Emails below are shown as they would be sent; in production the server sends them automatically."),
+            React.createElement("p", { className: "max-w-prose text-sm text-muted" }, "New registered participants found in a Trackie import get a portal account in \u201Cinvited\u201D state and an activation email with a one-time code (valid 14 days). The registered participant opens the link or enters the code, sets a password, and is signed in. Emails below are shown as they would be sent; in production the server sends them automatically."),
             React.createElement("p", { className: "max-w-prose text-sm text-muted" },
                 "To keep this list short, move people who haven\u2019t responded to ",
                 React.createElement("b", null, "lapsed"),
-                ": they leave the waiting list and stop getting emails, but they stay members. If they come back later, \u201CLost your code?\u201D on the public Activate page sends them a fresh code, or you can re-invite them below. Deleting removes the portal account entirely; it\u2019s recreated as a new invitation if they appear in a later Trackie import."),
+                ": they leave the waiting list and stop getting emails, but they stay registered participants. If they come back later, \u201CLost your code?\u201D on the public Activate page sends them a fresh code, or you can re-invite them below. Deleting removes the portal account entirely; it\u2019s recreated as a new invitation if they appear in a later Trackie import."),
             React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                 React.createElement("input", { className: "field max-w-xs", placeholder: "Search name or email", value: aq, onChange: e => { setAq(e.target.value); setLimit(25); }, "aria-label": "Search waiting activations" }),
                 React.createElement("select", { className: "field w-auto", value: af, onChange: e => { setAf(e.target.value); setLimit(25); }, "aria-label": "Filter" },
@@ -13055,7 +13055,7 @@ function PublicAccessAdmin() {
                         invited.length - expired.length,
                         ")")),
                 expired.length > 0 && React.createElement(React.Fragment, null,
-                    React.createElement(Btn, { size: "sm", onClick: () => { update(d => expired.forEach(u => queueActivation(d, d.users.find(x => x.id === u.id)))); notify(`New activation emails queued for ${expired.length} member${expired.length === 1 ? '' : 's'}.`); } },
+                    React.createElement(Btn, { size: "sm", onClick: () => { update(d => expired.forEach(u => queueActivation(d, d.users.find(x => x.id === u.id)))); notify(`New activation emails queued for ${expired.length} registered participant${expired.length === 1 ? '' : 's'}.`); } },
                         "Resend to all expired (",
                         expired.length,
                         ")"),
@@ -13066,7 +13066,7 @@ function PublicAccessAdmin() {
                         React.createElement(Btn, { size: "xs", variant: "danger", onClick: () => { update(d => expired.forEach(u => lapseInvite(d.users.find(x => x.id === u.id), viewer.id))); notify(`${expired.length} expired invitation${expired.length === 1 ? '' : 's'} moved to lapsed.`, 'info'); setBulkLapse(false); } }, "Yes"),
                         React.createElement(Btn, { size: "xs", onClick: () => setBulkLapse(false) }, "No"))
                         : React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setBulkLapse(true) }, "Move all expired to lapsed"))),
-            React.createElement(Table, { head: ['Member', 'Email', 'Invited', 'Code', ''], isEmpty: !waitShown.length, empty: invited.length ? 'No one matches.' : 'Everyone imported from Trackie has activated their account.' }, waitShown.slice(0, limit).map(u => {
+            React.createElement(Table, { head: ['Participant', 'Email', 'Invited', 'Code', ''], isEmpty: !waitShown.length, empty: invited.length ? 'No one matches.' : 'Everyone imported from Trackie has activated their account.' }, waitShown.slice(0, limit).map(u => {
                 const ex = isExpiredInvite(u);
                 return React.createElement("tr", { key: u.id },
                     React.createElement(Td, { className: "font-semibold" },
@@ -13099,7 +13099,7 @@ function PublicAccessAdmin() {
                     lapsed.length,
                     ")"),
                 React.createElement("div", { className: "border-t border-line p-2" },
-                    React.createElement(Table, { head: ['Member', 'Email', 'Lapsed', ''] }, lapsed.slice(0, 100).map(u => React.createElement("tr", { key: u.id },
+                    React.createElement(Table, { head: ['Participant', 'Email', 'Lapsed', ''] }, lapsed.slice(0, 100).map(u => React.createElement("tr", { key: u.id },
                         React.createElement(Td, { className: "font-semibold" },
                             fullName(u),
                             React.createElement("div", { className: "text-xs font-normal text-muted" },
@@ -13110,7 +13110,7 @@ function PublicAccessAdmin() {
                         React.createElement(Td, { className: "text-xs" }, u.activation && u.activation.lapsedAt ? fmtDate(u.activation.lapsedAt.slice(0, 10)) : '—'),
                         React.createElement(Td, { className: "text-right" },
                             React.createElement(Btn, { size: "xs", onClick: () => { update(d => { const x = d.users.find(y => y.id === u.id); x.status = 'invited'; queueActivation(d, x); }); notify(`${fullName(u)} re-invited. A new activation email is queued.`); } }, "Re-invite"))))),
-                    lapsed.length > 100 && React.createElement("p", { className: "px-1 pt-1 text-xs text-muted" }, "Showing the first 100. Search the member directory for others."))),
+                    lapsed.length > 100 && React.createElement("p", { className: "px-1 pt-1 text-xs text-muted" }, "Showing the first 100. Search the participant directory for others."))),
             emailHeldNote() && React.createElement(Banner, { tone: "warn" }, emailHeldNote()),
             React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                 React.createElement("h4", { className: "font-display text-base font-bold" }, "Email outbox"),
@@ -13154,7 +13154,7 @@ const S = (type, title, people) => ({ id: uid('os'), type, title, people });
 function blankOrg(code) { return { name: orgName(code), about: '', website: '', email: '', phone: '', address: '', links: [], sections: [S('board', 'Board of Directors', [P('', 'President')]), S('staff', 'Staff', [])] }; }
 function makeOrgProfiles() {
     return {
-        NSO: { name: 'Boxing Canada', about: 'Boxing Canada is the national sport organization for Olympic-style boxing in Canada. It sanctions national competitions, selects and supports the national team, certifies coaches and officials with the provincial and territorial associations, and sets safety and Safe Sport standards for the sport.', website: 'https://www.boxingcanada.example', email: 'info@boxingcanada.example', phone: '613-555-0100', address: 'Ottawa, Ontario', links: [{ label: 'Safe Sport reporting', url: 'https://www.boxingcanada.example/safe-sport' }, { label: 'Become a member on Trackie', url: 'https://www.trackie.com' }],
+        NSO: { name: 'Boxing Canada', about: 'Boxing Canada is the national sport organization for Olympic-style boxing in Canada. It sanctions national competitions, selects and supports the national team, certifies coaches and officials with the provincial and territorial associations, and sets safety and Safe Sport standards for the sport.', website: 'https://www.boxingcanada.example', email: 'info@boxingcanada.example', phone: '613-555-0100', address: 'Ottawa, Ontario', links: [{ label: 'Safe Sport reporting', url: 'https://www.boxingcanada.example/safe-sport' }, { label: 'Become a registered participant on Trackie', url: 'https://www.trackie.com' }],
             sections: [
                 S('board', 'Board of Directors', [P('Danielle Moreau', 'President', 'president@boxingcanada.example', '', true), P('Andrew Kim', 'Vice-President', 'board@boxingcanada.example'), P('Ruth Okonkwo', 'Treasurer', 'board@boxingcanada.example'), P('Luc Gagnon', 'Secretary', 'board@boxingcanada.example'), P('Tasha Whitehorse', 'Athlete Representative', 'athletes@boxingcanada.example')]),
                 S('committee', 'High Performance Committee', [P('Andrew Kim', 'Chair', 'hp@boxingcanada.example'), P('Sarah Lin', 'Coach representative', '', '', false)]),
@@ -13269,7 +13269,7 @@ function CommitteeImportModal({ current, onImport, onClose }) {
     useEffect(() => { wpApi('committees').then(r => { setList(r.committees); const p = {}; r.committees.forEach(c => { p[c.id] = c.members.length > 0 && !/member meetings?|general meeting|assembl/i.test(c.name); }); setPick(p); }).catch(e => setErr(e.message)); }, []);
     const onPage = c => current.sections.some(s => s.source === 'committees:' + c.id || s.title.trim().toLowerCase() === c.name.trim().toLowerCase());
     const chosen = (list || []).filter(c => pick[c.id]);
-    return React.createElement(Modal, { size: "lg", title: "Import committees from the Committee app", subtitle: "Copies each committee\u2019s current members and their role (Chair, Secretary, Member) onto this page. The Committee app isn\u2019t changed.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Import committees from the Committee app", subtitle: "Copies each committee\u2019s current registered participants and their role (Chair, Secretary, Member) onto this page. The Committee app isn\u2019t changed.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: !chosen.length, onClick: () => onImport(chosen) },
                 "Import ",
@@ -13282,14 +13282,14 @@ function CommitteeImportModal({ current, onImport, onClose }) {
                 React.createElement("span", { className: "min-w-0 flex-1" },
                     React.createElement("span", { className: "font-semibold" }, c.name),
                     " ",
-                    onPage(c) ? React.createElement(Badge, { tone: "info" }, "On this page: members will be replaced") : React.createElement(Badge, { tone: "neutral" },
+                    onPage(c) ? React.createElement(Badge, { tone: "info" }, "On this page: registered participants will be replaced") : React.createElement(Badge, { tone: "neutral" },
                         "New ",
                         committeeIsBoard(c) ? 'board' : 'committee',
                         " group"),
-                    React.createElement("span", { className: "block text-xs text-muted" }, c.members.length ? c.members.slice(0, 6).map(m => `${m.name || m.email} (${m.title})`).join(', ') + (c.members.length > 6 ? `, and ${c.members.length - 6} more` : '') : 'No members recorded')),
+                    React.createElement("span", { className: "block text-xs text-muted" }, c.members.length ? c.members.slice(0, 6).map(m => `${m.name || m.email} (${m.title})`).join(', ') + (c.members.length > 6 ? `, and ${c.members.length - 6} more` : '') : 'No registered participants recorded')),
                 React.createElement("span", { className: "whitespace-nowrap text-sm tabular-nums text-muted" },
                     c.members.length,
-                    " member",
+                    " registered participant",
                     c.members.length === 1 ? '' : 's'))))),
         React.createElement("p", { className: "mt-3 text-xs text-muted" }, "Member meetings (like the AGM) are left unticked: their voters are delegates, not a committee. People already on this page keep their title, phone and public-contact setting. New people\u2019s emails are hidden from the public until you tick \u201CPublic contact\u201D. Review the result, then choose Save & publish.")));
 }
@@ -13304,10 +13304,10 @@ function OrgEditorModal({ code, onClose }) {
     const save = () => {
         const clean = { ...o, website: o.website ? normUrl(o.website.trim()) : '', links: (o.links || []).filter(l => l.url.trim()).map(l => ({ label: l.label.trim(), url: normUrl(l.url.trim()) })), sections: o.sections.map(s => ({ ...s, people: s.people.filter(p => p.name.trim() || p.title.trim()) })), updatedAt: nowIso(), updatedBy: viewer.id };
         update(d => { d.orgProfiles = d.orgProfiles || {}; d.orgProfiles[code] = clean; });
-        notify(`${o.name} page updated. It’s visible to members and the public.`);
+        notify(`${o.name} page updated. It’s visible to registered participants and the public.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "full", title: `Edit ${orgName(code)} Page`, subtitle: "Shown to every member and on the public site. Untick \u201CPublic contact\u201D to hide a person\u2019s email and phone from non-members.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "full", title: `Edit ${orgName(code)} Page`, subtitle: "Shown to every registered participant and on the public site. Untick \u201CPublic contact\u201D to hide a person\u2019s email and phone from people who aren\u2019t registered participants.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", onClick: save }, "Save & publish")) },
         React.createElement("div", { className: "space-y-5" },
@@ -13413,7 +13413,7 @@ function ClubsView() {
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
                 React.createElement("input", { className: "field max-w-xs", type: "search", placeholder: "Search by name, city or coach", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search clubs" }),
                 React.createElement("div", { className: "flex flex-wrap gap-1.5", role: "group", "aria-label": "Programs offered" }, CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return React.createElement("button", { key: k, type: "button", "aria-pressed": on, onClick: () => setProgs(p => on ? p.filter(x => x !== k) : [...p, k]), className: cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk') }, clubProgName(k, lang)); }))),
-            !shown.length ? React.createElement("p", { className: "text-sm text-muted" }, clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs members name on their records (below).' : 'No clubs listed yet.') :
+            !shown.length ? React.createElement("p", { className: "text-sm text-muted" }, clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs registered participants name on their records (below).' : 'No clubs listed yet.') :
                 React.createElement("div", { className: "grid gap-3 md:grid-cols-2" }, shown.map(c => React.createElement("article", { key: c.id, className: "rounded-lg border border-line bg-surface p-4" },
                     React.createElement("div", { className: "flex items-start justify-between gap-3" },
                         React.createElement("div", { className: "min-w-0" },
@@ -13445,7 +13445,7 @@ function ClubsView() {
                     c.notes && React.createElement("p", { className: "mt-2 text-sm text-muted" }, c.notes),
                     canEditClub(viewer, c) && (c.lat == null || c.lat === '') && React.createElement("p", { className: "mt-2 text-xs text-warn" }, "Not on the map yet: edit to place it."))))),
         admin && WP && React.createElement(ClubsToLocate, { clubs: clubs.filter(c => canEditClub(viewer, c) && (c.lat == null || c.lat === '') && (c.address || c.city || c.postal)) }),
-        admin && missing.length > 0 && React.createElement(Section, { title: "Clubs members name that aren\u2019t listed yet", sub: "From the club named on member records (two or more members). Add one to start its listing, then fill in the details." },
+        admin && missing.length > 0 && React.createElement(Section, { title: "Clubs registered participants name that aren\u2019t listed yet", sub: "From the club named on participant records (two or more registered participants). Add one to start its listing, then fill in the details." },
             React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, missing.slice(0, 60).map(e => React.createElement("li", { key: e.province + e.name, className: "flex items-center justify-between gap-3 px-3 py-2 text-sm" },
                 React.createElement("span", null,
                     React.createElement("b", null, e.name),
@@ -13455,7 +13455,7 @@ function ClubsView() {
                         e.province,
                         " \u00B7 ",
                         e.n,
-                        " members")),
+                        " registered participants")),
                 React.createElement(Btn, { size: "sm", onClick: () => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' }) }, "Add")))),
             missing.length > 60 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
                 "Showing the 60 named most often of ",
@@ -13685,11 +13685,11 @@ function EditUserModal({ userId, onClose }) {
             return;
         }
         if (data.users.some(u => u.id !== orig.id && u.email.toLowerCase() === f.email.trim().toLowerCase())) {
-            setErr('Another member already uses that email.');
+            setErr('Another registered participant already uses that email.');
             return;
         }
         if (data.users.some(u => u.id !== orig.id && u.membershipId === f.membershipId.trim())) {
-            setErr('Another member already has that membership ID.');
+            setErr('Another registered participant already has that participant ID.');
             return;
         }
         if (self && (f.role !== 'nsoadmin' || f.status !== 'approved')) {
@@ -13730,7 +13730,7 @@ function EditUserModal({ userId, onClose }) {
         notify(`${f.firstName} ${f.lastName}’s account updated.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: "Edit Member Account", subtitle: `${fullName(orig)}, ${orig.membershipId}. Portal account details; Trackie fields are edited on the membership record.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Edit Participant Account", subtitle: `${fullName(orig)}, ${orig.membershipId}. Portal account details; Trackie fields are edited on the membership record.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", onClick: save }, "Save changes")) },
         React.createElement("div", { className: "space-y-3" },
@@ -13744,14 +13744,14 @@ function EditUserModal({ userId, onClose }) {
                     React.createElement("input", { type: "email", className: "field", value: f.email, onChange: e => set('email', e.target.value) })),
                 React.createElement(Field, { label: "Phone" },
                     React.createElement("input", { type: "tel", className: "field", value: f.phone || '', onChange: e => set('phone', e.target.value) })),
-                React.createElement(Field, { label: "Member # (permanent Boxing Canada member number)" },
+                React.createElement(Field, { label: "Participant # (permanent Boxing Canada participant number)" },
                     React.createElement("input", { className: "field", value: f.membershipId, onChange: e => set('membershipId', e.target.value) })),
                 React.createElement(Field, { label: "Role" },
                     React.createElement("select", { className: "field", value: f.role, onChange: e => set('role', e.target.value) }, Object.entries(ROLES).map(([k, r]) => React.createElement("option", { key: k, value: k },
                         r.emoji,
                         " ",
                         r.label)))),
-                React.createElement(Field, { label: "Also holds", hint: "For a member with more than one membership, for example a Senior boxer who is also a coach. They can switch between their roles at the top of the portal." },
+                React.createElement(Field, { label: "Also holds", hint: "For a registered participant with more than one membership, for example a Senior boxer who is also a coach. They can switch between their roles at the top of the portal." },
                     React.createElement("div", { className: "flex flex-wrap gap-3 pt-1" }, MULTI_ROLES.filter(r => r !== f.role).map(r => React.createElement("label", { key: r, className: "flex items-center gap-1.5 text-sm" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: (f.roles || []).includes(r), onChange: e => set('roles', e.target.checked ? [...new Set([...(f.roles || []), r])] : (f.roles || []).filter(x => x !== r)) }),
                         " ",
@@ -13818,14 +13818,14 @@ function DataBackupModal({ store, onClose, onReset }) {
     const { data, viewer, notify, restoreData } = useApp();
     const [pending, setPending] = useState(null);
     const [err, setErr] = useState('');
-    const parts = [['Members & Trackie records', ['users']], ['Documents (including uploaded files)', ['docs']], ['NCCP transcripts (The Locker)', ['nccp']], ['Events, results & medical records', ['events', 'annualMedicals', 'ringsideExams', 'restPeriodExams', 'preBoutQuestionnaires']], ['Sanctions & travel passes', ['sanctions', 'itps']], ['Calendar, evaluations & everything else', null]];
+    const parts = [['Registered Participants & Trackie records', ['users']], ['Documents (including uploaded files)', ['docs']], ['NCCP transcripts (The Locker)', ['nccp']], ['Events, results & medical records', ['events', 'annualMedicals', 'ringsideExams', 'restPeriodExams', 'preBoutQuestionnaires']], ['Sanctions & travel passes', ['sanctions', 'itps']], ['Calendar, evaluations & everything else', null]];
     const sized = Object.fromEntries(Object.keys(data).map(k => [k, JSON.stringify(data[k] === undefined ? null : data[k]).length]));
     const named = new Set(parts.flatMap(p => p[1] || []));
     const rows = parts.map(([label, keys]) => [label, (keys || Object.keys(sized).filter(k => !named.has(k))).reduce((a, k) => a + (sized[k] || 0), 0)]);
     const exportAll = async () => {
         const payload = JSON.stringify({ app: BACKUP_APP, exportedAt: nowIso(), exportedBy: fullName(viewer), version: data.version, data });
         const r = await saveFile(`boxing-canada-portal-backup-${new Date().toISOString().slice(0, 10)}.json`, payload);
-        notify(r.ok ? `${r.msg} Keep it somewhere safe: it contains every member’s data.` : r.msg, r.ok ? 'ok' : 'warn');
+        notify(r.ok ? `${r.msg} Keep it somewhere safe: it contains every registered participant’s data.` : r.msg, r.ok ? 'ok' : 'warn');
     };
     const onFile = async (e) => {
         const f = e.target.files[0];
@@ -13876,7 +13876,7 @@ function DataBackupModal({ store, onClose, onReset }) {
                 React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Uploaded document files and Backup Scans take the most room. A production server has no such limit.")),
             React.createElement("section", { className: "rounded-md border border-line p-3" },
                 React.createElement("h4", { className: "font-display text-lg font-bold" }, "Export a backup"),
-                React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "Downloads one file with all portal data: members, Trackie and Locker records, events, medical records, documents and settings. Treat it as confidential."),
+                React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "Downloads one file with all portal data: registered participants, Trackie and Locker records, events, medical records, documents and settings. Treat it as confidential."),
                 React.createElement(Btn, { variant: "primary", onClick: exportAll }, "Download backup (.json)")),
             React.createElement("section", { className: "rounded-md border border-line p-3" },
                 React.createElement("h4", { className: "font-display text-lg font-bold" }, "Restore from a backup"),
@@ -13891,7 +13891,7 @@ function DataBackupModal({ store, onClose, onReset }) {
                     pending.obj.exportedBy ? ` by ${pending.obj.exportedBy}` : '',
                     " (",
                     pending.obj.data.users.length,
-                    " members)? Everything currently in this browser will be replaced.")
+                    " registered participants)? Everything currently in this browser will be replaced.")
                     : React.createElement("label", { className: "inline-flex cursor-pointer items-center rounded-md border border-line bg-surface px-3.5 py-2 text-sm font-semibold hover:bg-sunk" },
                         "Choose backup file\u2026",
                         React.createElement("input", { type: "file", accept: ".json,application/json", className: "hidden", onChange: onFile }))),
@@ -14021,7 +14021,7 @@ function OpenRequestsSection() {
     };
     if (recordId)
         return React.createElement(Section, { title: "Novice to Open requests" },
-            React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Members" }));
+            React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Registered Participants" }));
     return React.createElement(Section, { title: "Novice to Open requests", sub: `Requests with fewer than ${OPEN_BOUTS} bouts need approval. ${viewer.role === 'ptso' ? `Shows ${PROVINCE_INFO[viewer.province].name} boxers.` : 'Either the boxer’s PTSO or Boxing Canada can decide.'}`, actions: React.createElement(Badge, { tone: pending.length ? 'warn' : 'ok' },
             pending.length,
             " waiting") },
@@ -14750,23 +14750,23 @@ const FR_DICT = {
     "Frequent, or without another adult present": "Fréquent, ou sans autre adulte présent",
     "My card": "Ma carte",
     "Scan card": "Numériser une carte",
-    "My membership card": "Ma carte de membre",
+    "My participant card": "Ma carte de participant",
     "Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.": "Présentez-la aux événements, aux inscriptions et aux réunions. La numériser indique si votre adhésion est en règle.",
     "Save image": "Enregistrer l’image",
     "Print": "Imprimer",
     "Getting your card…": "Préparation de votre carte…",
-    "The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.": "La carte ne porte pas de date d’expiration : chaque numérisation vérifie votre adhésion ce jour-là, donc la même carte reste valide quand vous renouvelez. Gardez le code QR pour vous, comme un mot de passe : quiconque le numérise peut voir que vous êtes membre.",
+    "The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a registered participant.": "La carte ne porte pas de date d’expiration : chaque numérisation vérifie votre adhésion ce jour-là, donc la même carte reste valide quand vous renouvelez. Gardez le code QR pour vous, comme un mot de passe : quiconque le numérise peut voir que vous êtes participant inscrit.",
     "Lost your card or shared it by mistake?": "Carte perdue ou partagée par erreur?",
     "Who has checked my card": "Qui a vérifié ma carte",
     "Keep this card": "Garder cette carte",
     "Replace my card": "Remplacer ma carte",
     "Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.": "Votre carte actuelle cessera de fonctionner immédiatement, y compris les copies imprimées, et vous recevrez un nouveau code QR.",
-    "Membership cards are issued by the portal server. Try this on the live portal.": "Les cartes de membre sont émises par le serveur du portail. Essayez sur le portail en ligne.",
-    "Membership card check": "Vérification de la carte de membre",
-    "Current member": "Membre en règle",
+    "Participant cards are issued by the portal server. Try this on the live portal.": "Les cartes de participant sont émises par le serveur du portail. Essayez sur le portail en ligne.",
+    "Participant card check": "Vérification de la carte de participant",
+    "Current registered participant": "Participant inscrit en règle",
     "Membership expired": "Adhésion expirée",
     "Membership pending approval": "Adhésion en attente d’approbation",
-    "Not an active member": "Membre inactif",
+    "Not an active registered participant": "Participant inscrit inactif",
     "Valid card: sign in to see the membership": "Carte valide : connectez-vous pour voir l’adhésion",
     "Not a valid Boxing Canada card": "Carte de Boxe Canada non valide",
     "Scan another card": "Numériser une autre carte",
@@ -14775,9 +14775,9 @@ const FR_DICT = {
     "Coaching level": "Niveau d’entraîneur",
     "Officiating level": "Niveau d’officiel",
     "Club manager": "Gestionnaire de club",
-    "Your role doesn’t include member details, so only the membership status is shown.": "Votre rôle ne donne pas accès aux détails des membres : seul le statut de l’adhésion est affiché.",
-    "Membership cards": "Cartes de membre",
-    "Cards with a QR code that shows whether a member is current. The same card keeps working when they renew.": "Cartes avec un code QR qui indique si un membre est en règle. La même carte reste valide après le renouvellement.",
+    "Your role doesn’t include participant details, so only the membership status is shown.": "Votre rôle ne donne pas accès aux détails des participants : seul le statut de l’adhésion est affiché.",
+    "Participant cards": "Cartes de participant",
+    "Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew.": "Cartes avec un code QR qui indique si un participant inscrit est en règle. La même carte reste valide après le renouvellement.",
     "Manage cards": "Gérer les cartes",
     "Print layout": "Mise en page d’impression",
     "Download card links (CSV)": "Télécharger les liens des cartes (CSV)",
@@ -14833,8 +14833,8 @@ const FR_DICT = {
     "Assigned Events & Bouts": "Événements et combats assignés",
     "Athlete Record Books": "Carnets des athlètes",
     "PTSO Sanction Approvals": "Approbations de sanctions OPTS",
-    "Members & Approvals": "Membres et approbations",
-    "Members": "Membres",
+    "Registered Participants & Approvals": "Participants inscrits et approbations",
+    "Registered Participants": "Participants inscrits",
     "National Overview": "Aperçu national",
     "Provincial Overview": "Aperçu provincial",
     "Sanction Approvals": "Approbations de sanctions",
@@ -14867,17 +14867,17 @@ const FR_DICT = {
     "🔗 Shared test version: changes are visible to all testers": "🔗 Version de test partagée : les modifications sont visibles par tous les testeurs",
     "Connecting to the shared test data…": "Connexion aux données de test partagées…",
     "Setting up the shared test data…": "Préparation des données de test partagées…",
-    "Member Sign In": "Connexion des membres",
+    "Participant Sign In": "Connexion des participants",
     "Livestreams": "Diffusions en direct",
     "🔴 Livestreams": "🔴 Diffusions en direct",
     "Public Documents": "Documents publics",
     "Events Calendar": "Calendrier des événements",
-    "Become a Member": "Devenir membre",
+    "Become a Registered Participant": "Devenir participant inscrit",
     "Activate My Account": "Activer mon compte",
-    "Member access": "Accès des membres",
+    "Participant access": "Accès des participants",
     "Create Account": "Créer un compte",
     "Sign in": "Se connecter",
-    "Email address or Boxing Canada Membership ID": "Courriel ou numéro de membre de Boxe Canada",
+    "Email address or Boxing Canada Participant ID": "Courriel ou numéro de participant de Boxe Canada",
     "Password": "Mot de passe",
     "Demo password for every account: Password123!": "Mot de passe de démo pour tous les comptes : Password123!",
     "Try each role": "Essayez chaque rôle",
@@ -14910,7 +14910,7 @@ const FR_DICT = {
     "Phone (optional)": "Téléphone (facultatif)",
     "I’m interested in": "Je m’intéresse à",
     "Anything else? (optional)": "Autre chose? (facultatif)",
-    "I’m interested in becoming a member": "Je souhaite devenir membre",
+    "I’m interested in becoming a registered participant": "Je souhaite devenir participant inscrit",
     "Already registered on Trackie?": "Déjà inscrit sur Trackie?",
     "Activate your portal account": "Activez votre compte du portail",
     "with the code from your welcome email.": "avec le code reçu dans votre courriel de bienvenue.",
@@ -15195,7 +15195,7 @@ const FR_DICT = {
     "pending sanctions you submitted": "sanctions soumises en attente",
     "Show details": "Afficher les détails",
     "Showing details below": "Détails affichés ci-dessous",
-    "Membership ID": "Numéro de membre",
+    "Participant ID": "Numéro de participant",
     "Latest Annual Medical": "Dernier examen médical annuel",
     "Rest status": "Statut du repos",
     "Bouts": "Combats",
@@ -15937,7 +15937,7 @@ function GuardianView({ initialCode }) {
         }
         update(d => { const kid = d.users.find(u => hasRole(u, 'boxer') && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e)
             queueGuardianAccess(d, kid, 'You asked for access to your child’s coach relationships.'); });
-        setSent('If that membership ID and email match our records, a secure link is on its way to that email.');
+        setSent('If that participant ID and email match our records, a secure link is on its way to that email.');
     };
     if (!b)
         return React.createElement("div", { className: "mx-auto max-w-lg space-y-4" },
@@ -15950,7 +15950,7 @@ function GuardianView({ initialCode }) {
                 React.createElement("div", { className: "mt-5 border-t border-line pt-4" },
                     React.createElement("h4", { className: "mb-2 font-display text-base font-bold" }, "No code? Request a link"),
                     sent ? React.createElement(Banner, { tone: "info" }, sent) : React.createElement("div", { className: "space-y-2" },
-                        React.createElement(Field, { label: "Your child\u2019s Boxing Canada membership ID" },
+                        React.createElement(Field, { label: "Your child\u2019s Boxing Canada Participant ID" },
                             React.createElement("input", { className: "field", value: mid, onChange: e => setMid(e.target.value), placeholder: "BC-2025-0000" })),
                         React.createElement(Field, { label: "Your email (as registered on Trackie)" },
                             React.createElement("input", { type: "email", className: "field", value: email, onChange: e => setEmail(e.target.value) })),
@@ -16157,7 +16157,7 @@ function CoachBoxersView() {
                 React.createElement(Btn, { size: "xs", variant: "ghost", className: "ml-auto", onClick: () => cancel(r) }, "Cancel request"))))),
         React.createElement(Section, { title: "Request a boxer", sub: "Find a boxer who trains with you and invite them to add you as their coach." },
             React.createElement("div", { className: "mb-2 flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, club or membership ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers" }),
+                React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, club or participant ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers" }),
                 React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
@@ -16193,7 +16193,7 @@ function CoachBoxersView() {
                 React.createElement("span", { className: "ml-auto text-xs text-muted" }, fmtDate((r.decidedAt || r.at).slice(0, 10))))))));
 }
 /* ---------- Coach relationship history (kept on the boxer, visible to PTSO and NSO administrators) ---------- */
-function coachSnap(d, id) { const c = d.users.find(u => u.id === id); return c ? { id, name: fullName(c), club: c.club || '', province: c.province || '' } : { id, name: 'Former member', club: '', province: '' }; }
+function coachSnap(d, id) { const c = d.users.find(u => u.id === id); return c ? { id, name: fullName(c), club: c.club || '', province: c.province || '' } : { id, name: 'Former participant', club: '', province: '' }; }
 function logCoach(d, boxerId, coachId, action, via, by, byName, note) {
     const b = d.users.find(u => u.id === boxerId);
     if (!b)
@@ -16546,7 +16546,7 @@ function ClubManagerView() {
                         r.accepts && r.accepts.coach ? '✓' : '…'),
                     React.createElement("span", { className: "ml-auto text-xs text-muted" }, fmtDate((r.decidedAt || r.at).slice(0, 10))),
                     crOpen(r) && r.requestedBy === viewer.id && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => update(d => { const x = d.coachRequests.find(y => y.id === r.id); x.status = 'cancelled'; x.history.push({ at: nowIso(), by: viewer.id, text: 'Cancelled by the club manager' }); }) }, "Cancel")))))),
-        sub === 'sanctions' && React.createElement(Section, { title: "Event sanction requests", sub: "Requests for events hosted by the club or submitted by its members.", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS') }, "New sanction request") },
+        sub === 'sanctions' && React.createElement(Section, { title: "Event sanction requests", sub: "Requests for events hosted by the club or submitted by its registered participants.", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS') }, "New sanction request") },
             React.createElement(Table, { head: ['Event', 'Date', 'Type', 'Status', 'Submitted by'], isEmpty: !sanctions.length, empty: "No sanction requests for this club yet." }, sanctions.map(s => { const st = SAN_ST[s.status] || ['neutral', s.status]; return React.createElement("tr", { key: s.id },
                 React.createElement(Td, { className: "font-semibold" },
                     (s.info && s.info.eventName) || 'Untitled event',
@@ -16574,8 +16574,8 @@ function ClubManagerView() {
                 React.createElement(Td, null, ev.scatRequired ? (scatNeed ? React.createElement(Badge, { tone: "warn" },
                     scatNeed,
                     " needed") : React.createElement(Badge, { tone: "ok" }, "All set")) : React.createElement("span", { className: "text-xs text-muted" }, "Not required"))); }))),
-        sub === 'travel' && React.createElement(Section, { title: "International travel passes", sub: "Passes that include the club\u2019s members.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('TRAVEL') }, "Open travel passes") },
-            React.createElement(Table, { head: ['Competition', 'Destination', 'Dates', 'Club travellers', 'Status'], isEmpty: !itps.length, empty: "No travel passes include this club\u2019s members." }, itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return React.createElement("tr", { key: p.id },
+        sub === 'travel' && React.createElement(Section, { title: "International travel passes", sub: "Passes that include the club\u2019s registered participants.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('TRAVEL') }, "Open travel passes") },
+            React.createElement(Table, { head: ['Competition', 'Destination', 'Dates', 'Club travellers', 'Status'], isEmpty: !itps.length, empty: "No travel passes include this club\u2019s registered participants." }, itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return React.createElement("tr", { key: p.id },
                 React.createElement(Td, { className: "font-semibold" }, p.competitionName || 'Untitled'),
                 React.createElement(Td, null, [p.city, p.country].filter(Boolean).join(', ')),
                 React.createElement(Td, { className: "whitespace-nowrap text-xs" },
@@ -16598,12 +16598,12 @@ function AdminClubManagersSection() {
     const pool = term.length < 2 ? [] : data.users.filter(u => (hasRole(u, 'coach') || hasRole(u, 'official')) && u.status === 'approved' && scope(u) && (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term)).slice(0, 20);
     const assign = () => {
         if (!pick || !club) {
-            setErr('Choose a member and a club.');
+            setErr('Choose a registered participant and a club.');
             return;
         }
         const cur = getUser(data, pick.id);
         if (cur.clubManagerOf && cur.clubManagerOf !== club) {
-            setErr(`${fullName(cur)} already manages ${cur.clubManagerOf}. A member can manage only one club, so remove that first.`);
+            setErr(`${fullName(cur)} already manages ${cur.clubManagerOf}. A registered participant can manage only one club, so remove that first.`);
             return;
         }
         update(d => { const u = d.users.find(x => x.id === pick.id); u.clubManagerOf = club; u.clubManagerSince = nowIso(); notifyUsers(d, u.id, `You’re now the club manager for ${club}. Open the Club Manager tab.`, 'CLUB'); });
@@ -16613,7 +16613,7 @@ function AdminClubManagersSection() {
         setQ('');
         setErr('');
     };
-    return React.createElement(Section, { title: "Club managers", sub: "Coaches or officials who manage a club. A member can manage only one club." },
+    return React.createElement(Section, { title: "Club managers", sub: "Coaches or officials who manage a club. A registered participant can manage only one club." },
         err && React.createElement(Banner, { tone: "bad", className: "mb-2", onClose: () => setErr('') }, err),
         React.createElement(Table, { head: ['Club', 'Manager', 'Role', 'Since', ''], isEmpty: !managers.length, empty: "No club managers yet." }, managers.map(u => React.createElement("tr", { key: u.id },
             React.createElement(Td, { className: "font-semibold" }, u.clubManagerOf),
@@ -16645,7 +16645,7 @@ function AdminClubManagersSection() {
                         clubsInProvince(data, pick.province).map(c => React.createElement("option", { key: c }, c)))),
                 React.createElement(Btn, { variant: "primary", onClick: assign }, "Assign"))
                 : React.createElement(React.Fragment, null,
-                    React.createElement("input", { className: "field max-w-sm", placeholder: "Search coaches and officials by name, club or ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search members" }),
+                    React.createElement("input", { className: "field max-w-sm", placeholder: "Search coaches and officials by name, club or ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search registered participants" }),
                     pool.length > 0 && React.createElement("ul", { className: "mt-2 divide-y divide-line rounded-md border border-line text-sm" }, pool.map(u => React.createElement("li", { key: u.id, className: "flex flex-wrap items-center gap-2 px-3 py-1.5" },
                         React.createElement("span", { className: "font-semibold" }, fullName(u)),
                         React.createElement("span", { className: "text-xs text-muted" },
@@ -16729,7 +16729,7 @@ function SafeSportView() {
                     React.createElement("p", { className: "mt-1 text-xs text-muted" },
                         cfg.helplineHours,
                         ".")))),
-        edit && React.createElement(Section, { title: "Edit Safe Sport contacts & links", sub: "Shown to every member and on the public site." },
+        edit && React.createElement(Section, { title: "Edit Safe Sport contacts & links", sub: "Shown to every registered participant and on the public site." },
             React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 [['itpName', 'Independent Third Party name'], ['itpReportUrl', 'Online reporting link'], ['bcEmail', 'Boxing Canada Safe Sport email'], ['bcPhone', 'Boxing Canada phone'], ['helplinePhone', 'Helpline phone'], ['helplineEmail', 'Helpline email'], ['helplineUrl', 'Helpline website'], ['helplineHours', 'Helpline hours']].map(([k, l]) => React.createElement(Field, { key: k, label: l },
                     React.createElement("input", { className: "field", value: edit[k], onChange: e => setEdit(p => ({ ...p, [k]: e.target.value })) }))),
@@ -16820,13 +16820,13 @@ function SafeSportView() {
    ========================================================= */
 const CARD_SCANNER_ROLES = ['nsoadmin', 'ptso', 'official', 'medical'];
 const CARD_STATUS = {
-    current: ['ok', '✓', 'Current member'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
-    inactive: ['bad', '✕', 'Not an active member'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
+    current: ['ok', '✓', 'Current registered participant'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
+    inactive: ['bad', '✕', 'Not an active registered participant'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
 };
 /* The website's email safety switch (Tools › Boxing Canada Portal › Email). */
 const emailHeldNote = () => !WP || WP.emailMode === 'live' ? null : WP.emailMode === 'redirect'
-    ? 'Emails are going to the test addresses only, not to members (Tools › Boxing Canada Portal › Email).'
-    : 'Emails are held: nothing is sent to members. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
+    ? 'Emails are going to the test addresses only, not to registered participants (Tools › Boxing Canada Portal › Email).'
+    : 'Emails are held: nothing is sent to registered participants. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
 const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
@@ -16902,12 +16902,12 @@ function cardSvg(f, logoHref, printer) {
 ${txt}`;
     }
     const strip = two ? '<rect y="518" width="428" height="22" fill="#C8102E"/><rect x="428" y="518" width="428" height="22" fill="#1B1F27"/>' : '<rect y="518" width="856" height="22" fill="#C8102E"/>';
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card' + (two ? ' and ' + f.ptso : '') + ': ' + f.name)}">
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada participant card' + (two ? ' and ' + f.ptso : '') + ': ' + f.name)}">
 <defs><clipPath id="cc"><rect width="856" height="540" rx="${printer ? 0 : 30}"/></clipPath></defs>
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/>${bc}${pt}
 <text x="40" y="252" fill="#1B1F27" font-size="${fit(f.name, 520, 40)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="292" fill="#C8102E" font-size="${fit(typeLine, 520, 25)}" font-weight="700">${xmlEsc(clip(typeLine, 42))}</text>
-<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">MEMBER # / N° DE MEMBRE</text>
+<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
 <text x="40" y="376" fill="#1B1F27" font-size="${Math.max(16, Math.min(29, Math.floor(520 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
 <text x="40" y="424" fill="#5A5F6B" font-size="16" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
 ${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
@@ -16948,7 +16948,7 @@ async function printCards(faces, layoutKey) {
     const sheet = layoutKey === 'cr80'
         ? `@page{size:3.375in 2.125in;margin:0} .page{width:3.375in;height:2.125in} .grid{display:block} .cell{width:3.375in;height:2.125in}`
         : `@page{size:letter;margin:0} .page{width:8.5in;height:11in;position:relative} .grid{position:absolute;left:${((8.5 - W) / 2).toFixed(3)}in;top:${(L.top != null ? L.top : (11 - H) / 2).toFixed(3)}in;display:grid;grid-template-columns:repeat(${L.cols},${L.w}in);grid-auto-rows:${L.h}in;gap:${L.gap}in} .cell{display:flex;align-items:center;justify-content:center;outline:${L.gap ? '0.5pt dashed #bbb' : '0'};outline-offset:${L.gap / 2}in} .cell svg{width:${L.gap ? '100%' : '3.3in'}}`;
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boxing Canada membership cards</title><style>*{margin:0;padding:0;box-sizing:border-box} body{-webkit-print-color-adjust:exact;print-color-adjust:exact} ${sheet} .page{page-break-after:always;break-after:page} .page:last-child{page-break-after:auto;break-after:auto}</style></head><body>${pages.map(p => `<div class="page"><div class="grid">${p.map(cell).join('')}</div></div>`).join('')}</body></html>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boxing Canada participant cards</title><style>*{margin:0;padding:0;box-sizing:border-box} body{-webkit-print-color-adjust:exact;print-color-adjust:exact} ${sheet} .page{page-break-after:always;break-after:page} .page:last-child{page-break-after:auto;break-after:auto}</style></head><body>${pages.map(p => `<div class="page"><div class="grid">${p.map(cell).join('')}</div></div>`).join('')}</body></html>`;
     const fr = document.createElement('iframe');
     fr.setAttribute('aria-hidden', 'true');
     fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
@@ -17099,7 +17099,7 @@ function stickerSetsFor(u) {
     const full = /^(yes|oui)$/i.test(String(trackieOf(u)['NEED BOXING BOOK'] || '').trim());
     return books.map(book => ({ book, full }));
 }
-const STICKER_KINDS = { club: 'Club', identity: 'Identity page', member: 'Member ID' };
+const STICKER_KINDS = { club: 'Club', identity: 'Identity page', member: 'Participant ID' };
 const BOOK_LABEL = { boxing: 'Boxing book', officiating: 'Officiating book' };
 function memberAddress(u) {
     const t = trackieOf(u);
@@ -17212,8 +17212,12 @@ function drawMemberSticker(f) {
     const [c, g] = lblCanvas();
     const { W, H, M } = LABEL;
     const maxw = W - 2 * M;
-    lfont(g, 600, lpt(6));
-    g.fillText('BOXING CANADA MEMBER / MEMBRE DE BOXE CANADA', M, M + lpt(5));
+    const head = 'BOXING CANADA REGISTERED PARTICIPANT / PARTICIPANT INSCRIT';
+    let hp = lpt(6);
+    lfont(g, 600, hp);
+    while (hp > lpt(4) && g.measureText(head).width > maxw)
+        lfont(g, 600, --hp);
+    g.fillText(head, M, M + lpt(5));
     const np = lfit(g, f.name, 800, lpt(14), maxw, 12);
     g.fillText(f.name, M, M + lpt(8.5) + np * 0.85);
     const mp = lfit(g, f.memberNo, 700, lpt(13), maxw, 12, LABEL_MONO);
@@ -17316,13 +17320,13 @@ function PrintMaterialsModal({ userId, onClose }) {
     };
     const lastSt = lastMaterial(u, m => m.kind === 'stickers'), lastAd = lastMaterial(u, m => m.kind === 'address');
     const book = String(trackieOf(u)['NEED BOXING BOOK'] || '').trim();
-    return React.createElement(Modal, { size: "xl", title: `Print for ${fullName(u)}`, subtitle: `Member # ${u.membershipId || '—'} · ${membershipTypeOf(u)} · ${u.province || ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") },
+    return React.createElement(Modal, { size: "xl", title: `Print for ${fullName(u)}`, subtitle: `Participant # ${u.membershipId || '—'} · ${membershipTypeOf(u)} · ${u.province || ''}`, onClose: onClose, footer: React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done") },
         React.createElement("div", { className: "space-y-5" },
             React.createElement("section", { className: "rounded-md border border-line p-3" },
                 React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
-                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Membership card"),
+                    React.createElement("h4", { className: "font-display text-lg font-bold" }, "Participant card"),
                     React.createElement("span", { className: "text-xs text-muted" }, card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet')),
-                React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Every member gets one card. Print a replacement here when a card is lost (or the member can print it on paper from their account)."),
+                React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Every registered participant gets one card. Print a replacement here when a card is lost (or the registered participant can print it on paper from their account)."),
                 React.createElement(Btn, { onClick: () => setCardOpen(true) }, card ? 'Open card to print' : 'Issue and print a card')),
             React.createElement("section", { className: "rounded-md border border-line p-3" },
                 React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
@@ -17338,7 +17342,7 @@ function PrintMaterialsModal({ userId, onClose }) {
                         React.createElement("b", null, book || 'blank'),
                         ". ",
                         sets.length > 1 ? 'Boxer and official: one set for each book. ' : '',
-                        sets[0].full ? 'Entitled to all three stickers.' : 'Entitled to the Member ID sticker only.',
+                        sets[0].full ? 'Entitled to all three stickers.' : 'Entitled to the Participant ID sticker only.',
                         " You can choose any stickers to reprint."),
                     React.createElement("div", { className: "mb-3 space-y-1" }, sets.map((x, i) => React.createElement("div", { key: i, className: "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" },
                         React.createElement("b", { className: "w-36" }, BOOK_LABEL[x.book]),
@@ -17359,11 +17363,11 @@ function PrintMaterialsModal({ userId, onClose }) {
                     React.createElement("h4", { className: "font-display text-lg font-bold" }, "Mailing label"),
                     React.createElement("span", { className: "text-xs text-muted" }, lastAd ? `Last printed ${fmtDate(lastAd.at.slice(0, 10))}` : '')),
                 addrOk ? React.createElement(React.Fragment, null,
-                    React.createElement("p", { className: "mb-2 text-sm text-muted" }, "The member\u2019s address from Trackie, on the same 76 \u00D7 25 mm label, to mail their card or book."),
+                    React.createElement("p", { className: "mb-2 text-sm text-muted" }, "The registered participant\u2019s address from Trackie, on the same 76 \u00D7 25 mm label, to mail their card or book."),
                     React.createElement(LabelPreview, { items: [{ kind: 'address', face: f }] }),
                     React.createElement("div", { className: "mt-3" },
                         React.createElement(Btn, { disabled: busy, onClick: () => print([{ kind: 'address', face: f }], 'address-label', { kind: 'address' }) }, "Print mailing label (PDF)")))
-                    : React.createElement("p", { className: "text-sm text-muted" }, "There\u2019s no complete mailing address (street, city and postal code) in this member\u2019s Trackie record.")),
+                    : React.createElement("p", { className: "text-sm text-muted" }, "There\u2019s no complete mailing address (street, city and postal code) in this registered participant\u2019s Trackie record.")),
             React.createElement("details", { className: "text-sm" },
                 React.createElement("summary", { className: "cursor-pointer font-semibold" }, "Printer settings for labels"),
                 React.createElement("ol", { className: "mt-1 list-decimal space-y-0.5 pl-5 text-xs text-muted" }, LABEL_PRINT_STEPS.map((t, i) => React.createElement("li", { key: i }, t)))),
@@ -17413,19 +17417,19 @@ function MemberCardModal({ userId, onClose }) {
     catch (e) {
         notify(e.message, 'bad');
     } };
-    return React.createElement(Modal, { size: "md", title: `${fullName(u)}’s membership card`, subtitle: card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This member doesn’t have a card yet.', onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "md", title: `${fullName(u)}’s participant card`, subtitle: card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.', onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
                 React.createElement(Btn, { onClick: () => printed('sheet8') }, "Print on paper"),
-                React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Membership cards are issued by the portal server. Try this on the live portal.")
+                React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : face ? React.createElement(React.Fragment, null,
             React.createElement(MemberCardView, { face: face }),
-            React.createElement("p", { className: "mt-3 text-xs text-muted" }, "To replace a lost card or see its scans, use Membership cards \u203A Manage cards."))
+            React.createElement("p", { className: "mt-3 text-xs text-muted" }, "To replace a lost card or see its scans, use Participant cards \u203A Manage cards."))
             : React.createElement("div", { className: "space-y-3 text-sm" },
                 React.createElement("p", null, "Issue a card to show, print or send it. The card keeps working when they renew."),
                 React.createElement(Btn, { variant: "primary", disabled: busy || !['approved', 'invited'].includes(u.status), onClick: issue }, "Issue a card"),
-                !['approved', 'invited'].includes(u.status) && React.createElement("p", { className: "text-xs text-muted" }, "Only approved or invited members get cards.")));
+                !['approved', 'invited'].includes(u.status) && React.createElement("p", { className: "text-xs text-muted" }, "Only approved or invited registered participants get cards.")));
 }
 /* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
 function PhoneCardLink({ url }) {
@@ -17464,7 +17468,7 @@ function MyCardModal({ onClose }) {
         return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
     const face = url ? cardFaceOf(u, url) : null;
     const replace = async () => { setBusy(true); try {
-        await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true });
+        await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true });
         const r = await wpApi('cards/mine', {});
         setCard(r.card);
         setUrl(r.url);
@@ -17483,18 +17487,18 @@ function MyCardModal({ onClose }) {
     catch (e) {
         notify(e.message, 'bad');
     } };
-    return React.createElement(Modal, { size: "md", title: "My membership card", subtitle: "Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.", onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "md", title: "My participant card", subtitle: "Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
                 React.createElement(Btn, { onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
-                React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Membership cards are issued by the portal server. Try this on the live portal.")
+                React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : err ? React.createElement(Banner, { tone: "bad" }, err)
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
                 : React.createElement("div", { className: "space-y-4" },
                     React.createElement(MemberCardView, { face: face }),
                     phoneUrl && React.createElement(PhoneCardLink, { url: phoneUrl }),
-                    React.createElement("p", { className: "text-sm text-muted" }, "The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you\u2019re a member."),
+                    React.createElement("p", { className: "text-sm text-muted" }, "The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you\u2019re a registered participant."),
                     !replacing ? React.createElement("div", { className: "flex flex-wrap gap-2" },
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setReplacing(true) }, "Lost your card or shared it by mistake?"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setShowScans(s => !s) }, showScans ? 'Hide' : 'Who has checked my card'))
@@ -17514,7 +17518,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
         React.createElement("dt", { className: "text-muted" }, k),
         React.createElement("dd", { className: "font-semibold", "data-i18n-skip": "" }, v)) : null;
     const known = m && m.id && getUser(data, m.id) && ['nsoadmin', 'ptso'].includes(viewer.role);
-    return React.createElement(Modal, { size: "md", title: "Membership card check", subtitle: res ? `Checked ${new Date(res.checkedAt || Date.now()).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}` : '', onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "md", title: "Participant card check", subtitle: res ? `Checked ${new Date(res.checkedAt || Date.now()).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}` : '', onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             known && React.createElement(Btn, { onClick: () => setProfile(true) }, "Membership record"),
             React.createElement(Btn, { variant: "primary", onClick: onAgain }, "Scan another card")) },
@@ -17530,7 +17534,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
                 " ",
                 m.lastName),
             React.createElement("dl", { className: "mt-2" },
-                row('Membership ID', m.membershipId),
+                row('Participant ID', m.membershipId),
                 row('Trackie number', m.trackieNumber),
                 row('Role', m.roleLabel),
                 row('Category', m.category && m.category !== m.membershipType ? m.category : ''),
@@ -17554,7 +17558,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
             m.scatFollowUpNeeded && React.createElement("div", { className: "mt-2" },
                 React.createElement(Badge, { tone: "bad" }, "SCAT6: practitioner follow-up needed"))),
         m && m.displayName && React.createElement("p", { className: "mt-4 text-center text-lg font-bold", "data-i18n-skip": "" }, m.displayName),
-        res && res.public && React.createElement("p", { className: "mt-3 text-xs text-muted" }, "Your role doesn\u2019t include member details, so only the membership status is shown."),
+        res && res.public && React.createElement("p", { className: "mt-3 text-xs text-muted" }, "Your role doesn\u2019t include participant details, so only the membership status is shown."),
         profile && React.createElement(MembershipProfileModal, { userId: m.id, onClose: () => setProfile(false) }));
 }
 /* =========================================================
@@ -17984,20 +17988,20 @@ function ScreeningReviewBar({ r, sc, user, onReview }) {
             canApprove && React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => { setMode('approve'); setDocDate(r.evidence && r.state !== 'pending' && r.evidence.date ? r.evidence.date.slice(0, 10) : REF_DATE); } },
                 "\u2713 ",
                 r.state === 'pending' ? 'Approve' : 'Approve from The Locker'),
-            r.state === 'pending' && React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => setMode('reject') }, "Return to member"),
+            r.state === 'pending' && React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => setMode('reject') }, "Return to registered participant"),
             r.state === 'approved' && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setMode('reject') }, "Withdraw approval"),
             r.state !== 'waived' ? React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setMode('waive') }, "Not required for this person") : React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => onReview(r.key, 'unwaive') }, "Require again")),
         mode === 'approve' && React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
             years > 0 && React.createElement(Field, { label: r.key === 'epic' || r.key === 'vsc' ? 'Date on the check' : 'Date on the document', hint: `Valid ${years} year${years === 1 ? '' : 's'} from this date: until ${fmtDate(screenAddYears(docDate, years))}.` },
                 React.createElement("input", { type: "date", className: "field", style: { width: 'auto' }, value: docDate, max: REF_DATE, onChange: e => setDocDate(e.target.value) })),
-            React.createElement(Field, { label: "Note to the member (optional)", className: "min-w-[200px] flex-1" },
+            React.createElement(Field, { label: "Note to the registered participant (optional)", className: "min-w-[200px] flex-1" },
                 React.createElement("input", { className: "field", value: note, onChange: e => setNote(e.target.value) })),
             React.createElement(Btn, { variant: "ok", onClick: () => { onReview(r.key, 'approve', { note, docDate, years, fromLocker: r.state !== 'pending' }); setMode(null); setNote(''); } }, "Approve"),
             React.createElement(Btn, { onClick: () => setMode(null) }, "Cancel")),
         (mode === 'reject' || mode === 'waive') && React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
-            React.createElement(Field, { label: mode === 'reject' ? 'What the member needs to fix (they will see this)' : 'Why (the member will see this)', className: "min-w-[240px] flex-1", required: mode === 'reject' },
+            React.createElement(Field, { label: mode === 'reject' ? 'What the registered participant needs to fix (they will see this)' : 'Why (the registered participant will see this)', className: "min-w-[240px] flex-1", required: mode === 'reject' },
                 React.createElement("input", { className: "field", value: note, onChange: e => setNote(e.target.value), placeholder: mode === 'reject' ? 'For example: the page with your signature is missing.' : 'For example: the Screening Committee modified your requirements.' })),
-            React.createElement(Btn, { variant: mode === 'reject' ? 'danger' : 'primary', disabled: mode === 'reject' && !note.trim(), onClick: () => { onReview(r.key, mode, { note: note.trim() }); setMode(null); setNote(''); } }, mode === 'reject' ? 'Return to member' : 'Mark not required'),
+            React.createElement(Btn, { variant: mode === 'reject' ? 'danger' : 'primary', disabled: mode === 'reject' && !note.trim(), onClick: () => { onReview(r.key, mode, { note: note.trim() }); setMode(null); setNote(''); } }, mode === 'reject' ? 'Return to registered participant' : 'Mark not required'),
             React.createElement(Btn, { onClick: () => setMode(null) }, "Cancel")));
 }
 /* Record an administrator’s decision on a requirement (inside update()). */
@@ -18197,7 +18201,7 @@ function ScreeningAddModal({ onClose }) {
             React.createElement("div", { className: "mt-1 flex flex-wrap gap-2" }, Object.entries(SCREEN_GROUPS).map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5 text-sm" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: groups.includes(k), onChange: () => setGroups(g => g.includes(k) ? g.filter(x => x !== k) : [...g, k]) }),
                 l)))),
-        React.createElement(Field, { label: "Find members by name, membership ID or email", className: "mt-3" },
+        React.createElement(Field, { label: "Find registered participants by name, participant ID or email", className: "mt-3" },
             React.createElement("input", { className: "field", value: q, onChange: e => setQ(e.target.value), autoFocus: true, placeholder: "At least 2 letters" })),
         React.createElement("ul", { className: "mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" },
             list.map(u => React.createElement("li", { key: u.id },
@@ -18205,7 +18209,7 @@ function ScreeningAddModal({ onClose }) {
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: picked.includes(u.id), onChange: () => setPicked(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id]) }),
                     React.createElement("span", { className: "font-semibold" }, fullName(u)),
                     React.createElement("span", { className: "text-xs text-muted" }, [u.membershipId, u.province, ROLES[u.role] ? ROLES[u.role].label : u.role].filter(Boolean).join(' · '))))),
-            t.length >= 2 && !list.length && React.createElement("li", { className: "px-3 py-3 text-sm text-muted" }, "No matching members who aren\u2019t already in screening.")),
+            t.length >= 2 && !list.length && React.createElement("li", { className: "px-3 py-3 text-sm text-muted" }, "No matching registered participants who aren\u2019t already in screening.")),
         picked.length > 0 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
             "Selected: ",
             picked.map(id => fullName(getUser(data, id))).join(', ')));
@@ -18245,7 +18249,7 @@ function ScreeningPersonModal({ userId, onClose }) {
         React.createElement(ScreeningMemberView, { userId: userId, admin: true }),
         React.createElement("div", { className: "mt-4 rounded-md border border-line p-3" },
             React.createElement("h4", { className: "font-display text-base font-bold" }, "Screening Committee decision"),
-            React.createElement("p", { className: "text-xs text-muted" }, "Section 37 of the policy. The member sees the decision and any conditions."),
+            React.createElement("p", { className: "text-xs text-muted" }, "Section 37 of the policy. The registered participant sees the decision and any conditions."),
             React.createElement("div", { className: "mt-2 grid gap-2 md:grid-cols-[220px_1fr_auto] md:items-end" },
                 React.createElement(Field, { label: "Decision" },
                     React.createElement("select", { className: "field", value: dec.outcome || '', onChange: e => setDec(x => ({ ...x, outcome: e.target.value })) },
@@ -18256,7 +18260,7 @@ function ScreeningPersonModal({ userId, onClose }) {
                 React.createElement(Btn, { variant: "primary", onClick: () => { set(x => { x.decision = dec.outcome ? { outcome: dec.outcome, conditions: dec.conditions || '', at: nowIso(), by: viewer.id } : null; }); if (dec.outcome)
                         update(d => notifyUsers(d, userId, `Screening Committee decision: ${SCREEN_DECISIONS[dec.outcome].label}.`, 'SCREENING')); notify('Decision saved.'); } }, "Save decision")),
             s.status !== 'complete' && dec.outcome === 'passed' && React.createElement("p", { className: "mt-1 text-xs text-warn" }, "Not every requirement is approved yet.")),
-        React.createElement(Field, { label: "Internal note (Boxing Canada only; the member never sees it)", className: "mt-4" },
+        React.createElement(Field, { label: "Internal note (Boxing Canada only; the registered participant never sees it)", className: "mt-4" },
             React.createElement("textarea", { className: "field", rows: 2, value: note, onChange: e => setNote(e.target.value), onBlur: () => note !== (sc.internalNote || '') && set(x => { x.internalNote = note; }) })));
 }
 function ScreeningSettings() {
@@ -18264,7 +18268,7 @@ function ScreeningSettings() {
     const [links, setLinks] = useState(() => { const o = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { o[k] = screenLink(data, k).url; }); return o; });
     const save = () => { update(d => { const out = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { const v = String(links[k] || '').trim(); if (v !== SCREEN_LINK_DEFAULTS[k].url)
         out[k] = v; }); d.screeningConfig = { ...(d.screeningConfig || {}), links: out }; }); notify('Screening links saved.'); };
-    return React.createElement(Section, { title: "Settings", tab: "Settings", sub: "The links members follow for each requirement. Leave a form\u2019s link empty to use the portal\u2019s printable form (filled in with the member\u2019s name)." },
+    return React.createElement(Section, { title: "Settings", tab: "Settings", sub: "The links registered participants follow for each requirement. Leave a form\u2019s link empty to use the portal\u2019s printable form (filled in with the registered participant\u2019s name)." },
         React.createElement("div", { className: "grid gap-3 md:grid-cols-2" }, Object.entries(SCREEN_LINK_DEFAULTS).map(([k, def]) => React.createElement(Field, { key: k, label: def.label, hint: links[k] !== def.url && def.url ? `Default: ${def.url}` : '' },
             React.createElement("input", { className: "field", value: links[k], placeholder: def.url ? def.url : 'Printable form in the portal', onChange: e => setLinks(x => ({ ...x, [k]: e.target.value })) })))),
         React.createElement("div", { className: "mt-3 flex gap-2" },
@@ -18330,7 +18334,7 @@ function ScreeningAdminView() {
                                     c('rejected') + c('expired'),
                                     " returned or expired")));
                     })))))),
-        React.createElement(Section, { title: `Review queue${queue.length ? ` (${queue.length})` : ''}`, tab: `Review queue${queue.length ? ` (${queue.length})` : ''}`, id: "s-review", sub: "Documents members have sent, oldest first. Open each file, then approve it or return it with a note." }, !queue.length ? React.createElement("p", { className: "text-sm text-muted" }, "Nothing waiting for review.") : React.createElement("ul", { className: "space-y-2" }, queue.map(x => React.createElement("li", { key: x.u.id + x.r.key },
+        React.createElement(Section, { title: `Review queue${queue.length ? ` (${queue.length})` : ''}`, tab: `Review queue${queue.length ? ` (${queue.length})` : ''}`, id: "s-review", sub: "Documents registered participants have sent, oldest first. Open each file, then approve it or return it with a note." }, !queue.length ? React.createElement("p", { className: "text-sm text-muted" }, "Nothing waiting for review.") : React.createElement("ul", { className: "space-y-2" }, queue.map(x => React.createElement("li", { key: x.u.id + x.r.key },
             React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-2 text-sm" },
                 React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => setOpenId(x.u.id) }, fullName(x.u)),
                 x.s.level && React.createElement(Badge, { tone: SCREEN_LEVELS[x.s.level].tone }, SCREEN_LEVELS[x.s.level].short),
@@ -18366,7 +18370,7 @@ function ScreeningAdminView() {
                     React.createElement("table", { className: "w-full text-sm" },
                         React.createElement("thead", { className: "bg-sunk text-left text-xs text-muted" },
                             React.createElement("tr", null,
-                                React.createElement("th", { className: "px-3 py-2" }, "Member"),
+                                React.createElement("th", { className: "px-3 py-2" }, "Registered Participant"),
                                 React.createElement("th", { className: "px-3 py-2" }, "Level"),
                                 React.createElement("th", { className: "px-3 py-2" }, "Status"),
                                 cols.map(k => React.createElement("th", { key: k, className: "px-1 py-2 text-center", title: SCREEN_REQS[k].title }, SCREEN_SHORT[k])),
@@ -18402,7 +18406,7 @@ function useCardScanner() {
     const [result, setResult] = useState(null);
     const start = useCallback(() => {
         if (!WP) {
-            notify('Scanning membership cards works on the live portal.', 'info');
+            notify('Scanning participant cards works on the live portal.', 'info');
             return;
         }
         setResult(null);
@@ -18474,7 +18478,7 @@ function shippingReportHtml(plan, title) {
     const body = pages.map(pg => `<section class="page">
 <header><div class="t"><div class="k">Boxing Canada · Batch Shipping Report</div><div class="p">${esc(pg.name)}</div></div>
 <div class="m"><div>${esc(title)}</div><div>Printed ${esc(today)} · Page ${pg.no} of ${pg.of}</div></div></header>
-${pg.no === 1 ? `<div class="sum"><b>${pg.list.length} member${pg.list.length === 1 ? '' : 's'}</b>${pg.order.map(c => ` · ${esc(c)}: <b>${pg.cats.get(c).length}</b>`).join('')}</div>
+${pg.no === 1 ? `<div class="sum"><b>${pg.list.length} registered participant${pg.list.length === 1 ? '' : 's'}</b>${pg.order.map(c => ` · ${esc(c)}: <b>${pg.cats.get(c).length}</b>`).join('')}</div>
 <div class="sign"><span>Packed by ____________________</span><span>Checked by ____________________</span><span>Shipped on ______________</span><span class="leg">C = card · S3 = 3 stickers · L = mailing label</span></div>` : ''}
 <div class="cols">${pg.cols.map(c => `<div class="col">${c.map(line).join('')}</div>`).join('')}</div></section>`).join('');
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Batch Shipping Report</title><style>
@@ -18626,7 +18630,7 @@ function useMaterialsPrinter(plan, cardsBy, fileTag) {
                         u.materials = [...(u.materials || []), ...add];
                 });
             });
-            notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`);
+            notify(`${plan.length} registered participant${plan.length === 1 ? '' : 's'} marked as printed.`);
             setMade({});
             return true;
         }
@@ -18654,7 +18658,7 @@ function PrintQueueAlert({ onOpen }) {
     const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
     const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
     return React.createElement(Banner, { tone: crit.length ? 'bad' : 'warn', className: "mb-4", action: React.createElement(Btn, { size: "sm", variant: crit.length ? 'danger' : 'primary', onClick: onOpen }, "Open the print queue") }, crit.length ? React.createElement(React.Fragment, null,
-        React.createElement("b", null, "Member materials are overdue."),
+        React.createElement("b", null, "Participant materials are overdue."),
         " ",
         names(crit),
         ": memberships have waited ",
@@ -18662,7 +18666,7 @@ function PrintQueueAlert({ onOpen }) {
         " days or more for their cards or stickers.",
         late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : '')
         : React.createElement(React.Fragment, null,
-            React.createElement("b", null, "Time to print member materials."),
+            React.createElement("b", null, "Time to print participant materials."),
             " ",
             names(late),
             ": memberships have waited ",
@@ -18685,7 +18689,7 @@ function PrintQueueSection() {
         !WP ? React.createElement(Banner, { tone: "info" }, "The print queue uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-3" },
             (!q.trackFrom || setup) && (isNso ? React.createElement("div", { className: "rounded-md border border-rope bg-ropesoft p-3 text-sm" },
                 React.createElement("div", { className: "font-semibold" }, q.trackFrom ? 'Change the start of tracking' : 'Start tracking from a date'),
-                React.createElement("p", { className: "mt-1" }, "Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don\u2019t fill the queue or trigger alerts. They can still be printed under \u201CPrint by purchase date\u201D or from a member\u2019s Print button."),
+                React.createElement("p", { className: "mt-1" }, "Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don\u2019t fill the queue or trigger alerts. They can still be printed under \u201CPrint by purchase date\u201D or from a registered participant\u2019s Print button."),
                 React.createElement("div", { className: "mt-2 flex flex-wrap items-end gap-2" },
                     React.createElement(Field, { label: "Track memberships bought on or after" },
                         React.createElement("input", { type: "date", className: "field", value: tf, onChange: e => setTf(e.target.value) })),
@@ -18695,7 +18699,7 @@ function PrintQueueSection() {
                 "Nothing waiting: every membership since ",
                 fmtDate(q.trackFrom),
                 " has been printed.") : React.createElement(React.Fragment, null,
-                React.createElement(Table, { head: ['Province', 'Members', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', ''] }, q.groups.map(g => React.createElement("tr", { key: g.prov },
+                React.createElement(Table, { head: ['Province', 'Registered Participants', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', ''] }, q.groups.map(g => React.createElement("tr", { key: g.prov },
                     React.createElement(Td, { className: "font-semibold" }, PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'),
                     React.createElement(Td, { className: "tabular-nums" }, g.members.toLocaleString()),
                     React.createElement(Td, { className: "tabular-nums" }, g.cards.toLocaleString()),
@@ -18712,7 +18716,7 @@ function PrintQueueSection() {
                         React.createElement(Btn, { size: "sm", variant: ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary', onClick: () => setPrinting(g.prov) }, "Print"))))),
                 q.groups.length > 1 && React.createElement("p", { className: "text-xs text-muted" },
                     total.members.toLocaleString(),
-                    " members waiting in all: ",
+                    " registered participants waiting in all: ",
                     total.cards.toLocaleString(),
                     " cards, ",
                     total.stickers.toLocaleString(),
@@ -18738,20 +18742,20 @@ function ProvincePrintModal({ prov, onClose }) {
         React.createElement("div", { className: "mt-2 pl-8 text-sm" }, none || children));
     const finish = async () => { if (await p.markPrinted())
         onClose(); };
-    return React.createElement(Modal, { size: "lg", title: `Print materials: ${name}`, subtitle: `${c.members.toLocaleString()} member${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: `Print materials: ${name}`, subtitle: `${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, p.made.cards || p.made.labels ? 'Close without recording' : 'Close'),
             React.createElement(Btn, { variant: "ok", disabled: !!p.busy || !(p.made.cards || p.made.labels), onClick: finish }, p.busy === 'marking' ? 'Recording…' : 'Mark as printed')) },
         c.noAddr > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3" },
             c.noAddr,
-            " member",
+            " registered participant",
             c.noAddr === 1 ? ' has' : 's have',
             " no complete mailing address in Trackie and won\u2019t get a mailing label."),
         React.createElement("ol", { className: "space-y-2" },
             React.createElement(Step, { n: 1, title: "Batch Shipping Report (Letter paper)" },
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     React.createElement(Btn, { variant: step === 1 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`) }, p.made.report ? 'Print the report again' : 'Print the report'),
-                    React.createElement("span", { className: "text-xs text-muted" }, "Members by category, with a box to tick once each envelope is checked."))),
-            React.createElement(Step, { n: 2, title: "Membership cards (Magicard)", none: !c.cards && React.createElement("span", { className: "text-muted" }, "No cards in this batch.") },
+                    React.createElement("span", { className: "text-xs text-muted" }, "Registered Participants by category, with a box to tick once each envelope is checked."))),
+            React.createElement(Step, { n: 2, title: "Participant cards (Magicard)", none: !c.cards && React.createElement("span", { className: "text-muted" }, "No cards in this batch.") },
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     React.createElement(Btn, { variant: step === 2 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: p.cards }, BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)),
                     React.createElement("span", { className: "text-xs text-muted" },
@@ -18763,11 +18767,11 @@ function ProvincePrintModal({ prov, onClose }) {
                     React.createElement(Btn, { variant: step === 3 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.labels(together) }, BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)),
                     React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
-                        "Each member\u2019s mailing label right before their stickers"))),
+                        "Each registered participant\u2019s mailing label right before their stickers"))),
             React.createElement("li", { className: cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk') },
                 React.createElement("div", { className: "font-semibold" }, "4. When everything printed properly, select Mark as printed."),
-                React.createElement("p", { className: "mt-1 text-muted" }, "These members then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again."))),
-        React.createElement("p", { className: "mt-3 text-xs text-muted" }, "The report, the cards and the labels list members in the same order (last name), so they match up when packing."));
+                React.createElement("p", { className: "mt-1 text-muted" }, "These registered participants then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again."))),
+        React.createElement("p", { className: "mt-3 text-xs text-muted" }, "The report, the cards and the labels list registered participants in the same order (last name), so they match up when packing."));
 }
 /* Printing by purchase date (Trackie REGISTRATION DATE), for reprints or a catch-up outside the queue. */
 function BatchPrintSection() {
@@ -18797,29 +18801,29 @@ function BatchPrintSection() {
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(k => React.createElement("option", { key: k, value: k }, PROVINCE_INFO[k].name))))),
         React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" },
-            [['cards', 'Membership cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
+            [['cards', 'Participant cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: want[k], onChange: e => { setWant({ ...want, [k]: e.target.checked }); reset(); } }),
                 l)),
             React.createElement("label", { className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: skipDone, onChange: e => { setSkipDone(e.target.checked); reset(); } }),
                 "Leave out what was already printed",
-                already ? ` (${already} member${already === 1 ? '' : 's'})` : '')),
-        React.createElement("p", { className: "text-xs text-muted" }, "Uses the REGISTRATION DATE of each member\u2019s current Trackie membership. Cards are printed once per member; stickers once per membership. Administrators aren\u2019t included."),
+                already ? ` (${already} registered participant${already === 1 ? '' : 's'})` : '')),
+        React.createElement("p", { className: "text-xs text-muted" }, "Uses the REGISTRATION DATE of each registered participant\u2019s current Trackie membership. Cards are printed once per registered participant; stickers once per membership. Administrators aren\u2019t included."),
         !from || !to ? React.createElement("p", { className: "text-sm text-muted" }, "Choose the dates.") : React.createElement(React.Fragment, null,
-            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Members', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
+            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Registered Participants', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
                 React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, n.toLocaleString()),
                 React.createElement("div", { className: "text-xs text-muted" }, l)))),
             c.noAddr > 0 && React.createElement(Banner, { tone: "warn" },
                 c.noAddr,
-                " member",
+                " registered participant",
                 c.noAddr === 1 ? ' has' : 's have',
                 " no complete mailing address in Trackie and won\u2019t get a mailing label."),
             plan.length > 0 && React.createElement("details", { className: "text-sm" },
                 React.createElement("summary", { className: "cursor-pointer font-semibold" },
-                    "See the members (",
+                    "See the registered participants (",
                     plan.length.toLocaleString(),
                     ")"),
-                React.createElement(Table, { head: ['Member', 'Member #', 'Province', 'Registered', 'Card', 'Stickers', 'Label'] }, plan.slice(0, 200).map(x => React.createElement("tr", { key: x.u.id },
+                React.createElement(Table, { head: ['Participant', 'Participant #', 'Province', 'Registered', 'Card', 'Stickers', 'Label'] }, plan.slice(0, 200).map(x => React.createElement("tr", { key: x.u.id },
                     React.createElement(Td, { className: "font-semibold" }, fullName(x.u)),
                     React.createElement(Td, { className: "tabular-nums" }, x.u.membershipId),
                     React.createElement(Td, null, x.u.province),
@@ -18835,11 +18839,11 @@ function BatchPrintSection() {
                     (c.stickers + c.labels) > 0 && React.createElement(Btn, { variant: p.made.report && (p.made.cards || !c.cards) && !p.made.labels ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.labels(together) }, BusyLabel(p.busy, 'labels', `3. Labels for the Polono (${(c.stickers + c.labels).toLocaleString()})`)),
                     (c.stickers + c.labels) > 0 && React.createElement("label", { className: "flex items-center gap-1.5 text-xs" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: together, onChange: e => setTogether(e.target.checked) }),
-                        "Each member\u2019s mailing label right before their stickers")),
-                React.createElement("p", { className: "text-xs text-muted" }, "Members are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards."),
+                        "Each registered participant\u2019s mailing label right before their stickers")),
+                React.createElement("p", { className: "text-xs text-muted" }, "Registered Participants are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards."),
                 (p.made.cards || p.made.labels) && React.createElement("div", { className: "flex flex-wrap items-center gap-2 pt-1" },
                     React.createElement(Btn, { variant: "ok", disabled: !!p.busy, onClick: p.markPrinted }, p.busy === 'marking' ? 'Recording…' : `4. Mark as printed: ${[p.made.cards ? `${p.made.cards} cards` : '', p.made.labels ? `${p.made.labels} labels` : ''].filter(Boolean).join(', ')}`),
-                    React.createElement("span", { className: "text-xs text-muted" }, "Until you do, these members stay in the print queue."))),
+                    React.createElement("span", { className: "text-xs text-muted" }, "Until you do, these registered participants stay in the print queue."))),
             !plan.length && React.createElement("p", { className: "text-sm text-muted" }, "Nothing to print for these dates."))));
 }
 function CardsAdminSection() {
@@ -18898,7 +18902,7 @@ function CardsAdminSection() {
     catch (e) {
         notify(e.message, 'bad');
     } setBusy(false); };
-    const csv = async () => { const head = ['Name', 'Membership ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
+    const csv = async () => { const head = ['Name', 'Participant ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
     const doReplace = async () => { setBusy(true); try {
         await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true });
         notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`);
@@ -18908,7 +18912,7 @@ function CardsAdminSection() {
     catch (e) {
         notify(e.message, 'bad');
     } setBusy(false); };
-    return React.createElement(Section, { title: "Membership cards", sub: "Cards with a QR code that shows whether a member is current. The same card keeps working when they renew.", actions: React.createElement(Btn, { onClick: () => setOpen(o => !o), "aria-expanded": open }, open ? 'Hide' : 'Manage cards') },
+    return React.createElement(Section, { title: "Participant cards", sub: "Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew.", actions: React.createElement(Btn, { onClick: () => setOpen(o => !o), "aria-expanded": open }, open ? 'Hide' : 'Manage cards') },
         React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" },
             React.createElement("span", null,
                 React.createElement("b", { className: "tabular-nums" }, members.filter(u => active.has(u.id)).length),
@@ -18916,15 +18920,15 @@ function CardsAdminSection() {
                 React.createElement("span", { className: "text-muted" },
                     "of ",
                     members.length,
-                    " members have a card")),
+                    " registered participants have a card")),
             React.createElement("span", null,
                 React.createElement("b", { className: "tabular-nums" }, members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length),
                 " ",
                 React.createElement("span", { className: "text-muted" }, "printed"))),
-        !WP && React.createElement(Banner, { tone: "info", className: "mt-3" }, "Membership cards are issued by the portal server. Try this on the live portal."),
+        !WP && React.createElement(Banner, { tone: "info", className: "mt-3" }, "Participant cards are issued by the portal server. Try this on the live portal."),
         open && WP && React.createElement("div", { className: "mt-4 space-y-3" },
             React.createElement("div", { className: "flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Name, club or membership ID", value: club, onChange: e => { setClub(e.target.value); setLimit(50); }, "aria-label": "Search members for cards" }),
+                React.createElement("input", { className: "field max-w-xs", placeholder: "Name, club or participant ID", value: club, onChange: e => { setClub(e.target.value); setLimit(50); }, "aria-label": "Search registered participants for cards" }),
                 React.createElement("select", { className: "field max-w-[200px]", value: role, onChange: e => setRole(e.target.value), "aria-label": "Role" },
                     React.createElement("option", { value: "" }, "All roles"),
                     Object.entries(ROLES).map(([k, r]) => React.createElement("option", { key: k, value: k }, r.label))),
@@ -18950,7 +18954,7 @@ function CardsAdminSection() {
                 React.createElement("p", { className: "text-xs text-muted" }, "\u201CPrint cards\u201D downloads a PDF with one card per page, exactly card size. Then:"),
                 React.createElement("ol", { className: "mt-1 list-decimal space-y-0.5 pl-5 text-xs" }, CARD_PRINTER_STEPS.map((t, i) => React.createElement("li", { key: i }, t)))),
             React.createElement("p", { className: "text-xs text-muted" }, "Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards."),
-            React.createElement(Table, { head: ['Member', 'Role', 'Province', 'Card', ''], isEmpty: !list.length, empty: "No members match." }, list.slice(0, limit).map(u => {
+            React.createElement(Table, { head: ['Participant', 'Role', 'Province', 'Card', ''], isEmpty: !list.length, empty: "No registered participants match." }, list.slice(0, limit).map(u => {
                 const c = active.get(u.id);
                 return React.createElement("tr", { key: u.id },
                     React.createElement(Td, { className: "font-semibold" },
@@ -18983,8 +18987,8 @@ function CardsAdminSection() {
                 React.createElement("select", { className: "field", value: ['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) ? reason : 'Other', onChange: e => setReason(e.target.value === 'Other' ? '' : e.target.value) }, ['Lost', 'Stolen', 'Damaged', 'Details changed', 'Other'].map(x => React.createElement("option", { key: x }, x)))),
             !['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) && React.createElement(Field, { label: "Describe the reason", className: "mt-3" },
                 React.createElement("input", { className: "field", value: reason, onChange: e => setReason(e.target.value) })),
-            React.createElement("p", { className: "mt-3 text-sm text-muted" }, "The member is told their card was replaced and sees the new one under My card.")),
-        history && React.createElement(Modal, { size: "lg", title: `Card scans: ${fullName(history)}`, subtitle: "The last 50 times this member\u2019s cards were checked.", onClose: () => setHistory(null), footer: React.createElement(Btn, { onClick: () => setHistory(null) }, "Close") },
+            React.createElement("p", { className: "mt-3 text-sm text-muted" }, "The registered participant is told their card was replaced and sees the new one under My card.")),
+        history && React.createElement(Modal, { size: "lg", title: `Card scans: ${fullName(history)}`, subtitle: "The last 50 times this registered participant\u2019s cards were checked.", onClose: () => setHistory(null), footer: React.createElement(Btn, { onClick: () => setHistory(null) }, "Close") },
             React.createElement(CardScansList, { userId: history.id })));
 }
 /* =========================================================
@@ -19401,7 +19405,7 @@ function App() {
         setUserId(id);
         LS.set('bc-session', id);
         setActiveTab(ROLES[u.role].defaultTab);
-        notify(`Welcome, ${u.firstName}. Your membership ID is ${u.membershipId}.`);
+        notify(`Welcome, ${u.firstName}. Your participant ID is ${u.membershipId}.`);
     };
     const resetDemo = () => { if (WP)
         return; commit(makeSeed()); notify(shared.phase === 'live' ? 'Shared test data reset for all testers.' : 'Demo data reset.', 'info'); };

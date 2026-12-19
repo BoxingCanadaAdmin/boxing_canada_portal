@@ -125,7 +125,7 @@ class BCP_Admin {
 			case 'cards':
 				$view = isset( $_POST['card_public_view'] ) ? sanitize_key( $_POST['card_public_view'] ) : 'status_name';
 				BCP_Plugin::update_settings( array( 'card_public_view' => in_array( $view, array( 'status_name', 'status', 'login' ), true ) ? $view : 'status_name' ) );
-				$msg = 'Membership card settings saved.';
+				$msg = 'Participant card settings saved.';
 				break;
 
 			case 'card_app_add':
@@ -192,7 +192,7 @@ class BCP_Admin {
 				BCP_Store::wipe();
 				BCP_Store::import_dataset( $data );
 				BCP_Coach_Eval::migrate();
-				$msg = 'Backup restored. Existing WordPress sign-in accounts stay linked to their members.';
+				$msg = 'Backup restored. Existing WordPress sign-in accounts stay linked to their registered participants.';
 				break;
 
 			case 'evaluations':
@@ -264,7 +264,7 @@ class BCP_Admin {
 				$wp  = get_user_by( 'email', sanitize_email( wp_unslash( $_POST['wp_email'] ) ) );
 				$doc = BCP_Accounts::find_member( sanitize_text_field( wp_unslash( $_POST['member'] ) ) );
 				if ( ! $wp || ! $doc ) {
-					$msg = 'Couldn’t find that WordPress user or portal member.';
+					$msg = 'Couldn’t find that WordPress user or portal registered participant.';
 					break;
 				}
 				update_user_meta( $wp->ID, 'bcp_user_id', $doc['id'] );
@@ -293,7 +293,7 @@ class BCP_Admin {
 		<div class="wrap">
 			<h1><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="" style="width:32px;height:32px;vertical-align:middle;margin-right:8px">Boxing Canada Portal</h1>
 			<p style="margin-top:0">
-				<?php foreach ( array( 'settings' => 'Settings', 'sections' => 'Sections', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Membership cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
+				<?php foreach ( array( 'settings' => 'Settings', 'sections' => 'Sections', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Participant cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
 					<a href="#bcp-<?php echo esc_attr( $bcp_k ); ?>" class="button button-small"><?php echo esc_html( $bcp_l ); ?></a>
 				<?php endforeach; ?>
 			</p>
@@ -303,7 +303,7 @@ class BCP_Admin {
 				&nbsp; <?php echo esc_html( number_format_i18n( $count ) ); ?> records stored.
 				<?php if ( $s['test_mode'] ) : ?><strong style="color:#b32d2e">&nbsp; Test mode is on: fictional data only.</strong><?php endif; ?>
 				<?php $bcp_mm = BCP_Mail_Guard::mode(); ?>
-				<strong style="color:<?php echo 'live' === $bcp_mm ? '#007017' : '#996800'; ?>">&nbsp; Email: <?php echo esc_html( 'live' === $bcp_mm ? 'live, sent to members' : ( 'redirect' === $bcp_mm ? 'sent to test addresses only' : 'held, nothing is sent to members' ) ); ?>.</strong>
+				<strong style="color:<?php echo 'live' === $bcp_mm ? '#007017' : '#996800'; ?>">&nbsp; Email: <?php echo esc_html( 'live' === $bcp_mm ? 'live, sent to registered participants' : ( 'redirect' === $bcp_mm ? 'sent to test addresses only' : 'held, nothing is sent to members' ) ); ?>.</strong>
 			</p>
 
 			<h2 id="bcp-settings">Settings</h2>
@@ -316,25 +316,25 @@ class BCP_Admin {
 			$form(
 				'settings',
 				'<table class="form-table"><tr><th>Portal page</th><td><select name="page_id">' . $opts . '</select><p><label><input type="checkbox" name="front_page" value="1"' . checked( (int) get_option( 'page_on_front' ), (int) $s['page_id'], false ) . '> Make it this site’s home page (recommended for portal.boxingcanada.org)</label></p></td></tr>'
-				. '<tr><th>Test mode</th><td><label><input type="checkbox" name="test_mode" value="1"' . checked( $s['test_mode'], 1, false ) . '> Show demo sign-in cards and quick role switching, and use the demo date (' . esc_html( BCP_DEMO_DATE ) . ')</label><p class="description">Turn off before real members use the portal. With test mode off, the portal uses today’s date.</p></td></tr>'
+				. '<tr><th>Test mode</th><td><label><input type="checkbox" name="test_mode" value="1"' . checked( $s['test_mode'], 1, false ) . '> Show demo sign-in cards and quick role switching, and use the demo date (' . esc_html( BCP_DEMO_DATE ) . ')</label><p class="description">Turn off before real registered participants use the portal. With test mode off, the portal uses today’s date.</p></td></tr>'
 				. '<tr><th>Email</th><td>'
 				. '<label><input type="radio" name="email_mode" value="hold"' . checked( $s['email_mode'], 'hold', false ) . '> <strong>Hold all emails.</strong> Nothing is sent to members; each email is kept in the email log below so you can read it.</label><br>'
 				. '<label><input type="radio" name="email_mode" value="redirect"' . checked( $s['email_mode'], 'redirect', false ) . '> <strong>Send to test addresses instead.</strong> Each email goes to the addresses below, with the real recipient noted at the top.</label><br>'
-				. '<label><input type="radio" name="email_mode" value="live"' . checked( $s['email_mode'], 'live', false ) . '> <strong>Live:</strong> send emails to the members they are for (account activation, parent/guardian links, coach evaluations).</label>'
+				. '<label><input type="radio" name="email_mode" value="live"' . checked( $s['email_mode'], 'live', false ) . '> <strong>Live:</strong> send emails to the registered participants they are for (account activation, parent/guardian links, coach evaluations).</label>'
 				. '<p>Test addresses <input type="text" class="regular-text" name="email_test_to" placeholder="you@boxingcanada.org, colleague@boxingcanada.org" value="' . esc_attr( $s['email_test_to'] ) . '"></p>'
 				. '<p>Testers <input type="text" class="large-text" name="email_live_to" placeholder="tester@example.ca, another@example.ca" value="' . esc_attr( $s['email_live_to'] ) . '"></p>'
 				. '<p class="description">Limited testing: emails addressed to these people are sent to them for real, even while emails are held or sent to the test addresses. Everyone else stays held or redirected. Separate addresses with commas.</p>'
 				. '<p>Copy testers’ emails to <input type="text" class="regular-text" name="email_copy_to" placeholder="you@boxingcanada.org" value="' . esc_attr( $s['email_copy_to'] ) . '"></p>'
 				. '<p class="description">Every email sent to a tester is also sent to these addresses as a hidden copy (Bcc), so you can see exactly what testers receive.</p>'
 				. '<p><label><input type="checkbox" name="email_scope_site" value="1"' . checked( $s['email_scope'], 'site', false ) . '> Apply to every email this website sends (WordPress password resets, other plugins), not only the portal’s</label></p>'
-				. '<p class="description">Emails addressed only to this website’s administrators or to the test addresses always go through. Keep “Hold” while real member data is loaded and checked. Use an email-delivery plugin (SMTP) for reliable delivery when you go live.</p>'
+				. '<p class="description">Emails addressed only to this website’s administrators or to the test addresses always go through. Keep “Hold” while real participant data is loaded and checked. Use an email-delivery plugin (SMTP) for reliable delivery when you go live.</p>'
 				. '<p>Sender name <input type="text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '"></p></td></tr></table>',
 				'Save settings'
 			);
 			?>
 
 			<h2 id="bcp-sections">Sections by type of access</h2>
-			<p>Tick a box to show that section of the portal to that type of member; untick it to hide it. A dash means that type of member never has that section. People see the change the next time they open the portal.</p>
+			<p>Tick a box to show that section of the portal to that type of registered participant; untick it to hide it. A dash means that type of registered participant never has that section. People see the change the next time they open the portal.</p>
 			<?php
 			$bcp_hidden = BCP_REST::hidden_tabs();
 			$bcp_grid   = '<style>.bcp-grid{border-collapse:collapse;background:#fff}.bcp-grid th,.bcp-grid td{border:1px solid #c3c4c7;padding:6px 8px;text-align:center}.bcp-grid th.bcp-role{text-align:left;white-space:nowrap}.bcp-grid thead th{vertical-align:bottom;height:170px;padding:6px 2px}.bcp-grid thead th span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:600}.bcp-grid td.bcp-na{color:#a7aaad;background:#f6f7f7}.bcp-grid tbody tr:hover td,.bcp-grid tbody tr:hover th{background:#f0f6fc}</style>'
@@ -354,12 +354,12 @@ class BCP_Admin {
 				}
 				$bcp_grid .= '</tr>';
 			}
-			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for members who manage a club, and Evaluation Assignments only for evaluators. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
+			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, and Evaluation Assignments only for evaluators. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
 			$form( 'sections', $bcp_grid, 'Save sections' );
 			?>
 
 			<h2 id="bcp-evaluations">Coach evaluations</h2>
-			<p>Square sends each order email to info@boxingcanada.org. Forward those emails to an inbound-email service (Postmark, Mailgun or SendGrid) that posts them to the address below. The portal reads the coach’s name, NCCP # and level, matches the member, and adds the request to <strong>Coach Programs</strong> for an evaluator to be assigned. NSO administrators can also paste an order email in the portal.</p>
+			<p>Square sends each order email to info@boxingcanada.org. Forward those emails to an inbound-email service (Postmark, Mailgun or SendGrid) that posts them to the address below. The portal reads the coach’s name, NCCP # and level, matches the registered participant, and adds the request to <strong>Coach Programs</strong> for an evaluator to be assigned. NSO administrators can also paste an order email in the portal.</p>
 			<?php
 			$form(
 				'evaluations',
@@ -388,8 +388,8 @@ class BCP_Admin {
 			}
 			?>
 
-			<h2 id="bcp-cards">Membership cards</h2>
-			<p>Each member’s card has a QR code with a private link. Scanning it with a phone camera shows whether the card belongs to a current member. Signed-in officials, medical staff and administrators see the membership details. Members see their card under <strong>My card</strong> in the portal; administrators issue and print cards under <strong>Members &amp; Approvals › Membership cards</strong>.</p>
+			<h2 id="bcp-cards">Participant cards</h2>
+			<p>Each registered participant’s card has a QR code with a private link. Scanning it with a phone camera shows whether the card belongs to a current registered participant. Signed-in officials, medical staff and administrators see the membership details. Members see their card under <strong>My card</strong> in the portal; administrators issue and print cards under <strong>Members &amp; Approvals › Membership cards</strong>.</p>
 			<?php
 			$pv = $s['card_public_view'];
 			$form(
@@ -398,7 +398,7 @@ class BCP_Admin {
 				. '<label><input type="radio" name="card_public_view" value="status_name"' . checked( $pv, 'status_name', false ) . '> Show current or not, membership type and expiry, and the first name and last initial (so they can match it to the printed name)</label><br>'
 				. '<label><input type="radio" name="card_public_view" value="status"' . checked( $pv, 'status', false ) . '> Show current or not, membership type and expiry, without the name</label><br>'
 				. '<label><input type="radio" name="card_public_view" value="login"' . checked( $pv, 'login', false ) . '> Show only that the card is valid, and ask them to sign in</label></td></tr>'
-				. '<tr><th>Scanning for other plugins’ staff</th><td><p class="description" style="margin-top:0">WordPress users who aren’t portal members (for example tournament check-in volunteers) see competition details when they scan if they have the <code>bcp_scan_cards</code> capability. Plugins on this website can also call <code>bcp_card_lookup()</code>: see INSTALL.md, section 8.</p></td></tr></table>',
+				. '<tr><th>Scanning for other plugins’ staff</th><td><p class="description" style="margin-top:0">WordPress users who aren’t portal registered participants (for example tournament check-in volunteers) see competition details when they scan if they have the <code>bcp_scan_cards</code> capability. Plugins on this website can also call <code>bcp_card_lookup()</code>: see INSTALL.md, section 8.</p></td></tr></table>',
 				'Save card settings'
 			);
 			$new_key = get_transient( 'bcp_new_app_key_' . get_current_user_id() );
@@ -467,7 +467,7 @@ class BCP_Admin {
 				?>
 			<?php endif; ?>
 			<h3>Link another WordPress user to a member</h3>
-			<?php $form( 'link_user', '<p><input name="wp_email" type="email" placeholder="WordPress user’s email" required> <input name="member" placeholder="Membership ID or member email" required></p>', 'Link', 'button' ); ?>
+			<?php $form( 'link_user', '<p><input name="wp_email" type="email" placeholder="WordPress user’s email" required> <input name="member" placeholder="Participant ID or participant email" required></p>', 'Link', 'button' ); ?>
 
 			<h2 id="bcp-data">Data</h2>
 			<p>Download a backup before any change below. Backups contain personal and medical information: store them securely.</p>

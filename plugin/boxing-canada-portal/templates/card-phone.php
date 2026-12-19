@@ -18,10 +18,10 @@ $here   = add_query_arg( 'bcpcard', $code, $home );
 $other  = add_query_arg( 'lang', $fr ? 'en' : 'fr', $here );
 $status = $m ? $m['status'] : '';
 $tones  = array(
-	'current'  => array( 'ok', '✓', $t( 'Current member', 'Membre en règle' ) ),
+	'current'  => array( 'ok', '✓', $t( 'Current registered participant', 'Participant inscrit en règle' ) ),
 	'expired'  => array( 'warn', '!', $t( 'Membership expired', 'Adhésion expirée' ) ),
 	'pending'  => array( 'warn', '…', $t( 'Membership pending approval', 'Adhésion en attente d’approbation' ) ),
-	'inactive' => array( 'bad', '✕', $t( 'Not an active member', 'Membre inactif' ) ),
+	'inactive' => array( 'bad', '✕', $t( 'Not an active registered participant', 'Participant inscrit inactif' ) ),
 );
 $tone   = isset( $tones[ $status ] ) ? $tones[ $status ] : $tones['inactive'];
 $logo   = 'data:image/png;base64,' . base64_encode( (string) file_get_contents( BCP_DIR . 'assets/img/icon.png' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -34,7 +34,7 @@ $qr_js  = (string) file_get_contents( BCP_DIR . 'assets/js/vendor/qrcode.js' ); 
 $fields = array();
 if ( $m ) {
 	$fields = array_filter( array(
-		$t( 'Member #', 'No de membre' ) => $m['membershipId'],
+		$t( 'Participant #', 'No de participant' ) => $m['membershipId'],
 		$t( 'Province', 'Province' )     => $m['provinceName'],
 		$t( 'Club', 'Club' )             => $m['club'],
 	), 'strlen' );
@@ -50,7 +50,7 @@ if ( $m ) {
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="<?php $e( $t( 'BC Card', 'Carte BC' ) ); ?>">
-<title><?php $e( $t( 'My membership card', 'Ma carte de membre' ) ); ?> · <?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></title>
+<title><?php $e( $t( 'My participant card', 'Ma carte de participant' ) ); ?> · <?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></title>
 <?php if ( 'invalid' !== $state ) : ?>
 <link rel="manifest" href="<?php echo esc_url( add_query_arg( array( 'bcpcard_manifest' => $code, 'lang' => $fr ? 'fr' : 'en' ), $home ) ); ?>">
 <?php endif; ?>
@@ -121,7 +121,7 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 <body>
 <div class="wrap">
 <?php if ( 'ok' === $state ) : ?>
-	<div class="card" role="img" aria-label="<?php echo esc_attr( $t( 'Boxing Canada membership card: ', 'Carte de membre Boxe Canada : ' ) . $m['firstName'] . ' ' . $m['lastName'] ); ?>">
+	<div class="card" role="img" aria-label="<?php echo esc_attr( $t( 'Boxing Canada participant card: ', 'Carte de participant Boxe Canada : ' ) . $m['firstName'] . ' ' . $m['lastName'] ); ?>">
 		<?php if ( $flag ) : ?>
 		<div class="band2">
 			<div class="bc"><div class="em"><img src="<?php echo esc_attr( $logo ); ?>" alt=""></div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Boxe Canada', 'Boxing Canada' ) ); ?></div></div>
@@ -130,7 +130,7 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 		<?php else : ?>
 		<div class="band">
 			<img src="<?php echo esc_attr( $logo ); ?>" alt="">
-			<div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Membership card', 'Carte de membre' ) ); ?></div></div>
+			<div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Participant card', 'Carte de participant' ) ); ?></div></div>
 		</div>
 		<?php endif; ?>
 		<div class="body">

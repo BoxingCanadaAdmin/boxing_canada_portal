@@ -49,9 +49,9 @@ class BCP_REST {
 
 	public static function password_forgot( WP_REST_Request $req ) {
 		$login = trim( (string) $req->get_param( 'login' ) );
-		$done  = array( 'ok' => true, 'message' => 'If that email or membership ID belongs to an account, we’ve sent an email with a link to choose a new password. Check your junk mail if it doesn’t arrive in a few minutes.' );
+		$done  = array( 'ok' => true, 'message' => 'If that email or participant ID belongs to an account, we’ve sent an email with a link to choose a new password. Check your junk mail if it doesn’t arrive in a few minutes.' );
 		if ( '' === $login ) {
-			return self::err( 'bcp_login', 'Enter your email or membership ID.' );
+			return self::err( 'bcp_login', 'Enter your email or participant ID.' );
 		}
 		if ( self::too_many_attempts( 'reset|' . $login ) ) {
 			return self::err( 'bcp_login_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
@@ -419,12 +419,12 @@ class BCP_REST {
 		$login = trim( (string) $req->get_param( 'login' ) );
 		$pass  = (string) $req->get_param( 'password' );
 		if ( '' === $login || '' === $pass ) {
-			return self::err( 'bcp_login', 'Enter your email or membership ID and your password.' );
+			return self::err( 'bcp_login', 'Enter your email or participant ID and your password.' );
 		}
 		if ( self::too_many_attempts( $login ) ) {
 			return self::err( 'bcp_login_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
 		}
-		$bad = 'Email, membership ID or password is incorrect.';
+		$bad = 'Email, participant ID or password is incorrect.';
 		$doc = BCP_Accounts::find_member( $login );
 		$wp  = $doc ? BCP_Accounts::wp_user_for( $doc ) : null;
 		if ( ! $doc ) {
@@ -442,7 +442,7 @@ class BCP_REST {
 				return array( 'ok' => true, 'return' => $return );
 			}
 			if ( $wp && ! $doc && wp_check_password( $pass, $wp->user_pass, $wp->ID ) ) {
-				return self::err( 'bcp_not_linked', 'This WordPress account isn’t linked to a portal member. An administrator can link it under Boxing Canada › Settings.', 403 );
+				return self::err( 'bcp_not_linked', 'This WordPress account isn’t linked to a portal registered participant. An administrator can link it under Boxing Canada › Settings.', 403 );
 			}
 		}
 		if ( ! $doc || ! $wp || ! wp_check_password( $pass, $wp->user_pass, $wp->ID ) ) {
@@ -620,7 +620,7 @@ class BCP_REST {
 
 	public static function activate_resend( WP_REST_Request $req ) {
 		$email = strtolower( sanitize_email( (string) $req->get_param( 'email' ) ) );
-		$msg   = 'If that email belongs to a new member, a fresh activation code is on its way. Check your inbox and spam folder.';
+		$msg   = 'If that email belongs to a new registered participant, a fresh activation code is on its way. Check your inbox and spam folder.';
 		if ( ! $email ) { // a membership ID from the sign-in box
 			$m = BCP_Accounts::find_member( (string) $req->get_param( 'email' ) );
 			$email = $m && ! empty( $m['email'] ) ? strtolower( (string) $m['email'] ) : '';
@@ -648,7 +648,7 @@ class BCP_REST {
 		$sid = BCP_Store::safe_id( (string) $req->get_param( 'userId' ) );
 		$u   = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
 		if ( ! $u ) {
-			return self::err( 'bcp_missing', 'Member not found.', 404 );
+			return self::err( 'bcp_missing', 'Registered participant not found.', 404 );
 		}
 		$ok = 'nsoadmin' === $c['role'] || ( 'ptso' === $c['role'] && $u['province'] === $c['province'] );
 		if ( ! $ok ) {
@@ -704,13 +704,13 @@ class BCP_REST {
 	public static function activate_admin( WP_REST_Request $req ) {
 		$c = BCP_Access::context();
 		if ( ! BCP_Access::is_admin( $c ) ) {
-			return self::err( 'bcp_forbidden', 'Only administrators can activate accounts for members.', 403 );
+			return self::err( 'bcp_forbidden', 'Only administrators can activate accounts for registered participants.', 403 );
 		}
 		$all = BCP_Store::all( 's_users' );
 		$sid = BCP_Store::safe_id( (string) $req->get_param( 'userId' ) );
 		$u   = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
 		if ( ! $u ) {
-			return self::err( 'bcp_missing', 'Member not found.', 404 );
+			return self::err( 'bcp_missing', 'Registered participant not found.', 404 );
 		}
 		if ( 'nsoadmin' !== $c['role'] && ( 'ptso' !== $c['role'] || $u['province'] !== $c['province'] ) ) {
 			return self::err( 'bcp_forbidden', 'PTSO administrators can only activate accounts in their own province.', 403 );
@@ -766,7 +766,7 @@ class BCP_REST {
 	public static function guardian_request( WP_REST_Request $req ) {
 		$mid   = strtoupper( trim( (string) $req->get_param( 'membershipId' ) ) );
 		$email = strtolower( sanitize_email( (string) $req->get_param( 'email' ) ) );
-		$msg   = 'If that membership ID and email match our records, a secure link is on its way to that email.';
+		$msg   = 'If that participant ID and email match our records, a secure link is on its way to that email.';
 		if ( ! $mid || ! $email || self::too_many_attempts( 'guardian' . $mid ) ) {
 			return array( 'ok' => true, 'message' => $msg );
 		}
@@ -791,7 +791,7 @@ class BCP_REST {
 		$doc = isset( $all[ $sid ] ) ? $all[ $sid ] : null;
 		$pw  = (string) $req->get_param( 'password' );
 		if ( ! $doc ) {
-			return self::err( 'bcp_missing', 'Member not found.', 404 );
+			return self::err( 'bcp_missing', 'Registered participant not found.', 404 );
 		}
 		if ( 'ptso' === $c['role'] && $doc['province'] !== $c['province'] ) {
 			return self::err( 'bcp_forbidden', 'PTSO administrators can only reset passwords in their own province.', 403 );
@@ -814,7 +814,7 @@ class BCP_REST {
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'Evaluation Assignments',
-		'USERS' => 'Members', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
+		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
 		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'CLUBS' => 'Clubs', 'ORGS' => 'Boxing Canada & PTSOs',
 	);
 	/** The sections each role can have (the same lists as the portal's own code). */
