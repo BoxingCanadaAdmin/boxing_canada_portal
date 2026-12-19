@@ -26,8 +26,8 @@ with sync_playwright() as pw:
     p.add_init_script("window.__printed = 0; const _a = Node.prototype.appendChild; Node.prototype.appendChild = function (n) { const r = _a.call(this, n); if (n && n.tagName === 'IFRAME') { try { n.contentWindow.print = () => { window.__printed++; window.__report = n.contentDocument.body.innerText; }; } catch (e) {} } return r; };")
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1200)
     nav = p.locator('nav[aria-label="Sections"]')
-    check(p.get_by_text('Member materials are overdue').count() == 0, 'no alert before tracking starts')
-    nav.get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(600)
+    check(p.get_by_text('Participant materials are overdue').count() == 0, 'no alert before tracking starts')
+    nav.get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(600)
     sec = p.locator('#print-queue')
     check('Start tracking from a date' in sec.inner_text(), 'asks for the date to start tracking')
     sec.get_by_label('Track memberships bought on or after').fill(day(60)); sec.get_by_role('button', name='Save').click(); p.wait_for_timeout(1500)
@@ -38,7 +38,7 @@ with sync_playwright() as pw:
     check(re.search(r'Ontario\s+6\s+6\s+', t[2]) is not None, 'Ontario: 6 members, 6 cards: ' + t[2])
     # the alert elsewhere in the portal
     nav.get_by_role('button', name=re.compile('Sanction')).first.click(); p.wait_for_timeout(800)
-    al = p.get_by_text('Member materials are overdue')
+    al = p.get_by_text('Participant materials are overdue')
     check(al.count() == 1 and 'Nova Scotia' in p.locator('[role=status]', has_text='overdue').first.inner_text() and 'Québec' in p.locator('[role=status]', has_text='overdue').first.inner_text(), 'red alert names the overdue province, and the one waiting over 7 days')
     p.screenshot(path=os.path.join(HERE, 'screenshots', 'print_queue_alert.png'), clip={'x': 0, 'y': 0, 'width': 1400, 'height': 420})
     p.get_by_role('button', name='Open the print queue').click(); p.wait_for_timeout(1200)
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     # print Quebec in packing order
     sec.locator('tbody tr', has_text='Québec').get_by_role('button', name='Print').click(); p.wait_for_timeout(500)
     dlg = p.get_by_role('dialog')
-    check('Print materials: Québec' in dlg.inner_text() and '4 members' in dlg.inner_text(), 'Quebec printing window')
+    check('Print materials: Québec' in dlg.inner_text() and '4 registered participants' in dlg.inner_text(), 'Quebec printing window')
     check(dlg.get_by_role('button', name='Mark as printed').is_disabled(), 'nothing to record before printing')
     dlg.get_by_role('button', name='Print the report').click(); p.wait_for_timeout(700)
     dlg.screenshot(path=os.path.join(HERE, 'screenshots', 'print_queue_modal.png'))
@@ -71,7 +71,7 @@ with sync_playwright() as pw:
     with p.expect_download(timeout=60000): dlg.get_by_role('button', name=re.compile(r'^Download \d+ labels')).click()
     p.wait_for_timeout(500); dlg.get_by_role('button', name='Mark as printed').click(); p.wait_for_timeout(2000)
     nav.get_by_role('button', name=re.compile('Sanction')).first.click(); p.wait_for_timeout(800)
-    check(p.get_by_text('Member materials are overdue').count() == 0 and p.get_by_text('Time to print member materials').count() == 0, 'no alert once nothing has waited 7 days')
+    check(p.get_by_text('Participant materials are overdue').count() == 0 and p.get_by_text('Time to print participant materials').count() == 0, 'no alert once nothing has waited 7 days')
     us = {u['id']: u for u in json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_users")));').strip())}
     check({m['kind'] for m in us['u-q7'].get('materials', [])} == {'card', 'stickers', 'address'}, 'what was printed is logged on the member')
     check(not us['u-q1'].get('materials'), 'Ontario members untouched')

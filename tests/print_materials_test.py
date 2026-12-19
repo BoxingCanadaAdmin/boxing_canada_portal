@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(500)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(500)
     def open_print(name):
         p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill(name); p.wait_for_timeout(400)
         p.locator('tr', has_text=name).filter(has=p.get_by_role('button', name='Membership record')).first.get_by_role('button', name='Print', exact=True).click()
@@ -51,7 +51,7 @@ with sync_playwright() as pw:
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('')
     # boxer with blank NEED BOXING BOOK -> member ID only
     dlg = open_print(users['u-b2']['firstName'] + ' ' + users['u-b2']['lastName']); p.wait_for_timeout(1200)
-    check('Member ID sticker only' in dlg.inner_text() and dlg.get_by_role('button', name=re.compile(r'^Print 1 sticker')).count() == 1, 'blank book answer: member ID sticker only')
+    check('Participant ID sticker only' in dlg.inner_text() and dlg.get_by_role('button', name=re.compile(r'^Print 1 sticker')).count() == 1, 'blank book answer: member ID sticker only')
     dlg.get_by_role('button', name='Done').click(); p.wait_for_timeout(300)
     dlg = open_print(users['u-c1']['firstName'] + ' ' + users['u-c1']['lastName']); p.wait_for_timeout(800)
     check('doesn’t get stickers' in dlg.inner_text(), 'coach gets no stickers')

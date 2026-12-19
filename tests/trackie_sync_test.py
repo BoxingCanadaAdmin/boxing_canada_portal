@@ -147,7 +147,7 @@ try:
             ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'BC-NSO-0001', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
             p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
             p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=60000); p.wait_for_timeout(1500)
-            p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(800)
+            p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
             p.get_by_role('button', name='Automatic import').click()
             p.wait_for_selector('text=Recent imports', timeout=20000)
             dlg = p.locator('[role="dialog"]').last

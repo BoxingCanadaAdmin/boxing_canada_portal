@@ -29,7 +29,7 @@ class BCP_Accounts {
 
 	public static function register_role() {
 		if ( ! get_role( 'bcp_member' ) ) {
-			add_role( 'bcp_member', 'Portal member', array( 'read' => true ) );
+			add_role( 'bcp_member', 'Portal registered participant', array( 'read' => true ) );
 		}
 	}
 
@@ -89,7 +89,7 @@ class BCP_Accounts {
 			$existing = get_user_by( 'email', $email );
 			$linked   = get_user_meta( $existing->ID, 'bcp_user_id', true );
 			if ( $linked && $linked !== $doc['id'] ) {
-				return new WP_Error( 'bcp_email_taken', 'This email is already used by another portal member.' );
+				return new WP_Error( 'bcp_email_taken', 'This email is already used by another portal registered participant.' );
 			}
 			update_user_meta( $existing->ID, 'bcp_user_id', $doc['id'] );
 			if ( $password ) {

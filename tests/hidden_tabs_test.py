@@ -21,7 +21,7 @@ try:
         b = pw.chromium.launch()
         ctx, p, e = open_as(b, 'claire.vance@example.ca'); allerrs += e; t = tabs(p); print('PTSO', t)
         check(not any(x in t for x in ['PTSO Sanction Approvals', 'Competition Events', 'Safe Sport', 'Document Library']), 'a PTSO Administrator doesn’t see Sanction Approvals, Competition Events, Safe Sport or the Document Library')
-        check(p.locator('main').inner_text().strip() != '' and 'Members' in t, 'and opens on a section that is still there')
+        check(p.locator('main').inner_text().strip() != '' and 'Registered Participants' in t, 'and opens on a section that is still there')
         ctx.close()
         ctx, p, e = open_as(b, 'marc.belanger@example.ca'); allerrs += e; t = tabs(p); print('coach', t)
         check(not any(x in t for x in ['Competition Events', 'Event Sanction Requests', 'Safe Sport', 'Documents']), 'a coach doesn’t see them either')

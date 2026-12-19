@@ -32,7 +32,7 @@ class BCP_Cards {
 	/** Detail groups ("scopes") an app or scanner can receive. "membership" is always included. */
 	const SCOPES = array(
 		'membership'  => 'Membership status: current or not, type, category, expiry, role',
-		'identity'    => 'Name, membership number, province, PTSO and club',
+		'identity'    => 'Name, participant number, province, PTSO and club',
 		'contact'     => 'Email and phone',
 		'competition' => 'Gender, date of birth, age, Novice/Open, National Team, eligibility to compete (Annual Medical, rest periods), coaches',
 		'credentials' => 'Coaching and officiating levels, evaluator, club manager',
@@ -583,16 +583,16 @@ class BCP_Cards {
 		$card  = self::card_for_token( $token );
 		if ( ! $card ) {
 			self::log( '', '', $token ? 'unknown' : 'bad_code', $via, $actor );
-			return new WP_Error( 'bcp_card_unknown', 'This isn’t a valid Boxing Canada membership card.', array( 'status' => 404 ) );
+			return new WP_Error( 'bcp_card_unknown', 'This isn’t a valid Boxing Canada participant card.', array( 'status' => 404 ) );
 		}
 		$u = self::member( $card['userId'] );
 		if ( ! $u ) {
 			self::log( $card['id'], $card['userId'], 'unknown', $via, $actor );
-			return new WP_Error( 'bcp_card_unknown', 'This card’s member is no longer on record.', array( 'status' => 404 ) );
+			return new WP_Error( 'bcp_card_unknown', 'This card’s registered participant is no longer on record.', array( 'status' => 404 ) );
 		}
 		if ( ! empty( $card['revokedAt'] ) ) {
 			self::log( $card['id'], $u['id'], 'revoked', $via, $actor );
-			return new WP_Error( 'bcp_card_revoked', 'This card has been cancelled or replaced. Ask the member for their current card.', array( 'status' => 410 ) );
+			return new WP_Error( 'bcp_card_revoked', 'This card has been cancelled or replaced. Ask the registered participant for their current card.', array( 'status' => 410 ) );
 		}
 		$p = self::profile( $u, $scopes );
 		self::log( $card['id'], $u['id'], $p['member']['status'], $via, $actor );
@@ -771,14 +771,14 @@ class BCP_Cards {
 		}
 		$card = self::card_for_token( self::token_from( (string) $req->get_param( 'code' ) ) );
 		if ( ! $card ) {
-			return self::err( 'bcp_card', 'This isn’t a Boxing Canada membership card.', 404 );
+			return self::err( 'bcp_card', 'This isn’t a Boxing Canada participant card.', 404 );
 		}
 		if ( ! empty( $card['revokedAt'] ) ) {
 			return self::err( 'bcp_card_replaced', 'This card was replaced and can’t be used to sign in. Use your newest card, or sign in with your email and password.', 403 );
 		}
 		$u = self::member( $card['userId'] );
 		if ( ! $u ) {
-			return self::err( 'bcp_card', 'This card isn’t linked to a member any more.', 404 );
+			return self::err( 'bcp_card', 'This card isn’t linked to a registered participant any more.', 404 );
 		}
 		$wp    = BCP_Accounts::wp_user_for( $u );
 		$email = isset( $u['email'] ) && is_email( $u['email'] ) ? $u['email'] : '';
@@ -811,8 +811,8 @@ class BCP_Cards {
 			set_transient( $code_key, array( 'hash' => wp_hash_password( $code ), 'tries' => 0 ), 10 * MINUTE_IN_SECONDS );
 			$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
 			$body = $fr
-				? "Bonjour {$u['firstName']},\n\nVotre code de connexion au portail de Boxe Canada est : {$code}\n\nIl est valide pendant 10 minutes. Si vous n’avez pas essayé de vous connecter avec votre carte de membre, ignorez ce courriel et remplacez votre carte sous Ma carte.\n\nBoxe Canada"
-				: "Hi {$u['firstName']},\n\nYour Boxing Canada portal sign-in code is: {$code}\n\nIt works for 10 minutes. If you didn’t try to sign in with your membership card, ignore this email and replace your card under My card.\n\nBoxing Canada";
+				? "Bonjour {$u['firstName']},\n\nVotre code de connexion au portail de Boxe Canada est : {$code}\n\nIl est valide pendant 10 minutes. Si vous n’avez pas essayé de vous connecter avec votre carte de participant, ignorez ce courriel et remplacez votre carte sous Ma carte.\n\nBoxe Canada"
+				: "Hi {$u['firstName']},\n\nYour Boxing Canada portal sign-in code is: {$code}\n\nIt works for 10 minutes. If you didn’t try to sign in with your participant card, ignore this email and replace your card under My card.\n\nBoxing Canada";
 			BCP_REST::send_mail( array( 'to' => $email, 'userId' => $u['id'], 'kind' => 'card_signin', 'subject' => $fr ? 'Votre code de connexion Boxe Canada' : 'Your Boxing Canada sign-in code', 'body' => $body ) );
 			return array( 'sent' => true, 'email' => self::mask_email( $email ) );
 		}
@@ -941,10 +941,10 @@ class BCP_Cards {
 	public static function rest_mine() {
 		$c = BCP_Access::context();
 		if ( ! $c['id'] ) {
-			return self::err( 'bcp_signin', 'Sign in to see your membership card.', 401 );
+			return self::err( 'bcp_signin', 'Sign in to see your participant card.', 401 );
 		}
 		if ( self::non_member( $c['doc'] ) ) {
-			return self::err( 'bcp_guest', 'You don’t have a Boxing Canada membership, so there’s no membership card for this account.', 403 );
+			return self::err( 'bcp_guest', 'You aren’t a Boxing Canada registered participant, so there’s no participant card for this account.', 403 );
 		}
 		$card = self::issue( $c['id'], $c['id'] );
 		return array( 'card' => $card, 'url' => self::card_url( $card['token'] ), 'phoneUrl' => self::phone_url( $card['token'] ) );
@@ -994,7 +994,7 @@ class BCP_Cards {
 		self::revoke( $card['id'], $c['id'], $reason );
 		$new = $req->get_param( 'reissue' ) ? self::issue( $card['userId'], $c['id'] ) : null;
 		if ( ! $own ) {
-			BCP_REST::notify( $card['userId'], 'Your membership card was cancelled (' . $reason . ').' . ( $new ? ' A new card is ready under My card.' : '' ), 'DASHBOARD' );
+			BCP_REST::notify( $card['userId'], 'Your participant card was cancelled (' . $reason . ').' . ( $new ? ' A new card is ready under My card.' : '' ), 'DASHBOARD' );
 		}
 		return array( 'ok' => true, 'newCard' => $new );
 	}
@@ -1023,7 +1023,7 @@ class BCP_Cards {
 		$c   = BCP_Access::context();
 		$uid = (string) $req->get_param( 'userId' );
 		if ( ! ( $c['id'] && $c['id'] === $uid ) && ! ( BCP_Access::is_admin( $c ) && self::admin_scope_ok( $uid ) ) ) {
-			return self::err( 'bcp_forbidden', 'You can’t see this member’s scans.', 403 );
+			return self::err( 'bcp_forbidden', 'You can’t see this registered participant’s scans.', 403 );
 		}
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT at, card_id, result, via, actor FROM ' . self::log_table() . ' WHERE member_id = %s ORDER BY id DESC LIMIT 50', $uid ), ARRAY_A );
 		foreach ( $rows as &$r ) {
@@ -1032,7 +1032,7 @@ class BCP_Cards {
 				$r['who'] = false !== strpos( $who, '|' ) ? substr( $who, strpos( $who, '|' ) + 1 ) : 'A connected app';
 			} elseif ( 0 === strpos( $who, 'member:' ) ) {
 				$m        = self::member( substr( $who, 7 ) );
-				$r['who'] = $m ? $m['firstName'] . ' ' . $m['lastName'] : 'A member';
+				$r['who'] = $m ? $m['firstName'] . ' ' . $m['lastName'] : 'A registered participant';
 			} elseif ( 0 === strpos( $who, 'wp:' ) ) {
 				$wpu      = get_userdata( (int) substr( $who, 3 ) );
 				$r['who'] = $wpu ? $wpu->display_name : 'Website user';
@@ -1118,7 +1118,7 @@ class BCP_Cards {
 			header( 'Content-Type: application/manifest+json; charset=utf-8' );
 			header( 'Cache-Control: no-cache' );
 			echo wp_json_encode( array(
-				'name'             => $fr ? 'Carte de membre Boxe Canada' : 'Boxing Canada membership card',
+				'name'             => $fr ? 'Carte de participant Boxe Canada' : 'Boxing Canada participant card',
 				'short_name'       => $fr ? 'Carte BC' : 'BC Card',
 				'start_url'        => add_query_arg( array( 'bcpcard' => $code, 'lang' => $fr ? 'fr' : 'en' ), home_url( '/' ) ),
 				'scope'            => home_url( '/?bcpcard' ),

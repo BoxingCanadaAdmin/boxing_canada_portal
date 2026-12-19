@@ -23,13 +23,13 @@ with sync_playwright() as pw:
     card_url = wp('echo BCP_Cards::card_url(BCP_Cards::active_card_of("u-b1")["token"]);').strip()
     check('bcpcard=' in link and link.split('bcpcard=')[1].split('-')[0] not in card_url.split('mc=')[0] and link != card_url, 'the phone link differs from the QR code on the card')
     p.screenshot(path=SHOTS + 'phone_card_mycard.png')
-    svg = dlg.locator('svg[aria-label^="Boxing Canada membership card"]').first
+    svg = dlg.locator('svg[aria-label^="Boxing Canada participant card"]').first
     check('Boxing Ontario' in (svg.get_attribute('aria-label') or '') and svg.locator('image[href*="flags/ON.png"]').count() == 1, 'the card shows the PTSO beside Boxing Canada, with the Ontario flag')
     # ---- on an iPhone, signed out ----
     iphone = b.new_context(**pw.devices['iPhone 13'])
     q = iphone.new_page(); q.goto(link); q.wait_for_timeout(800)
     t = q.inner_text('body')
-    check('Liam Tremblay' in t and 'Current member' in t or 'Liam Tremblay' in t, 'the card shows the member without signing in: ' + t[:80].replace('\n', ' | '))
+    check('Liam Tremblay' in t and 'Current registered participant' in t or 'Liam Tremblay' in t, 'the card shows the member without signing in: ' + t[:80].replace('\n', ' | '))
     check(q.locator('#qr svg').count() == 1, 'the card shows the QR code')
     check(q.locator('.band2 .pt img[src^="data:image/png"]').count() == 1 and 'boxing ontario' in q.locator('.band2 .pt').inner_text().lower() and 'boxing canada' in q.locator('.band2 .bc').inner_text().lower(), 'phone card: Boxing Canada and Boxing Ontario with its flag, side by side')
     qr_text = q.locator('#qr').get_attribute('data-text')
@@ -48,9 +48,9 @@ with sync_playwright() as pw:
     man = q.locator('link[rel=manifest]').get_attribute('href')
     m = iphone.request.get(man if man.startswith('http') else BASE + man).json()
     check(m['display'] == 'standalone' and 'bcpcard=' in m['start_url'] and len(m['icons']) == 2, 'web app manifest: opens full screen at the card')
-    fr = iphone.new_page(); fr.goto(link + '&lang=fr'); check('Membre en règle' in fr.inner_text('body') or 'Ma carte' in fr.title(), 'in French')
+    fr = iphone.new_page(); fr.goto(link + '&lang=fr'); check('Participant inscrit en règle' in fr.inner_text('body') or 'Ma carte' in fr.title(), 'in French')
     bad = iphone.request.get(link[:-3] + 'abc'); check(bad.status == 404, 'a changed link doesn’t open anything')
-    scan = iphone.new_page(); scan.goto(card_url); check('Liam' not in scan.inner_text('body') or 'Membership card check' in scan.title(), 'scanning the card QR still opens the public check page')
+    scan = iphone.new_page(); scan.goto(card_url); check('Liam' not in scan.inner_text('body') or 'Participant card check' in scan.title(), 'scanning the card QR still opens the public check page')
     # ---- Android: offline ----
     andr = b.new_context(**pw.devices['Pixel 7'])
     a = andr.new_page(); a.goto(link); a.wait_for_function('navigator.serviceWorker && navigator.serviceWorker.ready.then(() => true)', timeout=10000)

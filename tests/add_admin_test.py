@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         p.goto(BASE + '/portal/?subtabs=off')
         p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
         p.wait_for_timeout(1200)
-        p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click()
+        p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click()
         p.wait_for_timeout(800)
         return p
     def wait_saved(p):
@@ -61,7 +61,7 @@ with sync_playwright() as pw:
     coach = next(x for x in users() if x['role'] == 'coach' and x['status'] == 'approved' and x.get('email'))
     p.get_by_role('button', name='Add administrator').click()
     dlg = p.locator('[role="dialog"]').last
-    dlg.get_by_label('Find the member').fill(coach['email'])
+    dlg.get_by_label('Find the registered participant').fill(coach['email'])
     dlg.locator('ul button').first.click()
     txt = dlg.inner_text()
     check('keep their coach membership' in txt, 'shows that coach membership is kept')

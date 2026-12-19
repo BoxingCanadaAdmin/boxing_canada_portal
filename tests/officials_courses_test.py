@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     dlg = p.get_by_role('dialog')
     # 1. instructor
     dlg.get_by_placeholder(re.compile('Find the instructor')).fill('iris inst')
-    dlg.get_by_role('list', name='Matching members').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(400)
+    dlg.get_by_role('list', name='Matching registered participants').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(400)
     check('Iris Instructeur' in dlg.inner_text() and 'Referee 4' in dlg.inner_text(), 'instructor found and shown with their level')
     # 2. course
     opts = dlg.locator('select', has=p.locator('option', has_text='Choose the course')).locator('option').all_inner_texts()
@@ -57,9 +57,9 @@ with sync_playwright() as pw:
     # 3. officials
     add = dlg.get_by_placeholder(re.compile('Add an official'))
     for name in ['owen ring', 'scorecard', 'theo absent']:
-        add.fill(name); dlg.get_by_role('list', name='Matching members').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(300)
+        add.fill(name); dlg.get_by_role('list', name='Matching registered participants').get_by_role('button', name='Add').first.click(); p.wait_for_timeout(300)
     add.fill('ringside'); p.wait_for_timeout(200)
-    check('No members match' in dlg.get_by_role('list', name='Matching members').inner_text(), 'an official already on the course isn’t offered again')
+    check('No registered participants match' in dlg.get_by_role('list', name='Matching registered participants').inner_text(), 'an official already on the course isn’t offered again')
     add.fill('')
     dlg.get_by_label('Result for Theo Absent').select_option('incomplete')
     check(dlg.get_by_label('Qualification for Owen Ringside').input_value() == 'lv-l2r+lv-l2j' if dlg.get_by_label('Qualification for Owen Ringside').count() else False, 'each official’s qualification starts as the course’s')
@@ -68,7 +68,7 @@ with sync_playwright() as pw:
     check('Not the course’s qualification' in dlg.locator('tr', has_text='Nadia Scorecard').inner_text(), 'a different qualification can be chosen for one official, and is flagged')
     check(dlg.locator('tr', has_text='Theo Absent').locator('select[aria-label^="Qualification"]').count() == 0, 'no qualification for someone who didn’t complete')
     # someone who isn't a member
-    dlg.get_by_role('button', name='The official isn’t a member').click(); p.wait_for_timeout(200)
+    dlg.get_by_role('button', name='The official isn’t a registered participant').click(); p.wait_for_timeout(200)
     dlg.get_by_label(re.compile('^First name')).fill('Quinn'); dlg.get_by_label(re.compile('^Last name')).fill('Newcomer'); dlg.locator('input[type=email]').fill(user('u-o1')['email'])
     dlg.get_by_role('button', name='Give them a number and add them').click(); p.wait_for_timeout(800)
     check('already has an account with this email' in dlg.inner_text(), 'an email already in the portal is refused')
@@ -76,11 +76,11 @@ with sync_playwright() as pw:
     dlg.get_by_role('button', name='Give them a number and add them').click(); p.wait_for_timeout(2500)
     qn = [u for u in json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_users")));')) if u.get('email') == 'quinn.newcomer@example.ca']
     check(len(qn) == 1 and qn[0]['role'] == 'official' and qn[0]['nonMember']['reason'] == 'officials' and qn[0]['membershipId'] and qn[0]['status'] == 'invited' and qn[0].get('activation'), 'a non-member gets a Boxing Canada number and an account, waiting for activation')
-    check(dlg.locator('tr', has_text='Quinn Newcomer').count() == 1 and 'Not a member' in dlg.locator('tr', has_text='Quinn Newcomer').inner_text(), 'and is added to the course, marked as not a member')
+    check(dlg.locator('tr', has_text='Quinn Newcomer').count() == 1 and 'Not a registered participant' in dlg.locator('tr', has_text='Quinn Newcomer').inner_text(), 'and is added to the course, marked as not a member')
     mail = json.loads(php('echo wp_json_encode(BCP_Mail_Guard::entries());'))
     check(any('quinn.newcomer@example.ca' in str(m.get('to')) and 'officials course' in m.get('body', '') for m in mail) or any('quinn.newcomer@example.ca' in str(m.get('to')) for m in mail) or php('echo count(BCP_Store::all("s_outbox"));').strip() != '0', 'an activation email is sent (under the email settings)')
     # a lapsed member: their last Trackie membership number links them
-    dlg.get_by_role('button', name='The official isn’t a member').click(); p.wait_for_timeout(200)
+    dlg.get_by_role('button', name='The official isn’t a registered participant').click(); p.wait_for_timeout(200)
     dlg.get_by_label(re.compile('^First name')).fill('Lou'); dlg.get_by_label(re.compile('^Last name')).fill('Lapsed'); dlg.locator('input[type=email]').fill('lou.lapsed@example.ca')
     dlg.get_by_label('Last Trackie membership number').fill(str(qn[0]['membershipId'])); p.wait_for_timeout(200)
     check('Quinn Newcomer already has a portal record with this number' in dlg.inner_text(), 'a number someone in the portal already has is flagged')

@@ -27,10 +27,10 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1500)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Members', exact=True).click(); p.wait_for_timeout(600)
+    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(600)
     p.get_by_role('button', name='Import from Trackie').click()
     dlg = p.locator('[role="dialog"]').last
-    dlg.locator('input[type=file][accept=".csv,text/csv"]').set_input_files(csv); p.wait_for_selector('text=Match existing members', timeout=20000)
+    dlg.locator('input[type=file][accept=".csv,text/csv"]').set_input_files(csv); p.wait_for_selector('text=Match existing registered participants', timeout=20000)
     nums = dlg.locator('.font-display.text-2xl').all_inner_texts(); print(nums)
     check(nums[1:] == ['2', '3'], 'preview: the parent and Liam match; Jordan, Riley and Tessa are new people (%s)' % nums)
     dlg.get_by_role('button', name=re.compile(r'^Import')).click()

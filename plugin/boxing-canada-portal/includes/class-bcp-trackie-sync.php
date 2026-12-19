@@ -201,7 +201,7 @@ class BCP_Trackie_Sync {
 				}
 			}
 			if ( ! is_array( $j ) || ( $j && ! isset( $j[0] ) ) ) {
-				return new WP_Error( 'bcp_format', 'Trackie’s answer isn’t a member list.' );
+				return new WP_Error( 'bcp_format', 'Trackie’s answer isn’t a participant list.' );
 			}
 			$rows = array();
 			foreach ( $j as $r ) {
@@ -218,13 +218,13 @@ class BCP_Trackie_Sync {
 				$rows[] = $o;
 			}
 			if ( $rows && ! self::has_member_col( array_keys( call_user_func_array( 'array_merge', $rows ) ) ) ) {
-				return new WP_Error( 'bcp_format', 'This doesn’t look like a Trackie member export: the MEMBER # column is missing.' );
+				return new WP_Error( 'bcp_format', 'This doesn’t look like a Trackie participant export: the MEMBER # column is missing.' );
 			}
 			return $rows;
 		}
 		$all = self::parse_csv( $body );
 		if ( count( $all ) < 1 || ! self::has_member_col( array_map( 'trim', $all[0] ) ) ) {
-			return new WP_Error( 'bcp_format', 'This doesn’t look like a Trackie member export: the MEMBER # column is missing.' );
+			return new WP_Error( 'bcp_format', 'This doesn’t look like a Trackie participant export: the MEMBER # column is missing.' );
 		}
 		$head = array_map( 'trim', $all[0] );
 		$rows = array();
@@ -792,8 +792,8 @@ class BCP_Trackie_Sync {
 		$lang = strtolower( '' !== self::g( $t, 'LANGUAGE' ) ? self::g( $t, 'LANGUAGE' ) : self::g( $t, 'PREFERRED LANGUAGE' ) );
 		$fr   = 0 === strpos( $lang, 'fr' );
 		$body = $fr
-			? "Bonjour {$u['firstName']},\n\nVotre adhésion à Boxe Canada est confirmée. Activez votre compte du portail pour voir votre livret de boxe, vos événements et vos documents.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
-			: "Hi {$u['firstName']},\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: $link\nOr go to the portal, choose “Activate my account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada";
+			? "Bonjour {$u['firstName']},\n\nVotre inscription à Boxe Canada est confirmée. Activez votre compte du portail pour voir votre livret de boxe, vos événements et vos documents.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
+			: "Hi {$u['firstName']},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: $link\nOr go to the portal, choose “Activate my account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada";
 		BCP_REST::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $fr ? 'Bienvenue à Boxe Canada : activez votre compte du portail' : 'Welcome to Boxing Canada: activate your portal account', 'body' => $body ) );
 	}
 
@@ -855,7 +855,7 @@ class BCP_Trackie_Sync {
 		update_option( self::LOG, array_slice( $log, 0, self::KEEP ), false );
 		// Tell NSO Administrators when it starts failing (once, not on every run).
 		if ( ! $entry['ok'] && ( ! $last || ! empty( $last['ok'] ) ) && class_exists( 'BCP_REST' ) ) {
-			BCP_REST::notify( 'role:nsoadmin', 'The automatic Trackie import failed: ' . ( isset( $entry['error'] ) ? $entry['error'] : 'unknown error' ) . ' Members › Automatic Trackie import has the details.', 'USERS' );
+			BCP_REST::notify( 'role:nsoadmin', 'The automatic Trackie import failed: ' . ( isset( $entry['error'] ) ? $entry['error'] : 'unknown error' ) . ' Registered Participants › Automatic Trackie import has the details.', 'USERS' );
 		}
 		return $entry;
 	}
@@ -905,10 +905,10 @@ class BCP_Trackie_Sync {
 		}
 		$url = isset( $in['url'] ) ? trim( (string) $in['url'] ) : $s['url'];
 		if ( '' !== $url && ! self::valid_url( $url ) ) {
-			return new WP_Error( 'bcp_url', 'Enter the full https:// address Trackie gave you for the member export.', array( 'status' => 400 ) );
+			return new WP_Error( 'bcp_url', 'Enter the full https:// address Trackie gave you for the participant export.', array( 'status' => 400 ) );
 		}
 		if ( 'off' !== $frq && '' === $url ) {
-			return new WP_Error( 'bcp_url', 'Enter the address of the Trackie member export before turning on the schedule.', array( 'status' => 400 ) );
+			return new WP_Error( 'bcp_url', 'Enter the address of the Trackie participant export before turning on the schedule.', array( 'status' => 400 ) );
 		}
 		$auth = isset( $in['auth'] ) && in_array( $in['auth'], array( 'none', 'header', 'basic' ), true ) ? $in['auth'] : $s['auth'];
 		$new  = array(

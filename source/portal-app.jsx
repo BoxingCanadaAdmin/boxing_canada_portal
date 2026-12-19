@@ -44,9 +44,9 @@ const TAB_LABELS = {
   coach:      { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
   official:   { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
   medical:    { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
-  ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' },
+  ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' },
   evaluator: {},
-  nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Members', APPROVALS: 'Approvals' }
+  nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' }
 };
 Object.values(TAB_LABELS).forEach(t => { t.TRAVEL = 'International Travel Passes'; t.DOCS = 'Documents'; });
 TAB_LABELS.ptso.DOCS = TAB_LABELS.nsoadmin.DOCS = 'Document Library';
@@ -648,7 +648,7 @@ function ScanPage({ med, boxer, page }) {
   return <div className="paper h-full w-full p-8 text-[11px] leading-relaxed" style={{ transform: 'rotate(-0.3deg)' }}>
     <div className="flex items-center justify-between border-b-2 border-black pb-2"><div className="font-bold">BOXING CANADA, ANNUAL MEDICAL EXAMINATION</div><div>Page {page} of 3</div></div>
     {page === 1 && <div className="mt-4 space-y-2">
-      <div>Athlete: <b>{fullName(boxer)}</b> &nbsp; Membership ID: <b>{boxer.membershipId}</b></div>
+      <div>Athlete: <b>{fullName(boxer)}</b> &nbsp; Participant ID: <b>{boxer.membershipId}</b></div>
       <div>Date of birth: {boxer.dob} &nbsp; Gender: {boxer.gender === 'F' ? 'Female' : 'Male'} &nbsp; Province: {boxer.province}</div>
       <div className="mt-4 border border-black p-2">Exam date: {med.examDate}<br />Blood pressure: {med.bp} &nbsp; Resting HR: {med.hr} bpm<br />Visual acuity: {med.visualAcuity}</div>
       <div className="mt-4">Physician: {med.physicianName}, {med.license}<br />{med.clinicAddress}</div>
@@ -1202,7 +1202,7 @@ function CoachDashboard() {
     </div>
 
     {drill === 'BOXERS_LIST' && <Section title="Assigned Boxers" sub="Boxers who list you as their coach.">
-      <Table head={['Boxer', 'Membership ID', 'Date of birth', 'Latest Annual Medical', 'Rest status', 'Bouts', '']} isEmpty={!boxers.length} empty="No boxers are assigned to you yet.">
+      <Table head={['Boxer', 'Participant ID', 'Date of birth', 'Latest Annual Medical', 'Rest status', 'Bouts', '']} isEmpty={!boxers.length} empty="No boxers are assigned to you yet.">
         {boxers.map(b => { const m = latestMedical(data, b.id), st = medState(m), open = restOf(data, b.id).filter(restOpen); return <tr key={b.id}>
           <Td className="font-semibold"><span aria-hidden="true">🥊</span> {fullName(b)} <ClassBadge u={b} /> <NationalTeamBadge user={b} /> <ScatBadge u={b} /><div className="text-xs font-normal text-muted">{b.gender === 'F' ? 'Female' : 'Male'}, {b.club}</div></Td>
           <Td>{b.membershipId}</Td><Td className="whitespace-nowrap">{fmtDate(b.dob)}</Td>
@@ -1256,10 +1256,10 @@ function AthleteDirectory({ onOpen, title = 'Athlete Record Books' }) {
   const list = allBoxers(data).filter(b => (!prov || b.province === prov) && (fullName(b) + b.membershipId).toLowerCase().includes(q.toLowerCase()));
   return <Section title={title} sub="Open any athlete’s Digital Competitor Record Book.">
     <div className="mb-3 flex flex-wrap gap-2">
-      <input className="field max-w-xs" placeholder="Search name or membership ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search athletes" />
+      <input className="field max-w-xs" placeholder="Search name or participant ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search athletes" />
       <select className="field max-w-[200px]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select>
     </div>
-    <Table head={['Boxer', 'Membership ID', 'Province', 'Annual Medical', 'Eligibility', '']} isEmpty={!list.length} empty="No athletes match these filters.">
+    <Table head={['Boxer', 'Participant ID', 'Province', 'Annual Medical', 'Eligibility', '']} isEmpty={!list.length} empty="No athletes match these filters.">
       {list.map(b => { const m = latestMedical(data, b.id), st = medState(m), el = eligibility(data, b); return <tr key={b.id}>
         <Td className="font-semibold"><span aria-hidden="true">🥊</span> {fullName(b)} <NationalTeamBadge user={b} /> <ScatBadge u={b} /></Td><Td>{b.membershipId}</Td><Td>{b.province}</Td>
         <Td>{m ? `Valid until ${fmtDate(medExpiry(m))}` : '—'} <Badge tone={st.tone} className="ml-1">{st.label}</Badge></Td>
@@ -1315,7 +1315,7 @@ const lastNoPerson = v => { const t = String(v || '').replace(/\s+/g, '').toUppe
 const holderOfLastNo = (users, v) => { const pn = lastNoPerson(v), t = String(v || '').replace(/\s+/g, '').toUpperCase(); if (!pn) return null; return users.find(u => String(u.membershipId || '') === pn || trackiePersonNo(u) === pn || (u.legacyIds || []).includes(t)) || null; };
 function LastMemberNoField({ value, onChange, users }) {
   const t = String(value || '').trim(), pn = lastNoPerson(t), holder = t && holderOfLastNo(users, t);
-  return <Field label="Last Trackie membership number (optional)" className="sm:col-span-2" hint="If they were a member before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account.">
+  return <Field label="Last Trackie membership number (optional)" className="sm:col-span-2" hint="If they were a registered participant before: the full number from their last membership (for example ON-2024-OF-M-12345-67890) or just the person number (12345). It becomes their Boxing Canada number, which links their past seasons and joins a future registration to this account.">
     <input className="field" value={value} onChange={e => onChange(e.target.value)} placeholder="ON-2024-OF-M-12345-67890 or 12345" aria-label="Last Trackie membership number" />
     {t && !pn && <span className="mt-1 block text-xs text-maple">That doesn’t look like a Trackie membership number.</span>}
     {holder && <span className="mt-1 block text-xs text-warn">{fullName(holder)} already has a portal record with this number. Look them up instead.</span>}
@@ -1477,7 +1477,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
   const series = useMemo(() => years.map(y => { const mw = useManual(y) && manualWeeks(data, y); if (mw && !mw.totalOnly) return { y, ...mw }; return { y, ...registrationWeeks(data, y, province, unit), finalOnly: mw && mw.totalOnly ? mw.total : null }; }).filter(x => x.total > x.undated), [data.seasons, data.users, province, unit, years.join()]);
   const finals = years.map(y => { const mw = useManual(y) && manualWeeks(data, y); return mw && mw.totalOnly ? [y, mw.total] : null; }).filter(Boolean);
   const hasManual = years.some(y => y !== cur && manualWeeks(data, y));
-  const noun = unit === 'people' ? 'members' : 'registrations';
+  const noun = unit === 'people' ? 'registered participants' : 'registrations';
   const byYear = Object.fromEntries(series.map(x => [x.y, x]));
   const shown = series.filter(x => x.y === cur || x.y === last || earlier).sort((a, b) => Number(a.y) - Number(b.y));
   const C = byYear[cur], L = byYear[last];
@@ -1504,7 +1504,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
   const provCounts = useMemo(() => fixedProv ? [] : PROVINCE_CODES.map(c => ({ c, cur: registrationWeeks(data, cur, c, 'regs'), last: registrationWeeks(data, last, c, 'regs') })).filter(p => p.cur.total || p.last.total).sort((a, b) => b.cur.cumul[nowWeek - 1] - a.cur.cumul[nowWeek - 1]), [data.seasons, data.users, fixedProv, cur]);
   const Tile = ({ n, label, note }) => <div className="rounded-md border border-line p-3"><div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm text-muted">{label}</div>{note && <div className="text-xs text-muted">{note}</div>}</div>;
   return <>
-    <Section id="registrations-by-week" tab="Registrations by week" title={`Registrations by week · ${where}`} sub={`${unit === 'people' ? 'Members (people) registered for each season, week by week; each member counts once.' : 'Registrations for each season, week by week: a member who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A member’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).`}>
+    <Section id="registrations-by-week" tab="Registrations by week" title={`Registrations by week · ${where}`} sub={`${unit === 'people' ? 'Registered Participants (people) registered for each season, week by week; each registered participant counts once.' : 'Registrations for each season, week by week: a registered participant who registers as a Senior and a Coach counts twice.'} A season runs September 1 to August 31: week 1 is September 1–7. A registered participant’s registrations count on the date of their first registration of the season. This is week ${nowWeek} of the ${cur} season (${weekDates(cur, nowWeek)}).`}>
       {!fixedProv && <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All PTSOs'}</button>)}</div>}
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Tile n={soFar.toLocaleString()} label={`${noun[0].toUpperCase() + noun.slice(1)}, ${cur} season so far`} note={`to the end of week ${nowWeek}`} />
@@ -1513,7 +1513,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
         <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label="What to show">{[['cumul', 'Total so far'], ['weekly', 'New each week']].map(([k, l]) => <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cx('px-3 py-1 font-semibold', mode === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk')}>{l}</button>)}</div>
-        <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label="What to count">{[['regs', 'Registrations'], ['people', 'Members']].map(([k, l]) => <button key={k} type="button" aria-pressed={unit === k} onClick={() => setUnit(k)} className={cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk')}>{l}</button>)}</div>
+        <div className="inline-flex overflow-hidden rounded-md border border-line" role="group" aria-label="What to count">{[['regs', 'Registrations'], ['people', 'Registered Participants']].map(([k, l]) => <button key={k} type="button" aria-pressed={unit === k} onClick={() => setUnit(k)} className={cx('px-3 py-1 font-semibold', unit === k ? 'bg-ink text-white' : 'bg-surface hover:bg-sunk')}>{l}</button>)}</div>
         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={earlier} onChange={e => setEarlier(e.target.checked)} />Show earlier seasons</label>
         <ul className="ml-auto flex flex-wrap gap-3 text-xs" aria-label="Legend">{shown.slice().reverse().map(s => <li key={s.y} className="flex items-center gap-1.5"><svg aria-hidden="true" width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={colorOf(s)} strokeWidth={s.y === cur ? 3 : 2} strokeDasharray={s.manual ? '5 3' : undefined} strokeOpacity={s.y === cur || s.y === last ? 1 : .6} /></svg>{s.y} season{s.y === cur ? ' (this season)' : tag(s)}</li>)}</ul>
       </div>
@@ -1539,7 +1539,7 @@ function RegistrationsByWeek({ province: fixedProv }) {
       {hasManual && unit === 'people' && <p className="mt-2 text-xs text-muted">The manual weekly counts are registrations, so they appear only under Registrations.</p>}
       {earlier && finals.length > 0 && <p className="mt-2 text-xs text-muted">Final totals from the manual counts (no weekly figures): {finals.map(([y, n]) => `${y}: ${n.toLocaleString()}`).join(' · ')}.</p>}
       {undatedAll.length > 0 && <p className="mt-2 text-xs text-muted">Not shown: {noun} without a registration date ({undatedAll.join(', ')}). Past seasons get dates when their Trackie export is imported again.</p>}
-      {years.filter(y => !byYear[y]).length > 0 && earlier && <p className="mt-1 text-xs text-muted">Seasons without registration dates aren’t drawn. To add one, import that season’s Trackie export (Members › Import from Trackie); it is kept for history only.</p>}
+      {years.filter(y => !byYear[y]).length > 0 && earlier && <p className="mt-1 text-xs text-muted">Seasons without registration dates aren’t drawn. To add one, import that season’s Trackie export (Registered Participants › Import from Trackie); it is kept for history only.</p>}
       <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Show as a table</summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-md border border-line"><table className="w-full text-xs tabular-nums"><thead className="sticky top-0 bg-sunk"><tr><th className="p-1.5 text-left">Week</th><th className="p-1.5 text-left">Dates</th>{shown.slice().reverse().map(s => <th key={s.y} className="p-1.5 text-right">{s.y}{s.manual ? '*' : ''} total<br /><span className="font-normal">new that week</span></th>)}</tr></thead>
           <tbody>{Array.from({ length: SEASON_WEEKS }, (_, i) => i + 1).map(w => <tr key={w} className={cx('border-t border-line', w === nowWeek && 'bg-maplesoft')}><td className="p-1.5">{w}</td><td className="p-1.5">{weekDates(cur, w)}</td>{shown.slice().reverse().map(s => <td key={s.y} className="p-1.5 text-right">{w <= lastWeekOf(s) ? <>{s.cumul[w - 1].toLocaleString()} <span className="text-muted">+{s.weekly[w - 1]}</span></> : ''}</td>)}</tr>)}</tbody></table></div>
@@ -1584,11 +1584,11 @@ function MembershipBreakdown({ province }) {
   </li>)}{showTotal && <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 border-t border-line pt-1 text-sm font-semibold"><span>Total registrations</span><span /><span className="text-right tabular-nums">{rows.reduce((a, r) => a + r[1], 0).toLocaleString()}</span></li>}</ul>;
   const where = province ? PROVINCE_INFO[province].name : 'Canada';
   const Tile = ({ n, label, note, big }) => <div className={cx('rounded-md border p-3', big ? 'border-rope bg-ropesoft' : 'border-line')}><div className={cx('font-display font-extrabold tabular-nums', big ? 'text-4xl' : 'text-3xl')}>{n.toLocaleString()}</div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-muted">{note}</div></div>;
-  return <><Section tab="Members and registrations" logo title={(season === 'current' ? 'Members and Registrations' : `Members and Registrations: ${season} season`) + (province ? ` · ${where}` : '')} sub="Members are individual people. Registrations are what they registered for (Senior, Coach, Official…): a member can hold more than one, so there are more registrations than members. Categories come from each member’s Trackie membership type; members without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which members to show"><option value="current">All current members</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()} members)` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include members who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
+  return <><Section tab="Registered Participants and registrations" logo title={(season === 'current' ? 'Registered Participants and Registrations' : `Registered Participants and Registrations: ${season} season`) + (province ? ` · ${where}` : '')} sub="Registered Participants are individual people. Registrations are what they registered for (Senior, Coach, Official…): a registered participant can hold more than one, so there are more registrations than registered participants. Categories come from each registered participant’s Trackie membership type; registered participants without a Trackie record are counted by their portal role." actions={<div className="flex flex-wrap items-center gap-3 text-xs font-semibold"><label className="flex items-center gap-1.5">Show<select className="field w-auto py-1 text-sm" value={season} onChange={e => setSeason(e.target.value)} aria-label="Which registered participants to show"><option value="current">All current registered participants</option>{years.map(y => { const n = seasonCount(y); return <option key={y} value={y}>{y} season only{n ? ` (${n.toLocaleString()} registered participants)` : ' (no data)'}</option>; })}</select></label>{season === 'current' && <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={includeInvited} onChange={e => setIncludeInvited(e.target.checked)} />Include registered participants who haven’t activated their portal account</label>}<label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={staffToo} onChange={e => setStaffToo(e.target.checked)} />Include administrators</label></div>}>
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
-      <Tile big n={members.length} label={`Members · ${where}`} note="Individual people" />
+      <Tile big n={members.length} label={`Registered Participants · ${where}`} note="Individual people" />
       <Tile n={regs} label="Registrations" note="All categories together" />
-      <Tile n={multi.length} label="Members with more than one registration" note={members.length ? `${Math.round(multi.length / members.length * 100)}% of members` : '—'} />
+      <Tile n={multi.length} label="Registered Participants with more than one registration" note={members.length ? `${Math.round(multi.length / members.length * 100)}% of registered participants` : '—'} />
     </div>
     <div>
       <div>
@@ -1598,11 +1598,11 @@ function MembershipBreakdown({ province }) {
       </div>
     </div>
   </Section>
-  {!province && <Section tab="By province" title={'Members and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`)} sub="Members and their registrations by category in each province and territory.">
+  {!province && <Section tab="By province" title={'Registered Participants and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`)} sub="Registered Participants and their registrations by category in each province and territory.">
       <div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
-          <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="whitespace-nowrap tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">members · {pr.toLocaleString()} registrations</span></span></div>
-          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, pr) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No members recorded.</p>}
+          <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="whitespace-nowrap tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">registered participants · {pr.toLocaleString()} registrations</span></span></div>
+          {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, pr) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No registered participants recorded.</p>}
         </div>)}</div>
       </div>
   </Section>}
@@ -1633,10 +1633,10 @@ function GenderBalance({ members, types, province }) {
   const Stack = ({ n, total, tall }) => <span className="relative block"><span className={cx('flex overflow-hidden rounded-sm bg-sunk', tall ? 'h-3.5' : 'h-2.5')} role="img" aria-label={used.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{used.map(([k, l, col]) => n[k] ? <span key={k} title={`${l}: ${n[k]} (${pct(n[k], total)}%)`} style={{ width: `${n[k] / total * 100}%`, background: col }} /> : null)}</span><span aria-hidden="true" title={`Goal: ${GENDER_GOAL}% women by 2035`} className={cx('absolute border-l-2 border-dashed border-ink', tall ? '-top-1 -bottom-1' : '-top-0.5 -bottom-0.5')} style={{ left: `${GENDER_GOAL}%` }} /></span>;
   const Legend = () => <div className="flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-1.5 font-semibold"><span className="inline-block h-3 border-l-2 border-dashed border-ink" />Goal: {GENDER_GOAL}% women by 2035</span>{used.map(([k, l, col]) => <span key={k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} />{l}</span>)}</div>;
   const name = scope ? PROVINCE_INFO[scope].name : 'Canada';
-  return <Section tab="Gender balance" title="Gender Balance by Registration Category" sub={`The overall figure counts members (people); each category counts its registrations, so a member registered as both Senior and Coach is in both rows. Uses the gender each member gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
+  return <Section tab="Gender balance" title="Gender Balance by Registration Category" sub={`The overall figure counts registered participants (people); each category counts its registrations, so a registered participant registered as both Senior and Coach is in both rows. Uses the gender each registered participant gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
     <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
       <div>
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} members</span>{scope && !province && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} registered participants</span>{scope && !province && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
           <span className="text-sm tabular-nums">{used.map(([k, l]) => <span key={k} className="ml-3"><b>{all[k].toLocaleString()}</b> <span className="text-xs text-muted">{l.toLowerCase()} ({pct(all[k], list.length)}%)</span></span>)}</span></div>
         <div className="mb-2"><Stack n={all} total={Math.max(1, list.length)} tall /></div>
         <div className="mb-3"><Legend /></div>
@@ -1673,8 +1673,8 @@ function mailingAddress(u) {
 function markCardMailed(update, viewer, rid, note) {
   update(d => { const x = d.evalRequests.find(y => y.id === rid); if (!x || !x.cardMail) return; const at = nowIso();
     x.cardMail = { ...x.cardMail, status: 'done', doneAt: at, doneBy: viewer.id, note: (note || '').trim() };
-    x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach membership card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
-    notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach membership card.', 'EVALS', { evalId: x.id });
+    x.history = [...(x.history || []), { id: uid('h'), at, by: viewer.id, text: 'Updated coach card mailed' + (note && note.trim() ? `: ${note.trim()}` : '') }];
+    notifyUsers(d, x.requesterId, 'Boxing Canada has mailed your updated coach card.', 'EVALS', { evalId: x.id });
   });
 }
 function CardTasks({ compact }) {
@@ -1682,7 +1682,7 @@ function CardTasks({ compact }) {
   const tasks = cardTasks(data);
   const [note, setNote] = useState({});
   if (!tasks.length || viewer.role !== 'nsoadmin') return null;
-  return <Section title="Membership cards to mail" sub="Coaches certified by evaluation need an updated coach membership card sent by mail. When it’s in the mail, mark it here: it disappears for every NSO administrator." actions={<Badge tone="warn">{tasks.length} to mail</Badge>}>
+  return <Section title="Participant cards to mail" sub="Coaches certified by evaluation need an updated coach card sent by mail. When it’s in the mail, mark it here: it disappears for every NSO administrator." actions={<Badge tone="warn">{tasks.length} to mail</Badge>}>
     <ul className="divide-y divide-line">{tasks.map(r => { const c = getUser(data, r.requesterId) || {}; const addr = mailingAddress(c); const lv = levelOf(data, r.programId, r.levelId);
       return <li key={r.id} className="flex flex-wrap items-start gap-3 py-3">
         <span className="text-2xl" aria-hidden="true">🪪</span>
@@ -1704,7 +1704,7 @@ function NationalOverview({ onOpen }) {
   const upcoming = data.events.filter(isUpcoming).length;
   const rest = data.restPeriodExams.filter(restOpen).length;
   const stats = [
-    ['Members (current)', currentMembersOf(data).length.toLocaleString(), null],
+    ['Registered Participants (current)', currentMembersOf(data).length.toLocaleString(), null],
     ['Registrations (current)', registrationsOf(currentMembersOf(data)).toLocaleString(), null],
     ['Accounts awaiting approval', pending, () => go('APPROVALS')],
     ['NSO sanctions awaiting you', sub.filter(s => s.type === 'NSO').length, () => go('SANCTIONS')],
@@ -2396,8 +2396,8 @@ function SanctionWizardModal({ initial, onClose, startStep = 1 }) {
     'All participants and volunteers will follow the Universal Code of Conduct to Prevent and Address Maltreatment in Sport, anti-doping rules and Boxing Canada competition rules.'
   ];
   const part2 = [
-    `Insurance: the event is covered by the ${meta.org} member insurance program only while this sanction is valid and all participants are registered members.`,
-    'Eligibility: only registered members whose Digital Competitor Record Books show them eligible to compete may box. Boxers on mandatory rest may not compete until a Post-Rest Recovery Clearance is signed.',
+    `Insurance: the event is covered by the ${meta.org} member insurance program only while this sanction is valid and all participants are registered participants.`,
+    'Eligibility: only registered participants whose Digital Competitor Record Books show them eligible to compete may box. Boxers on mandatory rest may not compete until a Post-Rest Recovery Clearance is signed.',
     `Liquor: if alcohol is served or sold, the club will obtain the required permit from the ${meta.liquor} and display it at the venue.`,
     `Gaming and raffles: any raffle, 50/50 draw or gaming activity requires a licence from the ${meta.gaming}.`,
     `Combative sport legislation: the club will comply with ${meta.combative}, and with all municipal bylaws.`,
@@ -2567,7 +2567,7 @@ function UsersView({ part = 'members' }) {
   const dupGroups = useMemo(() => viewer.role === 'nsoadmin' ? duplicateGroups(data.users) : [], [data.users, viewer.role]);
   const [importing, setImporting] = useState(false); const [heldOpen, setHeldOpen] = useState(false); const [autoSync, setAutoSync] = useState(false);
   const [editUser, setEditUser] = useState(null); const [activateId, setActivateId] = useState(null);
-  if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members" />;
+  if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Registered Participants" />;
   const pending = data.users.filter(u => u.status === 'pending');
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
   const scoped = data.users.filter(u => u.status !== 'pending' && (!scopeProv || u.province === scopeProv));
@@ -2578,7 +2578,7 @@ function UsersView({ part = 'members' }) {
   const setStatus = (u, status) => { update(d => { d.users.find(x => x.id === u.id).status = status; }); notify(status === 'approved' ? `${fullName(u)} approved. They can now sign in.` : `${fullName(u)}’s registration declined.`, status === 'approved' ? 'ok' : 'warn'); };
   if (part === 'approvals') return <div className="space-y-5">
     <Section title="Accounts awaiting approval" sub="New accounts can’t sign in until approved.">
-      <Table head={['Member', 'Role', 'Province', 'Date of birth', 'Email', '']} isEmpty={!pending.filter(u => !scopeProv || u.province === scopeProv).length} empty="No registrations waiting for approval.">
+      <Table head={['Participant', 'Role', 'Province', 'Date of birth', 'Email', '']} isEmpty={!pending.filter(u => !scopeProv || u.province === scopeProv).length} empty="No registrations waiting for approval.">
         {pending.filter(u => !scopeProv || u.province === scopeProv).map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td><Td>{fmtDate(u.dob)}</Td><Td>{u.email}</Td>
           <Td><div className="flex justify-end gap-1.5"><Btn size="sm" variant="ok" onClick={() => setStatus(u, 'approved')}>Approve</Btn><Btn size="sm" variant="danger" onClick={() => setStatus(u, 'declined')}>Decline</Btn></div></Td></tr>)}
       </Table>
@@ -2594,20 +2594,20 @@ function UsersView({ part = 'members' }) {
     <BatchPrintSection />
     <CardsAdminSection />
     <AdminClubManagersSection />
-    <Section tab="Member directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Member Directory` : 'National Member Directory'} sub="Find a member by searching or filtering. Membership details come from the Trackie membership database." actions={<>{WP && viewer.role === 'nsoadmin' && <Btn onClick={() => setAutoSync(true)}>Automatic import</Btn>}<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn></>}>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active members</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
+    <Section tab="Registered Participant directory" tabOrder={-1} title={scopeProv ? `${PROVINCE_INFO[scopeProv].name} Registered Participant Directory` : 'National Registered Participant Directory'} sub="Find a registered participant by searching or filtering. Membership details come from the Trackie membership database." actions={<>{WP && viewer.role === 'nsoadmin' && <Btn onClick={() => setAutoSync(true)}>Automatic import</Btn>}<Btn variant="primary" onClick={() => setImporting(true)}>Import from Trackie</Btn></>}>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span><b className="tabular-nums">{scoped.filter(u => u.status === 'approved').length}</b> <span className="text-muted">active registered participants</span></span>{roleCounts.map(([k, n]) => <button key={k} type="button" onClick={() => { setRole(k); setLimit(50); }} className="text-muted hover:text-ink"><span aria-hidden="true">{ROLES[k].emoji}</span> <b className="tabular-nums text-ink">{n}</b> {ROLES[k].label}{n === 1 ? '' : 's'}</button>)}{scoped.some(u => u.status === 'invited') && <button type="button" onClick={() => { setStat('invited'); setLimit(50); }} className="text-muted hover:text-ink"><b className="tabular-nums text-ink">{scoped.filter(u => u.status === 'invited').length}</b> awaiting activation</button>}</div>
       {viewer.role === 'nsoadmin' && dupGroups.length > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setDupOpen(true)}>Review</Btn>}>{dupGroups.length} possible duplicate account{dupGroups.length === 1 ? '' : 's'}: the same Trackie person number, the same name and date of birth, or the same name in one province with dates of birth that look like a typo.</Banner>}
       {(() => { const n = scoped.reduce((s, u) => s + Object.keys(u.trackieHeld || {}).length, 0); return n > 0 && <Banner tone="warn" className="mb-3" action={<Btn size="sm" onClick={() => setHeldOpen(true)}>Review</Btn>}>{n} field{n === 1 ? '' : 's'} changed in the portal {n === 1 ? 'has' : 'have'} a different value in the last Trackie import. The portal value was kept; choose which to keep.</Banner>; })()}
       <div className="mb-3 flex flex-wrap gap-2">
-        <input className="field max-w-xs" placeholder="Search name, ID, email, club or NCCP #" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} aria-label="Search members" />
+        <input className="field max-w-xs" placeholder="Search name, ID, email, club or NCCP #" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} aria-label="Search registered participants" />
         <select className="field max-w-[220px]" value={role} onChange={e => { setRole(e.target.value); setLimit(50); }} aria-label="Role"><option value="">All roles</option>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.emoji} {r.label}</option>)}</select>
         {!scopeProv && <select className="field max-w-[200px]" value={prov} onChange={e => { setProv(e.target.value); setLimit(50); }} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select>}
         <select className="field max-w-[200px]" value={stat} onChange={e => { setStat(e.target.value); setLimit(50); }} aria-label="Account status"><option value="">Any status</option><option value="approved">Approved</option><option value="invited">Awaiting activation</option><option value="lapsed">Invitation lapsed</option><option value="declined">Declined</option></select>
         {searching && <Btn variant="ghost" onClick={() => { setQ(''); setRole(''); setProv(''); setStat(''); setLimit(50); }}>Clear</Btn>}
       </div>
-      {!searching ? <p className="rounded-md border border-dashed border-line px-3 py-5 text-center text-sm text-muted">Search for a member, or choose a role, province or status, to see matching members.</p> : <>
-      <p className="mb-2 text-xs text-muted">{list.length} member{list.length === 1 ? '' : 's'} found{list.length > limit ? `, showing the first ${limit}` : ''}.</p>
-      <Table head={['Member', 'Member #', 'Role', 'Province', 'Status', '']} isEmpty={!list.length} empty="No members match.">
+      {!searching ? <p className="rounded-md border border-dashed border-line px-3 py-5 text-center text-sm text-muted">Search for a registered participant, or choose a role, province or status, to see matching registered participants.</p> : <>
+      <p className="mb-2 text-xs text-muted">{list.length} registered participant{list.length === 1 ? '' : 's'} found{list.length > limit ? `, showing the first ${limit}` : ''}.</p>
+      <Table head={['Participant', 'Participant #', 'Role', 'Province', 'Status', '']} isEmpty={!list.length} empty="No registered participants match.">
         {list.slice(0, limit).map(u => <tr key={u.id}>
           <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
@@ -2653,11 +2653,11 @@ function MembershipHistoryModal({ userId, onClose }) {
   const u = getUser(data, userId); if (!u) return null;
   const rows = membershipHistoryOf(data, u);
   const t = trackieOf(u);
-  return <Modal size="lg" title={`${fullName(u)}: membership history`} subtitle={`Member # ${u.membershipId || '—'}${u.dob ? ` · born ${fmtDate(u.dob)}` : ''}${u.legacyIds && u.legacyIds.length ? ` · earlier IDs ${u.legacyIds.join(', ')}` : ''}`} onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Close</Btn>}>
-    <Table head={['Season', 'Memberships', 'Province', 'Trackie member #']} isEmpty={!rows.length} empty="No seasons recorded for this member yet.">
+  return <Modal size="lg" title={`${fullName(u)}: membership history`} subtitle={`Participant # ${u.membershipId || '—'}${u.dob ? ` · born ${fmtDate(u.dob)}` : ''}${u.legacyIds && u.legacyIds.length ? ` · earlier IDs ${u.legacyIds.join(', ')}` : ''}`} onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Close</Btn>}>
+    <Table head={['Season', 'Memberships', 'Province', 'Trackie member #']} isEmpty={!rows.length} empty="No seasons recorded for this registered participant yet.">
       {rows.map(r => <tr key={r.year}><Td className="font-semibold">{r.year}{r.year === seasonOfRow(t) && isCurrentMember(u) ? <Badge tone="ok" className="ml-2">Current</Badge> : null}</Td><Td>{r.types.join(' + ') || '—'}</Td><Td>{r.province || '—'}</Td><Td className="font-mono text-xs">{r.ids.join(', ') || '—'}{r.ids.length > 1 ? <div className="font-sans text-warn">Registered under {r.ids.length} Trackie numbers this season</div> : null}</Td></tr>)}
     </Table>
-    <p className="mt-3 text-xs text-muted">Seasons come from every Trackie export imported, current and older seasons{viewer.role === 'ptso' ? ', for your province only' : ''}. Import older seasons’ exports in Members to fill in earlier years.{t['NSO EXPIRY'] ? ` Current membership ${isCurrentMember(u) ? 'valid until' : 'expired'} ${fmtDate(String(t['NSO EXPIRY']).slice(0, 10))}.` : ''}</p>
+    <p className="mt-3 text-xs text-muted">Seasons come from every Trackie export imported, current and older seasons{viewer.role === 'ptso' ? ', for your province only' : ''}. Import older seasons’ exports in Registered Participants to fill in earlier years.{t['NSO EXPIRY'] ? ` Current membership ${isCurrentMember(u) ? 'valid until' : 'expired'} ${fmtDate(String(t['NSO EXPIRY']).slice(0, 10))}.` : ''}</p>
   </Modal>;
 }
 /* Possible duplicate accounts: two portal accounts with the same Trackie person number, or the same name and
@@ -2727,7 +2727,7 @@ function DuplicatesModal({ groups, onClose }) {
       <div className="mb-1.5 text-xs font-semibold text-muted">{g.kind === 'dob' ? 'Same name and province, different date of birth: check whether a date of birth was entered wrong' : g.kind === 'number' ? 'Same Trackie person number' : 'Same name and date of birth'}</div>
       {(() => { const same = f => new Set(g.map(f)).size === 1; const hl = f => same(f) ? '' : 'bg-warnsoft font-semibold'; return <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-fixed text-sm">
         <colgroup><col className="w-12" /><col className="w-[15%]" /><col className="w-[9%]" /><col className="w-[12%]" /><col className="w-[8%]" /><col className="w-[19%]" /><col /><col className="w-28" /></colgroup>
-        <thead><tr className="text-left text-xs text-muted"><th className="py-1 pr-2 font-semibold">Keep</th><th className="py-1 pr-3 font-semibold">Name</th><th className="py-1 pr-3 font-semibold">Member #</th><th className="py-1 pr-3 font-semibold">Date of birth</th><th className="py-1 pr-3 font-semibold">Province</th><th className="py-1 pr-3 font-semibold">Trackie member #</th><th className="py-1 pr-3 font-semibold">Email</th><th className="py-1 font-semibold">Account</th></tr></thead>
+        <thead><tr className="text-left text-xs text-muted"><th className="py-1 pr-2 font-semibold">Keep</th><th className="py-1 pr-3 font-semibold">Name</th><th className="py-1 pr-3 font-semibold">Participant #</th><th className="py-1 pr-3 font-semibold">Date of birth</th><th className="py-1 pr-3 font-semibold">Province</th><th className="py-1 pr-3 font-semibold">Trackie member #</th><th className="py-1 pr-3 font-semibold">Email</th><th className="py-1 font-semibold">Account</th></tr></thead>
         <tbody>{g.map(u => <tr key={u.id} className={cx('border-t border-line align-top', kid === u.id && 'bg-ropesoft')}>
           <td className="py-1.5 pr-2"><input type="radio" className="h-4 w-4" name={'keep' + i} checked={kid === u.id} onChange={() => setKeep({ ...keep, [i]: u.id })} aria-label={`Keep ${fullName(u)}`} /></td>
           <td className="py-1.5 pr-3 font-semibold">{fullName(u)}</td>
@@ -2754,8 +2754,8 @@ const DEMO_CARDS = [
   { id: 'u-c5', label: 'Coach being evaluated', scope: 'An Instruction Beginner evaluation in progress: tasks, uploads and feedback.' },
   { id: 'u-o1', label: 'Official', scope: 'Assigned bout sheets, check-ins and their own sanction requests.' },
   { id: 'u-m1', label: 'Medical Official', scope: 'Ringside exams, mandatory rest and recovery clearances.' },
-  { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and member approvals.' },
-  { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all members.' }
+  { id: 'u-p1', label: 'PTSO Admin', scope: 'Ontario PTSO sanction approvals, events, logos and registered participant approvals.' },
+  { id: 'u-s1', label: 'NSO Admin', scope: 'National oversight, NSO sanction approvals and all registered participants.' }
 ];
 /* Signing in with a membership card: scan it (camera, or a USB scanner typing into the box), then prove it's you
    with your password or a code emailed to you. A card alone never signs anyone in. */
@@ -2780,7 +2780,7 @@ function CardSignIn({ initialCode, onCancel }) {
           {inactive.canResend && <Btn variant="primary" className="w-full" disabled={busy} onClick={resendActivation}>{busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`}</Btn>}</>}
       <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => { setInactive(null); setActSent(''); setCode(''); }}>Scan another card</button>
     </div> : !who ? <>
-      <p className="text-sm text-muted">Scan the QR code on your membership card. You’ll then confirm it’s you with your password or a code sent to your email.</p>
+      <p className="text-sm text-muted">Scan the QR code on your participant card. You’ll then confirm it’s you with your password or a code sent to your email.</p>
       <Btn variant="primary" className="w-full" disabled={busy} onClick={scan}>{busy ? 'Checking the card…' : 'Scan my card with the camera'}</Btn>
       <Field label="Or scan with a USB scanner, or paste the card link"><input className="field" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && lookup()} placeholder="https://…?mc=…" aria-label="Card code" /></Field>
       {code.trim() && <Btn className="w-full" disabled={busy} onClick={() => lookup()}>Continue</Btn>}
@@ -2806,7 +2806,7 @@ function CardSignIn({ initialCode, onCancel }) {
 function PasswordHelp({ mode, params, initialLogin, onDone }) {
   const [login, setLogin] = useState(initialLogin || ''); const [p1, setP1] = useState(''); const [p2, setP2] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState('');
-  const ask = () => { if (!login.trim()) { setErr('Enter your email or membership ID.'); return; } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim(), return: signInReturn() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
+  const ask = () => { if (!login.trim()) { setErr('Enter your email or participant ID.'); return; } setBusy(true); setErr(''); wpApi('password/forgot', { login: login.trim(), return: signInReturn() }).then(r => { setBusy(false); setSent(r.message); }).catch(e => { setBusy(false); setErr(e.message); }); };
   const save = () => { if (p1.length < 8) { setErr('Use at least 8 characters.'); return; } if (p1 !== p2) { setErr('The two passwords don’t match.'); return; } setBusy(true); setErr(''); wpApi('password/reset', { key: params.key, login: params.login, password: p1 }).then(res => { const r = signInReturn() || (res && res.return); if (r) { window.location.href = r; return; } try { history.replaceState(null, '', window.location.pathname + '?pwreset=1'); } catch (e) {} window.location.reload(); }).catch(e => { setBusy(false); setErr(e.message); }); };
   return <div className="space-y-3" aria-live="polite">
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
@@ -2818,8 +2818,8 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
       <Btn variant="primary" className="w-full" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save and sign in'}</Btn>
     </> : sent ? <Banner tone="ok">{sent}</Banner> : <>
       <h3 className="font-display text-lg font-bold">Forgot your password?</h3>
-      <p className="text-sm text-muted">Enter your email or Boxing Canada membership ID. We’ll email you a link to choose a new password.</p>
-      <Field label="Email address or membership ID"><input className="field" autoFocus value={login} onChange={e => setLogin(e.target.value)} onKeyDown={e => e.key === 'Enter' && ask()} /></Field>
+      <p className="text-sm text-muted">Enter your email or Boxing Canada Participant ID. We’ll email you a link to choose a new password.</p>
+      <Field label="Email address or participant ID"><input className="field" autoFocus value={login} onChange={e => setLogin(e.target.value)} onKeyDown={e => e.key === 'Enter' && ask()} /></Field>
       <Btn variant="primary" className="w-full" disabled={busy} onClick={ask}>{busy ? 'Sending…' : 'Email me a link'}</Btn>
     </>}
     <Btn variant="ghost" className="w-full" onClick={onDone}>Back to sign in</Btn>
@@ -2841,14 +2841,14 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const [busy, setBusy] = useState(false);
   const signIn = (identifier, password) => {
     if (WP) {
-      if (!identifier.trim() || !password) { setErr('Enter your email or membership ID and your password.'); return; }
+      if (!identifier.trim() || !password) { setErr('Enter your email or participant ID and your password.'); return; }
       setBusy(true); setErr(''); setInfo('');
       wpLogin(identifier.trim(), password, signInReturn()).then(res => afterSignIn(res && res.return)).catch(e => { setBusy(false); setErr(e.message); setCanResend(e.code === 'bcp_not_activated' && !!(e.data && e.data.canResend)); });
       return;
     }
     const id = identifier.trim().toLowerCase();
     const u = users.find(x => x.email.toLowerCase() === id || x.membershipId.toLowerCase() === id);
-    if (!u || u.password !== password) { setErr('Email, membership ID or password is incorrect.'); return; }
+    if (!u || u.password !== password) { setErr('Email, participant ID or password is incorrect.'); return; }
     if (u.status !== 'approved') { setErr(u.status === 'invited' || u.status === 'lapsed' ? 'This membership hasn’t been activated yet. Use the code in your welcome email under “Activate My Account”.' : u.status === 'pending' ? `${fullName(u)}’s account is waiting for approval by a PTSO or Boxing Canada administrator.` : 'This account was declined. Contact your PTSO.'); return; }
     setErr(''); onSignIn(u.id);
   };
@@ -2878,21 +2878,21 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     {nav}
     {children ? children : <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]">
       <div className="rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3"><BoxingCanadaLogo size="sm" /><h2 className="font-display text-xl font-bold">Member access</h2></div>
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3"><BoxingCanadaLogo size="sm" /><h2 className="font-display text-xl font-bold">Participant access</h2></div>
         <div role="tablist" className="flex border-b border-line">
-          {[['signin', 'Member Sign In'], ['create', 'Create Account']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => { setTab(k); setErr(''); setInfo(''); }} className={cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}
+          {[['signin', 'Participant Sign In'], ['create', 'Create Account']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => { setTab(k); setErr(''); setInfo(''); }} className={cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}
         </div>
         <div className="space-y-3 p-4">
           {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
-          {returnTo && tab === 'signin' && <p className="mb-3 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">Sign in to continue to <b>{(() => { try { return decodeURIComponent(new URL(returnTo).pathname.replace(/^\/|\/$/g, '').replace(/-/g, ' ')) || 'the website'; } catch (e) { return 'the page you were on'; } })()}</b>. Members and website accounts both sign in here.</p>}
+          {returnTo && tab === 'signin' && <p className="mb-3 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">Sign in to continue to <b>{(() => { try { return decodeURIComponent(new URL(returnTo).pathname.replace(/^\/|\/$/g, '').replace(/-/g, ' ')) || 'the website'; } catch (e) { return 'the page you were on'; } })()}</b>. Registered Participants and website accounts both sign in here.</p>}
           {tab === 'signin' && pwMode ? <PasswordHelp mode={pwMode} params={resetParams} initialLogin={ident} onDone={() => { setPwMode(''); try { history.replaceState(null, '', window.location.pathname); } catch (e) {} }} /> : tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
-            <Field label="Email address or Boxing Canada Membership ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
+            <Field label="Email address or Boxing Canada Participant ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Field label="Password"><input type="password" className="field" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Btn variant="primary" className="w-full" onClick={() => signIn(ident, pw)}>Sign in</Btn>
             {WP && canResend && <Btn className="w-full" disabled={busy} onClick={() => { setBusy(true); wpApi('activate/resend', { email: ident.trim() }).then(r => { setBusy(false); setCanResend(false); setErr(''); setInfo((r && r.message) || 'We sent a new activation email.'); }).catch(e => { setBusy(false); setErr(e.message); }); }}>Email me a new activation link</Btn>}
             {WP && <><div className="flex items-center gap-2 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
-            <Btn className="w-full" onClick={() => { setErr(''); setInfo(''); setByCard(true); }}><span aria-hidden="true">▣</span> Sign in with my membership card</Btn></>}
+            <Btn className="w-full" onClick={() => { setErr(''); setInfo(''); setByCard(true); }}><span aria-hidden="true">▣</span> Sign in with my participant card</Btn></>}
             {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<button type="button" className="font-semibold text-rope underline" onClick={() => { setErr(''); setInfo(''); setPwMode('forgot'); }}>Forgot your password?</button></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
           </> : <>
             <div className="grid grid-cols-2 gap-3">
@@ -2949,17 +2949,17 @@ const ITP_PTSO_CHECKS = [
   ['declarations', 'I confirm, on behalf of the PTSO, that every traveller holds a current-year membership with no outstanding fees owed to the PTSO, and I agree to the declarations above.']
 ];
 const ITP_NSO_CHECKS = [
-  ['confirm', 'I confirm, on behalf of Boxing Canada, that every traveller holds a current-year Boxing Canada membership with no outstanding fees owed to Boxing Canada, that no traveller is under an open Safe Sport investigation or current Safe Sport sanction, and that I have checked the Safe Sport education above for every coach, official and team staff member.']
+  ['confirm', 'I confirm, on behalf of Boxing Canada, that every traveller holds a current-year Boxing Canada registration with no outstanding fees owed to Boxing Canada, that no traveller is under an open Safe Sport investigation or current Safe Sport sanction, and that I have checked the Safe Sport education above for every coach, official and team staff registered participant.']
 ];
 const ITP_DECLARATIONS = [
-  'Confirms that all individuals included in the application are members in good standing.',
+  'Confirms that all individuals included in the application are registered participants in good standing.',
   'Agrees to indemnify and hold Boxing Canada harmless from all liabilities associated with this international event, and confirms that issuing this pass does not breach any regulation or guideline of the province or territory making the request.',
   'Confirms that it has verified that no individual travelling under this pass is under Safe Sport investigation or sanction.',
   'Confirms that the information in this pass is accurate.'
 ];
 const ITP_NOTICES = [
-  'Boxing Canada members have no insurance coverage abroad. All travellers are strongly encouraged to buy private medical insurance.',
-  'Members travelling under this pass do not represent Canada and are not a national team. They must not wear national team uniforms, and results must not identify them as national team members.',
+  'Boxing Canada registered participants have no insurance coverage abroad. All travellers are strongly encouraged to buy private medical insurance.',
+  'Registered Participants travelling under this pass do not represent Canada and are not a national team. They must not wear national team uniforms, and results must not identify them as national team members.',
   'Coaches, officials and other team staff must be ready to prove their Safe Sport education through thelocker.ca: the NCCP Making Ethical Decisions, Respect in Sport, or Safe Sport Training assessment.',
   'After the event, the Team Leader sends a complete copy of the competition results to the PTSO and to Boxing Canada.'
 ];
@@ -2999,7 +2999,7 @@ function makeItps() {
 const itpLate = x => x.departureDate && daysBetween((x.submittedAt || REF_DATE + 'T').slice(0, 10), x.departureDate) < 28;
 function itpMemberFlags(d, m, x) {
   const out = [];
-  if (!m.userId) { out.push({ tone: 'warn', text: 'Not linked to a member record' }); return out; }
+  if (!m.userId) { out.push({ tone: 'warn', text: 'Not linked to a participant record' }); return out; }
   const u = getUser(d, m.userId);
   if (!u) return out;
   if (u.status !== 'approved') out.push({ tone: 'bad', text: 'Membership not approved' });
@@ -3031,7 +3031,7 @@ table.kv th{width:240px;color:#444;font-weight:600}.grid th{background:#f2f2f2;b
 <div class="head"><img src="${DEFAULT_LOGO}" alt="Boxing Canada"><div><h1>BOXING CANADA / BOXE CANADA</h1><div style="font-size:15px;font-weight:700">International Travel Pass / Formulaire d’avis de voyage</div><div class="stamp">${valid ? 'APPROVED: VALID FOR TRAVEL' : 'NOT VALID: ' + esc(ITP_STATUS[x.status].label.toUpperCase())}</div></div></div>
 <h2>Tour or competition</h2><table class="kv">${row('Name of competition', x.competitionName)}${row('Location', [x.city, x.state, x.country].filter(Boolean).join(', '))}${row('First day of competition', x.firstCompetitionDate)}${row('Departure and return', `${x.departureDate} to ${x.returnDate}`)}${row('Team Leader', `${x.teamLeaderName} (${x.teamLeaderEmail})`)}${row('Main contact abroad', x.contactAbroad)}${row('Approving provincial/territorial association', PROVINCE_INFO[x.province].ptso)}${row('Pass reference', x.id.toUpperCase())}</table>
 <h2>Athletes</h2>${people(x.members.filter(m => m.role === 'Athlete'), false)}
-<h2>Coaches, managers, officials and other members</h2>${people(x.members.filter(m => m.role !== 'Athlete'))}
+<h2>Coaches, managers, officials and other registered participants</h2>${people(x.members.filter(m => m.role !== 'Athlete'))}
 <h2>By approving this pass the PTSO</h2><ul>${ITP_DECLARATIONS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
 <div class="sigs">${sign('Approved on behalf of the PTSO by', x.ptso)}${sign('Approved on behalf of the NSO (Boxing Canada) by', x.nso)}</div>
 <h2>Additional information</h2><ol>${ITP_NOTICES.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
@@ -3101,9 +3101,9 @@ function ItpEditorModal({ initial, onClose }) {
       <section>
         <div className="mb-2 flex flex-wrap items-end justify-between gap-2"><h4 className="font-display text-lg font-bold">Travellers ({x.members.length})</h4><Btn size="sm" variant="ghost" onClick={addManual}>Add someone manually</Btn></div>
         <div className="relative mb-3">
-          <input className="field" placeholder="Add a Boxing Canada member: type a name, membership ID or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search members to add" />
+          <input className="field" placeholder="Add a Boxing Canada registered participant: type a name, participant ID or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search registered participants to add" />
           {found.length > 0 && <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-line bg-surface shadow-lg">{found.map(u => <li key={u.id}><button type="button" onClick={() => addUser(u)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span aria-hidden="true">{ROLES[u.role].emoji}</span><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{u.membershipId}, {u.province}, {u.club || ROLES[u.role].label}</span></button></li>)}</ul>}
-          {term.length >= 2 && !found.length && <p className="mt-1 text-xs text-muted">No matching members who aren’t already listed.</p>}
+          {term.length >= 2 && !found.length && <p className="mt-1 text-xs text-muted">No matching registered participants who aren’t already listed.</p>}
         </div>
         <div className="space-y-3">
           {x.members.map((m, i) => { const flags = itpMemberFlags(data, m, x); return <div key={m.id} className="rounded-md border border-line p-3">
@@ -3111,7 +3111,7 @@ function ItpEditorModal({ initial, onClose }) {
               <span className="font-display text-base font-bold">{i + 1}.</span>
               <select className="field w-auto py-1.5" value={m.role} onChange={e => setM(m.id, 'role', e.target.value)} aria-label="Role">{ITP_ROLES.map(r => <option key={r}>{r}</option>)}</select>
               <input className="field max-w-xs flex-1 py-1.5 font-semibold" placeholder="Full name" value={m.name} readOnly={!!m.userId} onChange={e => setM(m.id, 'name', e.target.value)} aria-label="Name" />
-              <Badge tone={m.userId ? 'info' : 'neutral'}>{m.userId ? 'Linked to member record' : 'Entered manually'}</Badge>
+              <Badge tone={m.userId ? 'info' : 'neutral'}>{m.userId ? 'Linked to participant record' : 'Entered manually'}</Badge>
               {flags.map((f, j) => <Badge key={j} tone={f.tone}>{f.text}</Badge>)}
               <Btn size="xs" variant="ghost" className="ml-auto" onClick={() => setX(p => ({ ...p, members: p.members.filter(y => y.id !== m.id) }))}>Remove</Btn>
             </div>
@@ -3128,7 +3128,7 @@ function ItpEditorModal({ initial, onClose }) {
               <Field label="Vaccinated against COVID-19?"><select className="field py-1.5" value={m.vaccinated} onChange={e => setM(m.id, 'vaccinated', e.target.value)}><option value="">Not stated</option><option>Yes</option><option>No</option></select></Field>
             </div>
           </div>; })}
-          {!x.members.length && <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No travellers yet. Search for members above.</p>}
+          {!x.members.length && <p className="rounded-md border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No travellers yet. Search for registered participants above.</p>}
         </div>
       </section>
 
@@ -3265,7 +3265,7 @@ function TravelPassView() {
   const term = q.trim().toLowerCase();
   const found = term.length >= 2 ? visible.filter(x => [x.competitionName, x.city, x.country, x.teamLeaderName, x.id, ...x.members.map(m => m.name)].join(' ').toLowerCase().includes(term)).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || '')) : null;
   const years = [...new Set(archived.map(passYear))].sort().reverse();
-  const sub = viewer.role === 'nsoadmin' ? 'Co-sign passes once the PTSO has approved them.' : viewer.role === 'ptso' ? `Approve passes for ${PROVINCE_INFO[viewer.province].ptso} members. Boxing Canada co-signs after you.` : 'Passes you submitted or are travelling on. Submit at least 4 weeks before departure.';
+  const sub = viewer.role === 'nsoadmin' ? 'Co-sign passes once the PTSO has approved them.' : viewer.role === 'ptso' ? `Approve passes for ${PROVINCE_INFO[viewer.province].ptso} registered participants. Boxing Canada co-signs after you.` : 'Passes you submitted or are travelling on. Submit at least 4 weeks before departure.';
   const PassTable = ({ rows, empty }) => <Table head={['Competition', 'Travel dates', 'PTSO', 'Travellers', 'Submitted by', 'Status', '']} isEmpty={!rows.length} empty={empty}>
     {rows.map(x => { const st = ITP_STATUS[x.status]; return <tr key={x.id} className={needsMe(x) ? 'bg-warnsoft' : ''}>
       <Td className="font-semibold">{x.competitionName || 'Untitled'}<div className="text-xs font-normal text-muted">{[x.city, x.country].filter(Boolean).join(', ') || '—'}</div></Td>
@@ -3279,7 +3279,7 @@ function TravelPassView() {
   </Table>;
   return <div className="space-y-4">
     <Section logo title="International Travel Passes" sub={sub} actions={<Btn variant="primary" onClick={() => setEdit(blankItp(viewer))}>New Travel Pass</Btn>}>
-      <p className="mb-3 max-w-prose text-sm">An International Travel Pass confirms that each traveller is a Boxing Canada member in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.</p>
+      <p className="mb-3 max-w-prose text-sm">An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.</p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="field max-w-sm" placeholder="Search all passes: competition, country, traveller…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search all travel passes" />
         {found && <Btn size="sm" variant="ghost" onClick={() => setQ('')}>Clear search</Btn>}
@@ -3328,7 +3328,7 @@ function makeDocs() {
     D({ id: 'doc-2', title: 'Ringside Concussion Assessment Protocol', description: 'Step-by-step assessment, mandatory rest periods and return-to-box clearance for ringside medical practitioners.', category: 'Medical & Safety', audience: ['medical'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-02-03T10:00:00', status: 'published' }),
     D({ id: 'doc-3', title: 'Officials’ Scoring and Judging Guide', description: '10-point must system, common scoring errors and referee signals.', category: 'Officiating', audience: ['official'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-02-20T10:00:00', status: 'published' }),
     D({ id: 'doc-4', title: 'PTSO Sanctioning Procedures Manual', description: 'How PTSOs review sanction applications, approve travel passes and report results to Boxing Canada.', category: 'Policies & Governance', audience: ['ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-03-01T10:00:00', status: 'published' }),
-    D({ id: 'doc-5', title: 'Safe Sport: Code of Conduct Summary', description: 'What the Universal Code of Conduct to Prevent and Address Maltreatment in Sport means for every member, and how to report a concern.', category: 'Safe Sport', audience: ['boxer', 'coach', 'official', 'medical', 'ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-04-15T10:00:00', status: 'published' }),
+    D({ id: 'doc-5', title: 'Safe Sport: Code of Conduct Summary', description: 'What the Universal Code of Conduct to Prevent and Address Maltreatment in Sport means for every registered participant, and how to report a concern.', category: 'Safe Sport', audience: ['boxer', 'coach', 'official', 'medical', 'ptso'], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-04-15T10:00:00', status: 'published' }),
     D({ id: 'doc-6', title: 'Boxing Ontario Club Show Calendar, Fall 2026', description: 'Sanctioned Ontario club shows from September to December 2026.', category: 'Announcements', audience: ['boxer', 'coach'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-09-02T10:00:00', status: 'published', decidedBy: 'u-s1', decidedAt: '2026-09-03T09:00:00', size: 96000 }),
     D({ id: 'doc-7', title: 'Ontario Officials Clinic, November 2026', description: 'Registration details and agenda for the provincial officials clinic in Toronto.', category: 'Officiating', audience: ['official'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-10-21T15:00:00', status: 'pending', size: 54000 }),
     D({ id: 'doc-8', title: 'Weight Management Tips for Club Shows', description: 'Advice for athletes making weight before Ontario club shows.', category: 'Medical & Safety', audience: ['boxer'], scope: 'ON', uploadedBy: 'u-p1', uploadedAt: '2026-10-01T12:00:00', status: 'rejected', decidedBy: 'u-s1', decidedAt: '2026-10-03T10:00:00', rejectionReason: 'Needs review by a Boxing Canada medical official before it goes to athletes. Please resubmit once reviewed.' }),
@@ -3374,7 +3374,7 @@ function DocUploadModal({ onClose, initial }) {
     notify(nso ? `“${doc.title}” published to ${f.audience.map(a => DOC_AUDIENCE_LABEL[a]).join(', ')}.` : `“${doc.title}” sent to Boxing Canada for approval.`);
     onClose();
   };
-  return <Modal size="lg" title={initial ? 'Edit Document' : 'Upload a Document'} subtitle={nso ? 'Published immediately to the groups you choose.' : `For ${PROVINCE_INFO[viewer.province].ptso} members. Published once a Boxing Canada NSO Administrator approves it.`} onClose={onClose}
+  return <Modal size="lg" title={initial ? 'Edit Document' : 'Upload a Document'} subtitle={nso ? 'Published immediately to the groups you choose.' : `For ${PROVINCE_INFO[viewer.province].ptso} registered participants. Published once a Boxing Canada NSO Administrator approves it.`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={save}>{initial ? (nso ? 'Save changes' : 'Save & resubmit') : nso ? 'Publish document' : 'Submit for approval'}</Btn></>}>
     <div className="space-y-3">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
@@ -3382,7 +3382,7 @@ function DocUploadModal({ onClose, initial }) {
       <Field label="Short description"><textarea rows={2} className="field" value={f.description} onChange={e => set('description', e.target.value)} /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Category"><select className="field" value={f.category} onChange={e => set('category', e.target.value)}>{DOC_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="Where it applies">{nso ? <select className="field" value={f.scope} onChange={e => set('scope', e.target.value)}><option value="national">All of Canada (Boxing Canada)</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} members only</option>)}</select> : <input className="field" readOnly value={`${PROVINCE_INFO[viewer.province].name} members only`} />}</Field>
+        <Field label="Where it applies">{nso ? <select className="field" value={f.scope} onChange={e => set('scope', e.target.value)}><option value="national">All of Canada (Boxing Canada)</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} registered participants only</option>)}</select> : <input className="field" readOnly value={`${PROVINCE_INFO[viewer.province].name} registered participants only`} />}</Field>
       </div>
       <Field label="Who can see it" required hint={f.audience.length > 1 ? 'Shared with several groups.' : f.audience.length === 1 ? `Exclusive to ${DOC_AUDIENCE_LABEL[f.audience[0]]}.` : 'Choose one group for an exclusive document, or several to share it.'}>
         <div className="flex flex-wrap gap-2">{options.map(a => <label key={a} className={cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold', f.audience.includes(a) ? 'border-rope bg-ropesoft text-rope' : 'border-line')}><input type="checkbox" className="h-4 w-4" checked={f.audience.includes(a)} onChange={() => toggle(a)} /><span aria-hidden="true">{audEmoji(a)}</span>{DOC_AUDIENCE_LABEL[a]}</label>)}
@@ -3423,7 +3423,7 @@ function DocAdminTable({ docs, mode }) {
   const [reject, setReject] = useState(null);
   const [editDoc, setEditDoc] = useState(null);
   const nso = viewer.role === 'nsoadmin';
-  const approve = d => { update(x => { Object.assign(x.docs.find(y => y.id === d.id), { status: 'published', decidedBy: viewer.id, decidedAt: nowIso(), rejectionReason: '' }); }); notify(`“${d.title}” approved and published to ${docSource(d)} members.`); };
+  const approve = d => { update(x => { Object.assign(x.docs.find(y => y.id === d.id), { status: 'published', decidedBy: viewer.id, decidedAt: nowIso(), rejectionReason: '' }); }); notify(`“${d.title}” approved and published to ${docSource(d)} registered participants.`); };
   const setStatus = (d, status, text) => { update(x => { x.docs.find(y => y.id === d.id).status = status; }); notify(text); };
   const remove = d => { update(x => { x.docs = x.docs.filter(y => y.id !== d.id); }); notify(`“${d.title}” deleted.`, 'warn'); };
   const canManage = d => nso || d.uploadedBy === viewer.id;
@@ -3472,7 +3472,7 @@ function DocumentLibraryView() {
   const all = docs.filter(d => (!src || (src === 'national' ? d.scope === 'national' : d.scope === src)) && (!aud || d.audience.includes(aud)) && (!stat || d.status === stat));
   const provs = [...new Set(docs.filter(d => d.scope !== 'national').map(d => d.scope))].sort();
   return <div className="space-y-4">
-    <Section tab="Awaiting approval" logo title="PTSO Documents Awaiting Approval" sub="PTSO uploads are published to their members only after you approve them." actions={<Badge tone={pending.length ? 'warn' : 'ok'}>{pending.length} waiting</Badge>}>
+    <Section tab="Awaiting approval" logo title="PTSO Documents Awaiting Approval" sub="PTSO uploads are published to their registered participants only after you approve them." actions={<Badge tone={pending.length ? 'warn' : 'ok'}>{pending.length} waiting</Badge>}>
       <DocAdminTable docs={pending} mode="pending" />
     </Section>
     <Section title="All Documents" sub="Every document in the system, from Boxing Canada and every PTSO." actions={<Btn variant="primary" onClick={() => setUpload(true)}>Upload a Document</Btn>}>
@@ -3503,7 +3503,7 @@ function makeCalendar() {
     C({ id: 'cal-1', title: 'Boxing Ontario Board Meeting', type: 'PTSO Meeting', province: 'ON', location: 'Boxing Ontario office and online', startDate: '2026-11-12', startTime: '19:00', endTime: '21:00', description: 'Quarterly board meeting. Members may observe the open session online.', contactName: 'Claire Vance', contactEmail: 'claire.vance@example.ca', createdBy: 'u-p1', ptsoApproval: { by: 'u-p1', at: '2026-10-05T10:00:00' }, nsoApproval: { by: 'u-s1', at: '2026-10-06T10:00:00' } }),
     C({ id: 'cal-2', title: 'NCCP Competition Coach: Introduction', type: 'Coaching Course', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-11-21', endDate: '2026-11-22', startTime: '09:00', endTime: '17:00', description: 'Two-day NCCP course for new competition coaches. Lunch included.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', ptsoApproval: { by: 'u-p1', at: '2026-10-18T10:00:00' } }),
     C({ id: 'cal-3', title: 'Level 1 Officials Course', type: 'Officiating Course', province: 'QC', location: 'Centre sportif Mont-Royal, Montréal', hostClub: 'Club de boxe Mont-Royal', startDate: '2026-11-14', endDate: '2026-11-15', startTime: '09:00', endTime: '16:00', description: 'Theory and practical judging for new officials. Bilingual delivery.', contactName: 'Jean-Luc Picard', contactEmail: 'jeanluc.picard@example.ca', createdBy: 'u-o1', ptsoApproval: { byName: 'Nathalie Gagné', at: '2026-10-08T10:00:00' }, nsoApproval: { by: 'u-s1', at: '2026-10-09T10:00:00' } }),
-    C({ id: 'cal-4', title: 'Open Sparring Night', type: 'Open Sparring', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-10-29', startTime: '18:30', endTime: '20:30', description: 'Supervised sparring for registered members. Bring your Record Book, headguard and mouthguard.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', createdAt: '2026-10-22T10:00:00' }),
+    C({ id: 'cal-4', title: 'Open Sparring Night', type: 'Open Sparring', province: 'ON', location: 'Bytown Boxing Club, Ottawa', hostClub: 'Bytown Boxing Club', startDate: '2026-10-29', startTime: '18:30', endTime: '20:30', description: 'Supervised sparring for registered participants. Bring your Record Book, headguard and mouthguard.', contactName: 'Marc Bélanger', contactEmail: 'marc.belanger@example.ca', createdBy: 'u-c1', createdAt: '2026-10-22T10:00:00' }),
     C({ id: 'cal-5', title: 'Eastern Canada Training Camp', type: 'Training Camp', province: 'ON', location: 'Carleton Athletics Centre, Ottawa', startDate: '2026-12-12', endDate: '2026-12-14', description: 'Invitational camp for Youth and Elite athletes from Ontario, Québec and the Atlantic provinces.', contactName: 'Philippe St-Laurent', contactEmail: 'philippe.stlaurent@example.ca', createdBy: 'u-s1', nsoApproval: { by: 'u-s1', at: '2026-10-20T10:00:00' } }),
     C({ id: 'cal-6', title: 'Ringside Physician Workshop', type: 'Medical Course', province: 'national', location: 'Online', startDate: '2026-11-05', startTime: '18:00', endTime: '20:00', description: 'Concussion assessment and post-bout rest decisions for event medical practitioners.', contactName: 'Dr. Elena Rostova', contactEmail: 'elena.rostova@example.ca', createdBy: 'u-m1', createdAt: '2026-10-21T10:00:00' }),
     C({ id: 'cal-7', title: 'Boxing Canada Annual General Meeting', type: 'Other', province: 'national', location: 'Online', startDate: '2026-11-28', startTime: '13:00', endTime: '16:00', description: 'Annual general meeting of members.', contactName: 'Philippe St-Laurent', contactEmail: 'philippe.stlaurent@example.ca', createdBy: 'u-s1', nsoApproval: { by: 'u-s1', at: '2026-09-15T10:00:00' } })
@@ -3670,7 +3670,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
   const appr = a => a ? `${a.byName || nameOf(data, a.by)}, ${fmtStamp(a.at)}` : null;
   const roleTabs = ROLES[viewer.role] ? tabsFor(viewer) : [];
   const canPublic = viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province) || (!e.derived && e.createdBy === viewer.id);
-  const setPublic = v => { update(d => { if (e.derived) { const x = d.events.find(y => y.id === e.eventId); if (x) x.isPublic = v; } else { const x = d.calendar.find(y => y.id === e.id); if (x) x.isPublic = v; } }); notify(v ? `“${e.title}” will show on the public calendar once published.` : `“${e.title}” is now members only.`); };
+  const setPublic = v => { update(d => { if (e.derived) { const x = d.events.find(y => y.id === e.eventId); if (x) x.isPublic = v; } else { const x = d.calendar.find(y => y.id === e.id); if (x) x.isPublic = v; } }); notify(v ? `“${e.title}” will show on the public calendar once published.` : `“${e.title}” is now registered participants only.`); };
   const downloadIcs = async () => { const r = await saveFile(`${calSlug(e.title)}-${e.startDate}.ics`, toIcs([e])); notify(r.ok ? `${r.msg} Open it to add the event to Outlook, Apple Calendar or Google Calendar.` : r.msg, r.ok ? 'ok' : 'warn'); };
   return <Modal size="lg" title={e.title} subtitle={`${e.type} · ${calWhere(e)}`} onClose={onClose}
     footer={<>
@@ -3687,7 +3687,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
       </dl>
       {e.description && <p className="max-w-prose text-sm">{e.description}</p>}
       {e.link && <p className="text-sm">More information: <span className="font-semibold text-rope break-all">{e.link}</span></p>}
-      {viewer.role !== 'public' && <div className="flex flex-wrap items-center gap-3 rounded-md border border-line px-3 py-2 text-sm"><span>{calIsPublic(e) ? '🌐 Shown on the public calendar (no sign-in needed)' : '🔒 Members only'}</span>{canPublic && <label className="ml-auto flex items-center gap-2 font-semibold"><input type="checkbox" className="h-4 w-4" checked={calIsPublic(e)} onChange={x => setPublic(x.target.checked)} />Public</label>}</div>}
+      {viewer.role !== 'public' && <div className="flex flex-wrap items-center gap-3 rounded-md border border-line px-3 py-2 text-sm"><span>{calIsPublic(e) ? '🌐 Shown on the public calendar (no sign-in needed)' : '🔒 Registered Participants only'}</span>{canPublic && <label className="ml-auto flex items-center gap-2 font-semibold"><input type="checkbox" className="h-4 w-4" checked={calIsPublic(e)} onChange={x => setPublic(x.target.checked)} />Public</label>}</div>}
       {!e.derived && viewer.role !== 'public' && <div className="rounded-md border border-line p-3">
         <h4 className="mb-2 font-display text-base font-bold">Approvals</h4>
         <ul className="space-y-1.5 text-sm">
@@ -3846,7 +3846,7 @@ function TrackieHeldModal({ members, onClose }) {
   const label = f => f.replace(/\s{2,}/g, ', ').toLowerCase().replace(/^./, c => c.toUpperCase());
   return <Modal size="xl" title="Trackie Differences to Review" subtitle="Fields changed in the portal that have a different value in the latest Trackie import. Nothing was replaced." onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
     <p className="mb-3 text-sm text-muted">Keep the portal’s value if your change is right (the same Trackie value won’t be raised again; a new one will). Use Trackie’s if Trackie has been corrected since. To stop the difference for good, update Trackie too.</p>
-    <Table head={['Member', 'Field', 'In the portal', 'In Trackie', '']} isEmpty={!rows.length} empty="Nothing to review.">
+    <Table head={['Participant', 'Field', 'In the portal', 'In Trackie', '']} isEmpty={!rows.length} empty="Nothing to review.">
       {rows.map(r => <tr key={r.u.id + r.f}><Td className="font-semibold">{fullName(r.u)}<div className="text-xs font-normal text-muted">{r.u.membershipId || ''}{r.u.province ? ` · ${r.u.province}` : ''}</div></Td><Td className="text-xs">{label(r.f)}</Td><Td className="break-words">{r.portal || <span className="text-muted">(blank)</span>}</Td><Td className="break-words">{r.trackie}<div className="text-xs text-muted">{fmtDate(r.at.slice(0, 10))}</div></Td>
         <Td className="text-right"><div className="flex flex-wrap justify-end gap-1"><Btn size="xs" variant="primary" onClick={() => decide(r, false)}>Keep portal</Btn><Btn size="xs" onClick={() => decide(r, true)}>Use Trackie</Btn></div></Td></tr>)}
     </Table>
@@ -3856,13 +3856,13 @@ function TrackieHeldModal({ members, onClose }) {
    and people now kept separate from someone who shares their email. */
 function ImportPeopleReport({ result, fileName }) {
   const mm = result.mismatched || [], sep = result.separated || [];
-  if (!mm.length && !sep.length) return <p className="mt-4 text-sm text-ok">✓ Every Trackie row matched the person on the member’s record.</p>;
+  if (!mm.length && !sep.length) return <p className="mt-4 text-sm text-ok">✓ Every Trackie row matched the person on the registered participant’s record.</p>;
   const dl = () => { const rows = [['Problem', 'Portal record', 'Record date of birth', 'Trackie name', 'Trackie date of birth', 'MEMBER #', 'Email', 'Shares the email with'], ...mm.map(x => ['Record holds another person’s Trackie row', x.name, x.dob, x.rowName, x.rowDob, x.member, x.email, '']), ...sep.map(x => ['New record: shares an email', '', '', x.rowName, x.rowDob, x.member, x.email, x.with])];
     const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = `trackie-import-people-${REF_DATE}.csv`; a.click(); };
   return <div className="mt-4 space-y-3 text-sm">
     {mm.length > 0 && <Banner tone="warn"><b>{mm.length} record{mm.length === 1 ? ' holds' : 's hold'} another person’s Trackie registration.</b> The name or date of birth on the portal record doesn’t match the Trackie row it is linked to, usually because two people (a parent and child, or a club address) share one email and were merged by an earlier import. These records weren’t renamed; review them before repairing.</Banner>}
-    {sep.length > 0 && <Banner tone="info"><b>{sep.length} new record{sep.length === 1 ? '' : 's'} for people who share an email with another member.</b> They are now kept as separate people.</Banner>}
+    {sep.length > 0 && <Banner tone="info"><b>{sep.length} new record{sep.length === 1 ? '' : 's'} for people who share an email with another registered participant.</b> They are now kept as separate people.</Banner>}
     <details open={mm.length <= 25}><summary className="cursor-pointer font-semibold">Show the list</summary>
       <div className="mt-2 max-h-72 overflow-auto rounded-md border border-line"><table className="w-full text-xs"><thead className="sticky top-0 bg-sunk text-left"><tr><th className="p-1.5">Portal record</th><th className="p-1.5">Trackie row</th><th className="p-1.5">Email</th></tr></thead>
         <tbody>{mm.map(x => <tr key={'m' + x.id + x.member} className="border-t border-line"><td className="p-1.5">{x.name} <span className="text-muted">{x.dob}</span></td><td className="p-1.5">{x.rowName} <span className="text-muted">{x.rowDob} · {x.member}</span></td><td className="p-1.5 break-all">{x.email}</td></tr>)}
@@ -3886,7 +3886,7 @@ function TrackieImportModal({ onClose }) {
     setFileName(f.name); setErr('');
     const text = (await f.text()).replace(/^\uFEFF/, '');
     const all = parseCsv(text);
-    if (all.length < 2 || !all[0].includes('MEMBER #')) { setRows(null); setErr('This doesn’t look like a Trackie member export: the MEMBER # column is missing.'); return; }
+    if (all.length < 2 || !all[0].includes('MEMBER #')) { setRows(null); setErr('This doesn’t look like a Trackie participant export: the MEMBER # column is missing.'); return; }
     const head = all[0].map(h => h.trim());
     setRows(all.slice(1).map(r => { const o = {}; head.forEach((h, i) => { const v = (r[i] || '').trim(); if (v !== '') o[h] = v; }); return o; }));
   };
@@ -3959,7 +3959,7 @@ function TrackieImportModal({ onClose }) {
         created++;
       });
     });
-    notify(`Trackie import: ${updated} member${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Member Directory.` : ''}`, heldCount ? 'info' : undefined);
+    notify(`Trackie import: ${updated} registered participant${updated === 1 ? '' : 's'} updated${createNew ? `, ${created} added` : ''}.${pastOnly ? ` ${pastOnly} row${pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only (current records weren’t changed and no accounts were created for lapsed memberships).` : ''}${heldCount ? ` ${heldCount} field${heldCount === 1 ? '' : 's'} changed in the portal ${heldCount === 1 ? 'differs' : 'differ'} from Trackie and ${heldCount === 1 ? 'was' : 'were'} kept: review them in the Registered Participant Directory.` : ''}`, heldCount ? 'info' : undefined);
     setResult({ rows: scoped.length, updated, created, pastOnly, heldCount, mismatched, separated, secs: (performance.now() - t0) / 1000 });
     setPhase('saving');
   };
@@ -3968,30 +3968,30 @@ function TrackieImportModal({ onClose }) {
     return <Modal size="md" title={phase === 'working' ? 'Importing from Trackie…' : done ? 'Import complete' : 'Saving the import…'} subtitle={fileName} onClose={phase === 'working' ? () => {} : onClose}
       footer={<Btn variant="primary" disabled={phase === 'working'} onClick={onClose}>{done ? 'Done' : phase === 'working' ? 'Working…' : 'Close (saving continues)'}</Btn>}>
       <ol className="space-y-3 text-sm">
-        <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⏳' : '✅'}</span><div><b>1. Matching {scoped.length.toLocaleString()} rows to members</b>{phase === 'working' ? <div className="text-muted">This takes a few seconds for a large file; the page may pause briefly.</div> : result && <div className="text-muted">Done in {result.secs.toFixed(1)} s: {result.updated.toLocaleString()} member{result.updated === 1 ? '' : 's'} updated{createNew ? `, ${result.created.toLocaleString()} added` : ''}{result.pastOnly ? `, ${result.pastOnly.toLocaleString()} row${result.pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only` : ''}.{result.heldCount ? ` ${result.heldCount} field${result.heldCount === 1 ? '' : 's'} changed in the portal kept for review.` : ''}</div>}</div></li>
+        <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⏳' : '✅'}</span><div><b>1. Matching {scoped.length.toLocaleString()} rows to registered participants</b>{phase === 'working' ? <div className="text-muted">This takes a few seconds for a large file; the page may pause briefly.</div> : result && <div className="text-muted">Done in {result.secs.toFixed(1)} s: {result.updated.toLocaleString()} registered participant{result.updated === 1 ? '' : 's'} updated{createNew ? `, ${result.created.toLocaleString()} added` : ''}{result.pastOnly ? `, ${result.pastOnly.toLocaleString()} row${result.pastOnly === 1 ? '' : 's'} from past seasons kept for the season history only` : ''}.{result.heldCount ? ` ${result.heldCount} field${result.heldCount === 1 ? '' : 's'} changed in the portal kept for review.` : ''}</div>}</div></li>
         <li className="flex items-start gap-2"><span aria-hidden="true">{phase === 'working' ? '⬜' : done ? '✅' : '⏳'}</span><div className="flex-1"><b>2. Saving to the server</b>
           {phase === 'saving' && (done ? <div className="text-muted">All changes saved.</div> : <><div className="mt-1 h-2 overflow-hidden rounded-full bg-sunk" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-rope transition-all" style={{ width: pct + '%' }} /></div><div className="mt-1 text-muted tabular-nums">{left.toLocaleString()} change{left === 1 ? '' : 's'} left to save{saveMax ? ` of ${saveMax.toLocaleString()}` : ''}. Keep this page open until it finishes.</div></>)}</div></li>
       </ol>
       {result && phase === 'saving' && <ImportPeopleReport result={result} fileName={fileName} />}
     </Modal>;
   }
-  return <Modal size="lg" title="Import Members from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie member export (CSV). Every column is stored on the member’s record.' : `Upload a Trackie member export. Only ${PROVINCE_INFO[viewer.province].name} members are imported.`} onClose={onClose}
-    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!scoped.length} onClick={run}>Import {scoped.length ? (createNew ? scoped.length : matched.length) : ''} member{scoped.length === 1 ? '' : 's'}</Btn></>}>
+  return <Modal size="lg" title="Import Registered Participants from Trackie" subtitle={viewer.role === 'nsoadmin' ? 'Upload a Trackie participant export (CSV). Every column is stored on the registered participant’s record.' : `Upload a Trackie participant export. Only ${PROVINCE_INFO[viewer.province].name} registered participants are imported.`} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!scoped.length} onClick={run}>Import {scoped.length ? (createNew ? scoped.length : matched.length) : ''} registered participant{scoped.length === 1 ? '' : 's'}</Btn></>}>
     <div className="space-y-3">
       {emailHeldNote() && <Banner tone="info">{emailHeldNote()}</Banner>}
       {err && <Banner tone="bad">{err}</Banner>}
       <Field label="Trackie export file (.csv)"><input type="file" accept=".csv,text/csv" className="text-sm" onChange={onFile} /></Field>
       {rows && <>
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-          {[['Rows in file', rows.length], ['Match existing members', matched.length], ['New to the portal', fresh.length]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n}</div><div className="text-xs text-muted">{l}</div></div>)}
+          {[['Rows in file', rows.length], ['Match existing registered participants', matched.length], ['New to the portal', fresh.length]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
         {skipped > 0 && <Banner tone="info">{skipped} row{skipped === 1 ? '' : 's'} from other provinces will be skipped.</Banner>}
-        <p className="text-sm text-muted">Members are matched by Trackie member #, then by their permanent member number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched members get their Trackie record refreshed; nothing else on their portal account changes.</p>
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={createNew} onChange={e => setCreateNew(e.target.checked)} /><span>Create portal accounts for the {fresh.length} new member{fresh.length === 1 ? '' : 's'}. Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new member is emailed an activation code to set their own password.</span></label>
-        {createNew && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={testMode} onChange={e => setTestMode(e.target.checked)} /><span><b>Testing only:</b> activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real members.</span></label>}
+        <p className="text-sm text-muted">Registered Participants are matched by Trackie member #, then by their permanent participant number (Trackie person number), then by email (only when the first name or date of birth also agrees, since families and clubs often share one email), then by name and date of birth. Matched registered participants get their Trackie record refreshed; nothing else on their portal account changes.</p>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={createNew} onChange={e => setCreateNew(e.target.checked)} /><span>Create portal accounts for the {fresh.length} new registered participant{fresh.length === 1 ? '' : 's'}. Role comes from MEMBERSHIP TYPE (Coach, Official, otherwise Athlete). Each new registered participant is emailed an activation code to set their own password.</span></label>
+        {createNew && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={testMode} onChange={e => setTestMode(e.target.checked)} /><span><b>Testing only:</b> activate new accounts immediately with the demo password Password123!, without activation emails. Use this for fictional test data, never for real registered participants.</span></label>}
         <Banner tone="warn">{WP ? 'This file contains personal information. It is stored on the portal’s server and shown only to the people the portal’s permissions allow. Delete the downloaded file from your computer when you’re done.' : 'This file contains personal information. In this demo it is stored only in your browser. Production imports would run on the secure server.'}</Banner>
       </>}
-      {!rows && !err && <p className="text-sm text-muted">{fileName ? 'Reading…' : 'In Trackie, export your member list as CSV, then choose the file here.'}</p>}
+      {!rows && !err && <p className="text-sm text-muted">{fileName ? 'Reading…' : 'In Trackie, export your participant list as CSV, then choose the file here.'}</p>}
     </div>
   </Modal>;
 }
@@ -3999,7 +3999,7 @@ function TrackieImportModal({ onClose }) {
 /* Members › Automatic Trackie import (NSO Administrators, WordPress only): how often the portal fetches the
    Trackie member export and imports it on the server (BCP_Trackie_Sync), where it fetches it from, and recent runs. */
 const SYNC_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new members not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
+const syncSummary = s => !s ? '' : `${s.updated.toLocaleString()} updated, ${s.created.toLocaleString()} added, ${s.unchanged.toLocaleString()} unchanged${s.pastOnly ? `, ${s.pastOnly.toLocaleString()} from past seasons kept for history` : ''}${s.newSkipped ? `, ${s.newSkipped.toLocaleString()} new registered participants not added` : ''}${s.held ? `, ${s.held} field${s.held === 1 ? '' : 's'} held for review` : ''}`;
 function TrackieAutoSyncModal({ onClose }) {
   const { notify } = useApp();
   const [st, setSt] = useState(null); const [f, setF] = useState(null); const [secret, setSecret] = useState('');
@@ -4012,7 +4012,7 @@ function TrackieAutoSyncModal({ onClose }) {
   const dirty = st && f && (secret || ['freq', 'hour', 'weekday', 'url', 'auth', 'header_name', 'username'].some(k => String(f[k]) !== String(st[k])) || f.create_new !== !!st.create_new);
   const timed = f && (f.freq === 'daily' || f.freq === 'weekly');
   const last = st && st.log && st.log[0];
-  return <Modal size="lg" title="Automatic Trackie Import" subtitle="The portal fetches the Trackie member export on a schedule and imports it the same way as Import from Trackie." onClose={onClose}
+  return <Modal size="lg" title="Automatic Trackie Import" subtitle="The portal fetches the Trackie participant export on a schedule and imports it the same way as Import from Trackie." onClose={onClose}
     footer={<><Btn onClick={onClose}>Close</Btn><Btn disabled={!st || !st.url || !!busy || dirty} onClick={() => run(true)}>{busy === 'test' ? 'Checking…' : 'Test connection'}</Btn><Btn disabled={!st || !st.url || !!busy || dirty} onClick={() => run(false)}>{busy === 'run' ? 'Importing…' : 'Import now'}</Btn><Btn variant="primary" disabled={!dirty || !!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</Btn></>}>
     {!f ? <p className="text-sm text-muted">{err || 'Loading…'}</p> : <div className="space-y-4">
       {err && <Banner tone="bad">{err}</Banner>}
@@ -4023,10 +4023,10 @@ function TrackieAutoSyncModal({ onClose }) {
         {f.freq === 'weekly' && <Field label="Day"><select className="field" value={f.weekday} onChange={e => set('weekday', +e.target.value)}>{SYNC_WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></Field>}
         {timed && <Field label="Time" hint={st.timezone}><select className="field" value={f.hour} onChange={e => set('hour', +e.target.value)}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></Field>}
       </div>
-      <p className="text-xs text-muted">{st.freq === 'off' ? 'Automatic import is off.' : `Next import: ${st.next ? fmtStamp(st.next) : 'waiting to be scheduled'}.`} Changes take effect when you save. Members › Import from Trackie still works for a file you export yourself.</p>
+      <p className="text-xs text-muted">{st.freq === 'off' ? 'Automatic import is off.' : `Next import: ${st.next ? fmtStamp(st.next) : 'waiting to be scheduled'}.`} Changes take effect when you save. Registered Participants › Import from Trackie still works for a file you export yourself.</p>
       <fieldset className="space-y-3 rounded-md border border-line p-3">
         <legend className="px-1 text-xs font-semibold text-muted">Where the export comes from</legend>
-        <Field label="Trackie export address" hint="The private https:// address Trackie gives you for the member export. It returns the same CSV as Export Data › Spreadsheet (or a JSON list of rows)."><input className="field" value={f.url} onChange={e => set('url', e.target.value.trim())} placeholder="https://…" aria-label="Trackie export address" /></Field>
+        <Field label="Trackie export address" hint="The private https:// address Trackie gives you for the participant export. It returns the same CSV as Export Data › Spreadsheet (or a JSON list of rows)."><input className="field" value={f.url} onChange={e => set('url', e.target.value.trim())} placeholder="https://…" aria-label="Trackie export address" /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Sign-in"><select className="field" value={f.auth} onChange={e => set('auth', e.target.value)}><option value="header">API key in a request header</option><option value="basic">User name and password</option><option value="none">None (the address includes the key)</option></select></Field>
           {f.auth === 'header' && <Field label="Header name"><input className="field" value={f.header_name} onChange={e => set('header_name', e.target.value)} placeholder="Authorization" /></Field>}
@@ -4034,13 +4034,13 @@ function TrackieAutoSyncModal({ onClose }) {
           {f.auth !== 'none' && <Field label={f.auth === 'basic' ? 'Password' : 'API key'} hint={st.hasSecret ? 'Saved (encrypted). Leave blank to keep it.' : 'Stored encrypted on the portal’s server and never shown again.'}><input type="password" className="field" value={secret} onChange={e => setSecret(e.target.value)} autoComplete="new-password" placeholder={st.hasSecret ? '••••••••' : ''} /></Field>}
         </div>
       </fieldset>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.create_new} onChange={e => set('create_new', e.target.checked)} /><span>Create portal accounts for new members. Each one is emailed an activation code (the portal’s email settings apply). Unticked, only members already in the portal are updated.</span></label>
-      {test && <Banner tone={test.ok ? 'ok' : 'bad'}>{test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing members and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error}</Banner>}
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.create_new} onChange={e => set('create_new', e.target.checked)} /><span>Create portal accounts for new registered participants. Each one is emailed an activation code (the portal’s email settings apply). Unticked, only registered participants already in the portal are updated.</span></label>
+      {test && <Banner tone={test.ok ? 'ok' : 'bad'}>{test.ok ? `Connected. The export has ${test.sum.rows.toLocaleString()} rows: ${test.sum.matched.toLocaleString()} match existing registered participants and ${test.sum.newSkipped.toLocaleString()} are new. Nothing was changed.` : test.error}</Banner>}
       {last && !last.ok && <Banner tone="bad">The last import failed ({fmtStamp(last.at)}): {last.error}</Banner>}
       <div>
         <h3 className="mb-1 text-sm font-semibold">Recent imports</h3>
         {!(st.log || []).length ? <p className="text-sm text-muted">None yet.</p> : <Table head={['When', 'How', 'Result']}>
-          {st.log.map((e, i) => <tr key={i}><Td className="whitespace-nowrap">{fmtStamp(e.at)}</Td><Td>{e.trigger === 'schedule' ? 'Scheduled' : 'Import now'}</Td><Td>{e.ok ? <>{e.sum.rows.toLocaleString()} rows: {syncSummary(e.sum)}. <span className="text-muted">{e.secs} s</span>{(e.sum.mismatched > 0 || e.sum.separated > 0) && <div className="text-xs text-warn">{e.sum.mismatched > 0 ? `${e.sum.mismatched} record${e.sum.mismatched === 1 ? '' : 's'} hold another person’s Trackie row. ` : ''}{e.sum.separated > 0 ? `${e.sum.separated} new member${e.sum.separated === 1 ? '' : 's'} share an email with an existing member.` : ''} Review them in the Member Directory.</div>}</> : <span className="text-maple">{e.error}</span>}</Td></tr>)}
+          {st.log.map((e, i) => <tr key={i}><Td className="whitespace-nowrap">{fmtStamp(e.at)}</Td><Td>{e.trigger === 'schedule' ? 'Scheduled' : 'Import now'}</Td><Td>{e.ok ? <>{e.sum.rows.toLocaleString()} rows: {syncSummary(e.sum)}. <span className="text-muted">{e.secs} s</span>{(e.sum.mismatched > 0 || e.sum.separated > 0) && <div className="text-xs text-warn">{e.sum.mismatched > 0 ? `${e.sum.mismatched} record${e.sum.mismatched === 1 ? '' : 's'} hold another person’s Trackie row. ` : ''}{e.sum.separated > 0 ? `${e.sum.separated} new registered participant${e.sum.separated === 1 ? '' : 's'} share an email with an existing registered participant.` : ''} Review them in the Registered Participant Directory.</div>}</> : <span className="text-maple">{e.error}</span>}</Td></tr>)}
         </Table>}
       </div>
     </div>}
@@ -4057,7 +4057,7 @@ function MembershipProfileModal({ userId, onClose }) {
   const saveT = () => { update(d => { const x = d.users.find(y => y.id === userId);
     // Fields changed here are kept when a later Trackie import has a different value; the difference is listed for review.
     Object.keys(draft).forEach(k => { const was = (x.trackie || {})[k] || ''; if (String(draft[k]).trim() !== was) { x.trackieEdits = { ...(x.trackieEdits || {}), [k]: { at: nowIso(), by: viewer.id, was } }; if (x.trackieHeld) { delete x.trackieHeld[k]; if (!Object.keys(x.trackieHeld).length) delete x.trackieHeld; } } });
-    x.trackie = { ...(x.trackie || {}), ...draft }; Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '') delete x.trackie[k]; }); if (draft['NCCP #'] !== undefined) x.nccp = draft['NCCP #']; x.trackieEditedBy = viewer.id; x.trackieEditedAt = nowIso(); }); setEditing(false); setDraft({}); notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Member Directory.', 'info'); };
+    x.trackie = { ...(x.trackie || {}), ...draft }; Object.keys(x.trackie).forEach(k => { if (x.trackie[k] === '') delete x.trackie[k]; }); if (draft['NCCP #'] !== undefined) x.nccp = draft['NCCP #']; x.trackieEditedBy = viewer.id; x.trackieEditedAt = nowIso(); }); setEditing(false); setDraft({}); notify('Membership record updated. A later Trackie import won’t replace the fields you changed: if Trackie has something different, it’s listed for review in the Registered Participant Directory.', 'info'); };
   if (!u) return null;
   const t = trackieOf(u);
   const self = viewer.id === u.id;
@@ -4072,9 +4072,9 @@ function MembershipProfileModal({ userId, onClose }) {
       <div className="flex flex-wrap items-center gap-2"><RoleChip role={u.role} /><Badge tone="info">Trackie {t['MEMBER #'] || 'not linked'}</Badge>{t['NSO EXPIRY'] && <Badge tone={t['NSO EXPIRY'] >= REF_DATE ? 'ok' : 'bad'}>Membership {t['NSO EXPIRY'] >= REF_DATE ? 'valid until' : 'expired'} {fmtDate(t['NSO EXPIRY'])}</Badge>}{lvl && <Badge tone="ok">{prog.name}: {lvName(lvl)}</Badge>}{(u.evaluatorPrograms || []).length > 0 && <Badge tone="info">Evaluator</Badge>}
         <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={showEmpty || editing} disabled={editing} onChange={e => setShowEmpty(e.target.checked)} />Show empty fields</label>{canEditT && (editing ? <><Btn size="sm" onClick={() => { setEditing(false); setDraft({}); }}>Cancel</Btn><Btn size="sm" variant="primary" onClick={saveT}>Save record</Btn></> : <Btn size="sm" onClick={() => setEditing(true)}>Edit record</Btn>)}</div>
       {(self || adminHere) && (() => { const ss = safeSportOf(data, u); const c = u.cssp; return <div className={cx('flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ss ? 'border-ok bg-oksoft' : 'border-line')}><b>Safe Sport education:</b>{ss ? <span>✓ {ss.level}{ss.date ? `, ${fmtDate(ss.date)}` : ''}</span> : c ? <span>In progress ({CSSP_SOURCE})</span> : <span className="text-muted">Not on record (Sport Integrity Canada report or The Locker)</span>}</div>; })()}
-      {nccpOf(u) && (self || adminHere || (viewer.evaluatorPrograms || []).length > 0) && <div className="rounded-md border border-line p-3"><h4 className="mb-2 font-display text-base font-bold">NCCP transcript (The Locker){u.nccpLinked && <span className="ml-2 text-xs font-normal text-muted">NCCP # {u.nccpLinked}, matched to this member by Boxing Canada{trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : ''}</span>}</h4><NccpSummaryBlock no={nccpOf(u)} /></div>}
+      {nccpOf(u) && (self || adminHere || (viewer.evaluatorPrograms || []).length > 0) && <div className="rounded-md border border-line p-3"><h4 className="mb-2 font-display text-base font-bold">NCCP transcript (The Locker){u.nccpLinked && <span className="ml-2 text-xs font-normal text-muted">NCCP # {u.nccpLinked}, matched to this registered participant by Boxing Canada{trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : ''}</span>}</h4><NccpSummaryBlock no={nccpOf(u)} /></div>}
       {(self || adminHere) && hasRole(u, 'official') && (() => { const prog = offProgram(data); const q = offQualsOf(data, u); const held = prog ? prog.levels.filter(l => q[l.id]) : []; return held.length ? <div className="rounded-md border border-line p-3 text-sm"><h4 className="mb-1 font-display text-base font-bold">Officiating qualifications</h4><ul className="space-y-0.5">{held.map(l => { const c = q[l.id].courseId ? (data.offCourses || []).find(x => x.id === q[l.id].courseId) : null; return <li key={l.id}><b>{lvName(l)}</b>{q[l.id].at ? <span className="text-muted"> · {fmtDate(q[l.id].at)}</span> : null}{c ? <span className="text-muted"> · {c.name} course{c.instructorId ? `, instructor ${fullName(getUser(data, c.instructorId) || {})}` : c.instructorName ? `, instructor ${c.instructorName}` : ''}</span> : null}</li>; })}</ul></div> : null; })()}
-      {!Object.keys(t).length && <Banner tone="warn">No Trackie record is linked to this member yet. Import a Trackie export from Members.</Banner>}
+      {!Object.keys(t).length && <Banner tone="warn">No Trackie record is linked to this registered participant yet. Import a Trackie export from Registered Participants.</Banner>}
       <div className="grid gap-3 lg:grid-cols-2">
         {groups.map(g => { const fs = g.fields.filter(f => showEmpty || editing || (t[f] !== undefined && t[f] !== '')); if (!fs.length) return null; return <div key={g.key} className="rounded-md border border-line">
           <div className="flex items-center justify-between border-b border-line bg-sunk px-3 py-1.5"><h4 className="font-display text-base font-bold">{g.label}</h4>{(g.sensitive || g.adminOnly) && <Badge tone="warn">{g.adminOnly ? 'Administrators only' : 'Private'}</Badge>}</div>
@@ -4158,7 +4158,7 @@ function makeEvalRequests() {
 }
 function makeEvalIntake() {
   return [
-    { id: 'in-1', at: '2026-10-23T21:40:00', source: 'postmark', subject: 'You have a new order: #ZZ99AA11', from: 'Square (noreply@messaging.squareup.com)', status: 'unmatched', parsed: { firstName: 'Jordan', lastName: 'Nouveau', fullName: 'Jordan Nouveau', nccp: '9999999', email: 'jordan.n@example.ca', phone: '', province: 'NB', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: 'ZZ99AA11', amount: 180 }, suggest: [], notes: ['Needs review: no member has NCCP # 9999999 or email jordan.n@example.ca.'], raw: 'New order from Boxing Canada Online Store\nOrder\n#ZZ99AA11\nItem\nCoach Evaluation Request / Demande d’évaluation de l’entraîneur\nOption\nRegular Evaluation\nLevel / Niveau\nCompetition Introduction\nCoach Name / Nom de l’entraîneur\nJordan Nouveau\nNCCP # / No PNCE\n9999999\nEmail\njordan.n@example.ca\nProvince\nNB\nTotal\n$180.00' },
+    { id: 'in-1', at: '2026-10-23T21:40:00', source: 'postmark', subject: 'You have a new order: #ZZ99AA11', from: 'Square (noreply@messaging.squareup.com)', status: 'unmatched', parsed: { firstName: 'Jordan', lastName: 'Nouveau', fullName: 'Jordan Nouveau', nccp: '9999999', email: 'jordan.n@example.ca', phone: '', province: 'NB', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: 'ZZ99AA11', amount: 180 }, suggest: [], notes: ['Needs review: no registered participant has NCCP # 9999999 or email jordan.n@example.ca.'], raw: 'New order from Boxing Canada Online Store\nOrder\n#ZZ99AA11\nItem\nCoach Evaluation Request / Demande d’évaluation de l’entraîneur\nOption\nRegular Evaluation\nLevel / Niveau\nCompetition Introduction\nCoach Name / Nom de l’entraîneur\nJordan Nouveau\nNCCP # / No PNCE\n9999999\nEmail\njordan.n@example.ca\nProvince\nNB\nTotal\n$180.00' },
     { id: 'in-2', at: '2026-10-23T19:12:00', source: 'postmark', subject: 'You have a new order: #7HQ2K9P4XW', from: 'Square (noreply@messaging.squareup.com)', status: 'matched', matchedBy: 'nccp', userId: 'u-c1', requestId: 'er-2', parsed: { firstName: 'Marc', lastName: 'Bélanger', fullName: 'Marc Bélanger', nccp: '5512093', email: 'marc.belanger@example.ca', levelText: 'Competition Introduction', levelId: 'lv-pc', track: 'regular', orderNo: '7HQ2K9P4XW', amount: 180 }, notes: [], raw: '' }
   ];
 }
@@ -4190,9 +4190,9 @@ function RemoveEvalModal({ req, onClose }) {
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={go}>{busy ? 'Removing…' : 'Remove request'}</Btn></>}>
     <div className="space-y-3 text-sm">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
-      <p>{req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong member. The coach isn’t notified.'}</p>
+      <p>{req.test ? 'This deletes the test request and everything done on it. Nothing changes on the coach’s record.' : 'This deletes the request. Use it for a duplicate, a test, or an order matched to the wrong registered participant. The coach isn’t notified.'}</p>
       {req.payment && !req.test && <Banner tone="warn">Removing it doesn’t refund the Square order{req.payment.transactionId ? ` (${req.payment.transactionId})` : ''}. To turn the coach down and refund them, use Assign evaluator, then Decline.</Banner>}
-      {req.intakeId && !req.test && <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reopen} onChange={e => setReopen(e.target.checked)} /><span>Put the Square order back under “Square orders that need a person” so it can be matched to the right member</span></label>}
+      {req.intakeId && !req.test && <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={reopen} onChange={e => setReopen(e.target.checked)} /><span>Put the Square order back under “Square orders that need a person” so it can be matched to the right registered participant</span></label>}
     </div>
   </Modal>;
 }
@@ -4278,7 +4278,7 @@ function upgradeTo25(d) {
     d.evalRequests = [...fresh, ...(d.evalRequests || []).filter(r => !fresh.some(f => f.id === r.id))];
     d.evalIntake = makeEvalIntake();
     notifyUsers(d, 'u-c2', 'Tyler Okafor submitted Instruction Beginner task 9a for review.', 'EVALUATOR', { evalId: 'er-4' });
-    notifyUsers(d, 'role:nsoadmin', 'A Square evaluation order needs review: Jordan Nouveau, NCCP 9999999. Match it to a member in Coach Programs.', 'COACHPROG');
+    notifyUsers(d, 'role:nsoadmin', 'A Square evaluation order needs review: Jordan Nouveau, NCCP 9999999. Match it to a registered participant in Coach Programs.', 'COACHPROG');
   }
   d.version = 25;
   return d;
@@ -4311,7 +4311,7 @@ function reqStatus1(d, user, r, request, prog) {
   if (ov && ov.met) return { met: true, date: (ov.at || '').slice(0, 10), detail: ov.note || 'Confirmed by the evaluator', source: 'evaluator' };
   const no = request ? reqNccp(d, request) : nccpOf(user);
   const t = trackieOf(user);
-  if (r.kind === 'membership') { const exp = t['NSO EXPIRY']; if (exp) return exp >= REF_DATE ? { met: true, detail: `Valid until ${fmtDate(exp)}`, source: 'trackie' } : { met: false, detail: `Expired ${fmtDate(exp)}`, source: 'trackie' }; return user.status === 'approved' ? { met: true, detail: 'Portal member (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' }; }
+  if (r.kind === 'membership') { const exp = t['NSO EXPIRY']; if (exp) return exp >= REF_DATE ? { met: true, detail: `Valid until ${fmtDate(exp)}`, source: 'trackie' } : { met: false, detail: `Expired ${fmtDate(exp)}`, source: 'trackie' }; return user.status === 'approved' ? { met: true, detail: 'Portal registered participant (no Trackie record linked)', source: 'portal' } : { met: false, detail: 'No membership on record', source: 'trackie' }; }
   if (r.kind === 'nccp') return no ? { met: true, detail: `NCCP # ${no}`, source: 'locker' } : { met: false, detail: 'No NCCP # on file', source: 'trackie' };
   if (r.kind === 'trackie') { const v = t[r.field]; return v ? { met: true, date: /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '', detail: /^\d{4}-/.test(v) ? '' : v, source: 'trackie' } : { met: false, source: 'trackie' }; }
   if (r.kind === 'cssp') { const c = user.cssp; return c && c.status === 'complete' ? { met: true, date: c.date, detail: 'Completed', source: 'cssp' } : { met: false, source: 'cssp', detail: c ? 'In progress (Sport Integrity Canada)' : '' }; }
@@ -4964,7 +4964,7 @@ function ReadinessMailModal({ req, onClose }) {
   const missing = rep.missing;
   const lname = lvName(level);
   const go = () => {
-    if (send && !coach.email) { setErr('There is no email address on this coach’s account. Untick “Email” or add one in Members.'); return; }
+    if (send && !coach.email) { setErr('There is no email address on this coach’s account. Untick “Email” or add one in Registered Participants.'); return; }
     update(d => {
       const x = d.evalRequests.find(y => y.id === req.id); const at = nowIso();
       x.history = [...(x.history || [])]; x.track = track;
@@ -5183,7 +5183,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
     {isCoach && req.status === 'in_progress' && <Banner tone="info">Complete each task below. Add video links, upload photos of your templates or fill in the online forms, then submit each task for review. You’ll see your evaluator’s feedback here.</Banner>}
     {req.status === 'completed' && req.outcome && <Section title={req.outcome.result === 'certified' ? `✓ Certified: ${lvName(level)}` : 'Evaluation feedback'} sub={`${fmtDate(req.outcome.date)} · ${nameOf(data, req.outcome.by)}`}>
       <p className="whitespace-pre-wrap text-sm">{req.outcome.notes}</p>{req.outcome.nextSteps && <><div className="mt-2 text-xs font-semibold text-muted">What happens next</div><p className="whitespace-pre-wrap text-sm">{req.outcome.nextSteps}</p></>}
-      {req.outcome.result === 'certified' && req.cardMail && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">🪪 {req.cardMail.status === 'done' ? <Badge tone="ok">✓ {isCoach ? 'Your updated coach membership card was mailed' : 'Membership card mailed'} {fmtDate(req.cardMail.doneAt.slice(0, 10))}{!isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : ''}</Badge> : isCoach ? <span>Boxing Canada will mail you an updated coach membership card.</span> : <><span>An updated coach membership card needs to be mailed.</span>{isNso && <Btn size="sm" variant="ok" onClick={() => { markCardMailed(update, viewer, req.id); notify('Card marked as mailed.'); }}>✓ Card mailed</Btn>}</>}{!isCoach && isNso && req.cardMail.status === 'done' && <Btn size="xs" variant="ghost" onClick={() => update(d => { const x = d.evalRequests.find(y => y.id === req.id); x.cardMail = { status: 'todo', createdAt: x.cardMail.createdAt }; })}>Undo</Btn>}{req.cardMail.note && !isCoach && <span className="text-xs text-muted">{req.cardMail.note}</span>}</div>}
+      {req.outcome.result === 'certified' && req.cardMail && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">🪪 {req.cardMail.status === 'done' ? <Badge tone="ok">✓ {isCoach ? 'Your updated coach card was mailed' : 'Participant card mailed'} {fmtDate(req.cardMail.doneAt.slice(0, 10))}{!isCoach ? ` by ${nameOf(data, req.cardMail.doneBy)}` : ''}</Badge> : isCoach ? <span>Boxing Canada will mail you an updated coach card.</span> : <><span>An updated coach card needs to be mailed.</span>{isNso && <Btn size="sm" variant="ok" onClick={() => { markCardMailed(update, viewer, req.id); notify('Card marked as mailed.'); }}>✓ Card mailed</Btn>}</>}{!isCoach && isNso && req.cardMail.status === 'done' && <Btn size="xs" variant="ghost" onClick={() => update(d => { const x = d.evalRequests.find(y => y.id === req.id); x.cardMail = { status: 'todo', createdAt: x.cardMail.createdAt }; })}>Undo</Btn>}{req.cardMail.note && !isCoach && <span className="text-xs text-muted">{req.cardMail.note}</span>}</div>}
       {req.outcome.result === 'certified' && !isCoach && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunk p-2 text-sm">{req.lockerEntry ? <Badge tone="ok">✓ Entered in The Locker {fmtDate(req.lockerEntry.at.slice(0, 10))} by {nameOf(data, req.lockerEntry.by)}</Badge> : <><span>Enter the evaluation in The Locker (create an event for it), then confirm here.</span><Btn size="sm" variant="primary" onClick={lockerDone}>Entered in The Locker</Btn></>}</div>}
     </Section>}
 
@@ -5396,7 +5396,7 @@ function TestRequestModal({ onClose }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3">
         {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
-        <Field label="Coach" required hint="Members with a Coach membership. Coaches with an NCCP # are listed first."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, email, NCCP # or club" autoFocus /></Field>
+        <Field label="Coach" required hint="Registered Participants with a Coach membership. Coaches with an NCCP # are listed first."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, email, NCCP # or club" autoFocus /></Field>
         <div className="max-h-64 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => setUid2(u.id)} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{u.province} · {u.club || 'No club'} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No coaches match.</p>}</div>
         <div className="grid gap-2 sm:grid-cols-2"><Field label="Level" required><select className="field" value={lv} onChange={e => setLv(e.target.value)}><option value="">Choose</option>{prog.levels.filter(l => l.evaluated !== false).map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field><Field label="Evaluation"><select className="field" value={track} onChange={e => setTrack(e.target.value)}><option value="regular">Regular</option><option value="challenge">Challenge</option></select></Field></div>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={incl} onChange={e => setIncl(e.target.checked)} /><span>The coach has agreed to help test. Let them see the request, get notifications and receive the evaluator’s emails.</span></label>
@@ -5432,15 +5432,15 @@ function IntakeMatchModal({ item, onClose }) {
       if (!lv) { setErr('Choose the level.'); return; }
       if (!np.firstName.trim() || !np.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(np.email.trim())) { setErr('Enter the coach’s first name, last name and a valid email.'); return; }
       if (!np.province) { setErr('Choose the coach’s province or territory.'); return; }
-      if (npTaken) { setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the member list instead.`); return; }
+      if (npTaken) { setErr(`${fullName(npTaken)} already has an account with this email. Choose them from the participant list instead.`); return; }
       if (np.lastMemberNo.trim() && !lastNoPerson(np.lastMemberNo)) { setErr('That doesn’t look like a Trackie membership number.'); return; }
-      if (np.lastMemberNo.trim() && holderOfLastNo(data.users, np.lastMemberNo)) { setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the member list instead.`); return; }
-    } else if (!uid2 || !lv) { setErr('Choose the member and the level.'); return; }
+      if (np.lastMemberNo.trim() && holderOfLastNo(data.users, np.lastMemberNo)) { setErr(`${fullName(holderOfLastNo(data.users, np.lastMemberNo))} already has a portal record with this membership number. Choose them from the participant list instead.`); return; }
+    } else if (!uid2 || !lv) { setErr('Choose the registered participant and the level.'); return; }
     setBusy(true); setErr('');
     const person = isNew ? { ...np, firstName: np.firstName.trim(), lastName: np.lastName.trim(), email: np.email.trim().toLowerCase(), lastMemberNo: np.lastMemberNo.replace(/\s+/g, '').toUpperCase(), nccp } : null;
     if (WP) { try { const r = await wpApi('intake/resolve', isNew ? { intakeId: item.id, newPerson: person, levelId: lv, track, nccp } : { intakeId: item.id, userId: uid2, levelId: lv, track, nccp }); if (WP_LISTENERS.resync) WP_LISTENERS.resync(); notify(isNew ? `${person.firstName} ${person.lastName} now has Boxing Canada number ${r.membershipId || ''} and an activation email is on its way. Evaluation request created: assign an evaluator next.` : 'Evaluation request created. Assign an evaluator next.'); onClose(); } catch (e) { setErr(e.message); } setBusy(false); return; }
     let newId = uid2;
-    update(d => { if (isNew) { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); newId = nu.id; } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the member by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
+    update(d => { if (isNew) { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'coach', gender: '', dob: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'evaluation', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); newId = nu.id; } const uid2 = newId; const u = d.users.find(x => x.id === uid2); const id = uid('er'); const at = nowIso(); d.evalRequests.push({ id, programId: 'prog-coach', levelId: lv, requesterId: uid2, status: 'paid', track, source: 'square', intakeId: item.id, nccp: nccp || nccpOf(u), notes: '', availability: '', createdAt: at, payment: { provider: 'Square', transactionId: p.orderNo || 'Square order', amount: p.amount || 0, currency: 'CAD', status: 'Paid', paidAt: at }, tasks: [], messages: [], history: [{ id: uid('h'), at, by: viewer.id, text: `Created from Square order ${p.orderNo || ''} and matched to the registered participant by ${fullName(viewer)}` }] }); const x = d.evalIntake.find(y => y.id === item.id); Object.assign(x, { status: 'matched', requestId: id, userId: uid2, matchedBy: 'administrator', resolvedBy: viewer.id, resolvedAt: at }); notifyUsers(d, uid2, `Boxing Canada received your ${levelName(d, 'prog-coach', lv)} evaluation request.`, 'EVALS', { evalId: id }); });
     notify(isNew ? 'Account created with a Boxing Canada number and an activation email queued. Evaluation request created: assign an evaluator next.' : 'Evaluation request created. Assign an evaluator next.'); setBusy(false); onClose();
   };
   return <Modal size="xl" title="Match a Square Order" subtitle={`${p.fullName || 'Unknown coach'} · received ${fmtStamp(item.at)}`} onClose={onClose}
@@ -5453,9 +5453,9 @@ function IntakeMatchModal({ item, onClose }) {
         {item.raw && <details className="rounded-md border border-line"><summary className="cursor-pointer px-3 py-1.5 text-xs font-semibold">Original email</summary><pre className="max-h-72 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs">{item.raw}</pre></details>}
       </div>
       <div className="space-y-3">
-        <div className="flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm" role="tablist">{[['member', 'Already in the portal'], ['new', 'Not a member: give them a number']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => { setMode(k); setErr(''); }} className={cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted')}>{l}</button>)}</div>
+        <div className="flex gap-1 rounded-md border border-line bg-sunk p-1 text-sm" role="tablist">{[['member', 'Already in the portal'], ['new', 'Not a registered participant: give them a number']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => { setMode(k); setErr(''); }} className={cx('flex-1 rounded px-2 py-1.5 font-semibold', mode === k ? 'bg-surface shadow-sm' : 'text-muted')}>{l}</button>)}</div>
         {mode === 'new' ? <div className="space-y-3">
-          <Banner tone="info">The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn’t a membership: no membership card, and they aren’t counted as a member. If they buy a membership later, Trackie’s record joins this account.</Banner>
+          <Banner tone="info">The coach gets a Boxing Canada number and an account so they can sign in and do the evaluation. It isn’t a membership: no participant card, and they aren’t counted as a registered participant. If they buy a membership later, Trackie’s record joins this account.</Banner>
           <div className="grid gap-2 sm:grid-cols-2">
             <Field label="First name" required><input className="field" value={np.firstName} onChange={e => setN('firstName', e.target.value)} /></Field>
             <Field label="Last name" required><input className="field" value={np.lastName} onChange={e => setN('lastName', e.target.value)} /></Field>
@@ -5468,8 +5468,8 @@ function IntakeMatchModal({ item, onClose }) {
           </div>
           {npTaken && <Banner tone="warn">{fullName(npTaken)} already uses this email. Choose them under “Already in the portal” instead.</Banner>}
         </div> : <>
-        <Field label="Member" required hint="Search by name, email, NCCP # or membership ID. Not in the portal? Choose “Not a member: give them a number” above."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search members" /></Field>
-        <div className="max-h-56 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => { setUid2(u.id); if (!nccp && nccpOf(u)) setNccp(nccpOf(u)); }} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{ROLES[u.role].label} · {u.province} · {u.email} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ` · ${u.status}` : ''}</span></span>{(item.suggest || []).includes(u.id) && <Badge tone="info">Same name</Badge>}</label>) : <p className="px-3 py-3 text-sm text-muted">No members match.</p>}</div></>}
+        <Field label="Participant" required hint="Search by name, email, NCCP # or participant ID. Not in the portal? Choose “Not a registered participant: give them a number” above."><input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Search registered participants" /></Field>
+        <div className="max-h-56 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(u => <label key={u.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', uid2 === u.id && 'bg-ropesoft')}><input type="radio" checked={uid2 === u.id} onChange={() => { setUid2(u.id); if (!nccp && nccpOf(u)) setNccp(nccpOf(u)); }} /><span className="min-w-0 flex-1"><b>{fullName(u)}</b><span className="block text-xs text-muted">{ROLES[u.role].label} · {u.province} · {u.email} · NCCP {nccpOf(u) || '—'}{u.status !== 'approved' ? ` · ${u.status}` : ''}</span></span>{(item.suggest || []).includes(u.id) && <Badge tone="info">Same name</Badge>}</label>) : <p className="px-3 py-3 text-sm text-muted">No registered participants match.</p>}</div></>}
         <div className="grid gap-2 sm:grid-cols-3"><Field label="Level" required><select className="field" value={lv} onChange={e => setLv(e.target.value)}><option value="">Choose</option>{prog.levels.filter(l => l.evaluated !== false).map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field><Field label="Evaluation"><select className="field" value={track} onChange={e => setTrack(e.target.value)}><option value="regular">Regular</option><option value="challenge">Challenge</option></select></Field><Field label="NCCP # to use"><input className="field" value={nccp} onChange={e => setNccp(e.target.value.replace(/\D/g, ''))} /></Field></div>
       </div>
     </div>
@@ -5550,7 +5550,7 @@ async function readMailFile(file) {
   return m;
 }
 
-const INTAKE_STATUS = { unmatched: ['warn', 'Needs a member'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'], notEval: ['neutral', 'Not an evaluation order'] };
+const INTAKE_STATUS = { unmatched: ['warn', 'Needs a registered participant'], review: ['warn', 'Check: possible duplicate'], matched: ['ok', 'Request created'], duplicate: ['neutral', 'Duplicate email'], ignored: ['neutral', 'Not from Square'], dismissed: ['neutral', 'Dismissed'], notEval: ['neutral', 'Not an evaluation order'] };
 /* Drop order emails here: for testing, and as a backup if the automatic forwarding stops. */
 function OrderDropZone({ onPasteText }) {
   const { data, notify } = useApp();
@@ -5584,8 +5584,8 @@ function OrderDropZone({ onPasteText }) {
       <input ref={input} type="file" multiple accept=".eml,.msg,.txt,message/rfc822,application/vnd.ms-outlook" className="hidden" onChange={e => { run(e.target.files); e.target.value = ''; }} />
     </div>
     {results && <Modal size="xl" title={results.checkOnly ? 'How the Emails Read' : 'Order Emails Added'} subtitle={results.checkOnly ? 'Nothing was added. Untick “Only check how they read” and drop them again to add them.' : 'Matched orders are now waiting for an evaluator. The rest are in the list to review.'} onClose={() => setResults(null)} footer={<Btn variant="primary" onClick={() => setResults(null)}>Done</Btn>}>
-      <Table head={['File', 'Coach', 'Level', 'Order', results.checkOnly ? 'Member found' : 'Result']}>
-        {results.rows.map((r, i) => { const p = r.parsed || {}; const [tone, label] = r.error ? ['bad', 'Couldn’t read'] : p.isEvaluation === false ? INTAKE_STATUS.notEval : results.checkOnly ? (r.member ? ['ok', nameOf(data, r.member)] : ['warn', 'No member found']) : (INTAKE_STATUS[r.status] || ['neutral', r.status || '—']); return <tr key={i}>
+      <Table head={['File', 'Coach', 'Level', 'Order', results.checkOnly ? 'Registered Participant found' : 'Result']}>
+        {results.rows.map((r, i) => { const p = r.parsed || {}; const [tone, label] = r.error ? ['bad', 'Couldn’t read'] : p.isEvaluation === false ? INTAKE_STATUS.notEval : results.checkOnly ? (r.member ? ['ok', nameOf(data, r.member)] : ['warn', 'No registered participant found']) : (INTAKE_STATUS[r.status] || ['neutral', r.status || '—']); return <tr key={i}>
           <Td className="max-w-[14rem] break-words text-xs">{r.name}{r.subject && <div className="text-muted">{r.subject}</div>}</Td>
           <Td className="font-semibold">{p.fullName || '—'}<div className="text-xs font-normal text-muted">NCCP {p.nccp || '—'}{p.email ? ` · ${p.email}` : ''}</div></Td>
           <Td>{p.levelId ? levelName(data, 'prog-coach', p.levelId) : r.error ? '—' : <span className="text-warn">Not read</span>}{p.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>
@@ -5605,11 +5605,11 @@ function PasteOrderModal({ onClose, initial }) {
   return <Modal size="lg" title="Add a Square Order Email" subtitle="Paste the order email from coach@boxingcanada.org if it didn’t arrive automatically." onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn disabled={!WP || busy || !text.trim()} onClick={() => call(true)}>Check how it reads</Btn><Btn variant="primary" disabled={!WP || busy || !text.trim()} onClick={() => call(false)}>Add order</Btn></>}>
     <div className="space-y-3">
-      {!WP && <Banner tone="info">Reading order emails happens on the WordPress server. In this test version, use “Match to member” on the demo order below.</Banner>}
+      {!WP && <Banner tone="info">Reading order emails happens on the WordPress server. In this test version, use “Match to registered participant” on the demo order below.</Banner>}
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
       <Field label="Subject (optional)"><input className="field" value={subject} onChange={e => setSubject(e.target.value)} /></Field>
       <Field label="Email text" required><textarea rows={12} className="field font-mono text-xs" value={text} onChange={e => { setText(e.target.value); setPrev(null); }} placeholder="Select all in the email, copy, and paste here" /></Field>
-      {prev && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="mb-1 text-xs font-semibold text-muted">The portal reads:</div><dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[['Name', prev.parsed.fullName], ['NCCP #', prev.parsed.nccp], ['Email', prev.parsed.email], ['Level', prev.parsed.levelId ? levelName(data, 'prog-coach', prev.parsed.levelId) : ''], ['Option', prev.parsed.track], ['Order', prev.parsed.orderNo], ['Total', prev.parsed.amount ? money(prev.parsed.amount) : ''], ['Member', prev.member ? `${nameOf(data, prev.member)} (by ${prev.matchedBy})` : 'No match']].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v || '—'}</dd></div>)}</dl></div>}
+      {prev && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="mb-1 text-xs font-semibold text-muted">The portal reads:</div><dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[['Name', prev.parsed.fullName], ['NCCP #', prev.parsed.nccp], ['Email', prev.parsed.email], ['Level', prev.parsed.levelId ? levelName(data, 'prog-coach', prev.parsed.levelId) : ''], ['Option', prev.parsed.track], ['Order', prev.parsed.orderNo], ['Total', prev.parsed.amount ? money(prev.parsed.amount) : ''], ['Participant', prev.member ? `${nameOf(data, prev.member)} (by ${prev.matchedBy})` : 'No match']].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v || '—'}</dd></div>)}</dl></div>}
     </div>
   </Modal>;
 }
@@ -5621,7 +5621,7 @@ function IntakeSection() {
   const list = showAll ? items : open;
   const dismiss = i => { update(d => { const x = d.evalIntake.find(y => y.id === i.id); x.status = 'dismissed'; x.notes = [...(x.notes || []), `Dismissed by ${fullName(viewer)} on ${fmtDate(REF_DATE)}.`]; }); notify('Order dismissed. Refund it in Square if needed.', 'info'); };
   const SL = INTAKE_STATUS;
-  return <Section tab="Square orders" logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a member by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" onClick={() => setTestReq(true)}>Create a test request</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
+  return <Section tab="Square orders" logo title="Square evaluation orders" sub="Order emails from the Boxing Canada store. Orders matched to a registered participant by NCCP # or email become requests automatically; the rest wait here." actions={<div className="flex flex-wrap items-center gap-2"><Badge tone={open.length ? 'warn' : 'ok'}>{open.length} to review</Badge><Btn size="sm" onClick={() => setShowAll(s => !s)}>{showAll ? 'Show only orders to review' : `Show all ${items.length}`}</Btn><Btn size="sm" onClick={() => setTestReq(true)}>Create a test request</Btn><Btn size="sm" variant="primary" onClick={() => setPaste(true)}>Add an order email</Btn></div>}>
     <OrderDropZone onPasteText={t => setPaste(t)} />
     <Table head={['Received', 'Coach (from the email)', 'Level', 'Order', 'Status', '']} isEmpty={!list.length} empty={showAll ? 'No orders received yet.' : 'Nothing to review. New orders that can’t be matched appear here.'}>
       {list.map(i => { const p = i.parsed || {}; const [tone, label] = SL[i.status] || ['neutral', i.status]; return <tr key={i.id} className={['unmatched', 'review'].includes(i.status) ? 'bg-warnsoft' : ''}>
@@ -5630,7 +5630,7 @@ function IntakeSection() {
         <Td>{p.levelId ? levelName(data, 'prog-coach', p.levelId) : <span className="text-warn">Not read</span>}{p.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}</Td>
         <Td className="text-xs">{p.orderNo || '—'}{p.amount ? <div className="text-muted">{money(p.amount)}</div> : null}</Td>
         <Td><Badge tone={tone}>{label}</Badge>{(i.notes || []).slice(-1).map((n, k) => <div key={k} className="mt-1 max-w-xs text-xs text-muted">{n}</div>)}</Td>
-        <Td className="text-right"><div className="flex flex-wrap justify-end gap-1">{['unmatched', 'review', 'ignored'].includes(i.status) && <><Btn size="xs" variant="primary" onClick={() => setMatch(i)}>Match to member</Btn><Btn size="xs" variant="ghost" onClick={() => dismiss(i)}>Dismiss</Btn></>}{i.status === 'matched' && i.requestId && <span className="text-xs text-muted">{nameOf(data, i.userId)}</span>}</div></Td>
+        <Td className="text-right"><div className="flex flex-wrap justify-end gap-1">{['unmatched', 'review', 'ignored'].includes(i.status) && <><Btn size="xs" variant="primary" onClick={() => setMatch(i)}>Match to registered participant</Btn><Btn size="xs" variant="ghost" onClick={() => dismiss(i)}>Dismiss</Btn></>}{i.status === 'matched' && i.requestId && <span className="text-xs text-muted">{nameOf(data, i.userId)}</span>}</div></Td>
       </tr>; })}
     </Table>
     {match && <IntakeMatchModal item={match} onClose={() => setMatch(null)} />}
@@ -5754,7 +5754,7 @@ function ProgramEditor({ prog }) {
         <td className="px-2 py-1.5"><div className="font-semibold">{lvCode(l) && <span className="mr-1 text-xs font-bold text-muted">{lvCode(l)}</span>}{lvName(l)}{lvFormer(l) && <span className="ml-1 text-xs font-normal text-muted">(formerly {lvFormer(l)})</span>}</div><div className="text-xs text-muted">{l.nameFr && `${isFr() ? l.name : l.nameFr} · `}{up ? `Becomes “${up.name}” on ${fmtDate(up.from)}` : ''}{!lvOffered(l) ? ` New from ${fmtDate(l.offeredFrom)}` : ''}{l.evaluated === false ? ' · Online test' : ''}</div></td>
         <td className="px-2 py-1.5 tabular-nums">{money(l.fee)}</td>
         <td className="px-2 py-1.5 text-xs">{(l.reqs || []).length} requirement{(l.reqs || []).length === 1 ? '' : 's'}{prog.kind === 'coach' ? `, ${(l.tasks || []).length} task${(l.tasks || []).length === 1 ? '' : 's'}` : ''}</td>
-        <td className="whitespace-nowrap px-2 py-1.5 text-right"><Btn size="xs" variant="rope" onClick={() => setEdit(l.id)}>Edit</Btn><Btn size="xs" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Btn><Btn size="xs" variant="ghost" disabled={i === prog.levels.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Btn><Btn size="xs" variant="ghost" disabled={used(l.id)} title={used(l.id) ? 'In use by members or requests' : 'Remove level'} onClick={() => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); })}>Remove</Btn></td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-right"><Btn size="xs" variant="rope" onClick={() => setEdit(l.id)}>Edit</Btn><Btn size="xs" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Btn><Btn size="xs" variant="ghost" disabled={i === prog.levels.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Btn><Btn size="xs" variant="ghost" disabled={used(l.id)} title={used(l.id) ? 'In use by registered participants or requests' : 'Remove level'} onClick={() => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); })}>Remove</Btn></td>
       </tr>; })}</tbody></table></div>
     <div className="px-3 py-2"><Btn size="sm" onClick={() => { const id = uid('lv'); mut(p => { p.levels.push({ id, code: '', name: 'New level', nameFr: '', fee: 0, description: '', renames: [], aliases: [], reqs: [], tasks: [], evaluated: true, offeredFrom: '' }); }); setEdit(id); }}>Add a level (new course)</Btn></div>
     {edit && <LevelEditorModal prog={(data.programs || []).find(p => p.id === prog.id)} levelId={edit} onClose={() => setEdit(null)} />}
@@ -5774,16 +5774,16 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
   const holds = u => (u.role === prog.kind || (u.roles || []).includes(prog.kind) || u.role === 'nsoadmin') ? 1 : 0;
   const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
   if (mode === 'guest') return <GuestEvaluatorForm prog={prog} onBack={() => setMode('member')} onClose={onClose} />;
-  return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose any member. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`} onClose={onClose}>
+  return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose any registered participant. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`} onClose={onClose}>
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1">Evaluator isn’t a member of Boxing Canada?</span><Btn size="sm" onClick={() => setMode('guest')}>Add someone who isn’t a member</Btn></div>
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1">Evaluator isn’t a registered participant of Boxing Canada?</span><Btn size="sm" onClick={() => setMode('guest')}>Add someone who isn’t a registered participant</Btn></div>
       <div className="flex flex-wrap gap-2"><input className="field max-w-xs" autoFocus placeholder={`Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
       <div className="max-h-[55vh] overflow-y-auto rounded-md border border-line">
         {list.length ? <ul className="divide-y divide-line">{list.slice(0, 100).map(u => { const lv = (u.certs || {})[prog.id]; return <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{[...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + ')}{u.status !== 'approved' ? ' (not activated)' : ''} · {u.province}{u.club ? `, ${u.club}` : ''}{prog.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</span></span>
           <Badge tone={lv ? 'ok' : 'neutral'}>{lv ? levelName(data, prog.id, lv) : 'Level not recorded'}</Badge>
           <Btn size="sm" variant="primary" onClick={() => { onAdd(u); onClose(); }}>Add</Btn>
-        </li>; })}</ul> : <p className="px-3 py-6 text-center text-sm text-muted">No members match{term || prov ? ' these filters' : ''}.</p>}
+        </li>; })}</ul> : <p className="px-3 py-6 text-center text-sm text-muted">No registered participants match{term || prov ? ' these filters' : ''}.</p>}
         {list.length > 100 && <p className="px-3 py-2 text-xs text-muted">Showing the first 100 of {list.length}. Narrow the search to find others.</p>}
       </div>
     </div>
@@ -5802,7 +5802,7 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
   const save = () => {
     if (!f.firstName.trim() || !f.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setErr('Enter a first name, last name and a valid email.'); return; }
     if (!f.province) { setErr('Choose the province or territory where they evaluate.'); return; }
-    if (taken) { setErr(`${fullName(taken)} already has an account with this email. Go back and add them from the member list.`); return; }
+    if (taken) { setErr(`${fullName(taken)} already has an account with this email. Go back and add them from the participant list.`); return; }
     const name = `${f.firstName.trim()} ${f.lastName.trim()}`;
     update(d => {
       const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: 'evaluator', province: f.province, lang: f.lang, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: f.org.trim(), certs: f.level ? { [prog.id]: f.level } : {}, evaluatorPrograms: [prog.id], nccp: f.nccp.replace(/\D/g, ''), guest: { org: f.org.trim(), addedBy: viewer.id, addedAt: nowIso() }, createdBy: viewer.id };
@@ -5812,8 +5812,8 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
     notify(`${name} added as a guest evaluator. An activation email is on its way to ${email}. You can assign evaluations to them now.`);
     onClose();
   };
-  return <Modal size="lg" title="Add an Evaluator Who Isn’t a Member" subtitle={`${prog.name}: they get a Guest Evaluator account with only their evaluation assignments. No membership, no membership card.`} onClose={onClose}
-    footer={<><Btn variant="ghost" className="mr-auto" onClick={onBack}>← Choose a member instead</Btn><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Add and send activation email</Btn></>}>
+  return <Modal size="lg" title="Add an Evaluator Who Isn’t a Registered Participant" subtitle={`${prog.name}: they get a Guest Evaluator account with only their evaluation assignments. No membership, no participant card.`} onClose={onClose}
+    footer={<><Btn variant="ghost" className="mr-auto" onClick={onBack}>← Choose a registered participant instead</Btn><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Add and send activation email</Btn></>}>
     <div className="space-y-3">
       {err && <Banner tone="bad">{err}</Banner>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -5827,7 +5827,7 @@ function GuestEvaluatorForm({ prog, onBack, onClose }) {
         <Field label="Level they’re certified at (optional)" hint="Evaluators below the requested level are listed last when assigning."><select className="field" value={f.level} onChange={e => set('level', e.target.value)}><option value="">Not recorded</option>{prog.levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select></Field>
         <Field label="Organization (optional)" className="sm:col-span-2" hint="For example another province’s boxing association, a coaching centre or a university."><input className="field" value={f.org} onChange={e => set('org', e.target.value)} /></Field>
       </div>
-      {taken && <Banner tone="warn">{fullName(taken)} already uses {email}. Go back and choose them from the member list instead.</Banner>}
+      {taken && <Banner tone="warn">{fullName(taken)} already uses {email}. Go back and choose them from the participant list instead.</Banner>}
     </div>
   </Modal>;
 }
@@ -5905,19 +5905,19 @@ function applyOffCourse(d, course, by) {
   return n;
 }
 const memberMatches = (u, term) => { const t = term.trim().toLowerCase(); if (!t) return false; const hay = `${fullName(u)} ${u.lastName}, ${u.firstName} ${u.membershipId || ''} ${u.email || ''} ${trackieOf(u)['MEMBER #'] || ''}`.toLowerCase(); return t.split(/\s+/).every(w => hay.includes(w)); };
-function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, member # or email', autoFocus, rank }) {
+function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, participant # or email', autoFocus, rank }) {
   const { data } = useApp();
   const [q, setQ] = useState('');
   const ex = new Set(exclude);
   const list = q.trim().length < 2 ? [] : data.users.filter(u => !ex.has(u.id) && memberMatches(u, q)).sort((a, b) => (rank ? rank(b) - rank(a) : 0) || a.lastName.localeCompare(b.lastName)).slice(0, 12);
   return <div>
-    <input className="field" autoFocus={autoFocus} placeholder={placeholder} value={q} onChange={e => setQ(e.target.value)} aria-label="Find a member" />
-    {q.trim().length >= 2 && <ul className="mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" aria-label="Matching members">
+    <input className="field" autoFocus={autoFocus} placeholder={placeholder} value={q} onChange={e => setQ(e.target.value)} aria-label="Find a registered participant" />
+    {q.trim().length >= 2 && <ul className="mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" aria-label="Matching registered participants">
       {list.length ? list.map(u => { const qual = offQualText(data, u); return <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-        <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{u.membershipId || 'No member #'} · {u.province || '—'}{u.club ? ` · ${u.club}` : ''} · {[...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + ')}{!isCurrentMember(u) ? ' · membership not current' : ''}</span></span>
+        <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{u.membershipId || 'No participant #'} · {u.province || '—'}{u.club ? ` · ${u.club}` : ''} · {[...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + ')}{!isCurrentMember(u) ? ' · membership not current' : ''}</span></span>
         {qual && <Badge tone="info">{qual}</Badge>}
         <Btn size="sm" variant="primary" onClick={() => { onPick(u); setQ(''); }}>Add</Btn>
-      </li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No members match “{q.trim()}”.</li>}
+      </li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No registered participants match “{q.trim()}”.</li>}
     </ul>}
   </div>;
 }
@@ -6029,7 +6029,7 @@ function certificateCanvas(c, logo) {
   if (c.sigName) { g.font = fit(c.sigName, `600 ${11.5 * u}px ${SANS}`, sw); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(c.sigName, scx, sy + 16 * u); g.textAlign = 'left'; }
   let sr0 = sy + (c.sigName ? 30 : 16) * u;
   [c.sigTitleEn, c.sigTitleFr, 'BOXING CANADA  ·  BOXE CANADA'].filter(Boolean).forEach(line => { spaced(line, `700 ${7.5 * u}px ${COND}`, MUTED, scx, sr0, 1.1 * u, 'center'); sr0 += 11 * u; });
-  if (c.memberNo) { g.font = `500 ${8 * u}px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`Member # ${c.memberNo}  ·  Membre no ${c.memberNo}`, R, H - 0.32 * D); }
+  if (c.memberNo) { g.font = `500 ${8 * u}px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(`Participant # ${c.memberNo}  ·  Participant no ${c.memberNo}`, R, H - 0.32 * D); }
   // gold seal with ribbons, bottom right
   const sx = R - 0.8 * D, syc = H - 1.62 * D, sr = 0.66 * D;
   g.save();
@@ -6126,9 +6126,9 @@ function OfficialsCourseModal({ id, onClose }) {
     footer={done ? <>{passed.length > 0 && <Btn disabled={!!certBusy} onClick={() => certs(passed, 'certificates')}>{certBusy === 'certificates' ? 'Making certificates…' : `Print certificates (${passed.length})`}</Btn>}<Btn variant="primary" onClick={onClose}>Done</Btn></> : <>{confirmDel ? <><span className="mr-auto text-sm">Delete this course? Nothing was recorded yet.</span><Btn onClick={() => setConfirmDel(false)}>Keep</Btn><Btn variant="danger" onClick={() => { update(d => { d.offCourses = (d.offCourses || []).filter(y => y.id !== id); }); onClose(); }}>Delete course</Btn></> : <><Btn variant="ghost" className="mr-auto" onClick={() => setConfirmDel(true)}>Delete course</Btn><Btn onClick={onClose}>Save and close</Btn><Btn variant="ok" disabled={!ready} onClick={() => setConfirmRec(true)}>Record qualifications</Btn></>}</>}>
     <div className="space-y-5">
       <section className="space-y-2"><H n={1}>Instructor</H>
-        {ins || c.instructorName ? <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1"><b>{ins ? fullName(ins) : c.instructorName}</b><span className="block text-xs text-muted">{ins ? `${ins.membershipId || 'No member #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal'}</span></span>{!done && <Btn size="sm" variant="ghost" onClick={() => set({ instructorId: '', instructorName: '' })}>Change</Btn>}</div>
-          : extName ? <div className="flex flex-wrap items-end gap-2"><Field label="Instructor’s name"><input className="field" autoFocus id="oc-ext" placeholder="First and last name" /></Field><Btn variant="primary" onClick={() => { const v = (document.getElementById('oc-ext').value || '').trim(); if (v) set({ instructorName: v, instructorId: '' }); }}>Use this name</Btn><Btn variant="ghost" onClick={() => setExtName(false)}>Look up a member instead</Btn></div>
-          : <><MemberLookup autoFocus onPick={u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' })} placeholder="Find the instructor: name, member # or email" rank={qualRank} /><button type="button" className="text-xs font-semibold text-rope underline" onClick={() => setExtName(true)}>The instructor isn’t in the portal</button></>}
+        {ins || c.instructorName ? <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1"><b>{ins ? fullName(ins) : c.instructorName}</b><span className="block text-xs text-muted">{ins ? `${ins.membershipId || 'No participant #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal'}</span></span>{!done && <Btn size="sm" variant="ghost" onClick={() => set({ instructorId: '', instructorName: '' })}>Change</Btn>}</div>
+          : extName ? <div className="flex flex-wrap items-end gap-2"><Field label="Instructor’s name"><input className="field" autoFocus id="oc-ext" placeholder="First and last name" /></Field><Btn variant="primary" onClick={() => { const v = (document.getElementById('oc-ext').value || '').trim(); if (v) set({ instructorName: v, instructorId: '' }); }}>Use this name</Btn><Btn variant="ghost" onClick={() => setExtName(false)}>Look up a registered participant instead</Btn></div>
+          : <><MemberLookup autoFocus onPick={u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' })} placeholder="Find the instructor: name, participant # or email" rank={qualRank} /><button type="button" className="text-xs font-semibold text-rope underline" onClick={() => setExtName(true)}>The instructor isn’t in the portal</button></>}
       </section>
       <section className="space-y-2"><H n={2}>Course</H>
         <div className="flex flex-wrap items-end gap-3">
@@ -6140,10 +6140,10 @@ function OfficialsCourseModal({ id, onClose }) {
         {c.typeKey && <p className="text-xs text-muted">Gives: {c.levels.map(lid => lvName((prog.levels || []).find(l => l.id === lid))).join(' and ')}. If an official earns a different qualification, change it on their line below.</p>}
       </section>
       <section className="space-y-2"><H n={3}>Officials who completed it ({officials.length})</H>
-        {!done && <MemberLookup onPick={u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] })} exclude={(c.officials || []).map(o => o.userId)} placeholder="Add an official: name, member # or email" />}
+        {!done && <MemberLookup onPick={u => set({ officials: [...(c.officials || []), { userId: u.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id }] })} exclude={(c.officials || []).map(o => o.userId)} placeholder="Add an official: name, participant # or email" />}
         {!done && <NonMemberOfficial course={c} />}
-        <Table head={['Official', 'Member #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', '']} isEmpty={!officials.length} empty="No officials added yet. Look them up above.">
-          {officials.map(o => { const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]); const differs = o.earned.key !== c.typeKey; return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{isNonMember(o.u) ? <div className="text-xs font-normal"><Badge tone="info">Not a member</Badge></div> : !isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
+        <Table head={['Official', 'Participant #', 'Province', 'Holds now', done ? 'Result' : 'Completed?', 'Qualification earned', '']} isEmpty={!officials.length} empty="No officials added yet. Look them up above.">
+          {officials.map(o => { const already = o.earned.levels.length > 0 && o.earned.levels.every(l => offQualsOf(data, o.u)[l]); const differs = o.earned.key !== c.typeKey; return <tr key={o.userId}><Td className="font-semibold">{fullName(o.u)}{isNonMember(o.u) ? <div className="text-xs font-normal"><Badge tone="info">Not a registered participant</Badge></div> : !isCurrentMember(o.u) && <div className="text-xs font-normal text-warn">Membership not current</div>}</Td><Td className="tabular-nums">{o.u.membershipId || '—'}</Td><Td>{o.u.province || '—'}</Td>
             <Td className="text-xs">{offQualText(data, o.u) || <span className="text-muted">None recorded</span>}{!done && already && <div className="text-muted">Already holds this</div>}</Td>
             <Td>{done ? (o.result === 'incomplete' ? <Badge tone="warn">Didn’t complete</Badge> : <Badge tone="ok">Completed</Badge>) : <select className="field w-auto py-1 text-sm" value={o.result} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, result: e.target.value } : x) })} aria-label={`Result for ${fullName(o.u)}`}><option value="pass">Completed</option><option value="incomplete">Didn’t complete</option></select>}</Td>
             <Td>{o.result === 'incomplete' ? <span className="text-xs text-muted">None</span> : done ? <span className={cx('text-sm', differs && 'font-semibold')}>{o.earned.name || '—'}</span> : <select className={cx('field w-auto py-1 text-sm', differs && 'border-warn')} disabled={!c.typeKey} value={o.earned.key || ''} onChange={e => set({ officials: c.officials.map(x => x.userId === o.userId ? { ...x, typeKey: e.target.value === c.typeKey ? undefined : e.target.value } : x) })} aria-label={`Qualification for ${fullName(o.u)}`}>{!c.typeKey && <option value="">Choose the course first</option>}{types.map(t => <option key={t.key} value={t.key}>{t.name}{t.key === c.typeKey ? ' (the course)' : ''}</option>)}</select>}{!done && differs && <div className="text-xs text-warn">Not the course’s qualification</div>}</Td>
@@ -6152,7 +6152,7 @@ function OfficialsCourseModal({ id, onClose }) {
       </section>
       <Field label="Notes (optional)"><textarea rows={2} className="field" disabled={done} value={c.notes} onChange={e => set({ notes: e.target.value })} placeholder="For example, where the list came from" /></Field>
       {confirmRec && <Banner tone="info" action={<div className="flex gap-2"><Btn size="sm" onClick={() => setConfirmRec(false)}>Not yet</Btn><Btn size="sm" variant="ok" onClick={record}>Record</Btn></div>}>
-        {(() => { const groups = {}; passed.forEach(o => { (groups[o.earned.key] = groups[o.earned.key] || { e: o.earned, n: 0 }).n++; }); const gs = Object.values(groups); return gs.length <= 1 ? <>Give {lvNames(prog, gs.length ? gs[0].e.levels : c.levels)} to {passed.length} official{passed.length === 1 ? '' : 's'}?</> : <>Record qualifications for {passed.length} officials: {gs.map(g => `${g.n} ${g.e.name}`).join(', ')}?</>; })()} This can’t be undone here; levels can be changed later in each member’s account.</Banner>}
+        {(() => { const groups = {}; passed.forEach(o => { (groups[o.earned.key] = groups[o.earned.key] || { e: o.earned, n: 0 }).n++; }); const gs = Object.values(groups); return gs.length <= 1 ? <>Give {lvNames(prog, gs.length ? gs[0].e.levels : c.levels)} to {passed.length} official{passed.length === 1 ? '' : 's'}?</> : <>Record qualifications for {passed.length} officials: {gs.map(g => `${g.n} ${g.e.name}`).join(', ')}?</>; })()} This can’t be undone here; levels can be changed later in each registered participant’s account.</Banner>}
     </div>
   </Modal>;
 }
@@ -6178,9 +6178,9 @@ function NonMemberOfficial({ course }) {
     update(d => { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x) x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
     notify(`${person.firstName} ${person.lastName} has a Boxing Canada number and is on the course. An activation email is queued.`); setNp(blank()); setOpen(false); setBusy(false);
   };
-  if (!open) return <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a member</button>;
+  if (!open) return <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a registered participant</button>;
   return <div className="space-y-2 rounded-md border border-line bg-sunk p-3">
-    <p className="text-sm">They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn’t a membership: no membership card, and they aren’t counted as a member. If they buy a membership later, Trackie’s record joins this account.</p>
+    <p className="text-sm">They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn’t a membership: no participant card, and they aren’t counted as a registered participant. If they buy a membership later, Trackie’s record joins this account.</p>
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
     <div className="grid gap-2 sm:grid-cols-3">
       <Field label="First name" required><input className="field" value={np.firstName} onChange={e => setN('firstName', e.target.value)} /></Field>
@@ -6222,8 +6222,8 @@ function EvalAdminView({ kind = 'coach' }) {
     {kind === 'coach' && <EvalStats reqs={reqs.filter(r => !r.test)} />}
     {kind === 'coach' && !ro && <CardTasks compact />}
     {kind === 'coach' && !ro && <IntakeSection />}
-    <Section tab="Waiting for an evaluator" logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} members. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
-      <Table head={['Member', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
+    <Section tab="Waiting for an evaluator" logo={ro || kind !== 'coach'} title={ro ? `${ptsoName} ${kind === 'coach' ? 'coach' : 'official'} evaluation requests` : `${kind === 'coach' ? 'Coach' : 'Official'} evaluation requests waiting for an evaluator`} sub={ro ? `Requests from ${PROVINCE_INFO[prov].name} registered participants. Boxing Canada assigns evaluators. View only.` : progs.some(p => p.evaluationsEnabled) ? 'Paid in the Square store. Assign an evaluator within 1 business day: they check the coach’s NCCP record and email the coach.' : `Evaluation requests for ${who}s aren’t open yet. Turn them on under the program below when ready.`} actions={<Badge tone={waiting.length ? 'warn' : 'ok'}>{waiting.length} waiting</Badge>}>
+      <Table head={['Participant', 'Level', 'Square order', 'Requested', '']} isEmpty={!waiting.length} empty="Nothing waiting. New paid requests appear here.">
         {waiting.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id} className="bg-warnsoft"><Td className="font-semibold">{fullName(c)}<div className="text-xs font-normal text-muted">NCCP {reqNccp(data, r) || '—'}, {c.province}</div></Td><Td>{levelName(data, r.programId, r.levelId)}{r.track === 'challenge' && <Badge tone="info" className="ml-1">Challenge</Badge>}{r.test && <Badge tone="warn" className="ml-1">Test</Badge>}</Td><Td className="text-xs">{r.payment ? money(r.payment.amount) : '—'}<div className="text-muted">{r.payment && r.payment.transactionId}</div></Td><Td className="whitespace-nowrap">{fmtStamp(r.createdAt)}</Td><Td className="text-right">{ro ? <Badge tone="warn">Awaiting Boxing Canada</Badge> : <><Btn size="sm" variant="primary" onClick={() => setReview(r)}>Assign evaluator</Btn><Btn size="sm" variant="ghost" onClick={() => setRemoveReq(r)}>Remove</Btn></>}{!ro && (() => { const loc = rankEvaluators(data, r).filter(x => x.local && !x.under); return <div className="mt-1 text-xs text-muted">{loc.length ? <>Same province: <span className="font-semibold text-ink">{loc.map(x => fullName(x.u)).join(', ')}</span></> : `No evaluator from ${PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province || 'the coach’s province'}`}</div>; })()}</Td></tr>; })}
       </Table>
     </Section>
@@ -6231,20 +6231,20 @@ function EvalAdminView({ kind = 'coach' }) {
       <Table head={['Coach', 'NCCP #', 'Level', 'Certified', 'Evaluator', '']}>{locker.map(r => { const c = getUser(data, r.requesterId); return <tr key={r.id}><Td className="font-semibold">{fullName(c)}</Td><Td>{reqNccp(data, r)}</Td><Td>{levelName(data, r.programId, r.levelId)}</Td><Td>{fmtDate(r.outcome.date)}</Td><Td>{nameOf(data, r.outcome.by)}</Td><Td className="text-right"><Btn size="xs" variant="primary" onClick={() => { update(d => { const x = d.evalRequests.find(y => y.id === r.id); x.lockerEntry = { by: viewer.id, at: nowIso() }; x.history = [...(x.history || []), { id: uid('h'), at: nowIso(), by: viewer.id, text: 'Evaluation entered in The Locker' }]; }); notify(`${fullName(c)}: marked as entered in The Locker.`); }}>Entered in The Locker</Btn></Td></tr>; })}</Table>
     </Section>}
     <Section tab="All evaluations" title={`All ${who} evaluations`} actions={<div className="flex flex-wrap gap-2">{kind === 'coach' && <select className="field w-auto" value={lvf} onChange={e => setLvf(e.target.value)} aria-label="Level"><option value="">All levels</option>{(progs[0] || { levels: [] }).levels.map(l => <option key={l.id} value={l.id}>{lvName(l)}</option>)}</select>}<select className="field w-auto" value={stat} onChange={e => setStat(e.target.value)} aria-label="Status"><option value="">All statuses</option>{Object.entries(EVAL_STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></div>}>
-      <Table head={['Member', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" onRemove={ro ? null : setRemoveReq} />)}</Table>
+      <Table head={['Participant', 'Level', 'Status', 'Tasks', 'Evaluator', 'Requested', '']} isEmpty={!list.length} empty="No requests.">{list.map(r => <EvalRow key={r.id} r={r} onOpen={setOpenId} who="admin" onRemove={ro ? null : setRemoveReq} />)}</Table>
     </Section>
-    <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Members who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
+    <Section title="Evaluators" sub={ro ? 'Evaluators are appointed and assigned by Boxing Canada. Those from your province are listed first.' : 'Registered Participants who can be assigned evaluations. Evaluators get an Evaluation Assignments tab. Boxing Canada staff can be evaluators too.'}>
       <div className="grid gap-4">{progs.map(p => { const evals = data.users.filter(u => (u.evaluatorPrograms || []).includes(p.id)).sort((a, b) => (prov ? (b.province === prov) - (a.province === prov) : 0) || a.lastName.localeCompare(b.lastName)); return <div key={p.id}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted">{evals.length} evaluator{evals.length === 1 ? '' : 's'}</span>{!ro && <Btn size="sm" variant="primary" onClick={() => setAddFor(p)}>Add evaluator</Btn>}</div>
         <Table head={['Evaluator', 'Level', 'Open', 'Completed', 'Avg. days to complete', '']} isEmpty={!evals.length} empty={`No evaluators yet.${p.evaluationsEnabled ? '' : ' Evaluations for this pathway aren’t open yet.'}`}>{evals.map(u => { const lv = (u.certs || {})[p.id]; const mineR = (data.evalRequests || []).filter(r => r.assignedEvaluatorId === u.id && r.programId === p.id); const open = mineR.filter(r => ['assigned', 'not_ready', 'in_progress'].includes(r.status)).length; const doneR = mineR.filter(r => r.status === 'completed' && r.assignedAt && r.outcome && (r.outcome.at || r.outcome.date)); const avgDays = doneR.length ? Math.max(0, Math.round(doneR.reduce((a, r) => a + (Date.parse(r.outcome.at || r.outcome.date) - Date.parse(r.assignedAt)) / DAY, 0) / doneR.length)) : null; return <tr key={u.id}>
-          <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.role === 'nsoadmin' ? 'Boxing Canada · ' : ''}{u.province}{p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</div>{(u.role === 'evaluator' || u.status === 'invited') && <div className="mt-0.5 flex flex-wrap gap-1">{u.role === 'evaluator' && <Badge tone="info">Guest, not a member</Badge>}{u.status === 'invited' && <Badge tone="warn">Not activated yet</Badge>}{u.role === 'evaluator' && u.club && <span className="text-xs font-normal text-muted">{u.club}</span>}</div>}</Td>
+          <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.role === 'nsoadmin' ? 'Boxing Canada · ' : ''}{u.province}{p.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</div>{(u.role === 'evaluator' || u.status === 'invited') && <div className="mt-0.5 flex flex-wrap gap-1">{u.role === 'evaluator' && <Badge tone="info">Guest, not a registered participant</Badge>}{u.status === 'invited' && <Badge tone="warn">Not activated yet</Badge>}{u.role === 'evaluator' && u.club && <span className="text-xs font-normal text-muted">{u.club}</span>}</div>}</Td>
           <Td>{lv ? levelName(data, p.id, lv) : <span className="text-muted">Not recorded</span>}</Td>
           <Td className="tabular-nums">{open}</Td><Td className="tabular-nums">{mineR.filter(r => r.status === 'completed').length}</Td>
           <Td className="tabular-nums">{avgDays === null ? <span className="text-muted">No completed evaluations</span> : <><b>{avgDays}</b> day{avgDays === 1 ? '' : 's'}<div className="text-xs text-muted">from assignment to outcome, {doneR.length} evaluation{doneR.length === 1 ? '' : 's'}</div></>}</Td>
           <Td className="text-right"><div className="flex flex-wrap justify-end gap-1"><Btn size="xs" variant="ghost" onClick={() => setProfile(u.id)}>Profile</Btn>{ro ? null : removing === u.id + p.id ? <><Btn size="xs" variant="danger" onClick={() => { toggleEval(u, p.id, false); setRemoving(null); }}>Confirm remove</Btn><Btn size="xs" onClick={() => setRemoving(null)}>Cancel</Btn></> : <Btn size="xs" variant="ghost" onClick={() => setRemoving(u.id + p.id)} title={open ? `${open} open assignment${open === 1 ? '' : 's'} stay with them` : undefined}>Remove</Btn>}</div>{removing === u.id + p.id && open > 0 && <div className="mt-1 text-right text-xs text-warn">{open} open assignment{open === 1 ? '' : 's'} will stay with them.</div>}</Td>
         </tr>; })}</Table>
       </div>; })}</div>
-      {!ro && <p className="mt-2 text-xs text-muted">To change someone’s certified level, use Edit account in Members.</p>}
+      {!ro && <p className="mt-2 text-xs text-muted">To change someone’s certified level, use Edit account in Registered Participants.</p>}
     </Section>
     {kind === 'coach' && <NccpAdminSection province={prov} />}
     {kind === 'coach' && !ro && <CourseEmailsSection />}
@@ -6262,7 +6262,7 @@ function NotificationBell() {
   const { data, update, viewer, go } = useApp();
   const [open, setOpen] = useState(false);
   const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
-    ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach membership card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
+    ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
   const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
   const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id)) n.readBy = [...(n.readBy || []), viewer.id]; }); });
@@ -6402,7 +6402,7 @@ function mergeCssp(d, rows, hi, fileName, by) {
     const linked = rv && rv.state === 'matched' ? d.users.find(x => x.id === rv.userId) : null;
     const u = linked || (g(c.email) && byEmail.get(g(c.email).toLowerCase())) || byName.get(pdName(name)) || null;
     if (!u) {
-      const why = byName.get(pdName(name)) === null ? 'More than one member has this name' : 'No member with this email or name';
+      const why = byName.get(pdName(name)) === null ? 'More than one registered participant has this name' : 'No registered participant with this email or name';
       const row = { name, email: g(c.email), status: done ? 'Complete' : g(c.status) || 'In progress', date, org: g(c.dept), why };
       out.unmatched.push(row);
       // Kept for matching by hand in Coach Programs › Imported records to match.
@@ -6457,7 +6457,7 @@ function mergePd(d, all, col, fileName) {
     let no = get(col.nccp).replace(/\D/g, ''), why = '';
     if (!no) {
       const u = (get(col.email) && byEmail.get(get(col.email).toLowerCase())) || (nm && byName.get(pdName(nm))) || null;
-      if (!u) why = nm && byName.get(pdName(nm)) === null ? 'More than one member has this name' : 'No member with this email or name';
+      if (!u) why = nm && byName.get(pdName(nm)) === null ? 'More than one registered participant has this name' : 'No registered participant with this email or name';
       else if (!nccpOf(u)) why = `${fullName(u)} has no NCCP # in Trackie`;
       else no = String(nccpOf(u)).trim();
     }
@@ -6658,7 +6658,7 @@ function CourseEmailsSection({ autoOpenAfter }) {
   const mark = (list, skipped) => { update(d => list.forEach(c => { const r = d.nccp.records[c.no]; if (r) r.courseMail = { ...(r.courseMail || {}), [c.eventId]: { at: nowIso(), by: viewer.id, skipped: true, note: skipped } }; })); notify(`${list.length} marked as ${skipped === 'already' ? 'already emailed' : 'not sending'}.`, 'info'); setSel({}); };
   const undo = c => update(d => { const r = d.nccp.records[c.no]; if (r && r.courseMail) { delete r.courseMail[c.eventId]; } });
   const allOn = rows.length > 0 && rows.every(c => sel[c.key]);
-  const howLabel = { nccp: 'Member (NCCP #)', name: 'Member (matched by name)', entered: 'Entered here' };
+  const howLabel = { nccp: 'Registered Participant (NCCP #)', name: 'Registered Participant (matched by name)', entered: 'Entered here' };
   return <Section tab="Course emails" logo title="Course Completion Emails" sub="Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker’s Events – Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once."
     actions={<Btn onClick={() => setTpl(true)}>Edit email text</Btn>}>
     <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
@@ -6779,7 +6779,7 @@ function MergedRecordsSection() {
   const certText = x => x.certs.map(([p, l]) => { const lv = levelOf(data, p, l); return lv ? lvName(lv) : l; }).join(', ');
   const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).'], ['kept', 'Left as it is', 'You chose to leave these as they are. Each still shows one person’s name and date of birth with another person’s Trackie registration (often a parent’s name on their child’s registration), so the child’s membership is listed under the parent. Give the record to the Trackie person to fix it.']].filter(x => x[0] !== 'kept' || groups.kept.length);
   const cur = groups[show] || [];
-  return <Section tab="Merged records" title="Merged records" sub="Records that hold another person’s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and member number). Nothing else on the record changes."
+  return <Section tab="Merged records" title="Merged records" sub="Records that hold another person’s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and participant number). Nothing else on the record changes."
     actions={show === 'simple' && groups.simple.length ? <Btn variant="primary" disabled={busy} onClick={() => fix(groups.simple)}>{busy ? 'Fixing…' : `Fix all ${groups.simple.length}`}</Btn> : null}>
     {!list.length ? <p className="text-sm text-ok">✓ No merged records.{fixed ? ` ${fixed} fixed so far.` : ''}</p> : <>
       <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Merged record groups">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={show === k} onClick={() => setShow(k)} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', show === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{l} <span className="tabular-nums">({groups[k].length})</span></button>)}</div>
@@ -6792,7 +6792,7 @@ function MergedRecordsSection() {
             {x.twin.length > 0 && <div className="text-warn">{trackieName(x.t)} already has another record (#{x.twin.map(o => o.membershipId).join(', #')}).</div>}
             {x.u.status === 'approved' && <div className="text-warn">Activated: someone signs in with this record.</div>}
             {x.certs.length > 0 && <div>Certifications: {certText(x)}</div>}
-            {x.newNo && <div>Member number becomes {x.newNo}.</div>}</td>
+            {x.newNo && <div>Participant number becomes {x.newNo}.</div>}</td>
           <td className="p-2"><div className="flex flex-col items-end gap-1"><Btn size="sm" variant={show === 'simple' ? 'default' : 'primary'} onClick={() => fix([x])}>Give to {x.t['FIRST NAME'] || 'Trackie person'}</Btn>{show !== 'simple' && show !== 'kept' && <Btn size="sm" onClick={() => keep(x)}>Leave as it is</Btn>}</div></td>
         </tr>)}</tbody></table></div>}
     </>}
@@ -6815,28 +6815,28 @@ function ImportReviewSection() {
     ? cssp.filter(x => x.state === show && hit(`${x.name} ${x.email} ${x.org}`)).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
     : show === 'open' ? lockerOpen.filter(r => hit(`${r.firstName} ${r.lastName} ${r.no} ${r.region}`)).sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)).map(r => ({ id: 'lk-' + r.no, kind: 'locker', key: String(r.no), name: `${r.firstName} ${r.lastName}`.trim(), rec: r }))
       : items.filter(x => x.kind === 'locker' && x.state === show && hit(`${x.name} ${x.key}`));
-  const dismiss = it => { update(d => { d.importReview = d.importReview || []; const x = d.importReview.find(y => y.kind === it.kind && y.key === it.key); if (x) Object.assign(x, { state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); else d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a member.`, 'info'); };
+  const dismiss = it => { update(d => { d.importReview = d.importReview || []; const x = d.importReview.find(y => y.kind === it.kind && y.key === it.key); if (x) Object.assign(x, { state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); else d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a registered participant.`, 'info'); };
   const undo = it => { update(d => {
     const x = (d.importReview || []).find(y => y.kind === it.kind && y.key === it.key); if (!x) return;
     if (x.state === 'matched' && x.userId) { const u = d.users.find(y => y.id === x.userId); if (u) { if (it.kind === 'locker' && u.nccpLinked === it.key) delete u.nccpLinked; if (it.kind === 'cssp' && u.cssp && u.cssp.matchedFrom === it.key) delete u.cssp; } }
     if (it.kind === 'locker') d.importReview = d.importReview.filter(y => y !== x); else Object.assign(x, { state: 'open', userId: null });
   }); notify('Undone. The record is back in the list to match.', 'info'); };
   const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
-  return <Section title="Imported records to match" sub="People in an imported report the portal couldn’t match to a member by itself. Search for the member and match them here, without changing the report file. Matches are remembered for the next import." actions={<Badge tone={counts.cssp ? 'warn' : 'ok'}>{counts.cssp} Safe Sport to match</Badge>}>
+  return <Section title="Imported records to match" sub="People in an imported report the portal couldn’t match to a registered participant by itself. Search for the registered participant and match them here, without changing the report file. Matches are remembered for the next import." actions={<Badge tone={counts.cssp ? 'warn' : 'ok'}>{counts.cssp} Safe Sport to match</Badge>}>
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <div className="inline-flex rounded-md border border-line p-0.5">{[['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no member (${counts.locker})`]].map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setLimit(50); }} className={cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
-      <select className="field w-auto py-1 text-sm" value={show} onChange={e => { setShow(e.target.value); setLimit(50); }} aria-label="Show"><option value="open">To match</option><option value="matched">Matched by hand</option><option value="dismissed">Not members</option></select>
+      <div className="inline-flex rounded-md border border-line p-0.5">{[['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no registered participant (${counts.locker})`]].map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setLimit(50); }} className={cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
+      <select className="field w-auto py-1 text-sm" value={show} onChange={e => { setShow(e.target.value); setLimit(50); }} aria-label="Show"><option value="open">To match</option><option value="matched">Matched by hand</option><option value="dismissed">Not registered participants</option></select>
       <input className="field max-w-xs py-1 text-sm" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder={tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province'} aria-label="Search" />
     </div>
-    <p className="mb-2 text-xs text-muted">{tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a member.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any member: a coach who isn’t a member, or a member whose NCCP # is missing or different in Trackie. Matching links the Locker record to the member in the portal; Trackie isn’t changed.'}</p>
-    <Table head={tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', '']} isEmpty={!rows.length} empty={show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a member.'}>
+    <p className="mb-2 text-xs text-muted">{tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a registered participant.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any registered participant: a coach who isn’t a registered participant, or a registered participant whose NCCP # is missing or different in Trackie. Matching links the Locker record to the registered participant in the portal; Trackie isn’t changed.'}</p>
+    <Table head={tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', '']} isEmpty={!rows.length} empty={show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.'}>
       {rows.slice(0, limit).map(it => { const u = it.userId ? getUser(data, it.userId) : null; const r = it.rec || nccpRecord(data, it.key); return <tr key={it.kind + it.key}>
         <Td className="font-semibold">{it.name || '—'}{u && <div className="text-xs font-normal text-ok">Matched to {fullName(u)}{u.membershipId ? ` (${u.membershipId})` : ''}</div>}</Td>
         {tab === 'cssp' ? <><Td className="text-xs">{it.email || '—'}</Td><Td className="text-xs">{it.status === 'Complete' ? <Badge tone="ok">Complete{it.date ? ` ${fmtDate(it.date)}` : ''}</Badge> : <Badge tone="neutral">{it.status || 'In progress'}</Badge>}</Td><Td className="text-xs">{it.org || '—'}</Td></>
           : <><Td>{it.key}</Td><Td>{r ? r.region || '—' : '—'}</Td><Td className="text-xs text-muted">{r ? `${r.events.length} workshop${r.events.length === 1 ? '' : 's'}, ${r.modules.length} module${r.modules.length === 1 ? '' : 's'}${(r.pd || []).length ? `, ${r.pd.length} PD course${r.pd.length === 1 ? '' : 's'}` : ''}` : '—'}</Td></>}
         <Td className="text-right"><div className="flex flex-wrap justify-end gap-1">
           {tab === 'locker' && r && <Btn size="xs" variant="ghost" onClick={() => setTx(it.key)}>Transcript</Btn>}
-          {show === 'open' ? <><Btn size="xs" variant="primary" onClick={() => setMatch(it)}>Match to member</Btn><Btn size="xs" variant="ghost" onClick={() => dismiss(it)}>Not a member</Btn></> : <Btn size="xs" onClick={() => undo(it)}>Undo</Btn>}
+          {show === 'open' ? <><Btn size="xs" variant="primary" onClick={() => setMatch(it)}>Match to registered participant</Btn><Btn size="xs" variant="ghost" onClick={() => dismiss(it)}>Not a registered participant</Btn></> : <Btn size="xs" onClick={() => undo(it)}>Undo</Btn>}
         </div></Td>
       </tr>; })}
     </Table>
@@ -6870,13 +6870,13 @@ function MatchImportModal({ item, onClose }) {
     notify(`${item.name || item.key} matched to ${fullName(u)}.`);
     onClose();
   };
-  return <Modal size="lg" title="Match to a Member" subtitle={item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`} onClose={onClose}
+  return <Modal size="lg" title="Match to a Registered Participant" subtitle={item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!u} onClick={go}>Match{u ? ` to ${fullName(u)}` : ''}</Btn></>}>
     <div className="space-y-3">
-      <Field label="Find the member" hint="Search by name, email, membership ID, club or NCCP #. Any word you type must appear."><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus /></Field>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey && <Badge tone="info" className="ml-1">Same name</Badge>}<span className="block text-xs text-muted">{x.email || 'No email'} · {x.province} · {x.club || 'No club'} · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No members match. Try fewer words.</p>}</div>
+      <Field label="Find the registered participant" hint="Search by name, email, participant ID, club or NCCP #. Any word you type must appear."><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus /></Field>
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey && <Badge tone="info" className="ml-1">Same name</Badge>}<span className="block text-xs text-muted">{x.email || 'No email'} · {x.province} · {x.club || 'No club'} · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No registered participants match. Try fewer words.</p>}</div>
       {u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && <Banner tone="warn">{fullName(u)} has NCCP # {nccpOf(u)}{trackieOf(u)['NCCP #'] ? ' in Trackie' : ''}. Matching makes the portal use {item.key} for them instead (for their transcript and pathway). Trackie isn’t changed; correct it there too if the Trackie number is wrong.</Banner>}
-      {otherLinked && <Banner tone="warn">This Locker record is linked to {fullName(otherLinked)} now. Matching moves it to the member you choose.</Banner>}
+      {otherLinked && <Banner tone="warn">This Locker record is linked to {fullName(otherLinked)} now. Matching moves it to the registered participant you choose.</Banner>}
       {u && item.kind === 'cssp' && u.cssp && u.cssp.status === 'complete' && <Banner tone="info">{fullName(u)} already has Safe Sport completed{u.cssp.date ? ` (${fmtDate(u.cssp.date)})` : ''}. The match is still remembered for next week’s report.</Banner>}
     </div>
   </Modal>;
@@ -6981,11 +6981,11 @@ function useReportImport() {
       update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; const before = kind === 'events' ? new Set(courseCompletions(d).map(c => c.key)) : null; const res = mergeNccp(d.nccp, rows, kind); added = res.added; { const cut = new Date(Date.parse(REF_DATE + 'T12:00:00') - COURSE_MAIL_DAYS * DAY).toISOString().slice(0, 10); const waiting = courseCompletions(d).filter(c => !c.mail && c.date >= cut); pending = waiting.length; if (before) fresh = waiting.filter(c => !before.has(c.key)).length; } if (kind === 'cert') promoted = applyLockerCertifications(d, viewer.id); d.nccp.imports.unshift({ fileName: f.name, kind, rows: rows.length, people: res.people, added: res.added, promoted, at: nowIso(), by: viewer.id }); });
       setCourseNews(n => ({ fresh: ((n && n.fresh) || 0) + fresh, pending }));
       setLockerResult(r => [...(r || []), { fileName: f.name, kind, rows: rows.length, coaches: new Set(rows.map(r => r['Nccp#'])).size, added, promoted }]);
-      notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} member${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
+      notify(`${f.name}: ${rows.length} rows for ${new Set(rows.map(r => r['Nccp#'])).size} coaches imported from The Locker.` + (kind === 'cert' ? ` ${promoted} registered participant${promoted === 1 ? '' : 's'} now shown as certified from the Certification report.` : ''));
   };
   const modals = <>
     {lockerResult && !courseMailOpen && <Modal size="md" title="Imported from The Locker" onClose={() => { setLockerResult(null); setCourseNews(null); }} footer={courseNews && courseNews.pending > 0 ? <><Btn onClick={() => { setLockerResult(null); setCourseNews(null); }}>Not now</Btn><Btn variant="primary" onClick={() => setCourseMailOpen(true)}>Choose who gets the email</Btn></> : <Btn variant="primary" onClick={() => { setLockerResult(null); setCourseNews(null); }}>Done</Btn>}>
-      <ul className="space-y-2 text-sm">{lockerResult.map((x, i) => <li key={i} className="rounded-md border border-line p-3"><div className="font-semibold">{x.fileName}</div><div className="text-muted">{IMPORT_KIND_LABEL[x.kind]}: {x.rows.toLocaleString()} rows for {x.coaches.toLocaleString()} coaches, {x.added.toLocaleString()} new or changed.{x.kind === 'cert' ? ` ${x.promoted} member${x.promoted === 1 ? '' : 's'} now shown as certified.` : ''}</div></li>)}</ul>
+      <ul className="space-y-2 text-sm">{lockerResult.map((x, i) => <li key={i} className="rounded-md border border-line p-3"><div className="font-semibold">{x.fileName}</div><div className="text-muted">{IMPORT_KIND_LABEL[x.kind]}: {x.rows.toLocaleString()} rows for {x.coaches.toLocaleString()} coaches, {x.added.toLocaleString()} new or changed.{x.kind === 'cert' ? ` ${x.promoted} registered participant${x.promoted === 1 ? '' : 's'} now shown as certified.` : ''}</div></li>)}</ul>
       <SaveLine saving={saving} />
       {courseNews && courseNews.pending > 0 && <div className="mt-3 rounded-md border border-ok bg-oksoft p-3 text-sm" role="status">
         <div className="font-semibold">Send congratulations emails?</div>
@@ -6998,8 +6998,8 @@ function useReportImport() {
     {csspResult && <Modal size="xl" title="Safe Sport Report Imported" subtitle={`${csspResult.fileName} · ${CSSP_SOURCE}`} onClose={() => setCsspResult(null)} footer={<Btn variant="primary" onClick={() => setCsspResult(null)}>Done</Btn>}>
       <div className="space-y-3 text-sm">
         <SaveLine saving={saving} />
-        <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to members by email or name; {csspResult.updated} member record{csspResult.updated === 1 ? '' : 's'} updated.</p>
-        {csspResult.unmatched.length > 0 && <><Banner tone="warn">{csspResult.unmatched.length} {csspResult.unmatched.length === 1 ? 'person' : 'people'} couldn’t be matched to a member automatically (the report has no NCCP # or membership ID, so matching uses email, then name). Match them by hand under <b>Imported records to match</b> in NSO Uploads; the portal remembers the match for next week’s report.</Banner>
+        <p><b>{csspResult.rows}</b> people in the report: <b>{csspResult.complete}</b> completed the Safe Sport course, {csspResult.inProgress} in progress. <b>{csspResult.matched}</b> matched to registered participants by email or name; {csspResult.updated} participant record{csspResult.updated === 1 ? '' : 's'} updated.</p>
+        {csspResult.unmatched.length > 0 && <><Banner tone="warn">{csspResult.unmatched.length} {csspResult.unmatched.length === 1 ? 'person' : 'people'} couldn’t be matched to a registered participant automatically (the report has no NCCP # or participant ID, so matching uses email, then name). Match them by hand under <b>Imported records to match</b> in NSO Uploads; the portal remembers the match for next week’s report.</Banner>
           <Table head={['Name', 'Email', 'Status', 'Completed', 'Why']}>{csspResult.unmatched.slice(0, 300).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td className="text-xs">{u.status}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
       </div>
     </Modal>}
@@ -7007,9 +7007,9 @@ function useReportImport() {
       <div className="space-y-3 text-sm">
         <SaveLine saving={saving} />
         <p><b>{pdResult.rows}</b> course rows read for <b>{pdResult.people}</b> coaches; <b>{pdResult.added}</b> new courses added (the same course and date is never added twice).{pdResult.locker ? ' Read as The Locker’s “Non-NCCP External PD – Detail” report.' : ''}</p>
-        {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada members (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
+        {(() => { const nos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean)); const recs = Object.values((data.nccp || {}).records || {}).filter(r => (r.pd || []).some(p => p.file === pdResult.fileName)); const mem = recs.filter(r => nos.has(r.no)).length; return <p className="text-xs text-muted">{mem} of these coaches are Boxing Canada registered participants (matched by NCCP #). The rest are kept with their Locker record in case they join.</p>; })()}
         <p className="text-xs text-muted">Columns used: course “{pdResult.head[pdResult.col.course]}”{pdResult.col.date >= 0 ? `, date “${pdResult.head[pdResult.col.date]}”` : ', no date column'}{pdResult.col.provider >= 0 ? `, provider “${pdResult.head[pdResult.col.provider]}”` : ''}; coach matched by {[pdResult.col.nccp >= 0 && 'NCCP #', pdResult.col.email >= 0 && 'email', (pdResult.col.full >= 0 || pdResult.col.first >= 0) && 'name'].filter(Boolean).join(', then ')}.</p>
-        {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the member in Trackie, then import it again.</Banner>
+        {pdResult.unmatched.length > 0 && <><Banner tone="warn">{pdResult.unmatched.length} row{pdResult.unmatched.length === 1 ? '' : 's'} couldn’t be matched to a coach with an NCCP #. Add the NCCP # to the file or to the registered participant in Trackie, then import it again.</Banner>
           <Table head={['Name', 'Email', 'Course', 'Date', 'Why']}>{pdResult.unmatched.slice(0, 200).map((u, i) => <tr key={i}><Td className="font-semibold">{u.name}</Td><Td className="text-xs">{u.email || '—'}</Td><Td>{u.course}</Td><Td className="whitespace-nowrap text-xs">{u.date ? fmtDate(u.date) : '—'}</Td><Td className="text-xs text-muted">{u.why}</Td></tr>)}</Table></>}
       </div>
     </Modal>}
@@ -7098,7 +7098,7 @@ function ActivateForMemberModal({ userId, onClose }) {
     footer={done || link ? <Btn variant="primary" onClick={onClose}>Done</Btn> : <><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || (mode === 'password' && !pw)} onClick={go}>{busy ? 'Working…' : mode === 'password' ? 'Activate now' : 'Create activation link'}</Btn></>}>
     {done ? <div className="space-y-3 text-sm">
       <Banner tone="ok"><b>{name}’s account is active.</b> Give them these sign-in details yourself. Nothing was emailed.</Banner>
-      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1"><dt className="text-muted">Sign in with</dt><dd className="font-semibold">{done.login}{done.login !== done.membershipId && done.membershipId ? <span className="font-normal text-muted"> or membership ID {done.membershipId}</span> : null}</dd><dt className="text-muted">Password</dt><dd className="font-mono font-semibold">{done.password}</dd></dl>
+      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1"><dt className="text-muted">Sign in with</dt><dd className="font-semibold">{done.login}{done.login !== done.membershipId && done.membershipId ? <span className="font-normal text-muted"> or participant ID {done.membershipId}</span> : null}</dd><dt className="text-muted">Password</dt><dd className="font-mono font-semibold">{done.password}</dd></dl>
       <Btn size="sm" onClick={() => copy(`Boxing Canada portal: ${window.location.origin + window.location.pathname}\nSign in with: ${done.login}\nPassword: ${done.password}`)}>Copy sign-in details</Btn>
       <p className="text-xs text-muted">Ask {u.firstName} to change the password after signing in (Forgot your password? on the sign-in page works too).</p>
     </div> : link ? <div className="space-y-3 text-sm">
@@ -7186,20 +7186,20 @@ function NsoUploadsView() {
   const { onFiles, modals } = useReportImport();
   const imp = (data.nccp || {}).imports || [];
   return <div className="space-y-4">
-    <Section logo title="NSO Uploads" sub="The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to members; anyone who can’t be matched is listed below to match by hand. Only NSO Administrators see this page.">
+    <Section logo title="NSO Uploads" sub="The reports Boxing Canada uploads each week, in one place. Each upload is read in your browser and matched to registered participants; anyone who can’t be matched is listed below to match by hand. Only NSO Administrators see this page.">
       <NccpUploadStatus />
       <div className="grid gap-3 lg:grid-cols-3">
         <UploadCard title="The Locker (NCCP)" who="Coaching and officiating records from the NCCP database: export from The Locker as CSV." button={<UploadButton onFiles={onFiles}>Upload Locker reports</UploadButton>}>
           <ul className="space-y-1 text-xs"><UploadLast imp={imp} k="events" label="Events – Detail (weekly)" /><UploadLast imp={imp} k="multi" label="Multi-Sport – Detail (weekly)" /><UploadLast imp={imp} k="cert" label="Certification – Detail" /><UploadLast imp={imp} k="pd" label="Non-NCCP External PD – Detail" /></ul>
-          <p className="mt-2 text-xs text-muted">Matched to members by NCCP #. Certification – Detail sets coaches’ NCCP status; officials’ qualifications in the same reports are kept on their Locker record. You can choose several files at once.</p>
+          <p className="mt-2 text-xs text-muted">Matched to registered participants by NCCP #. Certification – Detail sets coaches’ NCCP status; officials’ qualifications in the same reports are kept on their Locker record. You can choose several files at once.</p>
         </UploadCard>
         <UploadCard title="Sport Integrity Canada" who="Canadian Safe Sport Program: “Online Course Activities” report (.xlsx), weekly." button={<UploadButton onFiles={onFiles}>Upload Safe Sport report</UploadButton>}>
           <ul className="space-y-1 text-xs"><UploadLast imp={imp} k="cssp" label="Safe Sport course report (weekly)" /></ul>
-          <p className="mt-2 text-xs text-muted">No NCCP # or membership ID in this report, so people are matched by email, then name. Results are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
+          <p className="mt-2 text-xs text-muted">No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
         </UploadCard>
-        <UploadCard title="Trackie (memberships)" who="Member registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
+        <UploadCard title="Trackie (memberships)" who="Registered Participant registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
           <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
-          <p className="mt-2 text-xs text-muted">Trackie imports are in Members › Import from Trackie, where new members can be added and differences reviewed.</p>
+          <p className="mt-2 text-xs text-muted">Trackie imports are in Registered Participants › Import from Trackie, where new registered participants can be added and differences reviewed.</p>
         </UploadCard>
       </div>
       <h4 className="mb-1 mt-5 font-display text-base font-bold">Upload history</h4>
@@ -7219,33 +7219,33 @@ function SafeSportProgramsView() {
   const [list, setList] = useState(null); const [prof, setProf] = useState(null);
   const current = data.users.filter(u => (u.status === 'approved' || u.status === 'invited') && u.role !== 'nsoadmin' && (!trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE));
   const state = u => u.cssp && u.cssp.status === 'complete' ? 'cssp' : safeSportOf(data, u) ? 'locker' : u.cssp ? 'progress' : 'none';
-  const groups = [['All current members', () => true], ['Coaches', u => hasRole(u, 'coach')], ['Officials', u => hasRole(u, 'official')], ['Boxers', u => hasRole(u, 'boxer')]];
+  const groups = [['All current registered participants', () => true], ['Coaches', u => hasRole(u, 'coach')], ['Officials', u => hasRole(u, 'official')], ['Boxers', u => hasRole(u, 'boxer')]];
   const lastCssp = ((data.nccp || {}).imports || []).find(i => i.kind === 'cssp');
   const open = (title, people) => setList({ title, people: people.slice().sort((a, b) => (a.lastName || '').localeCompare(b.lastName || '')) });
   const cols = [['cssp', 'Completed (Sport Integrity Canada)'], ['locker', 'Safe Sport in The Locker only'], ['progress', 'In progress'], ['none', 'Not on record']];
   const toMatch = (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length;
   const Num = ({ people, title }) => <button type="button" disabled={!people.length} onClick={() => open(title, people)} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted">{people.length.toLocaleString()}</button>;
   return <div className="space-y-4">
-    <Section tab="Summary" logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current members, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
+    <Section tab="Summary" logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current registered participants, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
       <div className={cx('mb-3 rounded-md border p-3 text-sm', lastCssp && Date.now() - Date.parse(lastCssp.at) < 7 * DAY ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft')}>
-        {lastCssp ? <>Last Sport Integrity Canada report: <b>{lastCssp.fileName}</b>, imported {fmtStamp(lastCssp.at)} ({(lastCssp.rows || 0).toLocaleString()} people, {(lastCssp.people || 0).toLocaleString()} matched to members). Upload it every week.</> : <b>The Sport Integrity Canada report hasn’t been imported yet. Upload it with the button above (the “Online Course Activities” .xlsx file, as received).</b>}
-        {toMatch > 0 && <> <button type="button" className="font-semibold text-rope underline" onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a member</button>.</>}
+        {lastCssp ? <>Last Sport Integrity Canada report: <b>{lastCssp.fileName}</b>, imported {fmtStamp(lastCssp.at)} ({(lastCssp.rows || 0).toLocaleString()} people, {(lastCssp.people || 0).toLocaleString()} matched to registered participants). Upload it every week.</> : <b>The Sport Integrity Canada report hasn’t been imported yet. Upload it with the button above (the “Online Course Activities” .xlsx file, as received).</b>}
+        {toMatch > 0 && <> <button type="button" className="font-semibold text-rope underline" onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a registered participant</button>.</>}
       </div>
       <Table head={['', ...cols.map(c => c[1]), 'Completed']}>
-        {groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return <tr key={g}><Td className="font-semibold">{g}<div className="text-xs font-normal text-muted">{ppl.length.toLocaleString()} members</div></Td>{cols.map(([k, l]) => <Td key={k} className="p-0"><Num people={by(k)} title={`${g}: ${l}`} /></Td>)}<Td className="text-right font-bold tabular-nums">{ppl.length ? Math.round(done / ppl.length * 100) : 0}%</Td></tr>; })}
+        {groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return <tr key={g}><Td className="font-semibold">{g}<div className="text-xs font-normal text-muted">{ppl.length.toLocaleString()} registered participants</div></Td>{cols.map(([k, l]) => <Td key={k} className="p-0"><Num people={by(k)} title={`${g}: ${l}`} /></Td>)}<Td className="text-right font-bold tabular-nums">{ppl.length ? Math.round(done / ppl.length * 100) : 0}%</Td></tr>; })}
       </Table>
-      <p className="mt-1 text-xs text-muted">Click a number to see the members. “Completed” counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).</p>
+      <p className="mt-1 text-xs text-muted">Click a number to see the registered participants. “Completed” counts the Sport Integrity Canada course or a Safe Sport module in The Locker (Safe Sport Training, Make Ethical Decisions or Respect in Sport).</p>
     </Section>
-    <Section tab="By province" title="By province and territory" sub="Current members and their Safe Sport education, by province or territory.">
-      <Table head={['Province or territory', 'Current members', 'Completed', 'In progress', 'Not on record', '%']}>
+    <Section tab="By province" title="By province and territory" sub="Current registered participants and their Safe Sport education, by province or territory.">
+      <Table head={['Province or territory', 'Current registered participants', 'Completed', 'In progress', 'Not on record', '%']}>
         {PROVINCE_CODES.map(c => { const ppl = current.filter(u => u.province === c); if (!ppl.length) return null; const done = ppl.filter(u => ['cssp', 'locker'].includes(state(u))), prog = ppl.filter(u => state(u) === 'progress'), none = ppl.filter(u => state(u) === 'none'); return <tr key={c}><Td className="font-semibold">{PROVINCE_INFO[c].name}</Td><Td className="text-right tabular-nums">{ppl.length.toLocaleString()}</Td><Td className="p-0"><Num people={done} title={`${PROVINCE_INFO[c].name}: completed`} /></Td><Td className="p-0"><Num people={prog} title={`${PROVINCE_INFO[c].name}: in progress`} /></Td><Td className="p-0"><Num people={none} title={`${PROVINCE_INFO[c].name}: not on record`} /></Td><Td className="text-right font-bold tabular-nums">{Math.round(done.length / ppl.length * 100)}%</Td></tr>; })}
       </Table>
     </Section>
     <Section tab="Uploads" title="Sport Integrity Canada uploads" sub="The reports imported so far, newest first.">
       <ImportHistory kinds={['cssp']} limit={10} />
     </Section>
-    {list && <Modal size="xl" title={list.title} subtitle={`${list.people.length.toLocaleString()} member${list.people.length === 1 ? '' : 's'}`} onClose={() => setList(null)} footer={<Btn variant="primary" onClick={() => setList(null)}>Close</Btn>}>
-      <Table head={['Member', 'Roles', 'Province', 'Club', 'Safe Sport']}>{list.people.slice(0, 500).map(u => { const ss = safeSportOf(data, u); return <tr key={u.id}><Td className="font-semibold"><button type="button" className="text-left hover:text-rope hover:underline" onClick={() => setProf(u.id)}>{fullName(u)}</button><div className="text-xs font-normal text-muted">{u.email || ''}</div></Td><Td className="text-xs">{rolesOf(u).map(r => (ROLES[r] || {}).label || r).join(' + ')}</Td><Td>{u.province}</Td><Td className="text-xs">{u.club || '—'}</Td><Td className="text-xs">{ss ? `${ss.level}${ss.date ? `, ${fmtDate(ss.date)}` : ''}` : u.cssp ? 'In progress' : '—'}</Td></tr>; })}</Table>
+    {list && <Modal size="xl" title={list.title} subtitle={`${list.people.length.toLocaleString()} registered participant${list.people.length === 1 ? '' : 's'}`} onClose={() => setList(null)} footer={<Btn variant="primary" onClick={() => setList(null)}>Close</Btn>}>
+      <Table head={['Participant', 'Roles', 'Province', 'Club', 'Safe Sport']}>{list.people.slice(0, 500).map(u => { const ss = safeSportOf(data, u); return <tr key={u.id}><Td className="font-semibold"><button type="button" className="text-left hover:text-rope hover:underline" onClick={() => setProf(u.id)}>{fullName(u)}</button><div className="text-xs font-normal text-muted">{u.email || ''}</div></Td><Td className="text-xs">{rolesOf(u).map(r => (ROLES[r] || {}).label || r).join(' + ')}</Td><Td>{u.province}</Td><Td className="text-xs">{u.club || '—'}</Td><Td className="text-xs">{ss ? `${ss.level}${ss.date ? `, ${fmtDate(ss.date)}` : ''}` : u.cssp ? 'In progress' : '—'}</Td></tr>; })}</Table>
       {list.people.length > 500 && <p className="mt-2 text-xs text-muted">Showing the first 500.</p>}
     </Modal>}
     {prof && <MembershipProfileModal userId={prof} onClose={() => setProf(null)} />}
@@ -7280,18 +7280,18 @@ function NccpAdminSection({ province }) {
   const Tile = ({ label, value, sub, onClick, tone }) => <button type="button" onClick={onClick} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope">
     <div className={cx('font-display text-2xl font-extrabold tabular-nums', tone === 'warn' && 'text-warn')}>{value}</div><div className="text-sm font-semibold leading-tight">{label}</div>{sub && <div className="text-xs text-muted">{sub}</div>}<div className="mt-1 text-[11px] font-semibold text-rope">View coaches ›</div>
   </button>;
-  const Cell = ({ list, title }) => <button type="button" disabled={!list.length} onClick={() => open(title, `${list.length} of ${coaches.length} current coach members`, list.map(u => ({ u })))} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted"><b>{list.length}</b> <span className="text-xs text-muted">{pct(list.length, coaches.length)}</span></button>;
-  return <Section tab="NCCP (The Locker)" title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to members by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && viewer.role === 'nsoadmin' && <Btn variant="primary" onClick={() => go('UPLOADS')}>Upload reports in NSO Uploads</Btn>}>
+  const Cell = ({ list, title }) => <button type="button" disabled={!list.length} onClick={() => open(title, `${list.length} of ${coaches.length} current coach registered participants`, list.map(u => ({ u })))} className="w-full rounded px-2 py-1 text-right tabular-nums enabled:hover:bg-ropesoft disabled:text-muted"><b>{list.length}</b> <span className="text-xs text-muted">{pct(list.length, coaches.length)}</span></button>;
+  return <Section tab="NCCP (The Locker)" title={province ? `NCCP coaching summary: ${PROVINCE_INFO[province].name}` : 'NCCP coaching summary (The Locker)'} sub={province ? 'From The Locker reports imported by Boxing Canada, for your province’s coaches. Click any figure to see the coaches behind it.' : 'Locker reports are matched to registered participants by NCCP #. Click any figure to see the coaches behind it.'} actions={!province && viewer.role === 'nsoadmin' && <Btn variant="primary" onClick={() => go('UPLOADS')}>Upload reports in NSO Uploads</Btn>}>
     {!province && <NccpUploadStatus />}
     {province && (store.imports || []).length > 0 && <p className="mb-3 text-xs text-muted">Locker data last imported by Boxing Canada on {fmtStamp(store.imports[0].at)}.</p>}
     <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      <Tile label="NCCP # holders who are current members" value={`${lockerMembers.length} of ${recs.length}`} sub={`${pct(lockerMembers.length, recs.length)} of coaches in the Locker data`} onClick={() => open('NCCP # holders who are current members', `${lockerMembers.length} of ${recs.length} coaches in the Locker data`, lockerMembers.map(r => ({ u: byNccp.get(r.no), r })))} />
-      <Tile label="NCCP # holders who aren’t current members" value={lockerOnly.length} sub={`${pct(lockerOnly.length, recs.length)} of coaches in the Locker data`} onClick={() => open('NCCP # holders who aren’t current members', 'In The Locker, but no current Boxing Canada membership with that NCCP #', lockerOnly.map(r => ({ r })))} />
-      <Tile tone={noNumber.length ? 'warn' : ''} label="Current coach members without an NCCP #" value={`${noNumber.length} of ${coaches.length}`} sub={`${pct(noNumber.length, coaches.length)} of current coach members`} onClick={() => open('Current coach members without an NCCP #', `${noNumber.length} of ${coaches.length} current coach members`, noNumber.map(u => ({ u })))} />
+      <Tile label="NCCP # holders who are current registered participants" value={`${lockerMembers.length} of ${recs.length}`} sub={`${pct(lockerMembers.length, recs.length)} of coaches in the Locker data`} onClick={() => open('NCCP # holders who are current registered participants', `${lockerMembers.length} of ${recs.length} coaches in the Locker data`, lockerMembers.map(r => ({ u: byNccp.get(r.no), r })))} />
+      <Tile label="NCCP # holders who aren’t current registered participants" value={lockerOnly.length} sub={`${pct(lockerOnly.length, recs.length)} of coaches in the Locker data`} onClick={() => open('NCCP # holders who aren’t current registered participants', 'In The Locker, but no current Boxing Canada registration with that NCCP #', lockerOnly.map(r => ({ r })))} />
+      <Tile tone={noNumber.length ? 'warn' : ''} label="Current coach registered participants without an NCCP #" value={`${noNumber.length} of ${coaches.length}`} sub={`${pct(noNumber.length, coaches.length)} of current coach registered participants`} onClick={() => open('Current coach registered participants without an NCCP #', `${noNumber.length} of ${coaches.length} current coach registered participants`, noNumber.map(u => ({ u })))} />
       <Tile tone={noSafeSport.length ? 'warn' : ''} label="Current coaches with no Safe Sport education on record" value={`${noSafeSport.length} of ${coaches.length}`} sub={`Neither the Sport Integrity Canada report nor a Locker Safe Sport module; ${noSafeSport.filter(u => !nccpOf(u)).length} have no NCCP #`} onClick={() => open('Current coaches with no Safe Sport education on record', 'Not in the Sport Integrity Canada Safe Sport report, and no Safe Sport Training, Make Ethical Decisions or Respect in Sport in The Locker', noSafeSport.map(u => ({ u })))} />
     </div>
     {prog && <>
-      <h4 className="mb-1 font-display text-base font-bold">Coach progress by level <span className="text-sm font-normal text-muted">({coaches.length} current coach members)</span></h4>
+      <h4 className="mb-1 font-display text-base font-bold">Coach progress by level <span className="text-sm font-normal text-muted">({coaches.length} current coach registered participants)</span></h4>
       <div className="overflow-x-auto rounded-md border border-line"><table className="w-full text-sm">
         <thead className="bg-sunk text-xs text-muted"><tr><th className="px-3 py-2 text-left">Level</th><th className="px-3 py-2 text-right">In training</th><th className="px-3 py-2 text-right">Trained</th><th className="px-3 py-2 text-right">Certified</th></tr></thead>
         <tbody className="divide-y divide-line">{matrix.map(m => <tr key={m.l.id}><Td className="font-semibold">{lvName(m.l)}</Td>
@@ -7306,7 +7306,7 @@ function NccpAdminSection({ province }) {
     {drill && <Modal size="xl" title={drill.title} subtitle={drill.sub} onClose={() => setDrill(null)} footer={<><Btn onClick={async () => { const head = ['Name', 'NCCP #', 'Province', 'Club', 'Email', 'Membership type', 'Portal level']; const rows = drill.people.map(({ u, r }) => [u ? fullName(u) : `${r.firstName} ${r.lastName}`, u ? nccpOf(u) : r.no, u ? u.province : r.region, u ? (u.club || '') : '', u ? u.email : '', u ? (trackieOf(u)['MEMBERSHIP TYPE'] || '') : '', u && (u.certs || {})[prog.id] ? levelName(data, prog.id, u.certs[prog.id]) : '']); const q = v => { const s2 = String(v == null ? '' : v); return /[",\r\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }; const r2 = await saveFile(drill.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) + '.csv', '\uFEFF' + [head, ...rows].map(x => x.map(q).join(',')).join('\r\n')); notify(r2.msg, r2.ok ? 'ok' : 'warn'); }}>Download list (CSV)</Btn><Btn onClick={() => setDrill(null)}>Close</Btn></>}>
       <Table head={['Coach', 'NCCP #', 'Province & club', 'Level & Locker status', '']} isEmpty={!drill.people.length} empty="No coaches.">
         {drill.people.slice(0, 300).map(({ u, r }, i) => { const no = u ? nccpOf(u) : r.no; const rec = r || nccpRecord(data, no); const ss = u ? safeSportOf(data, u) : no ? lockerSafeSport(data, no) : null; const lv = u && prog ? (u.certs || {})[prog.id] : null; return <tr key={(u ? u.id : '') + (rec ? rec.no : '') + i}>
-          <Td className="font-semibold">{u ? fullName(u) : `${r.firstName} ${r.lastName}`}<div className="text-xs font-normal text-muted">{u ? u.email : 'Not a current member'}</div></Td>
+          <Td className="font-semibold">{u ? fullName(u) : `${r.firstName} ${r.lastName}`}<div className="text-xs font-normal text-muted">{u ? u.email : 'Not a current registered participant'}</div></Td>
           <Td>{no || <Badge tone="warn">Missing</Badge>}</Td>
           <Td>{u ? u.province : rec.region}<div className="text-xs text-muted">{u ? (u.club || '—') : ''}</div></Td>
           <Td className="text-xs">{u && <div>{lv ? levelName(data, prog.id, lv) : 'Not certified'}</div>}{rec ? <div className="text-muted">{rec.events.length} boxing workshops, {rec.modules.length} modules{ss ? `, ${ss.level.replace('NCCP ', '')}` : ', no Safe Sport module'}</div> : no ? <div className="text-muted">No Locker record</div> : null}</Td>
@@ -7371,7 +7371,7 @@ function NccpUploadStatus() {
       {(() => { const lp = ((data.nccp || {}).imports || []).find(i => i.kind === 'pd'); return <span><span className="text-muted">Professional development (non-NCCP): </span>{lp ? `${fmtStamp(lp.at)} (${ago(lp.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
-    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the member. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) too; it’s matched to members by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
+    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the registered participant. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) too; it’s matched to registered participants by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
   </div>;
 }
 
@@ -7449,7 +7449,7 @@ function NationalTeamSection({ onOpen }) {
     <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{NT_LEVELS.map(l => { const n = roster.filter(b => b.nationalTeam.level === l.key).length, on = filter === l.key; return <button key={l.key} type="button" aria-pressed={on} onClick={() => setFilter(on ? '' : l.key)} className={cx('rounded-md border-2 bg-surface p-3 text-left', on ? '' : 'border-line hover:bg-sunk')} style={on ? { borderColor: l.color } : undefined}>
       <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ background: l.color }} aria-hidden="true" /><span className="text-sm font-semibold">{l.label}</span></div><div className="font-display text-3xl font-extrabold tabular-nums">{n}</div></button>; })}</div>
     <div className="relative mb-3 flex flex-wrap items-center gap-2">
-      <input className="field max-w-sm flex-1" placeholder="Add an athlete: search name, membership ID or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers to add" />
+      <input className="field max-w-sm flex-1" placeholder="Add an athlete: search name, participant ID or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers to add" />
       <select className="field w-auto" value={addLevel} onChange={e => setAddLevel(e.target.value)} aria-label="Level for new athlete">{NT_LEVELS.map(l => <option key={l.key} value={l.key}>Add as {l.label}</option>)}</select>
       {found.length > 0 && <ul className="absolute left-0 top-full z-10 mt-1 w-full max-w-sm overflow-hidden rounded-md border border-line bg-surface shadow-lg">{found.map(b => <li key={b.id}><button type="button" onClick={() => add(b)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span className="font-semibold">{fullName(b)}</span><span className="text-xs text-muted">{b.membershipId}, {b.province}, age {ageOn(b.dob, REF_DATE)}</span><span className="ml-auto text-xs font-semibold text-rope">Add</span></button></li>)}</ul>}
       {term.length >= 2 && !found.length && <span className="text-xs text-muted">No matching athletes outside the program.</span>}
@@ -7488,7 +7488,7 @@ function queueActivation(d, u) {
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
   d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Welcome to Boxing Canada: activate your portal account',
-    body: `Hi ${u.firstName},\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+    body: `Hi ${u.firstName},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
   return code;
 }
 function queueGuestEvaluatorActivation(d, u, progName) {
@@ -7530,7 +7530,7 @@ function AddAdminModal({ onClose }) {
   const save = () => {
     if (kind === 'ptso' && !prov) { setErr('Choose the province or territory.'); return; }
     if (mode === 'member') {
-      if (!person) { setErr('Choose the member.'); return; }
+      if (!person) { setErr('Choose the registered participant.'); return; }
       if (person.role === kind && (kind === 'nsoadmin' || person.province === prov)) { setErr(`${fullName(person)} is already ${target}.`); return; }
       update(d => { const u = d.users.find(x => x.id === person.id);
         const keep = [...new Set([...(MULTI_ROLES.includes(u.role) ? [u.role] : []), ...(u.roles || []).filter(r => MULTI_ROLES.includes(r))])];
@@ -7545,14 +7545,14 @@ function AddAdminModal({ onClose }) {
     }
     const email = f.email.trim();
     if (!f.firstName.trim() || !f.lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setErr('Enter a first name, last name and a valid email.'); return; }
-    if (emailTaken) { setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing member” instead.`); return; }
+    if (emailTaken) { setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing registered participant” instead.`); return; }
     const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
     update(d => { const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
       d.users.push(u); queueAdminActivation(d, u); });
     notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}. An activation email is on its way to ${email}.`);
     onClose();
   };
-  return <Modal size="lg" title="Add an administrator" subtitle="Administrators manage members, sanctions, documents and records in the portal." onClose={onClose}
+  return <Modal size="lg" title="Add an administrator" subtitle="Administrators manage registered participants, sanctions, documents and records in the portal." onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>{mode === 'member' ? `Make ${target}` : `Add and send activation email`}</Btn></>}>
     <div className="space-y-4">
       {err && <Banner tone="bad">{err}</Banner>}
@@ -7560,11 +7560,11 @@ function AddAdminModal({ onClose }) {
         <Field label="Administrator for"><select className="field" value={kind} disabled={!nso} onChange={e => { setKind(e.target.value); setErr(''); }}><option value="nsoadmin">🍁 Boxing Canada (NSO Administrator)</option><option value="ptso">🏛 A PTSO (PTSO Administrator)</option></select></Field>
         {kind === 'ptso' && <Field label="Province or territory"><select className="field" value={prov} disabled={!nso} onChange={e => { setProv(e.target.value); setErr(''); }}><option value="">Choose…</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} ({PROVINCE_INFO[c].ptso})</option>)}</select></Field>}
       </div>
-      <div className="flex gap-1">{[['member', 'An existing member'], ['new', 'Someone new']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} aria-pressed={mode === k} className={cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
+      <div className="flex gap-1">{[['member', 'An existing registered participant'], ['new', 'Someone new']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} aria-pressed={mode === k} className={cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
       {mode === 'member' ? <div className="space-y-2">
-        <Field label="Find the member"><input className="field" autoFocus placeholder="Name, email or membership ID" value={q} onChange={e => { setQ(e.target.value); setPick(null); }} /></Field>
+        <Field label="Find the registered participant"><input className="field" autoFocus placeholder="Name, email or participant ID" value={q} onChange={e => { setQ(e.target.value); setPick(null); }} /></Field>
         {!person && hits.length > 0 && <ul className="divide-y divide-line rounded-md border border-line">{hits.map(u => <li key={u.id}><button type="button" onClick={() => { setPick(u.id); setQ(fullName(u)); setErr(''); }} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span className="font-semibold">{fullName(u)}</span><RoleChip role={u.role} /><span className="text-xs text-muted">{u.email || 'no email'} · {u.membershipId} · {u.province}</span></button></li>)}</ul>}
-        {!person && term.length >= 2 && !hits.length && <p className="text-sm text-muted">No member matches. Choose “Someone new” to add them.</p>}
+        {!person && term.length >= 2 && !hits.length && <p className="text-sm text-muted">No registered participant matches. Choose “Someone new” to add them.</p>}
         {person && <div className="rounded-md border border-line bg-sunk p-3 text-sm">
           <div className="font-semibold">{fullName(person)} <span className="font-normal text-muted">· {person.email || 'no email'} · {person.membershipId}</span></div>
           <p className="mt-1">Becomes <b>{target}</b>.{rolesOf(person).filter(r => MULTI_ROLES.includes(r)).length > 0 && <> They keep their {rolesOf(person).filter(r => MULTI_ROLES.includes(r)).map(r => ROLES[r].label.toLowerCase()).join(' and ')} membership and can switch between roles at the top of the portal.</>}</p>
@@ -7613,7 +7613,7 @@ function upgradeTo12(d) {
   ['doc-1', 'doc-5', 'doc-6'].forEach(id => addAud(id, 'public'));
   if (!(d.docs || []).some(x => x.id === 'doc-pub-1')) d.docs.unshift({ id: 'doc-pub-1', title: 'How to Join Boxing Canada', description: 'Membership types, what each includes, and how to register through Trackie with your local club.', category: 'Announcements', audience: ['public', 'boxer', 'coach', 'official', 'medical'], ntLevels: [], scope: 'national', uploadedBy: 'u-s1', uploadedAt: '2026-10-28T10:00:00', status: 'published', decidedBy: 'u-s1', decidedAt: '2026-10-28T10:00:00', rejectionReason: '', sample: true, fileName: 'how-to-join-boxing-canada.pdf', size: 180000 });
   (d.calendar || []).forEach(e => { if (e.isPublic === undefined) e.isPublic = ['cal-2', 'cal-3', 'cal-7'].includes(e.id); });
-  if (!d.membershipLinks) d.membershipLinks = { national: { url: 'https://www.trackie.com', label: 'Join Boxing Canada on Trackie', note: 'Choose your province and club during registration. Your club can help you pick the right membership type.' }, provinces: { ON: { url: 'https://www.trackie.com', label: 'Join Boxing Ontario on Trackie', note: 'Ontario members register with their club through Boxing Ontario’s Trackie page.' } } };
+  if (!d.membershipLinks) d.membershipLinks = { national: { url: 'https://www.trackie.com', label: 'Join Boxing Canada on Trackie', note: 'Choose your province and club during registration. Your club can help you pick the right membership type.' }, provinces: { ON: { url: 'https://www.trackie.com', label: 'Join Boxing Ontario on Trackie', note: 'Ontario registered participants register with their club through Boxing Ontario’s Trackie page.' } } };
   if (!d.interests) d.interests = [
     { id: 'int-1', name: 'Jordan Ellis', email: 'jordan.ellis@example.ca', phone: '', province: 'ON', areas: ['Boxing as an athlete'], message: 'Looking for a club in Ottawa for my first competition.', at: '2026-10-29T18:20:00', status: 'new' },
     { id: 'int-2', name: 'Camille Roy', email: 'camille.roy@example.ca', phone: '', province: 'QC', areas: ['Coaching', 'Officiating'], message: '', at: '2026-10-27T12:05:00', status: 'contacted' }
@@ -7624,7 +7624,7 @@ function upgradeTo12(d) {
     u.activation = { code: 'BXC7K2QM', createdAt: '2026-10-30T09:00:00', expiresAt: '2026-12-31T23:59:00' };
     d.users.push(u);
     d.outbox = d.outbox || [];
-    d.outbox.unshift({ id: 'mail-1', kind: 'activation', to: u.email, userId: u.id, code: 'BXC7K2QM', at: '2026-10-30T09:00:00', subject: 'Welcome to Boxing Canada: activate your portal account', body: `Hi Amara,\n\nYour Boxing Canada membership is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink('BXC7K2QM')}\nOr go to the portal, choose “Activate my account” and enter this code: BXC7K2QM\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+    d.outbox.unshift({ id: 'mail-1', kind: 'activation', to: u.email, userId: u.id, code: 'BXC7K2QM', at: '2026-10-30T09:00:00', subject: 'Welcome to Boxing Canada: activate your portal account', body: `Hi Amara,\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink('BXC7K2QM')}\nOr go to the portal, choose “Activate my account” and enter this code: BXC7K2QM\n\nThe code expires in 14 days.\n\nBoxing Canada` });
   }
   d.outbox = d.outbox || [];
   d.version = 12;
@@ -7655,7 +7655,7 @@ function PublicJoinView({ onActivate }) {
     setErr(''); setStep('done');
   };
   return <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
-    <Section logo title="Become a Member" sub="Boxing Canada membership is run through Trackie with your provincial or territorial association and your club.">
+    <Section logo title="Become a Registered Participant" sub="Boxing Canada registration is run through Trackie with your provincial or territorial association and your club.">
       <ol className="mb-4 grid gap-2 sm:grid-cols-3">{[['1', 'Register on Trackie', 'Choose your province, club and membership type, and pay your fee.'], ['2', 'Watch for our email', 'Once your membership is confirmed, you’ll get an activation code by email.'], ['3', 'Activate your account', 'Use the code to set your password and sign in to this portal.']].map(([n, t, s]) => <li key={n} className="rounded-md border border-line p-3"><div className="font-display text-2xl font-extrabold text-maple">{n}</div><div className="font-semibold">{t}</div><p className="text-sm text-muted">{s}</p></li>)}</ol>
       <Field label="Your province or territory"><select className="field max-w-sm" value={prov} onChange={e => { setProv(e.target.value); setErr(''); }}><option value="">Choose…</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></Field>
       {prov && <div className="mt-3 rounded-md border-2 border-maple p-4">
@@ -7679,7 +7679,7 @@ function PublicJoinView({ onActivate }) {
           <Field label="I’m interested in"><div className="space-y-1">{INTEREST_AREAS.map(a => <label key={a} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={f.areas.includes(a)} onChange={() => setF(p => ({ ...p, areas: p.areas.includes(a) ? p.areas.filter(x => x !== a) : [...p.areas, a] }))} />{a}</label>)}</div></Field>
           <Field label="Anything else? (optional)"><textarea rows={2} className="field" value={f.message} onChange={e => setF(p => ({ ...p, message: e.target.value }))} /></Field>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.consent} onChange={e => setF(p => ({ ...p, consent: e.target.checked }))} /><span>Boxing Canada and my provincial association may contact me about membership.</span></label>
-          <Btn variant="primary" className="w-full" onClick={submit}>I’m interested in becoming a member</Btn>
+          <Btn variant="primary" className="w-full" onClick={submit}>I’m interested in becoming a registered participant</Btn>
         </div>}
     </Section>
   </div>;
@@ -7708,10 +7708,10 @@ function ActivateAccountView({ initialCode, onActivated }) {
     const email = lostEmail.trim().toLowerCase(); if (!email) return;
     if (WP) { wpApi('activate/resend', { email }).then(r => setLostMsg(r.message)).catch(e => setErr(e.message)); return; }
     update(d => { const u = d.users.find(x => (x.status === 'invited' || x.status === 'lapsed') && x.email.toLowerCase() === email); if (u) { u.status = 'invited'; queueActivation(d, u); } });
-    setLostMsg('If that email belongs to a new member, a fresh activation code is on its way. Check your inbox and spam folder.');
+    setLostMsg('If that email belongs to a new registered participant, a fresh activation code is on its way. Check your inbox and spam folder.');
   };
   return <div className="mx-auto max-w-lg">
-    <Section logo title="Activate My Account" sub="For new Boxing Canada members. Use the code from your welcome email.">
+    <Section logo title="Activate My Account" sub="For new Boxing Canada registered participants. Use the code from your welcome email.">
       {err && <Banner tone="bad" className="mb-3" onClose={() => setErr('')}>{err}</Banner>}
       {!found ? <div className="space-y-3">
         <Field label="Activation code"><input className="field font-mono text-lg uppercase tracking-widest" value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && check()} placeholder="XXXXXXXX" autoComplete="one-time-code" /></Field>
@@ -7732,7 +7732,7 @@ function ActivateAccountView({ initialCode, onActivated }) {
 
 function PublicPortal({ data, onSignIn, onRegister, tab, setTab, activationCode, guardianCode }) {
   const liveToday = publicLivestreams(data).some(x => x.days === 0);
-  const tabs = [['signin', 'Member Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Member'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
+  const tabs = [['signin', 'Participant Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Registered Participant'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
   const nav = <nav className="border-b border-line bg-surface" aria-label="Public sections"><div className="pt-2 md:pt-0"><MobileSectionMenu items={tabs.map(([k, l]) => ({ key: k, label: l }))} current={tab} onPick={setTab} /></div><div className="mx-auto hidden max-w-6xl flex-wrap gap-x-1 px-4 md:flex">{tabs.map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}</div></nav>;
   const body = tab === 'safesport' ? <SafeSportView /> : tab === 'guardian' ? <GuardianView initialCode={guardianCode} /> : tab === 'live' ? <PublicLivestreamsView /> : tab === 'orgs' ? <OrgDirectoryView /> : tab === 'docs' ? <PublicDocsView /> : tab === 'calendar' ? <CalendarView /> : tab === 'join' ? <PublicJoinView onActivate={() => setTab('activate')} /> : tab === 'activate' ? <ActivateAccountView initialCode={activationCode} onActivated={onSignIn} /> : null;
   const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? <section className="border-b border-line bg-sunk" aria-label="Upcoming livestreams"><div className="mx-auto max-w-6xl px-4 py-4"><div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl font-bold">📺 Upcoming livestreams</h2><button type="button" className="text-sm font-semibold text-rope" onClick={() => setTab('live')}>See all livestreams ›</button></div><LivestreamCards compact /></div></section> : null;
@@ -7761,10 +7761,10 @@ function PublicAccessAdmin() {
     <Td><input className="field min-w-[180px] py-1.5" placeholder="Button text" defaultValue={val.label || ''} onBlur={e => e.target.value !== (val.label || '') && setLink(scope, 'label', e.target.value)} aria-label={`${label} button text`} /></Td>
     <Td><input className="field min-w-[220px] py-1.5" placeholder="Short note shown to the public" defaultValue={val.note || ''} onBlur={e => e.target.value !== (val.note || '') && setLink(scope, 'note', e.target.value)} aria-label={`${label} note`} /></Td>
     <Td>{val.url ? <a href={val.url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-rope">Test ↗</a> : <span className="text-xs text-muted">{scope === 'national' ? 'Not set' : 'Uses national link'}</span>}</Td></tr>;
-  return <Section logo title="Membership Set-up" sub="What non-members see, who has asked to join, and activation of new members' portal accounts.">
+  return <Section logo title="Membership Set-up" sub="What people who aren’t registered participants see, who has asked to join, and activation of new registered participants' portal accounts.">
     <div className="mb-3 flex flex-wrap gap-1">{[['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]].map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} className={cx('rounded-md border px-3 py-1 text-xs font-semibold', tab === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
     {tab === 'links' && <>
-      <p className="mb-2 max-w-prose text-sm text-muted">The public “Become a Member” page sends visitors to their province’s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field.</p>
+      <p className="mb-2 max-w-prose text-sm text-muted">The public “Become a Registered Participant” page sends visitors to their province’s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field.</p>
       <Table head={['Applies to', 'Trackie link', 'Button text', 'Note for the public', '']}>
         {nso ? <LinkRow scope="national" label="Boxing Canada (national)" val={ml.national || {}} /> : <tr><Td className="font-semibold">Boxing Canada (national)</Td><Td colSpan={4} className="text-sm text-muted">{(ml.national || {}).url || 'Not set'} (set by Boxing Canada)</Td></tr>}
         {provs.map(c => <LinkRow key={c} scope={c} label={PROVINCE_INFO[c].ptso} val={(ml.provinces || {})[c] || {}} />)}
@@ -7778,16 +7778,16 @@ function PublicAccessAdmin() {
       </tr>)}
     </Table>}
     {tab === 'activation' && <div className="space-y-3">
-      <p className="max-w-prose text-sm text-muted">New members found in a Trackie import get a portal account in “invited” state and an activation email with a one-time code (valid 14 days). The member opens the link or enters the code, sets a password, and is signed in. Emails below are shown as they would be sent; in production the server sends them automatically.</p>
-      <p className="max-w-prose text-sm text-muted">To keep this list short, move people who haven’t responded to <b>lapsed</b>: they leave the waiting list and stop getting emails, but they stay members. If they come back later, “Lost your code?” on the public Activate page sends them a fresh code, or you can re-invite them below. Deleting removes the portal account entirely; it’s recreated as a new invitation if they appear in a later Trackie import.</p>
+      <p className="max-w-prose text-sm text-muted">New registered participants found in a Trackie import get a portal account in “invited” state and an activation email with a one-time code (valid 14 days). The registered participant opens the link or enters the code, sets a password, and is signed in. Emails below are shown as they would be sent; in production the server sends them automatically.</p>
+      <p className="max-w-prose text-sm text-muted">To keep this list short, move people who haven’t responded to <b>lapsed</b>: they leave the waiting list and stop getting emails, but they stay registered participants. If they come back later, “Lost your code?” on the public Activate page sends them a fresh code, or you can re-invite them below. Deleting removes the portal account entirely; it’s recreated as a new invitation if they appear in a later Trackie import.</p>
       <div className="flex flex-wrap items-center gap-2">
         <input className="field max-w-xs" placeholder="Search name or email" value={aq} onChange={e => { setAq(e.target.value); setLimit(25); }} aria-label="Search waiting activations" />
         <select className="field w-auto" value={af} onChange={e => { setAf(e.target.value); setLimit(25); }} aria-label="Filter"><option value="all">All waiting ({invited.length})</option><option value="expired">Code expired ({expired.length})</option><option value="live">Code still valid ({invited.length - expired.length})</option></select>
-        {expired.length > 0 && <><Btn size="sm" onClick={() => { update(d => expired.forEach(u => queueActivation(d, d.users.find(x => x.id === u.id)))); notify(`New activation emails queued for ${expired.length} member${expired.length === 1 ? '' : 's'}.`); }}>Resend to all expired ({expired.length})</Btn>
+        {expired.length > 0 && <><Btn size="sm" onClick={() => { update(d => expired.forEach(u => queueActivation(d, d.users.find(x => x.id === u.id)))); notify(`New activation emails queued for ${expired.length} registered participant${expired.length === 1 ? '' : 's'}.`); }}>Resend to all expired ({expired.length})</Btn>
           {bulkLapse ? <span className="inline-flex items-center gap-1 rounded-md border border-warn bg-warnsoft px-2 py-1 text-xs font-semibold text-warn">Move {expired.length} to lapsed?<Btn size="xs" variant="danger" onClick={() => { update(d => expired.forEach(u => lapseInvite(d.users.find(x => x.id === u.id), viewer.id))); notify(`${expired.length} expired invitation${expired.length === 1 ? '' : 's'} moved to lapsed.`, 'info'); setBulkLapse(false); }}>Yes</Btn><Btn size="xs" onClick={() => setBulkLapse(false)}>No</Btn></span>
             : <Btn size="sm" variant="ghost" onClick={() => setBulkLapse(true)}>Move all expired to lapsed</Btn>}</>}
       </div>
-      <Table head={['Member', 'Email', 'Invited', 'Code', '']} isEmpty={!waitShown.length} empty={invited.length ? 'No one matches.' : 'Everyone imported from Trackie has activated their account.'}>
+      <Table head={['Participant', 'Email', 'Invited', 'Code', '']} isEmpty={!waitShown.length} empty={invited.length ? 'No one matches.' : 'Everyone imported from Trackie has activated their account.'}>
         {waitShown.slice(0, limit).map(u => { const ex = isExpiredInvite(u); return <tr key={u.id}>
           <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}, {u.province}</div></Td><Td className="text-xs">{u.email}</Td>
           <Td className="whitespace-nowrap text-xs">{u.activation ? fmtDate(u.activation.createdAt.slice(0, 10)) : '—'}</Td>
@@ -7801,7 +7801,7 @@ function PublicAccessAdmin() {
       {waitShown.length > limit && <div className="text-center"><Btn size="sm" onClick={() => setLimit(l => l + 50)}>Show more ({waitShown.length - limit} more)</Btn></div>}
       {lapsed.length > 0 && <details className="rounded-md border border-line">
         <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Lapsed invitations ({lapsed.length})</summary>
-        <div className="border-t border-line p-2"><Table head={['Member', 'Email', 'Lapsed', '']}>{lapsed.slice(0, 100).map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}, {u.province}</div></Td><Td className="text-xs">{u.email}</Td><Td className="text-xs">{u.activation && u.activation.lapsedAt ? fmtDate(u.activation.lapsedAt.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); x.status = 'invited'; queueActivation(d, x); }); notify(`${fullName(u)} re-invited. A new activation email is queued.`); }}>Re-invite</Btn></Td></tr>)}</Table>{lapsed.length > 100 && <p className="px-1 pt-1 text-xs text-muted">Showing the first 100. Search the member directory for others.</p>}</div>
+        <div className="border-t border-line p-2"><Table head={['Participant', 'Email', 'Lapsed', '']}>{lapsed.slice(0, 100).map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}, {u.province}</div></Td><Td className="text-xs">{u.email}</Td><Td className="text-xs">{u.activation && u.activation.lapsedAt ? fmtDate(u.activation.lapsedAt.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); x.status = 'invited'; queueActivation(d, x); }); notify(`${fullName(u)} re-invited. A new activation email is queued.`); }}>Re-invite</Btn></Td></tr>)}</Table>{lapsed.length > 100 && <p className="px-1 pt-1 text-xs text-muted">Showing the first 100. Search the participant directory for others.</p>}</div>
       </details>}
       {emailHeldNote() && <Banner tone="warn">{emailHeldNote()}</Banner>}
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-display text-base font-bold">Email outbox</h4>{outbox.length > 0 && <Btn size="xs" variant="ghost" onClick={() => { const before = (data.outbox || []).length; update(d => { d.outbox = (d.outbox || []).filter(m => { const u = d.users.find(x => x.id === m.userId); return u && u.status === 'invited' && u.activation && u.activation.code === m.code; }); }); notify('Old and superseded emails cleared from the outbox.', 'info'); }}>Clear emails that are no longer active</Btn>}</div>
@@ -7830,7 +7830,7 @@ const S = (type, title, people) => ({ id: uid('os'), type, title, people });
 function blankOrg(code) { return { name: orgName(code), about: '', website: '', email: '', phone: '', address: '', links: [], sections: [S('board', 'Board of Directors', [P('', 'President')]), S('staff', 'Staff', [])] }; }
 function makeOrgProfiles() {
   return {
-    NSO: { name: 'Boxing Canada', about: 'Boxing Canada is the national sport organization for Olympic-style boxing in Canada. It sanctions national competitions, selects and supports the national team, certifies coaches and officials with the provincial and territorial associations, and sets safety and Safe Sport standards for the sport.', website: 'https://www.boxingcanada.example', email: 'info@boxingcanada.example', phone: '613-555-0100', address: 'Ottawa, Ontario', links: [{ label: 'Safe Sport reporting', url: 'https://www.boxingcanada.example/safe-sport' }, { label: 'Become a member on Trackie', url: 'https://www.trackie.com' }],
+    NSO: { name: 'Boxing Canada', about: 'Boxing Canada is the national sport organization for Olympic-style boxing in Canada. It sanctions national competitions, selects and supports the national team, certifies coaches and officials with the provincial and territorial associations, and sets safety and Safe Sport standards for the sport.', website: 'https://www.boxingcanada.example', email: 'info@boxingcanada.example', phone: '613-555-0100', address: 'Ottawa, Ontario', links: [{ label: 'Safe Sport reporting', url: 'https://www.boxingcanada.example/safe-sport' }, { label: 'Become a registered participant on Trackie', url: 'https://www.trackie.com' }],
       sections: [
         S('board', 'Board of Directors', [P('Danielle Moreau', 'President', 'president@boxingcanada.example', '', true), P('Andrew Kim', 'Vice-President', 'board@boxingcanada.example'), P('Ruth Okonkwo', 'Treasurer', 'board@boxingcanada.example'), P('Luc Gagnon', 'Secretary', 'board@boxingcanada.example'), P('Tasha Whitehorse', 'Athlete Representative', 'athletes@boxingcanada.example')]),
         S('committee', 'High Performance Committee', [P('Andrew Kim', 'Chair', 'hp@boxingcanada.example'), P('Sarah Lin', 'Coach representative', '', '', false)]),
@@ -7919,14 +7919,14 @@ function CommitteeImportModal({ current, onImport, onClose }) {
   useEffect(() => { wpApi('committees').then(r => { setList(r.committees); const p = {}; r.committees.forEach(c => { p[c.id] = c.members.length > 0 && !/member meetings?|general meeting|assembl/i.test(c.name); }); setPick(p); }).catch(e => setErr(e.message)); }, []);
   const onPage = c => current.sections.some(s => s.source === 'committees:' + c.id || s.title.trim().toLowerCase() === c.name.trim().toLowerCase());
   const chosen = (list || []).filter(c => pick[c.id]);
-  return <Modal size="lg" title="Import committees from the Committee app" subtitle="Copies each committee’s current members and their role (Chair, Secretary, Member) onto this page. The Committee app isn’t changed." onClose={onClose}
+  return <Modal size="lg" title="Import committees from the Committee app" subtitle="Copies each committee’s current registered participants and their role (Chair, Secretary, Member) onto this page. The Committee app isn’t changed." onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!chosen.length} onClick={() => onImport(chosen)}>Import {chosen.length} committee{chosen.length === 1 ? '' : 's'}</Btn></>}>
     {err ? <Banner tone="bad">{err}</Banner> : !list ? <p className="text-sm text-muted">Loading committees…</p> : !list.length ? <p className="text-sm text-muted">The Committee app has no committees yet.</p> : <>
       <ul className="divide-y divide-line rounded-md border border-line">{list.map(c => <li key={c.id}><label className="flex items-start gap-3 px-3 py-2.5">
         <input type="checkbox" className="mt-1 h-4 w-4" checked={!!pick[c.id]} onChange={e => setPick({ ...pick, [c.id]: e.target.checked })} />
-        <span className="min-w-0 flex-1"><span className="font-semibold">{c.name}</span> {onPage(c) ? <Badge tone="info">On this page: members will be replaced</Badge> : <Badge tone="neutral">New {committeeIsBoard(c) ? 'board' : 'committee'} group</Badge>}
-          <span className="block text-xs text-muted">{c.members.length ? c.members.slice(0, 6).map(m => `${m.name || m.email} (${m.title})`).join(', ') + (c.members.length > 6 ? `, and ${c.members.length - 6} more` : '') : 'No members recorded'}</span></span>
-        <span className="whitespace-nowrap text-sm tabular-nums text-muted">{c.members.length} member{c.members.length === 1 ? '' : 's'}</span>
+        <span className="min-w-0 flex-1"><span className="font-semibold">{c.name}</span> {onPage(c) ? <Badge tone="info">On this page: registered participants will be replaced</Badge> : <Badge tone="neutral">New {committeeIsBoard(c) ? 'board' : 'committee'} group</Badge>}
+          <span className="block text-xs text-muted">{c.members.length ? c.members.slice(0, 6).map(m => `${m.name || m.email} (${m.title})`).join(', ') + (c.members.length > 6 ? `, and ${c.members.length - 6} more` : '') : 'No registered participants recorded'}</span></span>
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted">{c.members.length} registered participant{c.members.length === 1 ? '' : 's'}</span>
       </label></li>)}</ul>
       <p className="mt-3 text-xs text-muted">Member meetings (like the AGM) are left unticked: their voters are delegates, not a committee. People already on this page keep their title, phone and public-contact setting. New people’s emails are hidden from the public until you tick “Public contact”. Review the result, then choose Save & publish.</p>
     </>}
@@ -7942,9 +7942,9 @@ function OrgEditorModal({ code, onClose }) {
   const save = () => {
     const clean = { ...o, website: o.website ? normUrl(o.website.trim()) : '', links: (o.links || []).filter(l => l.url.trim()).map(l => ({ label: l.label.trim(), url: normUrl(l.url.trim()) })), sections: o.sections.map(s => ({ ...s, people: s.people.filter(p => p.name.trim() || p.title.trim()) })), updatedAt: nowIso(), updatedBy: viewer.id };
     update(d => { d.orgProfiles = d.orgProfiles || {}; d.orgProfiles[code] = clean; });
-    notify(`${o.name} page updated. It’s visible to members and the public.`); onClose();
+    notify(`${o.name} page updated. It’s visible to registered participants and the public.`); onClose();
   };
-  return <Modal size="full" title={`Edit ${orgName(code)} Page`} subtitle="Shown to every member and on the public site. Untick “Public contact” to hide a person’s email and phone from non-members." onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Save & publish</Btn></>}>
+  return <Modal size="full" title={`Edit ${orgName(code)} Page`} subtitle="Shown to every registered participant and on the public site. Untick “Public contact” to hide a person’s email and phone from people who aren’t registered participants." onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Save & publish</Btn></>}>
     <div className="space-y-5">
       <section className="grid gap-3 sm:grid-cols-2">
         <Field label="Organization name" className="sm:col-span-2"><input className="field" value={o.name} onChange={e => set('name', e.target.value)} /></Field>
@@ -8016,7 +8016,7 @@ function ClubsView() {
         <input className="field max-w-xs" type="search" placeholder="Search by name, city or coach" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs" />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Programs offered">{CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => setProgs(p => on ? p.filter(x => x !== k) : [...p, k])} className={cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk')}>{clubProgName(k, lang)}</button>; })}</div>
       </div>
-      {!shown.length ? <p className="text-sm text-muted">{clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs members name on their records (below).' : 'No clubs listed yet.'}</p> :
+      {!shown.length ? <p className="text-sm text-muted">{clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs registered participants name on their records (below).' : 'No clubs listed yet.'}</p> :
         <div className="grid gap-3 md:grid-cols-2">{shown.map(c => <article key={c.id} className="rounded-lg border border-line bg-surface p-4">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-display text-xl font-bold leading-tight">{c.name}</h3><div className="text-sm text-muted">{[c.city, PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province].filter(Boolean).join(', ')}</div></div>
             {canEditClub(viewer, c) && <Btn size="sm" onClick={() => setEdit({ ...c })} aria-label={`Edit ${c.name}`}>Edit</Btn>}</div>
@@ -8034,8 +8034,8 @@ function ClubsView() {
         </article>)}</div>}
     </Section>
     {admin && WP && <ClubsToLocate clubs={clubs.filter(c => canEditClub(viewer, c) && (c.lat == null || c.lat === '') && (c.address || c.city || c.postal))} />}
-    {admin && missing.length > 0 && <Section title="Clubs members name that aren’t listed yet" sub="From the club named on member records (two or more members). Add one to start its listing, then fill in the details.">
-      <ul className="divide-y divide-line rounded-md border border-line">{missing.slice(0, 60).map(e => <li key={e.province + e.name} className="flex items-center justify-between gap-3 px-3 py-2 text-sm"><span><b>{e.name}</b> <span className="text-muted">· {e.province} · {e.n} members</span></span><Btn size="sm" onClick={() => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add</Btn></li>)}</ul>
+    {admin && missing.length > 0 && <Section title="Clubs registered participants name that aren’t listed yet" sub="From the club named on participant records (two or more registered participants). Add one to start its listing, then fill in the details.">
+      <ul className="divide-y divide-line rounded-md border border-line">{missing.slice(0, 60).map(e => <li key={e.province + e.name} className="flex items-center justify-between gap-3 px-3 py-2 text-sm"><span><b>{e.name}</b> <span className="text-muted">· {e.province} · {e.n} registered participants</span></span><Btn size="sm" onClick={() => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add</Btn></li>)}</ul>
       {missing.length > 60 && <p className="mt-2 text-xs text-muted">Showing the 60 named most often of {missing.length}.</p>}
     </Section>}
     {edit && <ClubEditor club={edit} onClose={() => setEdit(null)} />}
@@ -8145,8 +8145,8 @@ function EditUserModal({ userId, onClose }) {
   const coaches = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved');
   const save = () => {
     if (!f.firstName.trim() || !f.lastName.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) { setErr('Name and a valid email are required.'); return; }
-    if (data.users.some(u => u.id !== orig.id && u.email.toLowerCase() === f.email.trim().toLowerCase())) { setErr('Another member already uses that email.'); return; }
-    if (data.users.some(u => u.id !== orig.id && u.membershipId === f.membershipId.trim())) { setErr('Another member already has that membership ID.'); return; }
+    if (data.users.some(u => u.id !== orig.id && u.email.toLowerCase() === f.email.trim().toLowerCase())) { setErr('Another registered participant already uses that email.'); return; }
+    if (data.users.some(u => u.id !== orig.id && u.membershipId === f.membershipId.trim())) { setErr('Another registered participant already has that participant ID.'); return; }
     if (self && (f.role !== 'nsoadmin' || f.status !== 'approved')) { setErr('You can’t remove your own NSO Administrator access. Ask another NSO Administrator.'); return; }
     if (f.newPassword && f.newPassword.length < 8) { setErr('New passwords need at least 8 characters.'); return; }
     update(d => {
@@ -8166,7 +8166,7 @@ function EditUserModal({ userId, onClose }) {
     });
     notify(`${f.firstName} ${f.lastName}’s account updated.`); onClose();
   };
-  return <Modal size="lg" title="Edit Member Account" subtitle={`${fullName(orig)}, ${orig.membershipId}. Portal account details; Trackie fields are edited on the membership record.`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Save changes</Btn></>}>
+  return <Modal size="lg" title="Edit Participant Account" subtitle={`${fullName(orig)}, ${orig.membershipId}. Portal account details; Trackie fields are edited on the membership record.`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Save changes</Btn></>}>
     <div className="space-y-3">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -8174,9 +8174,9 @@ function EditUserModal({ userId, onClose }) {
         <Field label="Last name"><input className="field" value={f.lastName} onChange={e => set('lastName', e.target.value)} /></Field>
         <Field label="Email"><input type="email" className="field" value={f.email} onChange={e => set('email', e.target.value)} /></Field>
         <Field label="Phone"><input type="tel" className="field" value={f.phone || ''} onChange={e => set('phone', e.target.value)} /></Field>
-        <Field label="Member # (permanent Boxing Canada member number)"><input className="field" value={f.membershipId} onChange={e => set('membershipId', e.target.value)} /></Field>
+        <Field label="Participant # (permanent Boxing Canada participant number)"><input className="field" value={f.membershipId} onChange={e => set('membershipId', e.target.value)} /></Field>
         <Field label="Role"><select className="field" value={f.role} onChange={e => set('role', e.target.value)}>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.emoji} {r.label}</option>)}</select></Field>
-        <Field label="Also holds" hint="For a member with more than one membership, for example a Senior boxer who is also a coach. They can switch between their roles at the top of the portal."><div className="flex flex-wrap gap-3 pt-1">{MULTI_ROLES.filter(r => r !== f.role).map(r => <label key={r} className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={(f.roles || []).includes(r)} onChange={e => set('roles', e.target.checked ? [...new Set([...(f.roles || []), r])] : (f.roles || []).filter(x => x !== r))} /> {ROLES[r].emoji} {ROLES[r].label}</label>)}</div></Field>
+        <Field label="Also holds" hint="For a registered participant with more than one membership, for example a Senior boxer who is also a coach. They can switch between their roles at the top of the portal."><div className="flex flex-wrap gap-3 pt-1">{MULTI_ROLES.filter(r => r !== f.role).map(r => <label key={r} className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={(f.roles || []).includes(r)} onChange={e => set('roles', e.target.checked ? [...new Set([...(f.roles || []), r])] : (f.roles || []).filter(x => x !== r))} /> {ROLES[r].emoji} {ROLES[r].label}</label>)}</div></Field>
         <Field label="Province or territory"><select className="field" value={f.province} onChange={e => set('province', e.target.value)}>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></Field>
         <Field label="Account status"><select className="field" value={f.status} onChange={e => set('status', e.target.value)}><option value="approved">Approved (can sign in)</option><option value="invited">Invited (must activate)</option><option value="lapsed">Invitation lapsed</option><option value="pending">Pending approval</option><option value="declined">Declined</option></select></Field>
         <Field label="Date of birth"><input type="date" className="field" value={f.dob} onChange={e => set('dob', e.target.value)} /></Field>
@@ -8215,14 +8215,14 @@ function DataBackupModal({ store, onClose, onReset }) {
   const { data, viewer, notify, restoreData } = useApp();
   const [pending, setPending] = useState(null);
   const [err, setErr] = useState('');
-  const parts = [['Members & Trackie records', ['users']], ['Documents (including uploaded files)', ['docs']], ['NCCP transcripts (The Locker)', ['nccp']], ['Events, results & medical records', ['events', 'annualMedicals', 'ringsideExams', 'restPeriodExams', 'preBoutQuestionnaires']], ['Sanctions & travel passes', ['sanctions', 'itps']], ['Calendar, evaluations & everything else', null]];
+  const parts = [['Registered Participants & Trackie records', ['users']], ['Documents (including uploaded files)', ['docs']], ['NCCP transcripts (The Locker)', ['nccp']], ['Events, results & medical records', ['events', 'annualMedicals', 'ringsideExams', 'restPeriodExams', 'preBoutQuestionnaires']], ['Sanctions & travel passes', ['sanctions', 'itps']], ['Calendar, evaluations & everything else', null]];
   const sized = Object.fromEntries(Object.keys(data).map(k => [k, JSON.stringify(data[k] === undefined ? null : data[k]).length]));
   const named = new Set(parts.flatMap(p => p[1] || []));
   const rows = parts.map(([label, keys]) => [label, (keys || Object.keys(sized).filter(k => !named.has(k))).reduce((a, k) => a + (sized[k] || 0), 0)]);
   const exportAll = async () => {
     const payload = JSON.stringify({ app: BACKUP_APP, exportedAt: nowIso(), exportedBy: fullName(viewer), version: data.version, data });
     const r = await saveFile(`boxing-canada-portal-backup-${new Date().toISOString().slice(0, 10)}.json`, payload);
-    notify(r.ok ? `${r.msg} Keep it somewhere safe: it contains every member’s data.` : r.msg, r.ok ? 'ok' : 'warn');
+    notify(r.ok ? `${r.msg} Keep it somewhere safe: it contains every registered participant’s data.` : r.msg, r.ok ? 'ok' : 'warn');
   };
   const onFile = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return; setErr('');
@@ -8250,13 +8250,13 @@ function DataBackupModal({ store, onClose, onReset }) {
       </section>
       <section className="rounded-md border border-line p-3">
         <h4 className="font-display text-lg font-bold">Export a backup</h4>
-        <p className="mb-2 max-w-prose text-sm text-muted">Downloads one file with all portal data: members, Trackie and Locker records, events, medical records, documents and settings. Treat it as confidential.</p>
+        <p className="mb-2 max-w-prose text-sm text-muted">Downloads one file with all portal data: registered participants, Trackie and Locker records, events, medical records, documents and settings. Treat it as confidential.</p>
         <Btn variant="primary" onClick={exportAll}>Download backup (.json)</Btn>
       </section>
       <section className="rounded-md border border-line p-3">
         <h4 className="font-display text-lg font-bold">Restore from a backup</h4>
         <p className="mb-2 max-w-prose text-sm text-muted">Replaces everything in this browser with the backup. Older backups are upgraded to the current version automatically.</p>
-        {pending ? <Banner tone="warn" action={<><Btn size="sm" onClick={() => setPending(null)}>Cancel</Btn><Btn size="sm" variant="danger" onClick={doRestore}>Replace all data</Btn></>}>Restore “{pending.name}”, exported {fmtStamp(pending.obj.exportedAt)}{pending.obj.exportedBy ? ` by ${pending.obj.exportedBy}` : ''} ({pending.obj.data.users.length} members)? Everything currently in this browser will be replaced.</Banner>
+        {pending ? <Banner tone="warn" action={<><Btn size="sm" onClick={() => setPending(null)}>Cancel</Btn><Btn size="sm" variant="danger" onClick={doRestore}>Replace all data</Btn></>}>Restore “{pending.name}”, exported {fmtStamp(pending.obj.exportedAt)}{pending.obj.exportedBy ? ` by ${pending.obj.exportedBy}` : ''} ({pending.obj.data.users.length} registered participants)? Everything currently in this browser will be replaced.</Banner>
           : <label className="inline-flex cursor-pointer items-center rounded-md border border-line bg-surface px-3.5 py-2 text-sm font-semibold hover:bg-sunk">Choose backup file…<input type="file" accept=".json,application/json" className="hidden" onChange={onFile} /></label>}
       </section>
       <section className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line p-3"><div><h4 className="font-display text-base font-bold">Start over</h4><p className="text-sm text-muted">Replace everything with the original demo data.</p></div><Btn variant="danger" onClick={() => { onReset(); onClose(); }}>Reset demo data</Btn></section>
@@ -8341,7 +8341,7 @@ function OpenRequestsSection() {
     notify(approve ? `${fullName(b)} is now Open.` : `Request declined. ${b.firstName} stays Novice.`, approve ? 'ok' : 'warn');
     setDecide(null); setNote(''); setErr('');
   };
-  if (recordId) return <Section title="Novice to Open requests"><RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Members" /></Section>;
+  if (recordId) return <Section title="Novice to Open requests"><RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Registered Participants" /></Section>;
   return <Section title="Novice to Open requests" sub={`Requests with fewer than ${OPEN_BOUTS} bouts need approval. ${viewer.role === 'ptso' ? `Shows ${PROVINCE_INFO[viewer.province].name} boxers.` : 'Either the boxer’s PTSO or Boxing Canada can decide.'}`} actions={<Badge tone={pending.length ? 'warn' : 'ok'}>{pending.length} waiting</Badge>}>
     {pending.length ? <div className="space-y-3">{pending.map(r => { const b = getUser(data, r.boxerId), now = completedBouts(data, b.id); return <article key={r.id} className="grid gap-3 rounded-md border-2 border-warn p-3 md:grid-cols-[110px_minmax(0,1fr)]">
       <div className="rounded-md bg-warnsoft p-2 text-center"><div className="font-display text-4xl font-extrabold tabular-nums text-warn">{now}</div><div className="text-xs font-semibold">bout{now === 1 ? '' : 's'} in Record Book</div>{r.declared !== null && r.declared !== undefined && <div className="mt-1 text-[11px] text-muted">{r.declared} declared on Trackie</div>}<div className="mt-1 text-[11px] text-muted">Guideline: {OPEN_BOUTS}</div></div>
@@ -8799,23 +8799,23 @@ const FR_DICT = {
 "Frequent, or without another adult present": "Fréquent, ou sans autre adulte présent",
 "My card": "Ma carte",
 "Scan card": "Numériser une carte",
-"My membership card": "Ma carte de membre",
+"My participant card": "Ma carte de participant",
 "Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.": "Présentez-la aux événements, aux inscriptions et aux réunions. La numériser indique si votre adhésion est en règle.",
 "Save image": "Enregistrer l’image",
 "Print": "Imprimer",
 "Getting your card…": "Préparation de votre carte…",
-"The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.": "La carte ne porte pas de date d’expiration : chaque numérisation vérifie votre adhésion ce jour-là, donc la même carte reste valide quand vous renouvelez. Gardez le code QR pour vous, comme un mot de passe : quiconque le numérise peut voir que vous êtes membre.",
+"The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a registered participant.": "La carte ne porte pas de date d’expiration : chaque numérisation vérifie votre adhésion ce jour-là, donc la même carte reste valide quand vous renouvelez. Gardez le code QR pour vous, comme un mot de passe : quiconque le numérise peut voir que vous êtes participant inscrit.",
 "Lost your card or shared it by mistake?": "Carte perdue ou partagée par erreur?",
 "Who has checked my card": "Qui a vérifié ma carte",
 "Keep this card": "Garder cette carte",
 "Replace my card": "Remplacer ma carte",
 "Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.": "Votre carte actuelle cessera de fonctionner immédiatement, y compris les copies imprimées, et vous recevrez un nouveau code QR.",
-"Membership cards are issued by the portal server. Try this on the live portal.": "Les cartes de membre sont émises par le serveur du portail. Essayez sur le portail en ligne.",
-"Membership card check": "Vérification de la carte de membre",
-"Current member": "Membre en règle",
+"Participant cards are issued by the portal server. Try this on the live portal.": "Les cartes de participant sont émises par le serveur du portail. Essayez sur le portail en ligne.",
+"Participant card check": "Vérification de la carte de participant",
+"Current registered participant": "Participant inscrit en règle",
 "Membership expired": "Adhésion expirée",
 "Membership pending approval": "Adhésion en attente d’approbation",
-"Not an active member": "Membre inactif",
+"Not an active registered participant": "Participant inscrit inactif",
 "Valid card: sign in to see the membership": "Carte valide : connectez-vous pour voir l’adhésion",
 "Not a valid Boxing Canada card": "Carte de Boxe Canada non valide",
 "Scan another card": "Numériser une autre carte",
@@ -8824,9 +8824,9 @@ const FR_DICT = {
 "Coaching level": "Niveau d’entraîneur",
 "Officiating level": "Niveau d’officiel",
 "Club manager": "Gestionnaire de club",
-"Your role doesn’t include member details, so only the membership status is shown.": "Votre rôle ne donne pas accès aux détails des membres : seul le statut de l’adhésion est affiché.",
-"Membership cards": "Cartes de membre",
-"Cards with a QR code that shows whether a member is current. The same card keeps working when they renew.": "Cartes avec un code QR qui indique si un membre est en règle. La même carte reste valide après le renouvellement.",
+"Your role doesn’t include participant details, so only the membership status is shown.": "Votre rôle ne donne pas accès aux détails des participants : seul le statut de l’adhésion est affiché.",
+"Participant cards": "Cartes de participant",
+"Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew.": "Cartes avec un code QR qui indique si un participant inscrit est en règle. La même carte reste valide après le renouvellement.",
 "Manage cards": "Gérer les cartes",
 "Print layout": "Mise en page d’impression",
 "Download card links (CSV)": "Télécharger les liens des cartes (CSV)",
@@ -8882,8 +8882,8 @@ const FR_DICT = {
 "Assigned Events & Bouts": "Événements et combats assignés",
 "Athlete Record Books": "Carnets des athlètes",
 "PTSO Sanction Approvals": "Approbations de sanctions OPTS",
-"Members & Approvals": "Membres et approbations",
-"Members": "Membres",
+"Registered Participants & Approvals": "Participants inscrits et approbations",
+"Registered Participants": "Participants inscrits",
 "National Overview": "Aperçu national",
 "Provincial Overview": "Aperçu provincial",
 "Sanction Approvals": "Approbations de sanctions",
@@ -8916,17 +8916,17 @@ const FR_DICT = {
 "🔗 Shared test version: changes are visible to all testers": "🔗 Version de test partagée : les modifications sont visibles par tous les testeurs",
 "Connecting to the shared test data…": "Connexion aux données de test partagées…",
 "Setting up the shared test data…": "Préparation des données de test partagées…",
-"Member Sign In": "Connexion des membres",
+"Participant Sign In": "Connexion des participants",
 "Livestreams": "Diffusions en direct",
 "🔴 Livestreams": "🔴 Diffusions en direct",
 "Public Documents": "Documents publics",
 "Events Calendar": "Calendrier des événements",
-"Become a Member": "Devenir membre",
+"Become a Registered Participant": "Devenir participant inscrit",
 "Activate My Account": "Activer mon compte",
-"Member access": "Accès des membres",
+"Participant access": "Accès des participants",
 "Create Account": "Créer un compte",
 "Sign in": "Se connecter",
-"Email address or Boxing Canada Membership ID": "Courriel ou numéro de membre de Boxe Canada",
+"Email address or Boxing Canada Participant ID": "Courriel ou numéro de participant de Boxe Canada",
 "Password": "Mot de passe",
 "Demo password for every account: Password123!": "Mot de passe de démo pour tous les comptes : Password123!",
 "Try each role": "Essayez chaque rôle",
@@ -8959,7 +8959,7 @@ const FR_DICT = {
 "Phone (optional)": "Téléphone (facultatif)",
 "I’m interested in": "Je m’intéresse à",
 "Anything else? (optional)": "Autre chose? (facultatif)",
-"I’m interested in becoming a member": "Je souhaite devenir membre",
+"I’m interested in becoming a registered participant": "Je souhaite devenir participant inscrit",
 "Already registered on Trackie?": "Déjà inscrit sur Trackie?",
 "Activate your portal account": "Activez votre compte du portail",
 "with the code from your welcome email.": "avec le code reçu dans votre courriel de bienvenue.",
@@ -9244,7 +9244,7 @@ const FR_DICT = {
 "pending sanctions you submitted": "sanctions soumises en attente",
 "Show details": "Afficher les détails",
 "Showing details below": "Détails affichés ci-dessous",
-"Membership ID": "Numéro de membre",
+"Participant ID": "Numéro de participant",
 "Latest Annual Medical": "Dernier examen médical annuel",
 "Rest status": "Statut du repos",
 "Bouts": "Combats",
@@ -9638,12 +9638,12 @@ function GuardianView({ initialCode }) {
     const m = mid.trim().toUpperCase(), e = email.trim().toLowerCase();
     if (WP) { wpApi('guardian/request', { membershipId: m, email: e }).then(r => setSent(r.message)).catch(x => setSent(x.message)); return; }
     update(d => { const kid = d.users.find(u => hasRole(u, 'boxer') && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e) queueGuardianAccess(d, kid, 'You asked for access to your child’s coach relationships.'); });
-    setSent('If that membership ID and email match our records, a secure link is on its way to that email.');
+    setSent('If that participant ID and email match our records, a secure link is on its way to that email.');
   };
   if (!b) return <div className="mx-auto max-w-lg space-y-4"><Section logo title="Parents & Guardians" sub="Approve coach changes for a boxer under 18, or end a coach relationship immediately.">
     {active && <Banner tone="bad" className="mb-3">That code isn’t valid or has expired. Request a new link below.</Banner>}
     <div className="space-y-3"><Field label="Code from your email"><input className="field font-mono uppercase tracking-widest" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="XXXXXXXX" /></Field><Btn variant="primary" onClick={() => setActive(code)}>Continue</Btn></div>
-    <div className="mt-5 border-t border-line pt-4"><h4 className="mb-2 font-display text-base font-bold">No code? Request a link</h4>{sent ? <Banner tone="info">{sent}</Banner> : <div className="space-y-2"><Field label="Your child’s Boxing Canada membership ID"><input className="field" value={mid} onChange={e => setMid(e.target.value)} placeholder="BC-2025-0000" /></Field><Field label="Your email (as registered on Trackie)"><input type="email" className="field" value={email} onChange={e => setEmail(e.target.value)} /></Field><Btn size="sm" onClick={requestLink}>Send me a link</Btn></div>}</div>
+    <div className="mt-5 border-t border-line pt-4"><h4 className="mb-2 font-display text-base font-bold">No code? Request a link</h4>{sent ? <Banner tone="info">{sent}</Banner> : <div className="space-y-2"><Field label="Your child’s Boxing Canada Participant ID"><input className="field" value={mid} onChange={e => setMid(e.target.value)} placeholder="BC-2025-0000" /></Field><Field label="Your email (as registered on Trackie)"><input type="email" className="field" value={email} onChange={e => setEmail(e.target.value)} /></Field><Btn size="sm" onClick={requestLink}>Send me a link</Btn></div>}</div>
   </Section></div>;
   const reqs = (data.coachRequests || []).filter(r => r.boxerId === b.id && r.status === 'awaiting_guardian');
   const coaches = (b.selectedCoachIds || []).map(id => getUser(data, id)).filter(Boolean);
@@ -9753,7 +9753,7 @@ function CoachBoxersView() {
       <ul className="divide-y divide-line rounded-md border border-line">{sent.map(r => <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm"><span className="font-semibold">{CR_TYPE[r.type]}: {nameOf(data, r.boxerId)}</span><Badge tone={CR_STATUS[r.status].tone}>{CR_STATUS[r.status].label}</Badge><span className="text-xs text-muted">since {fmtDate(r.at.slice(0, 10))}</span><Btn size="xs" variant="ghost" className="ml-auto" onClick={() => cancel(r)}>Cancel request</Btn></li>)}</ul>
     </Section>}
     <Section title="Request a boxer" sub="Find a boxer who trains with you and invite them to add you as their coach.">
-      <div className="mb-2 flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search name, club or membership ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
+      <div className="mb-2 flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search name, club or participant ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
       <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{pool.slice(0, 60).map(b => <li key={b.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Btn size="xs" variant="rope" className="ml-auto" onClick={() => { setCompose(b); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Request</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">{term.length < 2 && !prov ? 'Type at least two letters to search.' : 'No boxers match.'}</li>}</ul>
       {pool.length > 60 && <p className="mt-1 text-xs text-muted">Showing 60 of {pool.length}. Search to narrow the list.</p>}
     </Section>
@@ -9762,7 +9762,7 @@ function CoachBoxersView() {
 }
 
 /* ---------- Coach relationship history (kept on the boxer, visible to PTSO and NSO administrators) ---------- */
-function coachSnap(d, id) { const c = d.users.find(u => u.id === id); return c ? { id, name: fullName(c), club: c.club || '', province: c.province || '' } : { id, name: 'Former member', club: '', province: '' }; }
+function coachSnap(d, id) { const c = d.users.find(u => u.id === id); return c ? { id, name: fullName(c), club: c.club || '', province: c.province || '' } : { id, name: 'Former participant', club: '', province: '' }; }
 function logCoach(d, boxerId, coachId, action, via, by, byName, note) {
   const b = d.users.find(u => u.id === boxerId); if (!b) return;
   const c = coachSnap(d, coachId);
@@ -9937,7 +9937,7 @@ function ClubManagerView() {
       </Section>}
     </>}
 
-    {sub === 'sanctions' && <Section title="Event sanction requests" sub="Requests for events hosted by the club or submitted by its members." actions={<Btn size="sm" variant="primary" onClick={() => go('SANCTIONS')}>New sanction request</Btn>}>
+    {sub === 'sanctions' && <Section title="Event sanction requests" sub="Requests for events hosted by the club or submitted by its registered participants." actions={<Btn size="sm" variant="primary" onClick={() => go('SANCTIONS')}>New sanction request</Btn>}>
       <Table head={['Event', 'Date', 'Type', 'Status', 'Submitted by']} isEmpty={!sanctions.length} empty="No sanction requests for this club yet.">
         {sanctions.map(s => { const st = SAN_ST[s.status] || ['neutral', s.status]; return <tr key={s.id}><Td className="font-semibold">{(s.info && s.info.eventName) || 'Untitled event'}<div className="text-xs font-normal text-muted">{s.info && s.info.venueName}</div></Td><Td className="whitespace-nowrap">{s.info && s.info.date ? fmtDate(s.info.date) : '—'}</Td><Td>{s.type}</Td><Td><Badge tone={st[0]}>{st[1]}</Badge></Td><Td className="text-xs">{nameOf(data, s.requestedByUserId)}</Td></tr>; })}
       </Table>
@@ -9949,8 +9949,8 @@ function ClubManagerView() {
       </Table>
     </Section>}
 
-    {sub === 'travel' && <Section title="International travel passes" sub="Passes that include the club’s members." actions={<Btn size="sm" onClick={() => go('TRAVEL')}>Open travel passes</Btn>}>
-      <Table head={['Competition', 'Destination', 'Dates', 'Club travellers', 'Status']} isEmpty={!itps.length} empty="No travel passes include this club’s members.">
+    {sub === 'travel' && <Section title="International travel passes" sub="Passes that include the club’s registered participants." actions={<Btn size="sm" onClick={() => go('TRAVEL')}>Open travel passes</Btn>}>
+      <Table head={['Competition', 'Destination', 'Dates', 'Club travellers', 'Status']} isEmpty={!itps.length} empty="No travel passes include this club’s registered participants.">
         {itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return <tr key={p.id}><Td className="font-semibold">{p.competitionName || 'Untitled'}</Td><Td>{[p.city, p.country].filter(Boolean).join(', ')}</Td><Td className="whitespace-nowrap text-xs">{p.departureDate ? fmtDate(p.departureDate) : '—'} to {p.returnDate ? fmtDate(p.returnDate) : '—'}</Td><Td className="text-xs">{mine.map(m => `${m.name} (${m.role})`).join(', ')}</Td><Td><Badge tone={st[0]}>{st[1]}</Badge></Td></tr>; })}
       </Table>
     </Section>}
@@ -9965,13 +9965,13 @@ function AdminClubManagersSection() {
   const term = q.trim().toLowerCase();
   const pool = term.length < 2 ? [] : data.users.filter(u => (hasRole(u, 'coach') || hasRole(u, 'official')) && u.status === 'approved' && scope(u) && (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term)).slice(0, 20);
   const assign = () => {
-    if (!pick || !club) { setErr('Choose a member and a club.'); return; }
+    if (!pick || !club) { setErr('Choose a registered participant and a club.'); return; }
     const cur = getUser(data, pick.id);
-    if (cur.clubManagerOf && cur.clubManagerOf !== club) { setErr(`${fullName(cur)} already manages ${cur.clubManagerOf}. A member can manage only one club, so remove that first.`); return; }
+    if (cur.clubManagerOf && cur.clubManagerOf !== club) { setErr(`${fullName(cur)} already manages ${cur.clubManagerOf}. A registered participant can manage only one club, so remove that first.`); return; }
     update(d => { const u = d.users.find(x => x.id === pick.id); u.clubManagerOf = club; u.clubManagerSince = nowIso(); notifyUsers(d, u.id, `You’re now the club manager for ${club}. Open the Club Manager tab.`, 'CLUB'); });
     notify(`${fullName(cur)} is now club manager for ${club}.`); setPick(null); setClub(''); setQ(''); setErr('');
   };
-  return <Section title="Club managers" sub="Coaches or officials who manage a club. A member can manage only one club.">
+  return <Section title="Club managers" sub="Coaches or officials who manage a club. A registered participant can manage only one club.">
     {err && <Banner tone="bad" className="mb-2" onClose={() => setErr('')}>{err}</Banner>}
     <Table head={['Club', 'Manager', 'Role', 'Since', '']} isEmpty={!managers.length} empty="No club managers yet.">
       {managers.map(u => <tr key={u.id}><Td className="font-semibold">{u.clubManagerOf}</Td><Td>{fullName(u)}<div className="text-xs text-muted">{u.province}, {u.membershipId}</div></Td><Td>{ROLES[u.role].label}</Td><Td className="text-xs">{u.clubManagerSince ? fmtDate(u.clubManagerSince.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" variant="ghost" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); notifyUsers(d, x.id, `You’re no longer club manager for ${x.clubManagerOf}.`, 'DASHBOARD'); x.clubManagerOf = null; }); notify('Club manager removed.', 'info'); }}>Remove</Btn></Td></tr>)}
@@ -9981,7 +9981,7 @@ function AdminClubManagersSection() {
       {pick ? <div className="flex flex-wrap items-end gap-2"><div className="text-sm"><span className="font-semibold">{fullName(pick)}</span> <span className="text-xs text-muted">{ROLES[pick.role].label}, {pick.province}</span> <button type="button" className="text-xs text-rope underline" onClick={() => setPick(null)}>change</button></div>
         <Field label="Club"><select className="field w-auto" value={club} onChange={e => setClub(e.target.value)}><option value="">Choose a club…</option>{clubsInProvince(data, pick.province).map(c => <option key={c}>{c}</option>)}</select></Field>
         <Btn variant="primary" onClick={assign}>Assign</Btn></div>
-        : <><input className="field max-w-sm" placeholder="Search coaches and officials by name, club or ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search members" />
+        : <><input className="field max-w-sm" placeholder="Search coaches and officials by name, club or ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search registered participants" />
           {pool.length > 0 && <ul className="mt-2 divide-y divide-line rounded-md border border-line text-sm">{pool.map(u => <li key={u.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5"><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{ROLES[u.role].label}, {u.club || 'no club'}, {u.province}</span>{u.clubManagerOf && <Badge tone="info">Manages {u.clubManagerOf}</Badge>}<Btn size="xs" className="ml-auto" onClick={() => { setPick(u); setClub(u.club || ''); }}>Select</Btn></li>)}</ul>}</>}
     </div>
   </Section>;
@@ -10040,7 +10040,7 @@ function SafeSportView() {
       </div>
     </Section>
 
-    {edit && <Section title="Edit Safe Sport contacts & links" sub="Shown to every member and on the public site.">
+    {edit && <Section title="Edit Safe Sport contacts & links" sub="Shown to every registered participant and on the public site.">
       <div className="grid gap-3 sm:grid-cols-2">
         {[['itpName', 'Independent Third Party name'], ['itpReportUrl', 'Online reporting link'], ['bcEmail', 'Boxing Canada Safe Sport email'], ['bcPhone', 'Boxing Canada phone'], ['helplinePhone', 'Helpline phone'], ['helplineEmail', 'Helpline email'], ['helplineUrl', 'Helpline website'], ['helplineHours', 'Helpline hours']].map(([k, l]) => <Field key={k} label={l}><input className="field" value={edit[k]} onChange={e => setEdit(p => ({ ...p, [k]: e.target.value }))} /></Field>)}
         <Field label="Note about the Independent Third Party" className="sm:col-span-2"><textarea rows={2} className="field" value={edit.itpNote} onChange={e => setEdit(p => ({ ...p, itpNote: e.target.value }))} /></Field>
@@ -10107,13 +10107,13 @@ function SafeSportView() {
    ========================================================= */
 const CARD_SCANNER_ROLES = ['nsoadmin', 'ptso', 'official', 'medical'];
 const CARD_STATUS = {
-  current: ['ok', '✓', 'Current member'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
-  inactive: ['bad', '✕', 'Not an active member'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
+  current: ['ok', '✓', 'Current registered participant'], expired: ['warn', '!', 'Membership expired'], pending: ['warn', '…', 'Membership pending approval'],
+  inactive: ['bad', '✕', 'Not an active registered participant'], sign_in_required: ['info', '?', 'Valid card: sign in to see the membership']
 };
 /* The website's email safety switch (Tools › Boxing Canada Portal › Email). */
 const emailHeldNote = () => !WP || WP.emailMode === 'live' ? null : WP.emailMode === 'redirect'
-  ? 'Emails are going to the test addresses only, not to members (Tools › Boxing Canada Portal › Email).'
-  : 'Emails are held: nothing is sent to members. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
+  ? 'Emails are going to the test addresses only, not to registered participants (Tools › Boxing Canada Portal › Email).'
+  : 'Emails are held: nothing is sent to registered participants. Each email is kept in the email log (Tools › Boxing Canada Portal › Email).';
 const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
@@ -10172,12 +10172,12 @@ function cardSvg(f, logoHref, printer) {
 ${txt}`;
   }
   const strip = two ? '<rect y="518" width="428" height="22" fill="#C8102E"/><rect x="428" y="518" width="428" height="22" fill="#1B1F27"/>' : '<rect y="518" width="856" height="22" fill="#C8102E"/>';
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada membership card' + (two ? ' and ' + f.ptso : '') + ': ' + f.name)}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 856 540" width="100%" style="display:block" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="${xmlEsc('Boxing Canada participant card' + (two ? ' and ' + f.ptso : '') + ': ' + f.name)}">
 <defs><clipPath id="cc"><rect width="856" height="540" rx="${printer ? 0 : 30}"/></clipPath></defs>
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/>${bc}${pt}
 <text x="40" y="252" fill="#1B1F27" font-size="${fit(f.name, 520, 40)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="292" fill="#C8102E" font-size="${fit(typeLine, 520, 25)}" font-weight="700">${xmlEsc(clip(typeLine, 42))}</text>
-<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">MEMBER # / N° DE MEMBRE</text>
+<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
 <text x="40" y="376" fill="#1B1F27" font-size="${Math.max(16, Math.min(29, Math.floor(520 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
 <text x="40" y="424" fill="#5A5F6B" font-size="16" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
 ${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
@@ -10213,7 +10213,7 @@ async function printCards(faces, layoutKey) {
   const sheet = layoutKey === 'cr80'
     ? `@page{size:3.375in 2.125in;margin:0} .page{width:3.375in;height:2.125in} .grid{display:block} .cell{width:3.375in;height:2.125in}`
     : `@page{size:letter;margin:0} .page{width:8.5in;height:11in;position:relative} .grid{position:absolute;left:${((8.5 - W) / 2).toFixed(3)}in;top:${(L.top != null ? L.top : (11 - H) / 2).toFixed(3)}in;display:grid;grid-template-columns:repeat(${L.cols},${L.w}in);grid-auto-rows:${L.h}in;gap:${L.gap}in} .cell{display:flex;align-items:center;justify-content:center;outline:${L.gap ? '0.5pt dashed #bbb' : '0'};outline-offset:${L.gap / 2}in} .cell svg{width:${L.gap ? '100%' : '3.3in'}}`;
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boxing Canada membership cards</title><style>*{margin:0;padding:0;box-sizing:border-box} body{-webkit-print-color-adjust:exact;print-color-adjust:exact} ${sheet} .page{page-break-after:always;break-after:page} .page:last-child{page-break-after:auto;break-after:auto}</style></head><body>${pages.map(p => `<div class="page"><div class="grid">${p.map(cell).join('')}</div></div>`).join('')}</body></html>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boxing Canada participant cards</title><style>*{margin:0;padding:0;box-sizing:border-box} body{-webkit-print-color-adjust:exact;print-color-adjust:exact} ${sheet} .page{page-break-after:always;break-after:page} .page:last-child{page-break-after:auto;break-after:auto}</style></head><body>${pages.map(p => `<div class="page"><div class="grid">${p.map(cell).join('')}</div></div>`).join('')}</body></html>`;
   const fr = document.createElement('iframe');
   fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
   document.body.appendChild(fr);
@@ -10329,7 +10329,7 @@ function stickerSetsFor(u) {
   const full = /^(yes|oui)$/i.test(String(trackieOf(u)['NEED BOXING BOOK'] || '').trim());
   return books.map(book => ({ book, full }));
 }
-const STICKER_KINDS = { club: 'Club', identity: 'Identity page', member: 'Member ID' };
+const STICKER_KINDS = { club: 'Club', identity: 'Identity page', member: 'Participant ID' };
 const BOOK_LABEL = { boxing: 'Boxing book', officiating: 'Officiating book' };
 function memberAddress(u) {
   const t = trackieOf(u);
@@ -10385,7 +10385,9 @@ function drawIdentitySticker(f) {
 }
 function drawMemberSticker(f) {
   const [c, g] = lblCanvas(); const { W, H, M } = LABEL; const maxw = W - 2 * M;
-  lfont(g, 600, lpt(6)); g.fillText('BOXING CANADA MEMBER / MEMBRE DE BOXE CANADA', M, M + lpt(5));
+  const head = 'BOXING CANADA REGISTERED PARTICIPANT / PARTICIPANT INSCRIT';
+  let hp = lpt(6); lfont(g, 600, hp); while (hp > lpt(4) && g.measureText(head).width > maxw) lfont(g, 600, --hp);
+  g.fillText(head, M, M + lpt(5));
   const np = lfit(g, f.name, 800, lpt(14), maxw, 12); g.fillText(f.name, M, M + lpt(8.5) + np * 0.85);
   const mp = lfit(g, f.memberNo, 700, lpt(13), maxw, 12, LABEL_MONO); g.fillText(f.memberNo, M, H - M - Math.round(mp * 0.22));
   return lthreshold(c);
@@ -10457,17 +10459,17 @@ function PrintMaterialsModal({ userId, onClose }) {
   };
   const lastSt = lastMaterial(u, m => m.kind === 'stickers'), lastAd = lastMaterial(u, m => m.kind === 'address');
   const book = String(trackieOf(u)['NEED BOXING BOOK'] || '').trim();
-  return <Modal size="xl" title={`Print for ${fullName(u)}`} subtitle={`Member # ${u.membershipId || '—'} · ${membershipTypeOf(u)} · ${u.province || ''}`} onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+  return <Modal size="xl" title={`Print for ${fullName(u)}`} subtitle={`Participant # ${u.membershipId || '—'} · ${membershipTypeOf(u)} · ${u.province || ''}`} onClose={onClose} footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
     <div className="space-y-5">
       <section className="rounded-md border border-line p-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Membership card</h4><span className="text-xs text-muted">{card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet'}</span></div>
-        <p className="mb-2 text-sm text-muted">Every member gets one card. Print a replacement here when a card is lost (or the member can print it on paper from their account).</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Participant card</h4><span className="text-xs text-muted">{card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet'}</span></div>
+        <p className="mb-2 text-sm text-muted">Every registered participant gets one card. Print a replacement here when a card is lost (or the registered participant can print it on paper from their account).</p>
         <Btn onClick={() => setCardOpen(true)}>{card ? 'Open card to print' : 'Issue and print a card'}</Btn>
       </section>
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Record Book stickers</h4><span className="text-xs text-muted">{lastSt ? `Last printed ${fmtDate(lastSt.at.slice(0, 10))}: ${lastSt.labels || ''}` : 'Not printed yet'}</span></div>
         {!sets.length ? <p className="text-sm text-muted">{fullName(u)}’s membership ({membershipTypeOf(u)}) doesn’t get stickers. Only boxers (Elite, Senior, U19–U13, Initiation, Funbox) and officials do.</p> : <>
-          <p className="mb-2 text-sm text-muted">NEED BOXING BOOK in Trackie: <b>{book || 'blank'}</b>. {sets.length > 1 ? 'Boxer and official: one set for each book. ' : ''}{sets[0].full ? 'Entitled to all three stickers.' : 'Entitled to the Member ID sticker only.'} You can choose any stickers to reprint.</p>
+          <p className="mb-2 text-sm text-muted">NEED BOXING BOOK in Trackie: <b>{book || 'blank'}</b>. {sets.length > 1 ? 'Boxer and official: one set for each book. ' : ''}{sets[0].full ? 'Entitled to all three stickers.' : 'Entitled to the Participant ID sticker only.'} You can choose any stickers to reprint.</p>
           <div className="mb-3 space-y-1">{sets.map((x, i) => <div key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><b className="w-36">{BOOK_LABEL[x.book]}</b>{['club', 'identity', 'member'].map(k => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={!!pick[i + ':' + k]} onChange={e => setSel({ ...pick, [i + ':' + k]: e.target.checked })} />{STICKER_KINDS[k]}</label>)}</div>)}</div>
           {(pick['0:identity'] || pick['1:identity']) && !addrOk && <Banner tone="warn" className="mb-2">The Trackie record has no full address; the identity sticker will show what there is.</Banner>}
           {stickerItems.length > 0 && <LabelPreview items={stickerItems} />}
@@ -10476,8 +10478,8 @@ function PrintMaterialsModal({ userId, onClose }) {
       </section>
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Mailing label</h4><span className="text-xs text-muted">{lastAd ? `Last printed ${fmtDate(lastAd.at.slice(0, 10))}` : ''}</span></div>
-        {addrOk ? <><p className="mb-2 text-sm text-muted">The member’s address from Trackie, on the same 76 × 25 mm label, to mail their card or book.</p><LabelPreview items={[{ kind: 'address', face: f }]} /><div className="mt-3"><Btn disabled={busy} onClick={() => print([{ kind: 'address', face: f }], 'address-label', { kind: 'address' })}>Print mailing label (PDF)</Btn></div></>
-          : <p className="text-sm text-muted">There’s no complete mailing address (street, city and postal code) in this member’s Trackie record.</p>}
+        {addrOk ? <><p className="mb-2 text-sm text-muted">The registered participant’s address from Trackie, on the same 76 × 25 mm label, to mail their card or book.</p><LabelPreview items={[{ kind: 'address', face: f }]} /><div className="mt-3"><Btn disabled={busy} onClick={() => print([{ kind: 'address', face: f }], 'address-label', { kind: 'address' })}>Print mailing label (PDF)</Btn></div></>
+          : <p className="text-sm text-muted">There’s no complete mailing address (street, city and postal code) in this registered participant’s Trackie record.</p>}
       </section>
       <details className="text-sm"><summary className="cursor-pointer font-semibold">Printer settings for labels</summary><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs text-muted">{LABEL_PRINT_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></details>
       {(u.materials || []).length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">Print history ({u.materials.length})</summary><ul className="mt-1 space-y-0.5 text-xs">{[...u.materials].reverse().map((m, i) => <li key={i}>{fmtStamp(m.at)}: {m.kind === 'address' ? 'Mailing label' : m.kind === 'stickers' ? `Stickers: ${m.labels}` : m.kind}{m.by ? ` · ${(getUser(data, m.by) && fullName(getUser(data, m.by))) || ''}` : ''}</li>)}</ul></details>}
@@ -10496,11 +10498,11 @@ function MemberCardModal({ userId, onClose }) {
   const issue = async () => { setBusy(true); try { await wpApi('cards/issue', { userIds: [u.id] }); notify(`Card issued for ${fullName(u)}.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const printed = async layout => { try { await printCards([face], layout); await wpApi('cards/printed', { cardIds: [card.id] }); resync(); } catch (e) { notify(e.message, 'bad'); } };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
-  return <Modal size="md" title={`${fullName(u)}’s membership card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This member doesn’t have a card yet.'} onClose={onClose}
+  return <Modal size="md" title={`${fullName(u)}’s participant card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.'} onClose={onClose}
     footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printed('sheet8')}>Print on paper</Btn><Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn></>}</>}>
-    {!WP ? <Banner tone="info">Membership cards are issued by the portal server. Try this on the live portal.</Banner>
-      : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Membership cards › Manage cards.</p></>
-      : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited members get cards.</p>}</div>}
+    {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
+      : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Participant cards › Manage cards.</p></>
+      : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
   </Modal>;
 }
 /* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
@@ -10525,17 +10527,17 @@ function MyCardModal({ onClose }) {
   const u = getUser(data, viewer.id) || viewer;
   useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
   const face = url ? cardFaceOf(u, url) : null;
-  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the member', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
-  return <Modal size="md" title="My membership card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
+  return <Modal size="md" title="My participant card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
     footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
-    {!WP ? <Banner tone="info">Membership cards are issued by the portal server. Try this on the live portal.</Banner>
+    {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : err ? <Banner tone="bad">{err}</Banner>
       : !face ? <p className="text-sm text-muted">Getting your card…</p>
       : <div className="space-y-4">
         <MemberCardView face={face} />
         {phoneUrl && <PhoneCardLink url={phoneUrl} />}
-        <p className="text-sm text-muted">The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a member.</p>
+        <p className="text-sm text-muted">The card has no expiry date on it: each scan checks your membership on that day, so the same card keeps working when you renew. Keep the QR code to yourself, like a password: anyone who scans it can see that you’re a registered participant.</p>
         {!replacing ? <div className="flex flex-wrap gap-2"><Btn size="sm" variant="ghost" onClick={() => setReplacing(true)}>Lost your card or shared it by mistake?</Btn><Btn size="sm" variant="ghost" onClick={() => setShowScans(s => !s)}>{showScans ? 'Hide' : 'Who has checked my card'}</Btn></div>
           : <Banner tone="warn" action={<><Btn size="sm" onClick={() => setReplacing(false)}>Keep this card</Btn><Btn size="sm" variant="danger" disabled={busy} onClick={replace}>Replace my card</Btn></>}>Your current card will stop working right away, including any printed copies, and you’ll get a new QR code.</Banner>}
         {showScans && <CardScansList userId={viewer.id} />}
@@ -10551,7 +10553,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
   const tone = { ok: 'border-ok bg-oksoft text-ok', warn: 'border-warn bg-warnsoft text-warn', bad: 'border-maple bg-maplesoft text-maple', info: 'border-rope bg-ropesoft text-rope' }[st[0]];
   const row = (k, v) => v ? <div className="grid grid-cols-[40%_60%] gap-2 border-b border-line py-1.5 text-sm last:border-0"><dt className="text-muted">{k}</dt><dd className="font-semibold" data-i18n-skip="">{v}</dd></div> : null;
   const known = m && m.id && getUser(data, m.id) && ['nsoadmin', 'ptso'].includes(viewer.role);
-  return <Modal size="md" title="Membership card check" subtitle={res ? `Checked ${new Date(res.checkedAt || Date.now()).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}` : ''} onClose={onClose}
+  return <Modal size="md" title="Participant card check" subtitle={res ? `Checked ${new Date(res.checkedAt || Date.now()).toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' })}` : ''} onClose={onClose}
     footer={<><Btn onClick={onClose}>Close</Btn>{known && <Btn onClick={() => setProfile(true)}>Membership record</Btn>}<Btn variant="primary" onClick={onAgain}>Scan another card</Btn></>}>
     <div className={cx('rounded-lg border-2 px-4 py-4 text-center', tone)} role="status">
       <div className="text-4xl font-extrabold leading-none" aria-hidden="true">{st[1]}</div>
@@ -10561,7 +10563,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
     {m && m.firstName && <div className="mt-4">
       <div className="font-display text-2xl font-bold" data-i18n-skip="">{m.firstName} {m.lastName}</div>
       <dl className="mt-2">
-        {row('Membership ID', m.membershipId)}{row('Trackie number', m.trackieNumber)}{row('Role', m.roleLabel)}
+        {row('Participant ID', m.membershipId)}{row('Trackie number', m.trackieNumber)}{row('Role', m.roleLabel)}
         {row('Category', m.category && m.category !== m.membershipType ? m.category : '')}{row('Province', m.provinceName)}{row('Club', m.club)}
         {row('Email', m.email)}{row('Phone', m.phone)}
         {'gender' in m && row('Gender', m.gender === 'F' ? 'Female' : m.gender === 'M' ? 'Male' : m.gender)}
@@ -10577,7 +10579,7 @@ function CardScanResultModal({ res, error, onAgain, onClose }) {
       {m.scatFollowUpNeeded && <div className="mt-2"><Badge tone="bad">SCAT6: practitioner follow-up needed</Badge></div>}
     </div>}
     {m && m.displayName && <p className="mt-4 text-center text-lg font-bold" data-i18n-skip="">{m.displayName}</p>}
-    {res && res.public && <p className="mt-3 text-xs text-muted">Your role doesn’t include member details, so only the membership status is shown.</p>}
+    {res && res.public && <p className="mt-3 text-xs text-muted">Your role doesn’t include participant details, so only the membership status is shown.</p>}
     {profile && <MembershipProfileModal userId={m.id} onClose={() => setProfile(false)} />}
   </Modal>;
 }
@@ -10882,18 +10884,18 @@ function ScreeningReviewBar({ r, sc, user, onReview }) {
   return <div className="mt-2 border-t border-line pt-2">
     {!mode && <div className="flex flex-wrap items-center gap-2">
       {canApprove && <Btn size="sm" variant="ok" onClick={() => { setMode('approve'); setDocDate(r.evidence && r.state !== 'pending' && r.evidence.date ? r.evidence.date.slice(0, 10) : REF_DATE); }}>✓ {r.state === 'pending' ? 'Approve' : 'Approve from The Locker'}</Btn>}
-      {r.state === 'pending' && <Btn size="sm" variant="danger" onClick={() => setMode('reject')}>Return to member</Btn>}
+      {r.state === 'pending' && <Btn size="sm" variant="danger" onClick={() => setMode('reject')}>Return to registered participant</Btn>}
       {r.state === 'approved' && <Btn size="sm" variant="ghost" onClick={() => setMode('reject')}>Withdraw approval</Btn>}
       {r.state !== 'waived' ? <Btn size="sm" variant="ghost" onClick={() => setMode('waive')}>Not required for this person</Btn> : <Btn size="sm" variant="ghost" onClick={() => onReview(r.key, 'unwaive')}>Require again</Btn>}
     </div>}
     {mode === 'approve' && <div className="flex flex-wrap items-end gap-2">
       {years > 0 && <Field label={r.key === 'epic' || r.key === 'vsc' ? 'Date on the check' : 'Date on the document'} hint={`Valid ${years} year${years === 1 ? '' : 's'} from this date: until ${fmtDate(screenAddYears(docDate, years))}.`}><input type="date" className="field" style={{ width: 'auto' }} value={docDate} max={REF_DATE} onChange={e => setDocDate(e.target.value)} /></Field>}
-      <Field label="Note to the member (optional)" className="min-w-[200px] flex-1"><input className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
+      <Field label="Note to the registered participant (optional)" className="min-w-[200px] flex-1"><input className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
       <Btn variant="ok" onClick={() => { onReview(r.key, 'approve', { note, docDate, years, fromLocker: r.state !== 'pending' }); setMode(null); setNote(''); }}>Approve</Btn><Btn onClick={() => setMode(null)}>Cancel</Btn>
     </div>}
     {(mode === 'reject' || mode === 'waive') && <div className="flex flex-wrap items-end gap-2">
-      <Field label={mode === 'reject' ? 'What the member needs to fix (they will see this)' : 'Why (the member will see this)'} className="min-w-[240px] flex-1" required={mode === 'reject'}><input className="field" value={note} onChange={e => setNote(e.target.value)} placeholder={mode === 'reject' ? 'For example: the page with your signature is missing.' : 'For example: the Screening Committee modified your requirements.'} /></Field>
-      <Btn variant={mode === 'reject' ? 'danger' : 'primary'} disabled={mode === 'reject' && !note.trim()} onClick={() => { onReview(r.key, mode, { note: note.trim() }); setMode(null); setNote(''); }}>{mode === 'reject' ? 'Return to member' : 'Mark not required'}</Btn><Btn onClick={() => setMode(null)}>Cancel</Btn>
+      <Field label={mode === 'reject' ? 'What the registered participant needs to fix (they will see this)' : 'Why (the registered participant will see this)'} className="min-w-[240px] flex-1" required={mode === 'reject'}><input className="field" value={note} onChange={e => setNote(e.target.value)} placeholder={mode === 'reject' ? 'For example: the page with your signature is missing.' : 'For example: the Screening Committee modified your requirements.'} /></Field>
+      <Btn variant={mode === 'reject' ? 'danger' : 'primary'} disabled={mode === 'reject' && !note.trim()} onClick={() => { onReview(r.key, mode, { note: note.trim() }); setMode(null); setNote(''); }}>{mode === 'reject' ? 'Return to registered participant' : 'Mark not required'}</Btn><Btn onClick={() => setMode(null)}>Cancel</Btn>
     </div>}
   </div>;
 }
@@ -11012,8 +11014,8 @@ function ScreeningAddModal({ onClose }) {
   return <Modal size="lg" title="Add people to screening" subtitle="The Screening Policy applies to Boxing Canada staff, coaches, board members and committee members." onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!picked.length || !groups.length} onClick={add}>Add {picked.length || ''} to screening</Btn></>}>
     <Field label="They are (tick all that apply)"><div className="mt-1 flex flex-wrap gap-2">{Object.entries(SCREEN_GROUPS).map(([k, l]) => <label key={k} className="flex items-center gap-1.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={groups.includes(k)} onChange={() => setGroups(g => g.includes(k) ? g.filter(x => x !== k) : [...g, k])} />{l}</label>)}</div></Field>
-    <Field label="Find members by name, membership ID or email" className="mt-3"><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="At least 2 letters" /></Field>
-    <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{list.map(u => <li key={u.id}><label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-sunk"><input type="checkbox" className="h-4 w-4" checked={picked.includes(u.id)} onChange={() => setPicked(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])} /><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{[u.membershipId, u.province, ROLES[u.role] ? ROLES[u.role].label : u.role].filter(Boolean).join(' · ')}</span></label></li>)}{t.length >= 2 && !list.length && <li className="px-3 py-3 text-sm text-muted">No matching members who aren’t already in screening.</li>}</ul>
+    <Field label="Find registered participants by name, participant ID or email" className="mt-3"><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="At least 2 letters" /></Field>
+    <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{list.map(u => <li key={u.id}><label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-sunk"><input type="checkbox" className="h-4 w-4" checked={picked.includes(u.id)} onChange={() => setPicked(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])} /><span className="font-semibold">{fullName(u)}</span><span className="text-xs text-muted">{[u.membershipId, u.province, ROLES[u.role] ? ROLES[u.role].label : u.role].filter(Boolean).join(' · ')}</span></label></li>)}{t.length >= 2 && !list.length && <li className="px-3 py-3 text-sm text-muted">No matching registered participants who aren’t already in screening.</li>}</ul>
     {picked.length > 0 && <p className="mt-2 text-xs text-muted">Selected: {picked.map(id => fullName(getUser(data, id))).join(', ')}</p>}
   </Modal>;
 }
@@ -11035,7 +11037,7 @@ function ScreeningPersonModal({ userId, onClose }) {
     <ScreeningMemberView userId={userId} admin />
     <div className="mt-4 rounded-md border border-line p-3">
       <h4 className="font-display text-base font-bold">Screening Committee decision</h4>
-      <p className="text-xs text-muted">Section 37 of the policy. The member sees the decision and any conditions.</p>
+      <p className="text-xs text-muted">Section 37 of the policy. The registered participant sees the decision and any conditions.</p>
       <div className="mt-2 grid gap-2 md:grid-cols-[220px_1fr_auto] md:items-end">
         <Field label="Decision"><select className="field" value={dec.outcome || ''} onChange={e => setDec(x => ({ ...x, outcome: e.target.value }))}><option value="">No decision yet</option>{Object.entries(SCREEN_DECISIONS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
         <Field label={dec.outcome === 'more_info' ? 'What is needed' : 'Conditions (if any)'}><input className="field" value={dec.conditions || ''} onChange={e => setDec(x => ({ ...x, conditions: e.target.value }))} /></Field>
@@ -11043,14 +11045,14 @@ function ScreeningPersonModal({ userId, onClose }) {
       </div>
       {s.status !== 'complete' && dec.outcome === 'passed' && <p className="mt-1 text-xs text-warn">Not every requirement is approved yet.</p>}
     </div>
-    <Field label="Internal note (Boxing Canada only; the member never sees it)" className="mt-4"><textarea className="field" rows={2} value={note} onChange={e => setNote(e.target.value)} onBlur={() => note !== (sc.internalNote || '') && set(x => { x.internalNote = note; })} /></Field>
+    <Field label="Internal note (Boxing Canada only; the registered participant never sees it)" className="mt-4"><textarea className="field" rows={2} value={note} onChange={e => setNote(e.target.value)} onBlur={() => note !== (sc.internalNote || '') && set(x => { x.internalNote = note; })} /></Field>
   </Modal>;
 }
 function ScreeningSettings() {
   const { data, update, notify } = useApp();
   const [links, setLinks] = useState(() => { const o = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { o[k] = screenLink(data, k).url; }); return o; });
   const save = () => { update(d => { const out = {}; Object.keys(SCREEN_LINK_DEFAULTS).forEach(k => { const v = String(links[k] || '').trim(); if (v !== SCREEN_LINK_DEFAULTS[k].url) out[k] = v; }); d.screeningConfig = { ...(d.screeningConfig || {}), links: out }; }); notify('Screening links saved.'); };
-  return <Section title="Settings" tab="Settings" sub="The links members follow for each requirement. Leave a form’s link empty to use the portal’s printable form (filled in with the member’s name).">
+  return <Section title="Settings" tab="Settings" sub="The links registered participants follow for each requirement. Leave a form’s link empty to use the portal’s printable form (filled in with the registered participant’s name).">
     <div className="grid gap-3 md:grid-cols-2">{Object.entries(SCREEN_LINK_DEFAULTS).map(([k, def]) => <Field key={k} label={def.label} hint={links[k] !== def.url && def.url ? `Default: ${def.url}` : ''}><input className="field" value={links[k]} placeholder={def.url ? def.url : 'Printable form in the portal'} onChange={e => setLinks(x => ({ ...x, [k]: e.target.value }))} /></Field>)}</div>
     <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={save}>Save links</Btn><Btn onClick={() => setLinks(Object.fromEntries(Object.entries(SCREEN_LINK_DEFAULTS).map(([k, v]) => [k, v.url])))}>Back to defaults</Btn></div>
   </Section>;
@@ -11083,7 +11085,7 @@ function ScreeningAdminView() {
         </tbody></table></div>
       </>}
     </Section>
-    <Section title={`Review queue${queue.length ? ` (${queue.length})` : ''}`} tab={`Review queue${queue.length ? ` (${queue.length})` : ''}`} id="s-review" sub="Documents members have sent, oldest first. Open each file, then approve it or return it with a note.">
+    <Section title={`Review queue${queue.length ? ` (${queue.length})` : ''}`} tab={`Review queue${queue.length ? ` (${queue.length})` : ''}`} id="s-review" sub="Documents registered participants have sent, oldest first. Open each file, then approve it or return it with a note.">
       {!queue.length ? <p className="text-sm text-muted">Nothing waiting for review.</p> : <ul className="space-y-2">{queue.map(x => <li key={x.u.id + x.r.key}><div className="mb-1 flex flex-wrap items-center gap-2 text-sm"><button type="button" className="font-semibold text-rope underline" onClick={() => setOpenId(x.u.id)}>{fullName(x.u)}</button>{x.s.level && <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge>}<span className="text-xs text-muted">sent {fmtStamp(x.r.item.submittedAt)}</span></div><ul><ScreeningReqCard r={x.r} sc={x.sc} user={x.u} admin onReview={(key, action, o) => update(d => screenApplyReview(d, viewer, x.u.id, key, action, o))} /></ul></li>)}</ul>}
     </Section>
     <SubPanel title="People" id="s-people"><div className="rounded-lg border border-line bg-surface">
@@ -11095,7 +11097,7 @@ function ScreeningAdminView() {
         <select className="field py-1 text-sm" style={{ width: 'auto' }} value={stF} onChange={e => setStF(e.target.value)} aria-label="Status"><option value="">Any status</option>{['questions', 'todo', 'review', 'complete'].map(k => <option key={k} value={k}>{SCREEN_STATUS[k].label}</option>)}</select>
         <Btn size="sm" variant="primary" onClick={() => setAdding(true)}>Add people</Btn>
       </div>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Member</th><th className="px-3 py-2">Level</th><th className="px-3 py-2">Status</th>{cols.map(k => <th key={k} className="px-1 py-2 text-center" title={SCREEN_REQS[k].title}>{SCREEN_SHORT[k]}</th>)}<th className="px-3 py-2">Decision</th></tr></thead>
+      <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Registered Participant</th><th className="px-3 py-2">Level</th><th className="px-3 py-2">Status</th>{cols.map(k => <th key={k} className="px-1 py-2 text-center" title={SCREEN_REQS[k].title}>{SCREEN_SHORT[k]}</th>)}<th className="px-3 py-2">Decision</th></tr></thead>
         <tbody className="divide-y divide-line">{shown.map(x => { const dec = x.sc.decision && SCREEN_DECISIONS[x.sc.decision.outcome]; return <tr key={x.u.id} className="cursor-pointer hover:bg-sunk" onClick={() => setOpenId(x.u.id)}>
           <td className="px-3 py-2"><div className="font-semibold text-rope">{fullName(x.u)}</div><div className="text-xs text-muted">{(x.sc.groups || []).map(g => SCREEN_GROUPS[g]).join(', ')}{x.u.province ? ` · ${x.u.province}` : ''}</div></td>
           <td className="px-3 py-2">{x.s.level ? <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge> : <Badge>—</Badge>}</td>
@@ -11119,7 +11121,7 @@ function useCardScanner() {
   const { notify } = useApp();
   const [result, setResult] = useState(null);
   const start = useCallback(() => {
-    if (!WP) { notify('Scanning membership cards works on the live portal.', 'info'); return; }
+    if (!WP) { notify('Scanning participant cards works on the live portal.', 'info'); return; }
     setResult(null);
     loadScanner().then(() => window.BCPCardScanner.open({
       onCode: code => wpApi('cards/verify', { code }).then(res => setResult({ res })).catch(e => setResult({ error: e.message }))
@@ -11178,7 +11180,7 @@ function shippingReportHtml(plan, title) {
   const body = pages.map(pg => `<section class="page">
 <header><div class="t"><div class="k">Boxing Canada · Batch Shipping Report</div><div class="p">${esc(pg.name)}</div></div>
 <div class="m"><div>${esc(title)}</div><div>Printed ${esc(today)} · Page ${pg.no} of ${pg.of}</div></div></header>
-${pg.no === 1 ? `<div class="sum"><b>${pg.list.length} member${pg.list.length === 1 ? '' : 's'}</b>${pg.order.map(c => ` · ${esc(c)}: <b>${pg.cats.get(c).length}</b>`).join('')}</div>
+${pg.no === 1 ? `<div class="sum"><b>${pg.list.length} registered participant${pg.list.length === 1 ? '' : 's'}</b>${pg.order.map(c => ` · ${esc(c)}: <b>${pg.cats.get(c).length}</b>`).join('')}</div>
 <div class="sign"><span>Packed by ____________________</span><span>Checked by ____________________</span><span>Shipped on ______________</span><span class="leg">C = card · S3 = 3 stickers · L = mailing label</span></div>` : ''}
 <div class="cols">${pg.cols.map(c => `<div class="col">${c.map(line).join('')}</div>`).join('')}</div></section>`).join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Batch Shipping Report</title><style>
@@ -11289,7 +11291,7 @@ function useMaterialsPrinter(plan, cardsBy, fileTag) {
         if (made.labels && x.stickers.length) add.push({ kind: 'stickers', at, by: viewer.id, batch, memberNo: x.memberNo, labels: x.stickers.map(s => STICKER_KINDS[s.kind] + (x.stickers.some(t => t.book !== s.book) ? ` (${BOOK_LABEL[s.book].toLowerCase()})` : '')).join(', '), count: x.stickers.length });
         if (made.labels && x.addr) add.push({ kind: 'address', at, by: viewer.id, batch });
         if (add.length) u.materials = [...(u.materials || []), ...add]; }); });
-      notify(`${plan.length} member${plan.length === 1 ? '' : 's'} marked as printed.`); setMade({});
+      notify(`${plan.length} registered participant${plan.length === 1 ? '' : 's'} marked as printed.`); setMade({});
       return true;
     } catch (e) { notify(e.message, 'bad'); }
     setBusy('');
@@ -11309,8 +11311,8 @@ function PrintQueueAlert({ onOpen }) {
   const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
   const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
   return <Banner tone={crit.length ? 'bad' : 'warn'} className="mb-4" action={<Btn size="sm" variant={crit.length ? 'danger' : 'primary'} onClick={onOpen}>Open the print queue</Btn>}>
-    {crit.length ? <><b>Member materials are overdue.</b> {names(crit)}: memberships have waited {PRINT_CRIT_DAYS} days or more for their cards or stickers.{late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : ''}</>
-      : <><b>Time to print member materials.</b> {names(late)}: memberships have waited {PRINT_WARN_DAYS} days or more for their cards or stickers.</>}
+    {crit.length ? <><b>Participant materials are overdue.</b> {names(crit)}: memberships have waited {PRINT_CRIT_DAYS} days or more for their cards or stickers.{late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : ''}</>
+      : <><b>Time to print participant materials.</b> {names(late)}: memberships have waited {PRINT_WARN_DAYS} days or more for their cards or stickers.</>}
   </Banner>;
 }
 function PrintQueueSection() {
@@ -11326,14 +11328,14 @@ function PrintQueueSection() {
     {!WP ? <Banner tone="info">The print queue uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-3">
       {(!q.trackFrom || setup) && (isNso ? <div className="rounded-md border border-rope bg-ropesoft p-3 text-sm">
         <div className="font-semibold">{q.trackFrom ? 'Change the start of tracking' : 'Start tracking from a date'}</div>
-        <p className="mt-1">Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don’t fill the queue or trigger alerts. They can still be printed under “Print by purchase date” or from a member’s Print button.</p>
+        <p className="mt-1">Memberships bought before this date are treated as already shipped (for example, before the portal took over printing), so they don’t fill the queue or trigger alerts. They can still be printed under “Print by purchase date” or from a registered participant’s Print button.</p>
         <div className="mt-2 flex flex-wrap items-end gap-2"><Field label="Track memberships bought on or after"><input type="date" className="field" value={tf} onChange={e => setTf(e.target.value)} /></Field><Btn variant="primary" disabled={!tf} onClick={() => saveTrackFrom(tf)}>Save</Btn>{setup && <Btn variant="ghost" onClick={() => setSetup(false)}>Cancel</Btn>}</div>
       </div> : <Banner tone="info">Boxing Canada hasn’t started the print queue yet.</Banner>)}
       {q.trackFrom && (!q.groups.length ? <p className="text-sm text-muted">Nothing waiting: every membership since {fmtDate(q.trackFrom)} has been printed.</p> : <>
-        <Table head={['Province', 'Members', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
+        <Table head={['Province', 'Registered Participants', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
           {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td><Td className="tabular-nums">{g.cards.toLocaleString()}</Td><Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
         </Table>
-        {q.groups.length > 1 && <p className="text-xs text-muted">{total.members.toLocaleString()} members waiting in all: {total.cards.toLocaleString()} cards, {total.stickers.toLocaleString()} stickers, {total.labels.toLocaleString()} mailing labels.</p>}
+        {q.groups.length > 1 && <p className="text-xs text-muted">{total.members.toLocaleString()} registered participants waiting in all: {total.cards.toLocaleString()} cards, {total.stickers.toLocaleString()} stickers, {total.labels.toLocaleString()} mailing labels.</p>}
       </>)}
     </div>}
     {printing != null && <ProvincePrintModal prov={printing} onClose={() => setPrinting(null)} />}
@@ -11353,16 +11355,16 @@ function ProvincePrintModal({ prov, onClose }) {
     <div className="flex items-center gap-2 text-sm font-semibold"><span className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs', done[n] ? 'bg-ok text-white' : step === n ? 'bg-maple text-white' : 'bg-line text-muted')}>{done[n] ? '✓' : n}</span>{title}</div>
     <div className="mt-2 pl-8 text-sm">{none || children}</div></li>;
   const finish = async () => { if (await p.markPrinted()) onClose(); };
-  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} member${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
+  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>{p.made.cards || p.made.labels ? 'Close without recording' : 'Close'}</Btn><Btn variant="ok" disabled={!!p.busy || !(p.made.cards || p.made.labels)} onClick={finish}>{p.busy === 'marking' ? 'Recording…' : 'Mark as printed'}</Btn></>}>
-    {c.noAddr > 0 && <Banner tone="warn" className="mb-3">{c.noAddr} member{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
+    {c.noAddr > 0 && <Banner tone="warn" className="mb-3">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
     <ol className="space-y-2">
-      <Step n={1} title="Batch Shipping Report (Letter paper)"><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 1 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`)}>{p.made.report ? 'Print the report again' : 'Print the report'}</Btn><span className="text-xs text-muted">Members by category, with a box to tick once each envelope is checked.</span></div></Step>
-      <Step n={2} title="Membership cards (Magicard)" none={!c.cards && <span className="text-muted">No cards in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
-      <Step n={3} title="Record Book stickers and mailing labels (Polono)" none={!(c.stickers + c.labels) && <span className="text-muted">No stickers or labels in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 3 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)}</Btn><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each member’s mailing label right before their stickers</label></div></Step>
-      <li className={cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk')}><div className="font-semibold">4. When everything printed properly, select Mark as printed.</div><p className="mt-1 text-muted">These members then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again.</p></li>
+      <Step n={1} title="Batch Shipping Report (Letter paper)"><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 1 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`)}>{p.made.report ? 'Print the report again' : 'Print the report'}</Btn><span className="text-xs text-muted">Registered Participants by category, with a box to tick once each envelope is checked.</span></div></Step>
+      <Step n={2} title="Participant cards (Magicard)" none={!c.cards && <span className="text-muted">No cards in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
+      <Step n={3} title="Record Book stickers and mailing labels (Polono)" none={!(c.stickers + c.labels) && <span className="text-muted">No stickers or labels in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 3 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)}</Btn><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each registered participant’s mailing label right before their stickers</label></div></Step>
+      <li className={cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk')}><div className="font-semibold">4. When everything printed properly, select Mark as printed.</div><p className="mt-1 text-muted">These registered participants then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again.</p></li>
     </ol>
-    <p className="mt-3 text-xs text-muted">The report, the cards and the labels list members in the same order (last name), so they match up when packing.</p>
+    <p className="mt-3 text-xs text-muted">The report, the cards and the labels list registered participants in the same order (last name), so they match up when packing.</p>
   </Modal>;
 }
 /* Printing by purchase date (Trackie REGISTRATION DATE), for reprints or a catch-up outside the queue. */
@@ -11386,27 +11388,27 @@ function BatchPrintSection() {
         {!scopeProv && <Field label="Province"><select className="field" value={prov} onChange={e => { setProv(e.target.value); reset(); }}><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {[['cards', 'Membership cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
-        <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} member${already === 1 ? '' : 's'})` : ''}</label>
+        {[['cards', 'Participant cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
+        <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} registered participant${already === 1 ? '' : 's'})` : ''}</label>
       </div>
-      <p className="text-xs text-muted">Uses the REGISTRATION DATE of each member’s current Trackie membership. Cards are printed once per member; stickers once per membership. Administrators aren’t included.</p>
+      <p className="text-xs text-muted">Uses the REGISTRATION DATE of each registered participant’s current Trackie membership. Cards are printed once per registered participant; stickers once per membership. Administrators aren’t included.</p>
       {!from || !to ? <p className="text-sm text-muted">Choose the dates.</p> : <>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4">
-          {[['Members', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
+          {[['Registered Participants', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
-        {c.noAddr > 0 && <Banner tone="warn">{c.noAddr} member{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
-        {plan.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">See the members ({plan.length.toLocaleString()})</summary>
-          <Table head={['Member', 'Member #', 'Province', 'Registered', 'Card', 'Stickers', 'Label']}>{plan.slice(0, 200).map(x => <tr key={x.u.id}><Td className="font-semibold">{fullName(x.u)}</Td><Td className="tabular-nums">{x.u.membershipId}</Td><Td>{x.u.province}</Td><Td className="whitespace-nowrap">{regDateOf(x.u) ? fmtDate(regDateOf(x.u)) : '—'}</Td><Td>{x.doCard ? '✓' : x.cardDone ? <span className="text-xs text-muted">printed</span> : ''}</Td><Td className="text-xs">{x.stickers.length ? x.stickers.map(s => STICKER_KINDS[s.kind]).join(', ') : x.stDone ? <span className="text-muted">printed</span> : ''}</Td><Td>{x.addr ? '✓' : x.noAddr ? <span className="text-xs text-warn">no address</span> : ''}</Td></tr>)}</Table>
+        {c.noAddr > 0 && <Banner tone="warn">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
+        {plan.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">See the registered participants ({plan.length.toLocaleString()})</summary>
+          <Table head={['Participant', 'Participant #', 'Province', 'Registered', 'Card', 'Stickers', 'Label']}>{plan.slice(0, 200).map(x => <tr key={x.u.id}><Td className="font-semibold">{fullName(x.u)}</Td><Td className="tabular-nums">{x.u.membershipId}</Td><Td>{x.u.province}</Td><Td className="whitespace-nowrap">{regDateOf(x.u) ? fmtDate(regDateOf(x.u)) : '—'}</Td><Td>{x.doCard ? '✓' : x.cardDone ? <span className="text-xs text-muted">printed</span> : ''}</Td><Td className="text-xs">{x.stickers.length ? x.stickers.map(s => STICKER_KINDS[s.kind]).join(', ') : x.stDone ? <span className="text-muted">printed</span> : ''}</Td><Td>{x.addr ? '✓' : x.noAddr ? <span className="text-xs text-warn">no address</span> : ''}</Td></tr>)}</Table>
           {plan.length > 200 && <p className="mt-1 text-xs text-muted">Showing the first 200.</p>}</details>}
         {plan.length > 0 && <div className="space-y-2 rounded-md border border-line bg-sunk p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Btn variant={!p.made.report ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Memberships bought ${fmtDate(from)} to ${fmtDate(to)}`)}>{`1. Batch Shipping Report (${new Set(plan.map(x => x.u.province || '')).size} province${new Set(plan.map(x => x.u.province || '')).size === 1 ? '' : 's'})`}</Btn>
             {c.cards > 0 && <Btn variant={p.made.report && !p.made.cards ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', `2. Cards for the Magicard (${c.cards.toLocaleString()})`)}</Btn>}
             {(c.stickers + c.labels) > 0 && <Btn variant={p.made.report && (p.made.cards || !c.cards) && !p.made.labels ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', `3. Labels for the Polono (${(c.stickers + c.labels).toLocaleString()})`)}</Btn>}
-            {(c.stickers + c.labels) > 0 && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each member’s mailing label right before their stickers</label>}
+            {(c.stickers + c.labels) > 0 && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each registered participant’s mailing label right before their stickers</label>}
           </div>
-          <p className="text-xs text-muted">Members are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards.</p>
-          {(p.made.cards || p.made.labels) && <div className="flex flex-wrap items-center gap-2 pt-1"><Btn variant="ok" disabled={!!p.busy} onClick={p.markPrinted}>{p.busy === 'marking' ? 'Recording…' : `4. Mark as printed: ${[p.made.cards ? `${p.made.cards} cards` : '', p.made.labels ? `${p.made.labels} labels` : ''].filter(Boolean).join(', ')}`}</Btn><span className="text-xs text-muted">Until you do, these members stay in the print queue.</span></div>}
+          <p className="text-xs text-muted">Registered Participants are in the same order everywhere (province, then last name), so the report, cards and labels match up when packing. Large card batches download as several PDFs of 100 cards.</p>
+          {(p.made.cards || p.made.labels) && <div className="flex flex-wrap items-center gap-2 pt-1"><Btn variant="ok" disabled={!!p.busy} onClick={p.markPrinted}>{p.busy === 'marking' ? 'Recording…' : `4. Mark as printed: ${[p.made.cards ? `${p.made.cards} cards` : '', p.made.labels ? `${p.made.labels} labels` : ''].filter(Boolean).join(', ')}`}</Btn><span className="text-xs text-muted">Until you do, these registered participants stay in the print queue.</span></div>}
         </div>}
         {!plan.length && <p className="text-sm text-muted">Nothing to print for these dates.</p>}
       </>}
@@ -11430,14 +11432,14 @@ function CardsAdminSection() {
   const resync = () => { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); };
   const issue = async ids => { setBusy(true); try { let n = 0; for (let i = 0; i < ids.length; i += 1000) { const r = await wpApi('cards/issue', { userIds: ids.slice(i, i + 1000) }); n += r.issued; } notify(`${n} card${n === 1 ? '' : 's'} issued.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const print = async us => { setBusy(true); try { const fs = us.map(u => cardFaceOf(u, active.get(u.id).url || (WP.home + '?mc=' + active.get(u.id).token))); await printCards(fs, layout); const ids = us.map(u => active.get(u.id).id); for (let i = 0; i < ids.length; i += 1000) await wpApi('cards/printed', { cardIds: ids.slice(i, i + 1000) }); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
-  const csv = async () => { const head = ['Name', 'Membership ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
+  const csv = async () => { const head = ['Name', 'Participant ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
   const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
-  return <Section title="Membership cards" sub="Cards with a QR code that shows whether a member is current. The same card keeps working when they renew." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Manage cards'}</Btn>}>
-    <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><b className="tabular-nums">{members.filter(u => active.has(u.id)).length}</b> <span className="text-muted">of {members.length} members have a card</span></span><span><b className="tabular-nums">{members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length}</b> <span className="text-muted">printed</span></span></div>
-    {!WP && <Banner tone="info" className="mt-3">Membership cards are issued by the portal server. Try this on the live portal.</Banner>}
+  return <Section title="Participant cards" sub="Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Manage cards'}</Btn>}>
+    <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><b className="tabular-nums">{members.filter(u => active.has(u.id)).length}</b> <span className="text-muted">of {members.length} registered participants have a card</span></span><span><b className="tabular-nums">{members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length}</b> <span className="text-muted">printed</span></span></div>
+    {!WP && <Banner tone="info" className="mt-3">Participant cards are issued by the portal server. Try this on the live portal.</Banner>}
     {open && WP && <div className="mt-4 space-y-3">
       <div className="flex flex-wrap gap-2">
-        <input className="field max-w-xs" placeholder="Name, club or membership ID" value={club} onChange={e => { setClub(e.target.value); setLimit(50); }} aria-label="Search members for cards" />
+        <input className="field max-w-xs" placeholder="Name, club or participant ID" value={club} onChange={e => { setClub(e.target.value); setLimit(50); }} aria-label="Search registered participants for cards" />
         <select className="field max-w-[200px]" value={role} onChange={e => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}</select>
         {!scopeProv && <select className="field max-w-[200px]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select>}
         <select className="field max-w-[200px]" value={cs} onChange={e => setCs(e.target.value)} aria-label="Card status"><option value="">Any card status</option><option value="none">No card yet</option><option value="unprinted">Card not printed</option><option value="printed">Card printed</option></select>
@@ -11450,7 +11452,7 @@ function CardsAdminSection() {
       </div>
       {CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Printing on the Magicard Pronto 100</div><p className="text-xs text-muted">“Print cards” downloads a PDF with one card per page, exactly card size. Then:</p><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">{CARD_PRINTER_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
       <p className="text-xs text-muted">Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.</p>
-      <Table head={['Member', 'Role', 'Province', 'Card', '']} isEmpty={!list.length} empty="No members match.">
+      <Table head={['Participant', 'Role', 'Province', 'Card', '']} isEmpty={!list.length} empty="No registered participants match.">
         {list.slice(0, limit).map(u => { const c = active.get(u.id); return <tr key={u.id}>
           <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}{u.club ? ', ' + u.club : ''}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td>{!c ? <Badge tone="neutral">No card</Badge> : c.printedAt ? <Badge tone="ok">Printed {fmtDate(c.printedAt)}</Badge> : <Badge tone="info">Issued {fmtDate(c.issuedAt)}</Badge>}</Td>
@@ -11463,9 +11465,9 @@ function CardsAdminSection() {
       footer={<><Btn onClick={() => setReplace(null)}>Cancel</Btn><Btn variant="danger" disabled={busy || !reason.trim()} onClick={doReplace}>Cancel old card and issue a new one</Btn></>}>
       <Field label="Reason" required><select className="field" value={['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) ? reason : 'Other'} onChange={e => setReason(e.target.value === 'Other' ? '' : e.target.value)}>{['Lost', 'Stolen', 'Damaged', 'Details changed', 'Other'].map(x => <option key={x}>{x}</option>)}</select></Field>
       {!['Lost', 'Stolen', 'Damaged', 'Details changed'].includes(reason) && <Field label="Describe the reason" className="mt-3"><input className="field" value={reason} onChange={e => setReason(e.target.value)} /></Field>}
-      <p className="mt-3 text-sm text-muted">The member is told their card was replaced and sees the new one under My card.</p>
+      <p className="mt-3 text-sm text-muted">The registered participant is told their card was replaced and sees the new one under My card.</p>
     </Modal>}
-    {history && <Modal size="lg" title={`Card scans: ${fullName(history)}`} subtitle="The last 50 times this member’s cards were checked." onClose={() => setHistory(null)} footer={<Btn onClick={() => setHistory(null)}>Close</Btn>}><CardScansList userId={history.id} /></Modal>}
+    {history && <Modal size="lg" title={`Card scans: ${fullName(history)}`} subtitle="The last 50 times this registered participant’s cards were checked." onClose={() => setHistory(null)} footer={<Btn onClick={() => setHistory(null)}>Close</Btn>}><CardScansList userId={history.id} /></Modal>}
   </Section>;
 }
 
@@ -11706,7 +11708,7 @@ function App() {
     if (r.role === 'medical') u.honorific = 'Dr.';
     update(d => { d.users.push(u); if (r.role === 'boxer' && r.coachId) crCreate(d, { boxerId: u.id, coachId: r.coachId, type: 'start', by: u.id, note: 'Requested when creating my account.' }); });
     setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab);
-    notify(`Welcome, ${u.firstName}. Your membership ID is ${u.membershipId}.`);
+    notify(`Welcome, ${u.firstName}. Your participant ID is ${u.membershipId}.`);
   };
   const resetDemo = () => { if (WP) return; commit(makeSeed()); notify(shared.phase === 'live' ? 'Shared test data reset for all testers.' : 'Demo data reset.', 'info'); };
   const logoCtx = useMemo(() => ({ logo, setLogo }), [logo, setLogo]);

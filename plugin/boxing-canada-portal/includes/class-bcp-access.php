@@ -693,7 +693,7 @@ class BCP_Access {
 		$d         = $is_delete ? $old : $new;
 
 		if ( 's_cards' === $coll ) {
-			return $deny( 'Membership cards are issued and cancelled through their own screens.' );
+			return $deny( 'Participant cards are issued and cancelled through their own screens.' );
 		}
 		if ( ! $is_delete && strlen( wp_json_encode( $new ) ) > 2 * MB_IN_BYTES ) {
 			return $deny( 'That record is too large to save.' );
@@ -1090,7 +1090,7 @@ class BCP_Access {
 			return array( 'ok', $new, '' );
 		}
 		if ( null === $old || null === $new ) {
-			return array( 'deny', null, 'Only administrators can add or remove members.' );
+			return array( 'deny', null, 'Only administrators can add or remove registered participants.' );
 		}
 		$keep_all_but = function ( $allowed ) use ( $old, $new ) {
 			$out = $old;
@@ -1132,7 +1132,7 @@ class BCP_Access {
 			$out = self::maybe_allow_open( $old, $new, $out, $c );
 			return array( 'ok', $out, '' );
 		}
-		return array( 'deny', null, 'You can’t change another member’s record.' );
+		return array( 'deny', null, 'You can’t change another registered participant’s record.' );
 	}
 
 	/** A boxer with 10 or more completed bouts may be moved to Open by themselves or their coach. */

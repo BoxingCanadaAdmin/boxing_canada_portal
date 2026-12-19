@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     p.wait_for_selector('text=Hall of Fame Committee')
     dlg = p.locator('[role="dialog"]').last
     txt = dlg.inner_text()
-    check('On this page: members will be replaced' in txt, 'existing Medical Committee recognised')
+    check('On this page: registered participants will be replaced' in txt, 'existing Medical Committee recognised')
     boxes = dlg.locator('input[type=checkbox]')
     states = [boxes.nth(i).is_checked() for i in range(boxes.count())]
     check(states == [False, True, True], f'member meetings unticked by default {states}')

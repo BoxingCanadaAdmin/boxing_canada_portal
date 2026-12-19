@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.86
+Stable tag: 0.5.87
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.87 =
+* "Members" is now "Registered Participants" throughout the portal. Boxing Canada's members are the PTSOs: people buy a membership with their PTSO, which carries an affiliation to Boxing Canada, so Boxing Canada counts them as registered participants (each can hold several registrations a year). The Members tab is now Registered Participants, the National Member Directory is the National Registered Participant Directory, member numbers are participant numbers (Participant #, Participant ID), and membership cards are participant cards, in English and French. Printed cards and Record Book ID stickers say "Registered Participant / Participant inscrit". Emails and error messages use the new wording too.
+* Unchanged on purpose: PTSOs are still "a member of Boxing Canada", and board, committee, family and member-club wording, Trackie's own column names (MEMBER #, MEMBERSHIP TYPE) and "membership" where it means the membership people buy from their PTSO stay as they were.
 
 = 0.5.86 =
 * Quebec's PTSO is now called Boxe Québec everywhere in the portal, including on membership cards (it was "FQBO / Boxing Québec").
