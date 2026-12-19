@@ -1,4 +1,10 @@
-const { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, createContext, useContext } = React;
+const { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, createContext, useContext, useSyncExternalStore } = React;
+/* How many changes are still being saved. Kept outside the App's state: it changes on every save, and re-rendering
+   the whole portal each time (twice per click, a few hundred ms each at the live site's size) made clicks feel slow. */
+const SAVING = { n: 0, subs: new Set(), set(n) { if (n === this.n)
+        return; this.n = n; this.subs.forEach(f => f()); } };
+const savingSub = cb => { SAVING.subs.add(cb); return () => SAVING.subs.delete(cb); };
+const useSaving = () => useSyncExternalStore(savingSub, () => SAVING.n);
 /* =========================================================
    Dates & helpers (reference date fixed for the demo)
    ========================================================= */
@@ -1688,7 +1694,20 @@ const MEMBERSHIP_TYPE_PATTERNS = [
     ['Non-Competitive Sparring', /non[\s-]*competitive(?:[\s-]*sparring)?/i], ['U13 (Junior A)', /(?:\bu-?13\b[\s(]*)?junior[\s-]*a\b\)?|\bu-?13\b/i], ['U15 (Junior B)', /(?:\bu-?15\b[\s(]*)?junior[\s-]*b\b\)?|\bu-?15\b/i], ['U17 (Junior C)', /(?:\bu-?17\b[\s(]*)?junior[\s-]*c\b\)?|\bu-?17\b/i],
     ['Recreational', /recreational/i], ['Masters', /masters?\b/i], ['Lifetime', /lifetime/i], ['Senior', /senior/i], ['U19 (Youth)', /(?:\bu-?19\b[\s(]*)?youth\)?|\bu-?19\b/i], ['Coach', /coach(?:es)?\b/i], ['Official', /officials?\b/i]
 ];
+// Thousands of registered participants share a few dozen Trackie membership types: work each one out once.
+const MT_CACHE = new Map();
 function splitMembershipTypes(raw) {
+    const key = String(raw || '');
+    let hit = MT_CACHE.get(key);
+    if (!hit) {
+        hit = splitMembershipTypesRaw(key);
+        if (MT_CACHE.size > 5000)
+            MT_CACHE.clear();
+        MT_CACHE.set(key, hit);
+    }
+    return hit.slice();
+}
+function splitMembershipTypesRaw(raw) {
     const out = [];
     String(raw || '').split(/\s{2,}|[,;|\n\r\/]+|\s+[+&]\s+|\s+and\s+/i).forEach(piece => {
         let rest = piece.trim();
@@ -5978,7 +5997,8 @@ function ImportPeopleReport({ result, fileName }) {
 }
 // The automatic import on the server (includes/class-bcp-trackie-sync.php) copies these rules: change both together.
 function TrackieImportModal({ onClose }) {
-    const { data, update, viewer, notify, saving } = useApp();
+    const { data, update, viewer, notify } = useApp();
+    const saving = useSaving();
     const [phase, setPhase] = useState('pick');
     const [result, setResult] = useState(null);
     const [saveMax, setSaveMax] = useState(0);
@@ -10410,7 +10430,7 @@ function NotificationBell() {
     const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
     const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
     const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id))
-        n.readBy = [...(n.readBy || []), viewer.id]; }); });
+        n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
     return React.createElement("div", { className: "relative" },
         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setOpen(o => !o), "aria-label": `Notifications, ${unread.length} unread` },
             "\uD83D\uDD14",
@@ -11513,7 +11533,8 @@ function NccpYearChart({ recs }) {
    Certification, Non-NCCP External PD), other PD lists, and the Sport Integrity Canada Safe Sport report.
    The kind of report is worked out from its columns, so any upload button takes any of them. */
 function useReportImport() {
-    const { data, update, viewer, notify, saving } = useApp();
+    const { data, update, viewer, notify } = useApp();
+    const saving = useSaving();
     // Say when an upload has reached the server: the file is read in the browser, then saved in the background.
     const savePending = useRef(null); // { names, seen }
     useEffect(() => {
@@ -14438,6 +14459,8 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
         prev = prev || {};
         arrayKeys.forEach(k => {
             const a = Array.isArray(prev[k]) ? prev[k] : [], b = Array.isArray(next[k]) ? next[k] : [];
+            if (a === b)
+                return; // not copied by update(fn, keys): unchanged
             const om = order[k] = order[k] || new Map();
             const before = new Map(a.map((x, i) => [safeDocId(x && x.id, i), x]));
             const ids = b.map((x, i) => safeDocId(x && x.id, i));
@@ -14445,7 +14468,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
             b.forEach((x, i) => {
                 const id = ids[i];
                 const old = before.get(id);
-                if (old !== undefined && JSON.stringify(old) === JSON.stringify(x))
+                if (old !== undefined && (old === x || JSON.stringify(old) === JSON.stringify(x)))
                     return;
                 let o = om.get(id);
                 if (o === undefined) {
@@ -14461,10 +14484,12 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
             } });
         });
         const pn = (prev.nccp && prev.nccp.records) || {}, nn = (next.nccp && next.nccp.records) || {};
-        Object.keys(nn).forEach(no => { if (JSON.stringify(pn[no]) !== JSON.stringify(nn[no]))
-            enqueue('s_nccp/' + safeDocId(no), shrinkForShare(nn[no], warn)); });
-        Object.keys(pn).forEach(no => { if (!(no in nn))
-            enqueue('s_nccp/' + safeDocId(no), null); });
+        if (pn !== nn)
+            Object.keys(nn).forEach(no => { if (JSON.stringify(pn[no]) !== JSON.stringify(nn[no]))
+                enqueue('s_nccp/' + safeDocId(no), shrinkForShare(nn[no], warn)); });
+        if (pn !== nn)
+            Object.keys(pn).forEach(no => { if (!(no in nn))
+                enqueue('s_nccp/' + safeDocId(no), null); });
         const pl = prev.logos || {}, nl = next.logos || {};
         Object.keys(nl).forEach(p => { if (JSON.stringify(pl[p]) !== JSON.stringify(nl[p]))
             enqueue('s_logos/' + safeDocId(p), shrinkForShare(nl[p] || {}, warn)); });
@@ -14472,6 +14497,8 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
             enqueue('s_logos/' + safeDocId(p), null); });
         metaKeys.forEach(k => {
             let pv = prev[k], nv = next[k];
+            if (pv === nv)
+                return;
             if (k === 'nccp') {
                 pv = pv ? { ...pv, records: undefined } : pv;
                 nv = nv ? { ...nv, records: undefined } : nv;
@@ -14548,7 +14575,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
                             onLoaded();
                         }
                     }
-                    else
+                    else if (!snap.metadata.echo)
                         scheduleRemote();
                 }, e => { if (e && e.code === 'revoked')
                     onStatus({ phase: 'revoked' });
@@ -14570,30 +14597,31 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
     };
 }
 function SharedStatusBar({ shared, onRetryLocal }) {
+    const saving = useSaving();
     if (!shared || shared.phase === 'local')
         return null;
     if (WP) {
         if (shared.phase === 'live' && !shared.offline && !WP.testMode)
-            return shared.saving > 0 ? React.createElement("div", { className: "fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow", role: "status" }, shared.saving > 20 ? `Saving ${shared.saving.toLocaleString()} changes… keep this page open` : 'Saving…') : null;
+            return saving > 0 ? React.createElement("div", { className: "fixed bottom-3 right-3 z-50 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted shadow", role: "status" }, saving > 20 ? `Saving ${saving.toLocaleString()} changes… keep this page open` : 'Saving…') : null;
         return React.createElement("div", { className: cx('border-b border-line text-xs', shared.offline ? 'bg-maplesoft text-maple' : 'bg-ropesoft text-rope') },
             React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5" },
                 React.createElement("span", { className: "font-semibold" }, shared.offline ? 'Can’t reach the portal server. Check your connection; changes will be saved when it’s back.' : shared.phase === 'live' ? '🧪 Test site: fictional data only' : 'Connecting to the portal…'),
-                shared.phase === 'live' && !shared.offline && (shared.saving > 0 ? React.createElement("span", null,
+                shared.phase === 'live' && !shared.offline && (saving > 0 ? React.createElement("span", null,
                     "Saving ",
-                    shared.saving,
+                    saving,
                     " change",
-                    shared.saving === 1 ? '' : 's',
+                    saving === 1 ? '' : 's',
                     "\u2026") : React.createElement("span", null, "All changes saved"))));
     }
     const live = shared.phase === 'live';
     return React.createElement("div", { className: cx('border-b border-line text-xs', live ? 'bg-ropesoft text-rope' : shared.phase === 'unreachable' || shared.phase === 'revoked' ? 'bg-maplesoft text-maple' : 'bg-warnsoft text-warn') },
         React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5" },
             React.createElement("span", { className: "font-semibold" }, live ? '🔗 Shared test version: changes are visible to all testers' : shared.phase === 'seeding' ? 'Setting up the shared test data…' : shared.phase === 'unreachable' ? 'Can’t reach the shared test data. You’re seeing this browser’s copy; changes won’t be shared.' : shared.phase === 'revoked' ? 'Your access to the shared test data ended.' : 'Connecting to the shared test data…'),
-            live && (shared.saving > 0 ? React.createElement("span", null,
+            live && (saving > 0 ? React.createElement("span", null,
                 "Saving ",
-                shared.saving,
+                saving,
                 " change",
-                shared.saving === 1 ? '' : 's',
+                saving === 1 ? '' : 's',
                 "\u2026") : React.createElement("span", null, "All changes saved")),
             shared.readOnly && React.createElement("span", { className: "font-semibold text-maple" }, "You have view-only access, so your changes aren\u2019t saved. Ask the owner to make you a Contributor."),
             React.createElement("span", { className: "ml-auto opacity-80" }, "Fictional test data only")));
@@ -19067,9 +19095,9 @@ function wpSetGuardian(code) { if (WP_GUARDIAN.code === code)
 function makeWpDb({ onDenied, onOffline }) {
     const docs = {}, subs = {};
     let since = 0, scope = '', timer = null, stopped = false, inflight = null, queue = [], flushT = null, failures = 0, writeGen = 0, writing = 0;
-    const snap = col => { const m = docs[col] || new Map(); const list = [...m.entries()].map(([id, d]) => ({ id, exists: true, data: () => d })); return { docs: list, size: list.length, empty: !list.length, metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => [] }; };
-    const emit = col => (subs[col] || []).forEach(s => { try {
-        s.next(snap(col));
+    const snap = (col, echo) => { const m = docs[col] || new Map(); const list = [...m.entries()].map(([id, d]) => ({ id, exists: true, data: () => d })); return { docs: list, size: list.length, empty: !list.length, metadata: { fromCache: false, hasPendingWrites: false, echo: !!echo }, docChanges: () => [] }; };
+    const emit = (col, echo) => (subs[col] || []).forEach(s => { try {
+        s.next(snap(col, echo));
     }
     catch (e) {
         console.error(e);
@@ -19078,10 +19106,23 @@ function makeWpDb({ onDenied, onOffline }) {
         const touched = new Set();
         if (res.full)
             Object.keys(docs).forEach(c => { docs[c] = new Map(); touched.add(c); });
-        res.docs.forEach(x => { const m = docs[x.c] || (docs[x.c] = new Map()); if (x.d)
-            m.set(x.id, x.data);
-        else
-            m.delete(x.id); touched.add(x.c); });
+        // The server sends the last few changes again on every check (an overlap, so nothing is missed). Pass on only
+        // records that really changed: rebuilding the whole portal's data for nothing every 5 seconds kept the page busy
+        // for up to a few seconds at a time, and clicks (the notification bell, Mark all read) waited for it.
+        res.docs.forEach(x => {
+            const m = docs[x.c] || (docs[x.c] = new Map());
+            if (x.d) {
+                if (!res.full && m.has(x.id) && JSON.stringify(m.get(x.id)) === JSON.stringify(x.data))
+                    return;
+                m.set(x.id, x.data);
+            }
+            else {
+                if (!m.has(x.id))
+                    return;
+                m.delete(x.id);
+            }
+            touched.add(x.c);
+        });
         since = res.rev;
         scope = res.scope;
         Object.keys(subs).forEach(c => { if (res.full || touched.has(c))
@@ -19135,7 +19176,7 @@ function makeWpDb({ onDenied, onOffline }) {
         writing++;
         wpApi('write', { ops: batch.map(b => ({ c: b.c, id: b.id, data: b.data })) }).finally(() => { writing--; writeGen++; }).then(res => {
             let denied = null;
-            const saved = new Set();
+            const saved = new Map(); // collection -> every record saved exactly as sent
             res.results.forEach((r, i) => {
                 const b = batch[i];
                 if (r.status === 'ok') {
@@ -19144,7 +19185,10 @@ function makeWpDb({ onDenied, onOffline }) {
                         m.set(b.id, r.data);
                     else
                         m.delete(b.id);
-                    saved.add(b.c);
+                    if (!saved.has(b.c))
+                        saved.set(b.c, true);
+                    if (JSON.stringify(r.data || null) !== JSON.stringify(b.data || null))
+                        saved.set(b.c, false);
                     b.resolve();
                 }
                 else if (r.status === 'skip')
@@ -19158,7 +19202,8 @@ function makeWpDb({ onDenied, onOffline }) {
             });
             // pass the saved records on at once: otherwise a later update of another collection would rebuild the data
             // from the copy held before this save, and the change would seem to disappear until the next poll
-            saved.forEach(c => emit(c));
+            // Saved exactly as sent means the screen already shows it: no need to rebuild all the data again.
+            saved.forEach((same, c) => emit(c, same));
             if (denied) {
                 onDenied(denied);
                 poll(true);
@@ -19255,18 +19300,29 @@ function App() {
     const dataRef = useRef(data);
     dataRef.current = data;
     const syncRef = useRef(null);
-    const [shared, setShared] = useState({ phase: 'local', saving: 0, readOnly: false });
+    const [shared, setShared] = useState({ phase: 'local', readOnly: false });
+    const onStatus = useCallback(st => { const { saving, ...rest } = st; if (saving !== undefined)
+        SAVING.set(saving); if (Object.keys(rest).length)
+        setShared(s => Object.keys(rest).every(k => s[k] === rest[k]) ? s : ({ ...s, ...rest })); }, []);
     // Large changes (a Trackie import) are sent in steps: warn before the tab is closed or reloaded mid-way.
     useEffect(() => {
-        if (!(shared.saving > 0))
-            return;
         const stop = e => { e.preventDefault(); e.returnValue = ''; return ''; };
-        window.addEventListener('beforeunload', stop);
-        return () => window.removeEventListener('beforeunload', stop);
-    }, [shared.saving > 0]);
+        let on = false;
+        const f = () => { if ((SAVING.n > 0) === on)
+            return; on = !on; if (on)
+            window.addEventListener('beforeunload', stop);
+        else
+            window.removeEventListener('beforeunload', stop); };
+        SAVING.subs.add(f);
+        f();
+        return () => { SAVING.subs.delete(f); window.removeEventListener('beforeunload', stop); };
+    }, []);
     const commit = useCallback(next => { const prev = dataRef.current; dataRef.current = next; setData(next); if (syncRef.current && syncRef.current.isReady())
         syncRef.current.push(prev, next); }, []);
-    const update = useCallback(fn => { const next = structuredClone(dataRef.current); fn(next); commit(next); }, [commit]);
+    // update(fn) copies all the data, which takes a moment at the live site's size. update(fn, keys) copies only those
+    // keys (fn must change nothing else): for small, frequent changes such as marking notifications read.
+    const update = useCallback((fn, keys) => { const cur = dataRef.current; const next = keys ? { ...cur } : structuredClone(cur); if (keys)
+        keys.forEach(k => { next[k] = structuredClone(cur[k]); }); fn(next); commit(next); }, [commit]);
     useEffect(() => {
         if (!WP)
             return;
@@ -19278,7 +19334,7 @@ function App() {
             arrayKeys, metaKeys, seed: () => null, noSeed: true, getLocal: () => dataRef.current,
             maxRunning: 200, // the WordPress adapter sends queued saves together, up to 200 per request (not 4)
             onRemote: d => { dataRef.current = d; setData(d); },
-            onStatus: st => setShared(s => ({ ...s, ...st })),
+            onStatus,
             onWarn: m => notify(m, 'warn')
         });
         syncRef.current = sync;
@@ -19312,7 +19368,7 @@ function App() {
             const sync = createSharedSync(db, {
                 arrayKeys, metaKeys, seed: () => makeSeed(), getLocal: () => dataRef.current,
                 onRemote: d => { dataRef.current = d; setData(d); },
-                onStatus: st => setShared(s => ({ ...s, ...st })),
+                onStatus,
                 onWarn: m => notify(m, 'warn')
             });
             syncRef.current = sync;
@@ -19423,7 +19479,7 @@ function App() {
         return false; if (!LS.set(DATA_KEY, JSON.stringify(d)) && shared.phase !== 'live')
         return false; commit(d); if (!getUser(d, userId))
         signOut(); return true; };
-    const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData, saving: shared.saving || 0 };
+    const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
     const approvedUsers = data.users.filter(u => u.status === 'approved');
     const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
     const tabCount = t => t === 'SCREENING' ? (viewer.role === 'nsoadmin' ? (data.screening || []).reduce((n, x) => { const u = getUser(data, x.userId); return n + (u ? screenSummary(data, x, u).pending.length : 0); }, 0) : screenTodoCount(data, viewer)) : t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
