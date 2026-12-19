@@ -67,7 +67,7 @@ class BCP_Cards {
 		'NU' => array( 'Nunavut', 'Boxing Nunavut' ),
 		'ON' => array( 'Ontario', 'Boxing Ontario' ),
 		'PE' => array( 'Prince Edward Island', 'Boxing PEI' ),
-		'QC' => array( 'Québec', 'FQBO / Boxing Québec' ),
+		'QC' => array( 'Québec', 'Boxe Québec' ),
 		'SK' => array( 'Saskatchewan', 'Saskatchewan Amateur Boxing Association' ),
 		'YT' => array( 'Yukon', 'Boxing Yukon' ),
 	);
@@ -84,7 +84,7 @@ class BCP_Cards {
 		'NU' => 'Boxing Nunavut',
 		'ON' => 'Boxing Ontario',
 		'PE' => 'Boxing PEI',
-		'QC' => 'FQBO / Boxing Québec',
+		'QC' => 'Boxe Québec',
 		'SK' => 'Boxing Saskatchewan',
 		'YT' => 'Boxing Yukon',
 	);
