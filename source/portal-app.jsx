@@ -10183,8 +10183,8 @@ ${txt}`;
 ${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
     : `<text x="40" y="456" fill="#1B1F27" font-size="22" font-weight="700">${xmlEsc(clip(f.province, 34))}</text><text x="40" y="486" fill="#1B1F27" font-size="20">${xmlEsc(clip(f.club, 40))}</text>`}
 <g transform="translate(${qx} ${qy}) scale(${sc})"><rect width="${n + 2}" height="${n + 2}" fill="#fff"/><path transform="translate(1 1)" d="${d}" fill="#000" shape-rendering="crispEdges"/></g>
-<text x="${qx + qs / 2}" y="${qy + qs + 22}" fill="#1B1F27" font-size="17" font-weight="700" text-anchor="middle">Scan to check status</text>
-<text x="${qx + qs / 2}" y="${qy + qs + 42}" fill="#5A5F6B" font-size="15" text-anchor="middle">Numérisez pour vérifier</text>
+<text x="${qx + qs / 2}" y="${qy + qs + 22}" fill="#1B1F27" font-size="15" font-weight="700" text-anchor="middle">Scan Membership Info</text>
+<text x="${qx + qs / 2}" y="${qy + qs + 42}" fill="#1B1F27" font-size="15" font-weight="700" text-anchor="middle">Numériser les infos d’adhésion</text>
 ${strip}</g>
 ${printer ? '' : '<rect x="1" y="1" width="854" height="538" rx="30" fill="none" stroke="#D5D8DE" stroke-width="2"/>'}</svg>`;
 }
