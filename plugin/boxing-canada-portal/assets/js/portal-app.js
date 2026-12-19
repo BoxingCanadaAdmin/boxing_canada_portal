@@ -653,10 +653,10 @@ function SubTabsHost({ tabKey, children }) {
         return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b)
         b.focus(); }, 0); };
     return React.createElement(SubTabCtx.Provider, { value: value },
-        !off && sorted.length > 1 && React.createElement("div", { className: "sticky z-20 -mx-4 mb-4 border-b border-line bg-bg/95 px-4 pt-1 backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
-            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, className: "flex gap-1 overflow-x-auto" }, sorted.map(x => {
+        !off && sorted.length > 1 && React.createElement("div", { className: "sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 pt-1 backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
+            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, className: "flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]" }, sorted.map(x => {
                 const on = x.id === current;
-                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink') }, x.label);
+                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink') }, x.label);
             }))),
         children);
 }
