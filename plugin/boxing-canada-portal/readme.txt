@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.83
+Stable tag: 0.5.84
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.84 =
+* The row of sub-tabs no longer scrolls up and down by a pixel or two. It still scrolls sideways on narrow screens when the tabs don't fit.
 
 = 0.5.83 =
 * Record Book: Concussion Screenings (SCAT6) now open on the Bout History sub-tab, under Bout History, instead of moving to a sub-tab of their own, so Bout History stays on screen. Bout History has its own Show / Hide button, like the screenings.
