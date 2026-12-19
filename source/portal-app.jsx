@@ -10151,22 +10151,20 @@ function cardSvg(f, logoHref, printer) {
   const ratio = FLAG_RATIO[f.prov], flag = f.flagHref != null ? f.flagHref : cardFlagUrl(f.prov);
   const two = !!(ratio && f.ptso);
   const HH = 196, half = two ? 428 : 856, mid = half / 2;
-  // Boxing Canada: logo on a white tile, then the name in English and French
+  // Boxing Canada: logo on a white tile, then the name (in French for Québec's PTSO)
   const bc = `<rect width="${half}" height="${HH}" fill="#C8102E"/>
 <rect x="${mid - 50}" y="16" width="100" height="100" rx="12" fill="#fff"/>${logoHref ? `<image x="${mid - 46}" y="20" width="92" height="92" href="${xmlEsc(logoHref)}" xlink:href="${xmlEsc(logoHref)}" preserveAspectRatio="xMidYMid meet"/>` : ''}
-<text x="${mid}" y="152" fill="#fff" font-size="29" font-weight="700" letter-spacing="1.5" text-anchor="middle">BOXING CANADA</text>
-<text x="${mid}" y="179" fill="#fff" font-size="18" letter-spacing="1.2" text-anchor="middle">BOXE CANADA</text>`;
+<text x="${mid}" y="166" fill="#fff" font-size="29" font-weight="700" letter-spacing="1.5" text-anchor="middle">${f.prov === 'QC' ? 'BOXE CANADA' : 'BOXING CANADA'}</text>`;
   let pt = '';
   if (two) {
     const fh = 100, fw = Math.round(fh * ratio), fx = 428 + 214 - fw / 2;
-    // A long PTSO name goes on two lines in place of the province line (which it already names).
+    // Only the PTSO's name; a long one goes on two lines.
     const name = String(f.ptso).toUpperCase(), cap = (t, max, base) => Math.max(15, Math.min(base, Math.floor(max / (Math.max(1, t.length) * 0.7))));
     let lines = [name];
     if (name.length > 22) { const w = name.split(' '); let best = null; for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(' '), b = w.slice(i).join(' '); const m = Math.max(a.length, b.length); if (!best || m < best[0]) best = [m, a, b]; } if (best) lines = [best[1], best[2]]; }
     const txt = lines.length > 1
-      ? `<text x="642" y="150" fill="#fff" font-size="${cap(lines[0].length > lines[1].length ? lines[0] : lines[1], 390, 25)}" font-weight="700" letter-spacing="1" text-anchor="middle"><tspan x="642">${xmlEsc(clip(lines[0], 30))}</tspan><tspan x="642" dy="1.15em">${xmlEsc(clip(lines[1], 30))}</tspan></text>`
-      : `<text x="642" y="152" fill="#fff" font-size="${cap(name, 390, 29)}" font-weight="700" letter-spacing="1" text-anchor="middle">${xmlEsc(clip(name, 40))}</text>
-<text x="642" y="179" fill="#fff" font-size="18" letter-spacing="1.2" text-anchor="middle">${xmlEsc(clip(String(f.province).toUpperCase(), 40))}</text>`;
+      ? `<text x="642" y="152" fill="#fff" font-size="${cap(lines[0].length > lines[1].length ? lines[0] : lines[1], 390, 25)}" font-weight="700" letter-spacing="1" text-anchor="middle"><tspan x="642">${xmlEsc(clip(lines[0], 30))}</tspan><tspan x="642" dy="1.15em">${xmlEsc(clip(lines[1], 30))}</tspan></text>`
+      : `<text x="642" y="166" fill="#fff" font-size="${cap(name, 390, 29)}" font-weight="700" letter-spacing="1" text-anchor="middle">${xmlEsc(clip(name, 40))}</text>`;
     pt = `<rect x="428" width="428" height="${HH}" fill="#1B1F27"/>
 <rect x="${fx - 2}" y="14" width="${fw + 4}" height="${fh + 4}" fill="#fff"/>${flag ? `<image x="${fx}" y="16" width="${fw}" height="${fh}" href="${xmlEsc(flag)}" xlink:href="${xmlEsc(flag)}" preserveAspectRatio="none"/>` : ''}
 ${txt}`;
