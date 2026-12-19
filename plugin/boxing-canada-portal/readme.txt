@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.88
+Stable tag: 0.5.89
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.89 =
+* Section headers: the grey description under a heading now runs across the full width of the card, below the heading and its controls, instead of being squeezed into a narrow column beside them (most visible on Registered Participants and Registrations).
 
 = 0.5.88 =
 * Membership cards: the label under the QR code now reads "Scan Membership Info" and, in French, "Numériser les infos d’adhésion", both in the same size.
