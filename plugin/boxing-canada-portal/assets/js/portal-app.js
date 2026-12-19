@@ -682,10 +682,10 @@ function Section({ title, children, actions, logo, sub, className, id, tab, tabO
         React.createElement("section", { ref: ref, id: sid || undefined, hidden: hide, role: st && st.multi && sid ? 'tabpanel' : undefined, "aria-labelledby": st && st.multi && sid ? 'subtab-' + sid : undefined, className: cx('rounded-lg border border-line bg-surface', className) },
             React.createElement("div", { className: "flex flex-wrap items-center gap-3 border-b border-line px-4 py-3" },
                 logo && React.createElement(BoxingCanadaLogo, { size: "sm" }),
-                React.createElement("div", { className: "min-w-0 flex-1" },
-                    React.createElement("h3", { className: "font-display text-lg font-bold leading-tight" }, title),
-                    sub && React.createElement("p", { className: "text-xs text-muted" }, sub)),
-                actions),
+                React.createElement("div", { className: "min-w-0 flex-auto" },
+                    React.createElement("h3", { className: "font-display text-lg font-bold leading-tight" }, title)),
+                actions,
+                sub && React.createElement("p", { className: cx('basis-full text-xs text-muted', logo && 'sm:pl-12') }, sub)),
             React.createElement("div", { className: "p-4" }, children)));
 }
 function YesNo({ value, onChange, disabled, expect }) {

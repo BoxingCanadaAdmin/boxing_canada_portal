@@ -566,11 +566,11 @@ function Section({ title, children, actions, logo, sub, className, id, tab, tabO
   return <SubTabCtx.Provider value={null}><section ref={ref} id={sid || undefined} hidden={hide} role={st && st.multi && sid ? 'tabpanel' : undefined} aria-labelledby={st && st.multi && sid ? 'subtab-' + sid : undefined} className={cx('rounded-lg border border-line bg-surface', className)}>
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
       {logo && <BoxingCanadaLogo size="sm" />}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-auto">
         <h3 className="font-display text-lg font-bold leading-tight">{title}</h3>
-        {sub && <p className="text-xs text-muted">{sub}</p>}
       </div>
       {actions}
+      {sub && <p className={cx('basis-full text-xs text-muted', logo && 'sm:pl-12')}>{sub}</p>}
     </div>
     <div className="p-4">{children}</div>
   </section></SubTabCtx.Provider>;
