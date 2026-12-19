@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.89
+Stable tag: 0.5.90
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.90 =
+* The "Evaluation Assignments" tab is now "My Evaluation Assignments" (French: "Mes évaluations assignées"), since it only lists the evaluations assigned to the person signed in. The tab-visibility settings and the note sent to new evaluators use the new name too.
 
 = 0.5.89 =
 * Section headers: the grey description under a heading now runs across the full width of the card, below the heading and its controls, instead of being squeezed into a narrow column beside them (most visible on Registered Participants and Registrations).

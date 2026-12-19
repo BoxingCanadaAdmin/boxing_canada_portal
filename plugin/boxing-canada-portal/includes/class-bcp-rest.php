@@ -813,7 +813,7 @@ class BCP_REST {
 	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator', 'evaluator' => 'Guest Evaluator (not a member)' );
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
-		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'Evaluation Assignments',
+		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'My Evaluation Assignments',
 		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
 		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'CLUBS' => 'Clubs', 'ORGS' => 'Boxing Canada & PTSOs',
 	);

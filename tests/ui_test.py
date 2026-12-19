@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     login(ctx, 'BC-COA-1145')
     p = page_for(ctx)
     open_portal(p)
-    tab(p, 'Evaluation Assignments')
+    tab(p, 'My Evaluation Assignments')
     shot(p, '01-evaluator-assignments')
     p.get_by_role('button', name=re.compile('Priya Shah')).first.click()
     p.wait_for_timeout(800)
@@ -144,7 +144,7 @@ with sync_playwright() as pw:
     login(ctx, 'BC-COA-1145')
     p = page_for(ctx)
     open_portal(p)
-    tab(p, 'Evaluation Assignments')
+    tab(p, 'My Evaluation Assignments')
     p.get_by_role('button', name=re.compile('Tyler Okafor')).first.click()
     p.wait_for_timeout(900)
     for title in ['teaching of a basic skill', 'teaching of a defensive move']:
