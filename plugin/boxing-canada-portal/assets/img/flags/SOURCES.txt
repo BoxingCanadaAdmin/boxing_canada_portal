@@ -1,0 +1,5 @@
+Provincial and territorial flags shown on membership cards.
+Rendered to PNG (240 px high) from the SVGs in the npm package region-flags 1.1.0
+(https://github.com/fonttools/region-flags), which took them from Wikimedia Commons
+and lists them as public domain or exempt from copyright:
+https://commons.wikimedia.org/wiki/File:Flag_of_<Province>.svg

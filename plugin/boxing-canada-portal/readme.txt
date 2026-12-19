@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.84
+Stable tag: 0.5.85
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.85 =
+* Membership cards now show the member's PTSO beside Boxing Canada, with equal space: Boxing Canada and its logo on the left, the PTSO's name and its provincial or territorial flag on the right. This applies to the printed card (all sheet layouts and the card printer PDF), the saved image, My card and the phone card. A member with no province on file gets the Boxing Canada heading across the whole card, as before.
 
 = 0.5.84 =
 * The row of sub-tabs no longer scrolls up and down by a pixel or two. It still scrolls sideways on narrow screens when the tabs don't fit.

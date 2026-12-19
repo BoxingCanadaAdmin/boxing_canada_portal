@@ -25,6 +25,11 @@ $tones  = array(
 );
 $tone   = isset( $tones[ $status ] ) ? $tones[ $status ] : $tones['inactive'];
 $logo   = 'data:image/png;base64,' . base64_encode( (string) file_get_contents( BCP_DIR . 'assets/img/icon.png' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+// The member's PTSO and its provincial or territorial flag, shown beside Boxing Canada as an equal partner.
+$prov      = $m && ! empty( $m['province'] ) ? $m['province'] : '';
+$ptso_name = isset( BCP_Cards::CARD_PTSO[ $prov ] ) ? BCP_Cards::CARD_PTSO[ $prov ] : '';
+$flag_file = $ptso_name && preg_match( '/^[A-Z]{2}$/', $prov ) ? BCP_DIR . 'assets/img/flags/' . $prov . '.png' : '';
+$flag      = $flag_file && is_readable( $flag_file ) ? 'data:image/png;base64,' . base64_encode( (string) file_get_contents( $flag_file ) ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
 $qr_js  = (string) file_get_contents( BCP_DIR . 'assets/js/vendor/qrcode.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 $fields = array();
 if ( $m ) {
@@ -62,6 +67,15 @@ body { font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; col
 .band img { width:54px; height:54px; border-radius:10px; background:#fff; padding:3px; }
 .band .t1 { font-weight:800; letter-spacing:.06em; text-transform:uppercase; font-size:15px; }
 .band .t2 { font-size:13px; opacity:.92; margin-top:2px; }
+.band2 { display:grid; grid-template-columns:1fr 1fr; color:#fff; border-bottom:0; }
+.band2 > div { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; text-align:center; gap:6px; padding:12px 8px 10px; }
+.band2 .bc { background:var(--maple); }
+.band2 .pt { background:var(--ink); }
+.band2 .em { height:54px; display:flex; align-items:center; }
+.band2 .bc img { width:54px; height:54px; border-radius:10px; background:#fff; padding:3px; }
+.band2 .pt img { height:50px; width:auto; border:2px solid #fff; }
+.band2 .t1 { font-weight:800; letter-spacing:.05em; text-transform:uppercase; font-size:13px; line-height:1.2; }
+.band2 .t2 { font-size:11px; opacity:.9; text-transform:uppercase; letter-spacing:.05em; }
 .body { padding:16px 16px 18px; }
 .name { font-size:26px; font-weight:800; line-height:1.15; overflow-wrap:anywhere; }
 .type { margin-top:4px; font-size:16px; font-weight:600; color:var(--maple); }
@@ -108,10 +122,17 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 <div class="wrap">
 <?php if ( 'ok' === $state ) : ?>
 	<div class="card" role="img" aria-label="<?php echo esc_attr( $t( 'Boxing Canada membership card: ', 'Carte de membre Boxe Canada : ' ) . $m['firstName'] . ' ' . $m['lastName'] ); ?>">
+		<?php if ( $flag ) : ?>
+		<div class="band2">
+			<div class="bc"><div class="em"><img src="<?php echo esc_attr( $logo ); ?>" alt=""></div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Boxe Canada', 'Boxing Canada' ) ); ?></div></div>
+			<div class="pt"><div class="em"><img src="<?php echo esc_attr( $flag ); ?>" alt="<?php echo esc_attr( $t( 'Flag of ', 'Drapeau : ' ) . $m['provinceName'] ); ?>"></div><div class="t1"><?php $e( $ptso_name ); ?></div><div class="t2"><?php $e( $m['provinceName'] ); ?></div></div>
+		</div>
+		<?php else : ?>
 		<div class="band">
 			<img src="<?php echo esc_attr( $logo ); ?>" alt="">
 			<div><div class="t1"><?php $e( $t( 'Boxing Canada', 'Boxe Canada' ) ); ?></div><div class="t2"><?php $e( $t( 'Membership card', 'Carte de membre' ) ); ?></div></div>
 		</div>
+		<?php endif; ?>
 		<div class="body">
 			<div class="name"><?php $e( $m['firstName'] . ' ' . $m['lastName'] ); ?></div>
 			<div class="type"><?php $e( $m['membershipType'] ); ?></div>
