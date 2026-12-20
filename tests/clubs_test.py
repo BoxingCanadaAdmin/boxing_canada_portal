@@ -1,6 +1,7 @@
 """Clubs: a directory everyone can browse; PTSOs edit their province's clubs, Boxing Canada edits all (fictional clubs)."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); delete_option("bcp_hidden_tabs"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
@@ -15,7 +16,7 @@ def login(b, who):
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': who, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(800)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Clubs', exact=True).click(); p.wait_for_timeout(500)
+    open_section(p, 'Clubs', exact=True); p.wait_for_timeout(500)
     return ctx, p, errs
 with sync_playwright() as pw:
     b = pw.chromium.launch(); allerr = []

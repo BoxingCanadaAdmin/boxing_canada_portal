@@ -1,6 +1,7 @@
 """Possible duplicates: a parent and child sharing an email are not listed (fictional people)."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 def row(first, last, dob, mno, typ):
@@ -28,7 +29,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     check('possible duplicate account' in p.inner_text('main'), 'duplicates banner shown')
     p.locator('main').get_by_role('button', name='Review').first.click(); p.wait_for_timeout(500)
     dd = p.locator('[role="dialog"]').last; t = dd.inner_text()
@@ -37,7 +38,7 @@ with sync_playwright() as pw:
     check('Morrow Testaline' not in t, 'a parent’s record holding the child’s registration is not paired with the parent’s own record')
     dd.get_by_role('button', name='Done').click(); p.wait_for_timeout(300)
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='NSO Uploads').click(); p.wait_for_timeout(500)
+    open_section(p, 'NSO Uploads'); p.wait_for_timeout(500)
     try: p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Merged records').click(timeout=8000)
     except Exception: p.screenshot(path='/tmp/df.png'); print(p.inner_text('main')[:800]); raise
     p.wait_for_timeout(500)

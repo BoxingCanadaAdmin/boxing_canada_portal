@@ -2,6 +2,7 @@
 box, and an NSO Administrator approving it from the review queue."""
 import json, os, subprocess, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -58,7 +59,7 @@ with sync_playwright() as pw:
     dlg = p.locator('[role="dialog"]', has_text='Screening: what you still need to do')
     check(dlg.count() == 1 and 'Answer a few questions' in dlg.inner_text(), 'staff in screening are asked to answer the questions')
     dlg.get_by_role('button', name='Later').click(); p.wait_for_timeout(300)
-    p.locator('nav[aria-label="Sections"] button', has_text='Screening').first.click(); p.wait_for_timeout(1000)
+    open_section(p, 'Screening'); p.wait_for_timeout(1000)
     main = p.locator('main').inner_text()
     check('Level 3: High risk' in main and 'Questions not answered yet' in main, 'the overview groups people by risk level')
     p.screenshot(path=os.path.join(SHOTS, 'screening-overview.png'), full_page=True)

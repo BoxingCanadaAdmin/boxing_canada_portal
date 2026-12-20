@@ -2,6 +2,7 @@
 and showing the screenings keeps Bout History on screen."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
@@ -14,7 +15,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(700)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(700)
     p.get_by_role('textbox', name='Search registered participants').first.fill('Liam Tremblay'); p.wait_for_timeout(700)
     p.get_by_role('button', name='Open Record Book').first.click(); p.wait_for_timeout(900)
     tl = p.get_by_role('tablist', name='Sections')

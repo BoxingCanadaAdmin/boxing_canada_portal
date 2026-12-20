@@ -1,6 +1,7 @@
 """Members & Approvals › National Member Directory: a Card button per member shows (and issues) their card."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -15,7 +16,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Tyler Okafor'); p.wait_for_timeout(500)
     row = p.locator('tr', has_text='Tyler Okafor').first
     row.get_by_role('button', name='Card', exact=True).click()

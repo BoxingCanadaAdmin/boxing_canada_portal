@@ -4,6 +4,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, "wpcli.php")
 from playwright.sync_api import sync_playwright
+from navhelp import open_section
 
 subprocess.run(['php', WPCLI, 'BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Coach_Eval::migrate(); BCP_Accounts::create_demo_logins();'], check=True)
 
@@ -33,7 +34,7 @@ def open_portal(p):
 
 
 def tab(p, label):
-    p.locator('nav[aria-label="Sections"] button', has_text=label).first.click()
+    open_section(p, label)
     p.wait_for_timeout(600)
 
 

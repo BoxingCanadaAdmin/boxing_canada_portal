@@ -6,6 +6,7 @@ no message. This test keeps the original input, forces redraws, then delivers th
 """
 import json, os, subprocess, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -26,7 +27,7 @@ with sync_playwright() as pw:
     p = ctx.new_page(); errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click(); p.wait_for_timeout(800)
+    open_section(p, 'NSO Uploads'); p.wait_for_timeout(800)
     inp = p.locator('label', has_text='Upload Locker reports').locator('input[type=file]')
     old = inp.element_handle()
     # redraws while the picker would be open: open and close the notification bell, and wait for a poll
@@ -47,7 +48,7 @@ with sync_playwright() as pw:
     hist = p.locator('table').first.inner_text()
     check('Multi-Sport - Detail 2026-12-14.csv' in hist, 'the file is in Upload history')
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click(); p.wait_for_timeout(800)
+    open_section(p, 'NSO Uploads'); p.wait_for_timeout(800)
     check('Multi-Sport - Detail 2026-12-14.csv' in p.locator('table').first.inner_text(), 'still in Upload history after reloading (saved on the server)')
     # a file that isn't a report says so
     bad = os.path.join(tempfile.mkdtemp(), 'notes.csv'); open(bad, 'w').write('a,b\n1,2\n')

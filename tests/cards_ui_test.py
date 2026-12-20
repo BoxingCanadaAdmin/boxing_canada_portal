@@ -6,6 +6,7 @@ Needs ffmpeg (to make the fake camera video) and Playwright's Chromium.
 """
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
@@ -131,7 +132,7 @@ with sync_playwright() as pw:
     # ---- NSO administrator: issue, print, replace ----
     login(ctx, 'BC-NSO-0001')
     p = portal(ctx)
-    p.locator('nav[aria-label="Sections"] button', has_text='Registered Participants').first.click()
+    open_section(p, 'Registered Participants')
     p.wait_for_timeout(600)
     sec = p.locator('section', has_text='Participant cards').first
     check('1 of' in sec.inner_text(), 'one member has a card so far')

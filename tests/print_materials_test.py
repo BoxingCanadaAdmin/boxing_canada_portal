@@ -1,6 +1,7 @@
 """Members › Print: Record Book stickers (by membership and NEED BOXING BOOK), mailing label, card; prints are logged."""
 import json, os, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -23,7 +24,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(500)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(500)
     def open_print(name):
         p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill(name); p.wait_for_timeout(400)
         p.locator('tr', has_text=name).filter(has=p.get_by_role('button', name='Membership record')).first.get_by_role('button', name='Print', exact=True).click()

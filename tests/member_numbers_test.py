@@ -1,6 +1,7 @@
 """Permanent member numbers: renumbering, sign-in with old IDs, Trackie matching by person number / name + DOB, duplicate merge."""
 import json, os, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -34,7 +35,7 @@ with sync_playwright() as pw:
     try: p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     except Exception: p.screenshot(path='/tmp/mn.png'); print(errors, p.inner_text('body')[:500]); raise
     p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     # Trackie import: Maya renewed with a new member # and a new email -> matched by person number, no new account
     maya = users['u-b2']; tm = maya['trackie']['MEMBER #'].split('-'); tm[1] = '2027'; tm[-1] = '999555'
     head = ['MEMBER #', 'FIRST NAME', 'LAST NAME', 'INDIVIDUAL EMAIL', 'DATE OF BIRTH', 'GENDER', 'PTSO', 'MEMBERSHIP TYPE', 'SEASON YEAR', 'NSO EXPIRY']
@@ -60,7 +61,7 @@ with sync_playwright() as pw:
     check(len(us) == len(users), 'no duplicate accounts created')
     # duplicates review + merge
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]'); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Liam')
     p.wait_for_timeout(300)
     check('possible duplicate account' in p.inner_text('main'), 'duplicates banner shown')
