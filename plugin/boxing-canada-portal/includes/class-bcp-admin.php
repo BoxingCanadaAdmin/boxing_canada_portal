@@ -47,7 +47,8 @@ class BCP_Admin {
 	}
 
 	public static function menu() {
-		add_menu_page( 'Boxing Canada Portal', 'Boxing Canada', 'manage_options', 'bcp', array( __CLASS__, 'page' ), self::icon(), 3 );
+		// '1.01': top of the admin menu, above Dashboard (Tournaments 1.02, Committees 1.03).
+		add_menu_page( 'Boxing Canada Portal', 'Boxing Canada Portal', 'manage_options', 'bcp', array( __CLASS__, 'page' ), self::icon(), '1.01' );
 		add_submenu_page( 'bcp', 'Boxing Canada Portal', 'Settings', 'manage_options', 'bcp', array( __CLASS__, 'page' ) );
 		add_submenu_page( 'bcp', 'Open the portal', 'Open the portal ↗', 'manage_options', BCP_REST::portal_url() );
 	}

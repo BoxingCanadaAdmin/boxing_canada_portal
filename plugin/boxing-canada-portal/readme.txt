@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.92
+Stable tag: 0.5.93
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.93 =
+* WordPress admin menu: the plugin's menu is now called "Boxing Canada Portal" (was "Boxing Canada") and sits at the very top of the side menu, above Dashboard, followed by Boxing Canada Tournaments and Boxing Canada Committees.
 
 = 0.5.92 =
 * Sign-in and Forgot password: a hint under the email / participant ID box explains that the participant ID is the second-last set of digits in the full membership number (PE-2027-CH-M-**XXXXX**-12345). The example in the box is now "you@example.com or 24049" instead of the old BC-2025-8821 format.
