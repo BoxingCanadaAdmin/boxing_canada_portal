@@ -536,6 +536,11 @@ function Table({ head, children, empty, isEmpty }) {
             React.createElement("tbody", { className: "divide-y divide-line" }, children)),
         isEmpty && React.createElement("div", { className: "px-3 py-4 text-sm text-muted" }, empty));
 }
+/* Sign-in help: the participant ID is the person number inside the Trackie membership number. */
+const PARTICIPANT_ID_HINT = React.createElement(React.Fragment, null,
+    "Using your participant ID? Enter the second-last set of digits in your full membership number, for example PE-2027-CH-M-",
+    React.createElement("b", { className: "text-ink" }, "XXXXX"),
+    "-12345.");
 function Field({ label, children, hint, className, required }) {
     return React.createElement("label", { className: cx('block', className) },
         React.createElement("span", { className: "mb-1 block text-xs font-semibold text-muted" },
@@ -4281,7 +4286,7 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: save }, busy ? 'Saving…' : 'Save and sign in')) : sent ? React.createElement(Banner, { tone: "ok" }, sent) : React.createElement(React.Fragment, null,
             React.createElement("h3", { className: "font-display text-lg font-bold" }, "Forgot your password?"),
             React.createElement("p", { className: "text-sm text-muted" }, "Enter your email or Boxing Canada Participant ID. We\u2019ll email you a link to choose a new password."),
-            React.createElement(Field, { label: "Email address or participant ID" },
+            React.createElement(Field, { label: "Email address or participant ID", hint: PARTICIPANT_ID_HINT },
                 React.createElement("input", { className: "field", autoFocus: true, value: login, onChange: e => setLogin(e.target.value), onKeyDown: e => e.key === 'Enter' && ask() })),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: ask }, busy ? 'Sending…' : 'Email me a link')),
         React.createElement(Btn, { variant: "ghost", className: "w-full", onClick: onDone }, "Back to sign in"));
@@ -4408,8 +4413,8 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                             history.replaceState(null, '', window.location.pathname);
                         }
                         catch (e) { } } }) : tab === 'signin' && byCard ? React.createElement(CardSignIn, { initialCode: cardParam, onCancel: () => setByCard(false) }) : tab === 'signin' ? React.createElement(React.Fragment, null,
-                        React.createElement(Field, { label: "Email address or Boxing Canada Participant ID" },
-                            React.createElement("input", { className: "field", autoComplete: "username", placeholder: "BC-2025-8821", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
+                        React.createElement(Field, { label: "Email address or Boxing Canada Participant ID", hint: PARTICIPANT_ID_HINT },
+                            React.createElement("input", { className: "field", autoComplete: "username", placeholder: "you@example.com or 24049", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Field, { label: "Password" },
                             React.createElement("input", { type: "password", className: "field", autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Btn, { variant: "primary", className: "w-full", onClick: () => signIn(ident, pw) }, "Sign in"),
@@ -16933,9 +16938,9 @@ ${txt}`;
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/>${bc}${pt}
 <text x="40" y="252" fill="#1B1F27" font-size="${fit(f.name, 520, 40)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="292" fill="#C8102E" font-size="${fit(typeLine, 520, 25)}" font-weight="700">${xmlEsc(clip(typeLine, 42))}</text>
-<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
+<text x="40" y="342" fill="#3A3F4B" font-size="17" font-weight="700" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
 <text x="40" y="376" fill="#1B1F27" font-size="${Math.max(16, Math.min(29, Math.floor(520 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
-<text x="40" y="424" fill="#5A5F6B" font-size="16" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
+<text x="40" y="424" fill="#3A3F4B" font-size="17" font-weight="700" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
 ${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
         : `<text x="40" y="456" fill="#1B1F27" font-size="22" font-weight="700">${xmlEsc(clip(f.province, 34))}</text><text x="40" y="486" fill="#1B1F27" font-size="20">${xmlEsc(clip(f.club, 40))}</text>`}
 <g transform="translate(${qx} ${qy}) scale(${sc})"><rect width="${n + 2}" height="${n + 2}" fill="#fff"/><path transform="translate(1 1)" d="${d}" fill="#000" shape-rendering="crispEdges"/></g>

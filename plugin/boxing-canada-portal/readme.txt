@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.91
+Stable tag: 0.5.92
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.92 =
+* Sign-in and Forgot password: a hint under the email / participant ID box explains that the participant ID is the second-last set of digits in the full membership number (PE-2027-CH-M-**XXXXX**-12345). The example in the box is now "you@example.com or 24049" instead of the old BC-2025-8821 format.
+* Participant cards: the "PARTICIPANT # / N° DE PARTICIPANT" and "PROVINCE / CLUB" (or "CLUB") labels are now bold, slightly larger and darker, so they read well on cards from the card printer.
 
 = 0.5.91 =
 * Faster portal: the notification bell, Mark all read and other buttons respond at once. The page used to rebuild all its data every 5 seconds even when nothing had changed, which froze it for up to a second or more each time at the live site's size; it now does that only when something really changed. Marking notifications read no longer copies all the data, and the "Saving…" indicator no longer redraws the whole page.

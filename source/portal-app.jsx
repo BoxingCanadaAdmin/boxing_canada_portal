@@ -474,6 +474,8 @@ function Table({ head, children, empty, isEmpty }) {
     {isEmpty && <div className="px-3 py-4 text-sm text-muted">{empty}</div>}
   </div>;
 }
+/* Sign-in help: the participant ID is the person number inside the Trackie membership number. */
+const PARTICIPANT_ID_HINT = <>Using your participant ID? Enter the second-last set of digits in your full membership number, for example PE-2027-CH-M-<b className="text-ink">XXXXX</b>-12345.</>;
 function Field({ label, children, hint, className, required }) {
   return <label className={cx('block', className)}>
     <span className="mb-1 block text-xs font-semibold text-muted">{label}{required && <span className="text-maple"> *</span>}</span>
@@ -2832,7 +2834,7 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
     </> : sent ? <Banner tone="ok">{sent}</Banner> : <>
       <h3 className="font-display text-lg font-bold">Forgot your password?</h3>
       <p className="text-sm text-muted">Enter your email or Boxing Canada Participant ID. We’ll email you a link to choose a new password.</p>
-      <Field label="Email address or participant ID"><input className="field" autoFocus value={login} onChange={e => setLogin(e.target.value)} onKeyDown={e => e.key === 'Enter' && ask()} /></Field>
+      <Field label="Email address or participant ID" hint={PARTICIPANT_ID_HINT}><input className="field" autoFocus value={login} onChange={e => setLogin(e.target.value)} onKeyDown={e => e.key === 'Enter' && ask()} /></Field>
       <Btn variant="primary" className="w-full" disabled={busy} onClick={ask}>{busy ? 'Sending…' : 'Email me a link'}</Btn>
     </>}
     <Btn variant="ghost" className="w-full" onClick={onDone}>Back to sign in</Btn>
@@ -2900,7 +2902,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
           {returnTo && tab === 'signin' && <p className="mb-3 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm">Sign in to continue to <b>{(() => { try { return decodeURIComponent(new URL(returnTo).pathname.replace(/^\/|\/$/g, '').replace(/-/g, ' ')) || 'the website'; } catch (e) { return 'the page you were on'; } })()}</b>. Registered Participants and website accounts both sign in here.</p>}
           {tab === 'signin' && pwMode ? <PasswordHelp mode={pwMode} params={resetParams} initialLogin={ident} onDone={() => { setPwMode(''); try { history.replaceState(null, '', window.location.pathname); } catch (e) {} }} /> : tab === 'signin' && byCard ? <CardSignIn initialCode={cardParam} onCancel={() => setByCard(false)} /> : tab === 'signin' ? <>
-            <Field label="Email address or Boxing Canada Participant ID"><input className="field" autoComplete="username" placeholder="BC-2025-8821" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
+            <Field label="Email address or Boxing Canada Participant ID" hint={PARTICIPANT_ID_HINT}><input className="field" autoComplete="username" placeholder="you@example.com or 24049" value={ident} onChange={e => setIdent(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Field label="Password"><input type="password" className="field" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && signIn(ident, pw)} /></Field>
             <Btn variant="primary" className="w-full" onClick={() => signIn(ident, pw)}>Sign in</Btn>
             {WP && canResend && <Btn className="w-full" disabled={busy} onClick={() => { setBusy(true); wpApi('activate/resend', { email: ident.trim() }).then(r => { setBusy(false); setCanResend(false); setErr(''); setInfo((r && r.message) || 'We sent a new activation email.'); }).catch(e => { setBusy(false); setErr(e.message); }); }}>Email me a new activation link</Btn>}
@@ -10191,9 +10193,9 @@ ${txt}`;
 <g clip-path="url(#cc)"><rect width="856" height="540" fill="#fff"/>${bc}${pt}
 <text x="40" y="252" fill="#1B1F27" font-size="${fit(f.name, 520, 40)}" font-weight="700">${xmlEsc(clip(f.name, 34))}</text>
 <text x="40" y="292" fill="#C8102E" font-size="${fit(typeLine, 520, 25)}" font-weight="700">${xmlEsc(clip(typeLine, 42))}</text>
-<text x="40" y="342" fill="#5A5F6B" font-size="16" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
+<text x="40" y="342" fill="#3A3F4B" font-size="17" font-weight="700" letter-spacing="1">PARTICIPANT # / N° DE PARTICIPANT</text>
 <text x="40" y="376" fill="#1B1F27" font-size="${Math.max(16, Math.min(29, Math.floor(520 / (Math.max(1, String(f.memberId).length) * 0.61))))}" font-weight="700" font-family="Menlo, Consolas, monospace">${xmlEsc(f.memberId)}</text>
-<text x="40" y="424" fill="#5A5F6B" font-size="16" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
+<text x="40" y="424" fill="#3A3F4B" font-size="17" font-weight="700" letter-spacing="1">${two ? 'CLUB' : 'PROVINCE / CLUB'}</text>
 ${two ? `<text x="40" y="458" fill="#1B1F27" font-size="${fit(f.club, 520, 24)}" font-weight="700">${xmlEsc(clip(f.club, 42))}</text>`
     : `<text x="40" y="456" fill="#1B1F27" font-size="22" font-weight="700">${xmlEsc(clip(f.province, 34))}</text><text x="40" y="486" fill="#1B1F27" font-size="20">${xmlEsc(clip(f.club, 40))}</text>`}
 <g transform="translate(${qx} ${qy}) scale(${sc})"><rect width="${n + 2}" height="${n + 2}" fill="#fff"/><path transform="translate(1 1)" d="${d}" fill="#000" shape-rendering="crispEdges"/></g>
