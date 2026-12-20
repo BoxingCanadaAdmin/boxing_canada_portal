@@ -672,7 +672,29 @@ function EmbeddedPage({ link, lang }) {
         React.createElement("p", { className: "mt-1 px-4 text-right text-xs text-muted sm:px-0" },
             React.createElement("a", { className: "underline", href: link.url, target: "_blank", rel: "noopener" }, "Open in its own window")));
 }
-function SubTabsHost({ tabKey, children, notices }) {
+/* Boxing Canada's shared look (bcu.css, also in Tournaments and Committees). The top bar names the Boxing Canada app
+   you're in and links to the others you can use (WP.apps, from the bcu_apps filter; shown when there are two or more). */
+function AppBar() {
+    const apps = WP && Array.isArray(WP.apps) ? WP.apps : [];
+    if (apps.length < 2)
+        return null;
+    return React.createElement("nav", { className: "bcu-appbar", "aria-label": "Boxing Canada apps" },
+        React.createElement("b", null, "BOXING CANADA"),
+        apps.map(a => React.createElement("a", { key: a.key, href: a.url, "aria-current": a.key === 'portal' ? 'page' : undefined }, a.label)));
+}
+/* "You are here": the main tab, the section and the part of the page being shown, then the section's name as the page
+   title. crumbs: [{ label, go }] down to the section; the sub-tab, when there are several, is added as the last step. */
+function Crumbs({ items }) {
+    if (items.length < 2)
+        return null;
+    return React.createElement("nav", { "aria-label": "You are here", className: "mb-1 flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-muted" }, items.map((x, i) => {
+        const last = i === items.length - 1;
+        return React.createElement(React.Fragment, { key: i },
+            i > 0 && React.createElement("span", { "aria-hidden": "true", className: "opacity-60" }, "\u203A"),
+            last || !x.go ? React.createElement("span", { "aria-current": last ? 'page' : undefined, className: last ? 'font-bold text-ink' : undefined }, x.label) : React.createElement("button", { type: "button", onClick: x.go, className: "hover:text-rope hover:underline" }, x.label));
+    }));
+}
+function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
     const [items, setItems] = useState([]);
     const [active, setActive] = useState(() => subTabStore.get(tabKey));
     const register = useCallback((id, label, ref, order = 0) => {
@@ -714,10 +736,13 @@ function SubTabsHost({ tabKey, children, notices }) {
         return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b)
         b.focus(); }, 0); };
     return React.createElement(SubTabCtx.Provider, { value: value },
-        !off && sorted.length > 1 && React.createElement("div", { className: "sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 pt-1 backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
-            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, className: "flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]" }, sorted.map(x => {
+        title && React.createElement("div", { "data-testid": "page-head" },
+            React.createElement(Crumbs, { items: [...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label) }),
+            React.createElement("h2", { className: "mb-3 font-display text-[26px] font-bold leading-tight" }, title)),
+        !off && sorted.length > 1 && React.createElement("div", { className: "sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 py-1.5 backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
+            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, className: "inline-flex max-w-full gap-0.5 overflow-x-auto overflow-y-hidden rounded-lg bg-line p-[3px] align-top" }, sorted.map(x => {
                 const on = x.id === current;
-                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink') }, x.label);
+                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') }, x.label);
             }))),
         notices,
         children);
@@ -14813,6 +14838,11 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+    "Portal": "Portail",
+    "Tournaments": "Tournois",
+    "You are here": "Vous êtes ici",
+    "Boxing Canada apps": "Applications de Boxe Canada",
+    "Sections": "Sections",
     "Overview": "Aperçu",
     "Participants": "Participants",
     "Competition": "Compétition",
@@ -19668,6 +19698,7 @@ function App() {
                 cardOpen && React.createElement(MyCardModal, { onClose: () => setCardOpen(false) }),
                 React.createElement("div", { className: "flex min-h-screen flex-col" },
                     React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
+                        React.createElement(AppBar, null),
                         !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
                         React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap" },
                             !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "md" }),
@@ -19728,7 +19759,7 @@ function App() {
                         (store.failed || store.chars >= STORAGE_BUDGET * 0.85) && React.createElement(Banner, { tone: store.failed ? 'bad' : 'warn', className: "mb-4", dismissId: store.failed ? undefined : 'storage', action: viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setBackupOpen(true) }, "Data & backup") }, store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`),
                         backupOpen && React.createElement(DataBackupModal, { store: store, onClose: () => setBackupOpen(false), onReset: resetDemo }),
                         React.createElement(ScreeningSignInReminder, { key: viewer.id }),
-                        React.createElement(SubTabsHost, { key: tab, tabKey: tab, notices: React.createElement(React.Fragment, null,
+                        React.createElement(SubTabsHost, { key: tab, tabKey: tab, title: tabLabel(tab), crumbs: [...(curGroup && curGroup.tabs.length > 1 ? [{ label: groupLabel(curGroup), go: () => pickGroup(curGroup.key) }] : []), { label: tabLabel(tab), go: () => openSubTab(tab, '') }], notices: React.createElement(React.Fragment, null,
                                 viewer.role === 'nsoadmin' && React.createElement(PrintQueueAlert, { onOpen: () => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS')
                                         pickTab('USERS'); } }),
                                 tab !== 'SCREENING' && React.createElement(ScreeningBanner, null)) }, main)),
