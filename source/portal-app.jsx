@@ -560,7 +560,23 @@ function EmbeddedPage({ link, lang }) {
     <p className="mt-1 px-4 text-right text-xs text-muted sm:px-0"><a className="underline" href={link.url} target="_blank" rel="noopener">Open in its own window</a></p>
   </div>;
 }
-function SubTabsHost({ tabKey, children, notices }) {
+/* Boxing Canada's shared look (bcu.css, also in Tournaments and Committees). The top bar names the Boxing Canada app
+   you're in and links to the others you can use (WP.apps, from the bcu_apps filter; shown when there are two or more). */
+function AppBar() {
+  const apps = WP && Array.isArray(WP.apps) ? WP.apps : [];
+  if (apps.length < 2) return null;
+  return <nav className="bcu-appbar" aria-label="Boxing Canada apps"><b>BOXING CANADA</b>{apps.map(a => <a key={a.key} href={a.url} aria-current={a.key === 'portal' ? 'page' : undefined}>{a.label}</a>)}</nav>;
+}
+/* "You are here": the main tab, the section and the part of the page being shown, then the section's name as the page
+   title. crumbs: [{ label, go }] down to the section; the sub-tab, when there are several, is added as the last step. */
+function Crumbs({ items }) {
+  if (items.length < 2) return null;
+  return <nav aria-label="You are here" className="mb-1 flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-muted">
+    {items.map((x, i) => { const last = i === items.length - 1; return <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className="opacity-60">›</span>}
+      {last || !x.go ? <span aria-current={last ? 'page' : undefined} className={last ? 'font-bold text-ink' : undefined}>{x.label}</span> : <button type="button" onClick={x.go} className="hover:text-rope hover:underline">{x.label}</button>}</React.Fragment>; })}
+  </nav>;
+}
+function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
   const [items, setItems] = useState([]);
   const [active, setActive] = useState(() => subTabStore.get(tabKey));
   const register = useCallback((id, label, ref, order = 0) => {
@@ -579,12 +595,13 @@ function SubTabsHost({ tabKey, children, notices }) {
   const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1 }), [register, current, sorted.length, off]);
   const onKey = e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b) b.focus(); }, 0); };
   return <SubTabCtx.Provider value={value}>
-    {!off && sorted.length > 1 && <div className="sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 pt-1 backdrop-blur" style={{ top: 'var(--bcp-header-h, 0px)' }}>
-      {/* The row scrolls sideways only. The grey line is drawn inside the row (not as a border under it) so the
-          active tab's underline can cover it without poking 1px out of the row, which made it scroll up and down. */}
-      <div role="tablist" aria-label="Sections" onKeyDown={onKey} className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]">
+    {title && <div data-testid="page-head"><Crumbs items={[...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label)} />
+      <h2 className="mb-3 font-display text-[26px] font-bold leading-tight">{title}</h2></div>}
+    {!off && sorted.length > 1 && <div className="sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 py-1.5 backdrop-blur" style={{ top: 'var(--bcp-header-h, 0px)' }}>
+      {/* Parts of this page: the shared grey switch (level 3 of the navigation). It scrolls sideways only. */}
+      <div role="tablist" aria-label="Sections" onKeyDown={onKey} className="inline-flex max-w-full gap-0.5 overflow-x-auto overflow-y-hidden rounded-lg bg-line p-[3px] align-top">
         {sorted.map(x => { const on = x.id === current; return <button key={x.id} id={'subtab-' + x.id} type="button" role="tab" aria-selected={on} aria-controls={x.id} tabIndex={on ? 0 : -1} onClick={() => pick(x.id)}
-          className={cx('shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink')}>{x.label}</button>; })}
+          className={cx('shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink')}>{x.label}</button>; })}
       </div>
     </div>}
     {notices}
@@ -8822,6 +8839,11 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"Portal": "Portail",
+"Tournaments": "Tournois",
+"You are here": "Vous êtes ici",
+"Boxing Canada apps": "Applications de Boxe Canada",
+"Sections": "Sections",
 "Overview": "Aperçu",
 "Participants": "Participants",
 "Competition": "Compétition",
@@ -11873,6 +11895,7 @@ function App() {
     {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
     <div className="flex min-h-screen flex-col">
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
+        <AppBar />
         {!SITE_HEADER && <div className="rope-rule" />}
         {/* User bar: who is signed in, the access they're using, and their personal actions. Main tabs sit right under it. */}
         <div className="mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap">
@@ -11919,7 +11942,7 @@ function App() {
         {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" dismissId={store.failed ? undefined : 'storage'} action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <ScreeningSignInReminder key={viewer.id} />
-        <SubTabsHost key={tab} tabKey={tab} notices={<>
+        <SubTabsHost key={tab} tabKey={tab} title={tabLabel(tab)} crumbs={[...(curGroup && curGroup.tabs.length > 1 ? [{ label: groupLabel(curGroup), go: () => pickGroup(curGroup.key) }] : []), { label: tabLabel(tab), go: () => openSubTab(tab, '') }]} notices={<>
           {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
           {tab !== 'SCREENING' && <ScreeningBanner />}
         </>}>{main}</SubTabsHost>

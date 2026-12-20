@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.95
+Stable tag: 0.5.96
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.96 =
+* One look across the Portal, Tournaments and Committees: the same fonts, colours and buttons in all three.
+* A thin dark "BOXING CANADA" bar at the top links to the other Boxing Canada apps you can use (shown only when you can use more than one), with the app you are in underlined in red.
+* Each page now starts with a "You are here" line (main tab › section) and the page title, and the sub-tabs show as a grey switch with the current one in white.
 
 = 0.5.95 =
 * Fewer main tabs for administrators: NSO Administrators go from 16 main tabs to 5, and PTSO Administrators from 13 to 5. The main tabs are now National (or Provincial) Overview, Participants (Registered Participants, Approvals, Screening), Competition (Competition Events, Sanction Approvals, International Travel Passes, Calendar), Programs (Coach Programs, Officials Programs, Safe Sport Programs, NSO Uploads, My Evaluation Assignments) and Resources (Safe Sport, Document Library, Clubs, Boxing Canada & PTSOs, Club Manager).

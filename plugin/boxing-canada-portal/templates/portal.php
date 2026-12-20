@@ -18,6 +18,7 @@ $bcp_cfg = BCP_Frontend::config();
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?php echo esc_url( BCP_URL . 'assets/css/bcu.css?ver=' . $bcp_v ); ?>">
 <link rel="stylesheet" href="<?php echo esc_url( BCP_URL . 'assets/css/portal.css?ver=' . $bcp_v ); ?>">
 <link rel="icon" href="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>">
 </head>

@@ -13,6 +13,7 @@ class BCP_Frontend {
 	public static function init() {
 		add_shortcode( 'boxing_canada_portal', array( __CLASS__, 'shortcode' ) );
 		add_filter( 'template_include', array( __CLASS__, 'template' ), 99 );
+		add_filter( 'bcu_apps', array( __CLASS__, 'bcu_app' ), 10, 2 );   // Boxing Canada's shared top bar
 		add_action( 'template_redirect', array( __CLASS__, 'standalone' ), 1 );
 		add_filter( 'show_admin_bar', array( __CLASS__, 'admin_bar' ) );
 		add_action( 'admin_init', array( __CLASS__, 'keep_members_out_of_dashboard' ) );
@@ -234,6 +235,7 @@ class BCP_Frontend {
 			'version'      => BCP_VERSION,
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => self::member_links( $wpid, $doc ),
+			'apps'         => self::bcu_apps(),
 			'home'         => home_url( '/' ),
 			'emailMode'    => BCP_Mail_Guard::mode(),
 			'hiddenTabs'   => BCP_REST::hidden_tabs(),
@@ -250,6 +252,47 @@ class BCP_Frontend {
 				'leaflet' => BCP_URL . 'assets/vendor/leaflet/',
 			),
 		);
+	}
+
+	/** bcu_apps: the Portal, for everyone signed in (it is everyone's home on the website). */
+	public static function bcu_app( $apps, $lang = 'en' ) {
+		if ( is_user_logged_in() ) {
+			$apps[] = array( 'key' => 'portal', 'label' => 'fr' === $lang ? 'Portail' : 'Portal', 'url' => BCP_REST::portal_url(), 'order' => 10 );
+		}
+		return $apps;
+	}
+
+	/**
+	 * Boxing Canada's shared top bar (also in Tournaments and Committees): the Boxing Canada apps on this website that the
+	 * signed-in person can use, in order, each with its English and French label. Empty when there are fewer than two.
+	 * Each app adds itself with the bcu_apps filter: ( array $apps, string $lang ), each app key, label, url, order.
+	 */
+	private static function bcu_apps() {
+		if ( ! is_user_logged_in() ) {
+			return array();
+		}
+		$en = (array) apply_filters( 'bcu_apps', array(), 'en' );
+		$fr = array();
+		foreach ( (array) apply_filters( 'bcu_apps', array(), 'fr' ) as $a ) {
+			if ( is_array( $a ) && ! empty( $a['key'] ) ) {
+				$fr[ $a['key'] ] = (string) ( $a['label'] ?? '' );
+			}
+		}
+		$out = array();
+		foreach ( $en as $a ) {
+			if ( ! is_array( $a ) || empty( $a['key'] ) || empty( $a['url'] ) || isset( $out[ $a['key'] ] ) ) {
+				continue;
+			}
+			$k         = sanitize_key( $a['key'] );
+			$out[ $k ] = array( 'key' => $k, 'label' => sanitize_text_field( (string) ( $a['label'] ?? $k ) ), 'labelFr' => sanitize_text_field( $fr[ $a['key'] ] ?? '' ), 'url' => esc_url_raw( (string) $a['url'] ), 'order' => (int) ( $a['order'] ?? 50 ) );
+		}
+		if ( count( $out ) < 2 ) {
+			return array();
+		}
+		uasort( $out, function ( $a, $b ) {
+			return $a['order'] <=> $b['order'];
+		} );
+		return array_values( $out );
 	}
 
 	/**
