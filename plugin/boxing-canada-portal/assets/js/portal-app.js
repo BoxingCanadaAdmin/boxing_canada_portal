@@ -520,11 +520,42 @@ function Btn({ variant = 'secondary', size = 'md', className, ...p }) {
     const s = { xs: 'px-2 py-0.5 text-xs', sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm' }[size];
     return React.createElement("button", { type: "button", ...p, className: cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', v, s, className) });
 }
-function Banner({ tone = 'ok', children, onClose, action, className }) {
+/* Warning banners a person can dismiss: hidden until the next day or the next sign-in, whichever comes first.
+   Remembered per person in this browser; signing out forgets every dismissal. */
+const DISMISS_PREFIX = 'bcp.dismiss.';
+const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const signInStamp = () => (WP ? (WP.signIn || '') : (LS.get('bc-session') || ''));
+const clearDismissals = () => { try {
+    Object.keys(localStorage).filter(k => k.startsWith(DISMISS_PREFIX)).forEach(k => localStorage.removeItem(k));
+}
+catch (e) { } };
+function useDismissed(id) {
+    const app = useContext(AppCtx);
+    const who = app && app.viewer ? app.viewer.id : '';
+    const key = id ? DISMISS_PREFIX + who + '.' + id : '';
+    const read = () => { if (!key)
+        return false; try {
+        const v = JSON.parse(LS.get(key) || 'null');
+        return !!v && v.day === localDay() && v.s === signInStamp();
+    }
+    catch (e) {
+        return false;
+    } };
+    const [off, setOff] = useState(read);
+    useEffect(() => { setOff(read()); }, [key]); // eslint-disable-line
+    const dismiss = useCallback(() => { if (key)
+        LS.set(key, JSON.stringify({ day: localDay(), s: signInStamp() })); setOff(true); }, [key]);
+    return [off, dismiss];
+}
+function Banner({ tone = 'ok', children, onClose, action, className, dismissId }) {
+    const [dismissed, dismiss] = useDismissed(dismissId);
+    if (dismissId && dismissed)
+        return null;
     const t = { ok: 'bg-oksoft text-ok border-ok', bad: 'bg-maplesoft text-maple border-maple', warn: 'bg-warnsoft text-warn border-warn', info: 'bg-ropesoft text-rope border-rope' }[tone];
     return React.createElement("div", { role: "status", className: cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium', t, className) },
-        React.createElement("div", { className: "min-w-0 flex-1" }, children),
+        React.createElement("div", { className: "min-w-[12rem] flex-1" }, children),
         action,
+        dismissId && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: dismiss, title: "Hide this warning until tomorrow or your next sign-in" }, "Dismiss warning"),
         onClose && React.createElement("button", { type: "button", onClick: onClose, "aria-label": "Dismiss", className: "rounded px-1.5 font-bold opacity-70 hover:opacity-100" }, "\u2715"));
 }
 const Td = ({ children, className, ...p }) => React.createElement("td", { ...p, className: cx('px-3 py-2 align-top', className) }, children);
@@ -622,7 +653,7 @@ function EmbeddedPage({ link, lang }) {
         React.createElement("p", { className: "mt-1 px-4 text-right text-xs text-muted sm:px-0" },
             React.createElement("a", { className: "underline", href: link.url, target: "_blank", rel: "noopener" }, "Open in its own window")));
 }
-function SubTabsHost({ tabKey, children }) {
+function SubTabsHost({ tabKey, children, notices }) {
     const [items, setItems] = useState([]);
     const [active, setActive] = useState(() => subTabStore.get(tabKey));
     const register = useCallback((id, label, ref, order = 0) => {
@@ -669,6 +700,7 @@ function SubTabsHost({ tabKey, children }) {
                 const on = x.id === current;
                 return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink') }, x.label);
             }))),
+        notices,
         children);
 }
 /* A sub-tab without a card around it, for pages that are lists rather than cards. */
@@ -2426,7 +2458,7 @@ function NationalOverview({ onOpen }) {
     const rm = nccpReminder(data);
     return React.createElement("div", { className: "space-y-5" },
         React.createElement(CardTasks, null),
-        rm.overdue && React.createElement(Banner, { tone: "warn", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('UPLOADS') }, "Upload weekly reports") },
+        rm.overdue && React.createElement(Banner, { tone: "warn", dismissId: "weekly-uploads", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('UPLOADS') }, "Upload weekly reports") },
             "\u23F0 ",
             NCCP_REMINDER_TEXT,
             " ",
@@ -10443,7 +10475,7 @@ function NotificationBell() {
         open && React.createElement("div", { className: "absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden rounded-md border border-line bg-surface shadow-xl" },
             React.createElement("div", { className: "flex items-center justify-between border-b border-line px-3 py-2" },
                 React.createElement("span", { className: "font-display text-base font-bold" }, "Notifications"),
-                unread.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => mark(unread.map(n => n.id)) }, "Mark all read")),
+                unread.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => { mark(unread.map(n => n.id)); setOpen(false); } }, "Mark all read")),
             React.createElement("ul", { className: "max-h-80 divide-y divide-line overflow-y-auto" }, mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return React.createElement("li", { key: n.id },
                 React.createElement("button", { type: "button", onClick: () => { mark([n.id]); setOpen(false); {
                         const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab;
@@ -14700,6 +14732,39 @@ function PublicLivestreamsView() {
         React.createElement(LivestreamCards, null));
 }
 /* ---------- Mobile section menu (replaces sideways-scrolling tabs on phones) ---------- */
+/* On phones the personal actions fold into one menu beside the bell. */
+function AccountMenu({ roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
+    const [open, setOpen] = useState(false);
+    const [startScan, scanModal] = useCardScanner();
+    useEffect(() => { if (!open)
+        return; const h = e => { if (e.key === 'Escape')
+        setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+    const item = (label, fn) => React.createElement("li", null,
+        React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); fn(); }, className: "flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base text-ink hover:bg-sunk" }, label));
+    return React.createElement("div", { className: "relative md:hidden" },
+        React.createElement(Btn, { size: "sm", variant: "secondary", "aria-expanded": open, "aria-haspopup": "true", "aria-label": "Account menu", onClick: () => setOpen(o => !o), className: "min-h-[36px]" },
+            React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDC64"),
+            React.createElement("span", { "aria-hidden": "true" }, open ? '▴' : '▾')),
+        open && React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "fixed inset-0 z-40 bg-black/20", onClick: () => setOpen(false), "aria-hidden": "true" }),
+            React.createElement("ul", { role: "menu", className: "absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-xl" },
+                roles.length > 1 && React.createElement("li", { className: "border-b border-line px-4 pb-2 pt-1" },
+                    React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Use the portal as"),
+                    roles.map(r => React.createElement("button", { key: r, type: "button", role: "menuitemradio", "aria-checked": role === r, onClick: () => { setOpen(false); if (role !== r)
+                            onRole(r); }, className: cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
+                        ROLES[r].emoji,
+                        " ",
+                        ROLES[r].label,
+                        role === r && React.createElement("span", { "aria-hidden": "true", className: "ml-auto" }, "\u2713")))),
+                scan && item('Scan card', startScan),
+                card && item('My card', onCard),
+                item('My profile', onProfile),
+                !SITE_HEADER && React.createElement("li", { className: "px-4 py-2" },
+                    React.createElement(LangToggle, null)),
+                React.createElement("li", { className: "border-t border-line" },
+                    React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); onSignOut(); }, className: "flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base font-semibold text-maple hover:bg-sunk" }, "Sign Out")))),
+        scanModal);
+}
 function MobileSectionMenu({ items, current, onPick }) {
     const [open, setOpen] = useState(false);
     const cur = items.find(i => i.key === current) || items[0];
@@ -14888,6 +14953,10 @@ const FR_DICT = {
     "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.": "Notre mission est de promouvoir, d’organiser et de coordonner la boxe olympique pour l’avancement du sport et de ses membres de tous les niveaux et de tous les âges.",
     "My profile": "Mon profil",
     "Sign Out": "Déconnexion",
+    "Dismiss warning": "Masquer l’avertissement",
+    "Hide this warning until tomorrow or your next sign-in": "Masquer cet avertissement jusqu’à demain ou jusqu’à votre prochaine connexion",
+    "Account menu": "Menu du compte",
+    "Use the portal as": "Utiliser le portail en tant que",
     "Notifications": "Notifications",
     "Mark all read": "Tout marquer comme lu",
     "No notifications.": "Aucune notification.",
@@ -18180,7 +18249,7 @@ const ScreeningBanner = () => {
         return null;
     const sc = screeningOf(data, viewer.id);
     const s = screenSummary(data, sc, viewer);
-    return React.createElement(Banner, { tone: "warn", className: "mb-4", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SCREENING') }, "Open My Screening") },
+    return React.createElement(Banner, { tone: "warn", className: "mb-4", dismissId: "screening", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SCREENING') }, "Open My Screening") },
         "Screening Policy: ",
         s.status === 'questions' ? 'answer the questions about your role.' : `${n} requirement${n === 1 ? '' : 's'} still outstanding (${s.todo.map(r => r.def.title).join(', ')}).`);
 };
@@ -18688,7 +18757,7 @@ function PrintQueueAlert({ onOpen }) {
         return null;
     const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
     const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
-    return React.createElement(Banner, { tone: crit.length ? 'bad' : 'warn', className: "mb-4", action: React.createElement(Btn, { size: "sm", variant: crit.length ? 'danger' : 'primary', onClick: onOpen }, "Open the print queue") }, crit.length ? React.createElement(React.Fragment, null,
+    return React.createElement(Banner, { tone: crit.length ? 'bad' : 'warn', className: "mb-4", dismissId: 'print-queue-' + (crit.length ? 'overdue' : 'due'), action: React.createElement(Btn, { size: "sm", variant: crit.length ? 'danger' : 'primary', onClick: onOpen }, "Open the print queue") }, crit.length ? React.createElement(React.Fragment, null,
         React.createElement("b", null, "Participant materials are overdue."),
         " ",
         names(crit),
@@ -19421,7 +19490,7 @@ function App() {
         return;
     } const u = getUser(data, id); if (!u)
         return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
-    const signOut = () => { if (WP) {
+    const signOut = () => { clearDismissals(); if (WP) {
         if (userId) {
             setUserId(null);
             wpLogout();
@@ -19567,28 +19636,41 @@ function App() {
                 React.createElement("div", { className: "flex min-h-screen flex-col" },
                     React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
                         !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
-                        React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5" },
-                            !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "lg" }),
-                            React.createElement("div", { className: "min-w-0 flex-1" },
-                                !SITE_HEADER && React.createElement("div", { className: "font-display text-sm font-bold text-maple" }, "BOXING CANADA"),
-                                React.createElement("h1", { className: "font-display text-lg font-bold leading-tight sm:text-xl" }, role.title)),
-                            React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                        React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap" },
+                            !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "md" }),
+                            React.createElement("h1", { className: "sr-only" }, role.title),
+                            React.createElement("div", { className: "min-w-0 flex-1 md:flex-none", "data-testid": "user-identity" },
+                                React.createElement("div", { className: "flex min-w-0 items-center gap-1.5" },
+                                    React.createElement("span", { className: "truncate font-display text-base font-bold leading-tight sm:text-lg" }, nameOf(data, viewer.id)),
+                                    React.createElement(NationalTeamBadge, { user: viewer })),
+                                React.createElement("div", { className: "truncate text-xs text-muted" }, [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · ')),
+                                React.createElement("div", { className: "truncate text-xs font-semibold md:hidden" },
+                                    role.emoji,
+                                    " ",
+                                    role.label)),
+                            rolesOf(member).length > 1
+                                ? React.createElement("div", { className: "hidden flex-wrap items-center gap-1 rounded-full border border-line bg-sunk p-0.5 md:flex", role: "group", "aria-label": "Use the portal as" }, rolesOf(member).filter(r => ROLES[r]).map(r => React.createElement("button", { key: r, type: "button", "aria-pressed": viewer.role === r, onClick: () => viewer.role !== r && switchRole(r), className: cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink'), title: viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view` },
+                                    ROLES[r].emoji,
+                                    " ",
+                                    ROLES[r].label)))
+                                : React.createElement("span", { className: "hidden items-center gap-1 rounded-full border border-line bg-sunk px-2.5 py-1 text-xs font-semibold md:inline-flex", title: role.title },
+                                    React.createElement("span", { "aria-hidden": "true" }, role.emoji),
+                                    role.label),
+                            React.createElement("div", { className: "ml-auto flex items-center gap-1.5" },
                                 !WP && React.createElement(React.Fragment, null,
                                     React.createElement("label", { className: "sr-only", htmlFor: "user-switch" }, "Active user"),
-                                    React.createElement("select", { id: "user-switch", className: "field w-auto max-w-[260px] py-1.5", value: viewer.id, onChange: e => switchUser(e.target.value) }, Object.keys(ROLES).map(rk => React.createElement("optgroup", { key: rk, label: ROLES[rk].emoji + ' ' + ROLES[rk].label }, approvedUsers.filter(u => u.role === rk).map(u => React.createElement("option", { key: u.id, value: u.id },
+                                    React.createElement("select", { id: "user-switch", className: "field hidden w-auto max-w-[220px] py-1.5 lg:block", value: viewer.id, onChange: e => switchUser(e.target.value) }, Object.keys(ROLES).map(rk => React.createElement("optgroup", { key: rk, label: ROLES[rk].emoji + ' ' + ROLES[rk].label }, approvedUsers.filter(u => u.role === rk).map(u => React.createElement("option", { key: u.id, value: u.id },
                                         ROLES[u.role].emoji,
                                         " ",
                                         nameOf(data, u.id))))))),
-                                rolesOf(member).length > 1 && React.createElement("div", { className: "flex items-center gap-1 rounded-full border border-line bg-sunk p-0.5", role: "group", "aria-label": "Use the portal as" }, rolesOf(member).filter(r => ROLES[r]).map(r => React.createElement("button", { key: r, type: "button", "aria-pressed": viewer.role === r, onClick: () => viewer.role !== r && switchRole(r), className: cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink'), title: viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view` },
-                                    ROLES[r].emoji,
-                                    " ",
-                                    ROLES[r].label))),
                                 React.createElement(NotificationBell, null),
-                                CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
-                                !isNonMember(viewer) && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
-                                React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
-                                !SITE_HEADER && React.createElement(LangToggle, null),
-                                React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out"))),
+                                React.createElement("div", { className: "hidden items-center gap-1.5 md:flex" },
+                                    CARD_SCANNER_ROLES.includes(viewer.role) && React.createElement(ScanCardButton, null),
+                                    !isNonMember(viewer) && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setCardOpen(true) }, "My card"),
+                                    React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
+                                    !SITE_HEADER && React.createElement(LangToggle, null),
+                                    React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out")),
+                                React.createElement(AccountMenu, { roles: rolesOf(member).filter(r => ROLES[r]), role: viewer.role, onRole: switchRole, scan: CARD_SCANNER_ROLES.includes(viewer.role), card: !isNonMember(viewer), onCard: () => setCardOpen(true), onProfile: () => setProfileOpen(true), onSignOut: signOut }))),
                         React.createElement(MobileSectionMenu, { items: navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) })), current: tab, onPick: pickTab }),
                         React.createElement("nav", { className: "mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex", "aria-label": "Sections" }, navTabs.map(t => React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": tab === t ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
                             tabLabel(t),
@@ -19600,23 +19682,18 @@ function App() {
                                 return null; return React.createElement("button", { key: id, type: "button", onClick: () => switchUser(id), "aria-pressed": viewer.id === id, className: cx('whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', viewer.id === id ? 'border-rope bg-rope text-white' : 'border-line bg-surface text-ink hover:bg-sunk') },
                                 React.createElement("span", { "aria-hidden": "true" }, ROLES[u.role].emoji),
                                 " ",
-                                u.firstName); }))),
-                    React.createElement("main", { className: "mx-auto w-full max-w-7xl flex-1 px-4 py-5", key: viewer.id + tab },
-                        (store.failed || store.chars >= STORAGE_BUDGET * 0.85) && React.createElement(Banner, { tone: store.failed ? 'bad' : 'warn', className: "mb-4", action: viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setBackupOpen(true) }, "Data & backup") }, store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`),
-                        backupOpen && React.createElement(DataBackupModal, { store: store, onClose: () => setBackupOpen(false), onReset: resetDemo }),
-                        React.createElement("div", { className: "mb-4 flex flex-wrap items-center gap-2 text-sm" },
-                            React.createElement("span", { "aria-hidden": "true", className: "text-lg" }, role.emoji),
-                            React.createElement("span", { className: "font-semibold" }, nameOf(data, viewer.id)),
-                            React.createElement(NationalTeamBadge, { user: viewer }),
-                            React.createElement("span", { className: "text-muted" }, [viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(', ')),
-                            (!WP || WP.testMode) && React.createElement(Badge, { tone: "neutral", className: "ml-auto" },
+                                u.firstName); }),
+                            React.createElement(Badge, { tone: "neutral", className: "ml-auto" },
                                 "Reference date ",
-                                fmtDate(REF_DATE))),
-                        viewer.role === 'nsoadmin' && React.createElement(PrintQueueAlert, { onOpen: () => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS')
-                                pickTab('USERS'); } }),
-                        tab !== 'SCREENING' && React.createElement(ScreeningBanner, null),
+                                fmtDate(REF_DATE)))),
+                    React.createElement("main", { className: "mx-auto w-full max-w-7xl flex-1 px-4 py-5", key: viewer.id + tab },
+                        (store.failed || store.chars >= STORAGE_BUDGET * 0.85) && React.createElement(Banner, { tone: store.failed ? 'bad' : 'warn', className: "mb-4", dismissId: store.failed ? undefined : 'storage', action: viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setBackupOpen(true) }, "Data & backup") }, store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`),
+                        backupOpen && React.createElement(DataBackupModal, { store: store, onClose: () => setBackupOpen(false), onReset: resetDemo }),
                         React.createElement(ScreeningSignInReminder, { key: viewer.id }),
-                        React.createElement(SubTabsHost, { key: tab, tabKey: tab }, main)),
+                        React.createElement(SubTabsHost, { key: tab, tabKey: tab, notices: React.createElement(React.Fragment, null,
+                                viewer.role === 'nsoadmin' && React.createElement(PrintQueueAlert, { onOpen: () => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS')
+                                        pickTab('USERS'); } }),
+                                tab !== 'SCREENING' && React.createElement(ScreeningBanner, null)) }, main)),
                     React.createElement("footer", { className: "border-t border-line bg-surface" },
                         React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted" },
                             React.createElement(BoxingCanadaLogo, { size: "xs" }),
