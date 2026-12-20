@@ -239,8 +239,10 @@ class BCP_Frontend {
 			'home'         => home_url( '/' ),
 			'emailMode'    => BCP_Mail_Guard::mode(),
 			'hiddenTabs'   => BCP_REST::hidden_tabs(),
-			// the website shows its own header (logo, menu, English / Français) above the portal: the portal leaves out its brand bar
-			'siteHeader'   => (bool) has_action( 'bcp_site_header' ),
+			// on the website the portal's header is Boxing Canada's dark site header (logo, site name, apps, English / Français),
+			// the same as in Tournaments and Committees: the portal leaves out its own brand bar
+			'siteHeader'   => true,
+			'siteLogo'     => BCP_URL . 'assets/img/boxing-canada-logo.png',
 			'siteLang'     => self::site_lang(),
 			'cardAssets'   => array(
 				'qrcode'  => BCP_URL . 'assets/js/vendor/qrcode.js?ver=1.4.4',
@@ -254,23 +256,18 @@ class BCP_Frontend {
 		);
 	}
 
-	/** bcu_apps: the Portal, for everyone signed in (it is everyone's home on the website). */
+	/** bcu_apps: the Portal, for everyone (signed out, it opens on the sign-in). */
 	public static function bcu_app( $apps, $lang = 'en' ) {
-		if ( is_user_logged_in() ) {
-			$apps[] = array( 'key' => 'portal', 'label' => 'fr' === $lang ? 'Portail' : 'Portal', 'url' => BCP_REST::portal_url(), 'order' => 10 );
-		}
+		$apps[] = array( 'key' => 'portal', 'label' => 'fr' === $lang ? 'Portail' : 'Portal', 'url' => BCP_REST::portal_url(), 'order' => 10 );
 		return $apps;
 	}
 
 	/**
 	 * Boxing Canada's shared top bar (also in Tournaments and Committees): the Boxing Canada apps on this website that the
-	 * signed-in person can use, in order, each with its English and French label. Empty when there are fewer than two.
+	 * person can use, in order, each with its English and French label. Shown in the dark site header on every portal screen.
 	 * Each app adds itself with the bcu_apps filter: ( array $apps, string $lang ), each app key, label, url, order.
 	 */
 	private static function bcu_apps() {
-		if ( ! is_user_logged_in() ) {
-			return array();
-		}
 		$en = (array) apply_filters( 'bcu_apps', array(), 'en' );
 		$fr = array();
 		foreach ( (array) apply_filters( 'bcu_apps', array(), 'fr' ) as $a ) {
@@ -285,9 +282,6 @@ class BCP_Frontend {
 			}
 			$k         = sanitize_key( $a['key'] );
 			$out[ $k ] = array( 'key' => $k, 'label' => sanitize_text_field( (string) ( $a['label'] ?? $k ) ), 'labelFr' => sanitize_text_field( $fr[ $a['key'] ] ?? '' ), 'url' => esc_url_raw( (string) $a['url'] ), 'order' => (int) ( $a['order'] ?? 50 ) );
-		}
-		if ( count( $out ) < 2 ) {
-			return array();
 		}
 		uasort( $out, function ( $a, $b ) {
 			return $a['order'] <=> $b['order'];

@@ -562,10 +562,24 @@ function EmbeddedPage({ link, lang }) {
 }
 /* Boxing Canada's shared look (bcu.css, also in Tournaments and Committees). The top bar names the Boxing Canada app
    you're in and links to the others you can use (WP.apps, from the bcu_apps filter; shown when there are two or more). */
+/* Boxing Canada's dark site header (the same in Tournaments and Committees): logo + "Ring – Boxing Canada's Online
+   Services" to the website's home page, the Boxing Canada apps the person can use (Portal underlined) and English /
+   Français. The language goes in the btm_lang cookie too, so the website's other pages follow it. */
 function AppBar() {
-  const apps = WP && Array.isArray(WP.apps) ? WP.apps : [];
-  if (apps.length < 2) return null;
-  return <nav className="bcu-appbar" aria-label="Boxing Canada apps"><b>BOXING CANADA</b>{apps.map(a => <a key={a.key} href={a.url} aria-current={a.key === 'portal' ? 'page' : undefined}>{a.label}</a>)}</nav>;
+  const { lang, setLang } = useContext(LangCtx);
+  if (!WP) return null;
+  const apps = Array.isArray(WP.apps) ? WP.apps : [];
+  const fr = lang === 'fr';
+  const home = (WP.home || '/') + (fr ? ((WP.home || '/').includes('?') ? '&' : '?') + 'lang=fr' : '');
+  const pick = k => {
+    try { document.cookie = 'btm_lang=' + k + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* ignore */ }
+    setLang(k);
+  };
+  return <div className="bcu-appbar" role="banner" data-i18n-skip="">
+    <a className="bcu-site" href={home} rel="home">{WP.siteLogo && <img className="bcu-logo" src={WP.siteLogo} alt="" width="40" height="40" />}<span className="bcu-name">{fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services'}</span></a>
+    <nav className="bcu-apps" aria-label={fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps'}>{apps.map(a => <a key={a.key} href={a.url} aria-current={a.key === 'portal' ? 'page' : undefined}>{fr && a.labelFr ? a.labelFr : a.label}</a>)}</nav>
+    <div className="bcu-lang" role="group" aria-label="Language / Langue">{[['en', 'EN', 'English'], ['fr', 'FR', 'Français']].map(([k, l, full]) => <button key={k} type="button" lang={k} title={full} aria-pressed={lang === k} onClick={() => pick(k)}>{l}</button>)}</div>
+  </div>;
 }
 /* "You are here": the main tab, the section and the part of the page being shown, then the section's name as the page
    title. crumbs: [{ label, go }] down to the section; the sub-tab, when there are several, is added as the last step. */
@@ -2933,6 +2947,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
   const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
   return <div className="min-h-screen">
+    {SITE_HEADER && <AppBar />}
     {!SITE_HEADER && <><div className="rope-rule" />
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-5 px-4 py-6">
@@ -11894,8 +11909,8 @@ function App() {
     {profileOpen && <MembershipProfileModal userId={viewer.id} onClose={() => setProfileOpen(false)} />}
     {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
     <div className="flex min-h-screen flex-col">
+      <AppBar />{/* scrolls away; the person's bar and the main tabs below stay at the top */}
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
-        <AppBar />
         {!SITE_HEADER && <div className="rope-rule" />}
         {/* User bar: who is signed in, the access they're using, and their personal actions. Main tabs sit right under it. */}
         <div className="mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap">

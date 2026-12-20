@@ -1,5 +1,5 @@
 """Boxing Canada's shared look (0.5.96): the "You are here" line and page title, the grey switch for a page's parts,
-and the Boxing Canada top bar, which lists the apps the person can use (bcu_apps filter) when there are two or more."""
+and Boxing Canada's dark site header (logo, site name, the apps from the bcu_apps filter, English / Français) on every screen."""
 import json, os, re, subprocess
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
@@ -25,7 +25,11 @@ try:
     with sync_playwright() as pw:
         b = pw.chromium.launch()
         ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca'); allerrs += e
-        check(p.locator('nav.bcu-appbar').count() == 0, 'with only the Portal, there is no Boxing Canada top bar')
+        bar = p.locator('.bcu-appbar')
+        check(bar.count() == 1, 'the dark site header is there')
+        check('Online Services' in bar.locator('.bcu-name').text_content(), 'with the site name')
+        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Portal', 'and the Portal underlined')
+        check(p.locator('header.bc-head').count() == 0, 'the website header is left out')
         main(p, 'Participants')
         c = crumbs(p); print('crumbs', c)
         check(c[:2] == ['Participants', 'Registered Participants'] and len(c) == 3, 'You are here: main tab › section › part of the page')
@@ -39,16 +43,16 @@ try:
         p.locator('nav[aria-label="You are here"]').get_by_role('button', name='Participants', exact=True).click(); p.wait_for_timeout(400)
         check(p.locator('[data-testid="group-sections"] button[aria-current="page"]').count() == 1, 'the main-tab step goes back to the main tab')
         ctx.close()
-        with open(extra, 'w') as f:
-            f.write("<?php add_filter('bcu_apps', function ($a, $l) { if (is_user_logged_in()) $a[] = array('key' => 'committees', 'label' => 'fr' === $l ? 'Comités' : 'Committees', 'url' => home_url('/committees/'), 'order' => 30); return $a; }, 10, 2);\n")
         ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca'); allerrs += e
-        bar = p.locator('nav.bcu-appbar')
-        check(bar.count() == 1, 'with a second app, the top bar shows')
-        links = [t.strip() for t in bar.locator('a').all_inner_texts()]
-        check(links == ['Portal', 'Committees'], 'it lists the apps in order: ' + ', '.join(links))
-        check(bar.locator('a[aria-current="page"]').inner_text().strip() == 'Portal', 'and underlines the Portal')
-        p.get_by_role('button', name='FR', exact=True).first.click(); p.wait_for_timeout(600)
-        check([t.strip() for t in bar.locator('a').all_inner_texts()] == ['Portail', 'Comités'], 'in French: Portail, Comités')
+        bar = p.locator('.bcu-appbar')
+        bar.locator('.bcu-lang button[lang="fr"]').click(); p.wait_for_timeout(600)
+        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Portail', 'in French: Portail')
+        check('Services en ligne' in bar.locator('.bcu-name').text_content(), 'and the French site name')
+        check(any(c['name'] == 'btm_lang' and c['value'] == 'fr' for c in ctx.cookies()), 'the website remembers French (btm_lang)')
+        bar.locator('.bcu-lang button[lang="en"]').click(); p.wait_for_timeout(300)
+        ctx.close()
+        ctx = b.new_context(); p = ctx.new_page(); p.goto(BASE + '/portal/'); p.wait_for_timeout(3000)
+        check(p.locator('.bcu-appbar').count() == 1, 'signed out, the sign-in page has the dark header too')
         ctx.close()
         ctx, p, e = open_as(b, 'liam.tremblay@example.ca'); allerrs += e
         check(p.locator('[data-testid="page-head"] h2').count() == 1, 'a boxer sees a page title too')
