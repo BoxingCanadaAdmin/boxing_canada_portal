@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.96
+Stable tag: 0.5.97
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.97 =
+* Every portal screen, signed in or not, now opens with Boxing Canada's dark site header, the same as in Tournaments and Committees: the logo and "Ring – Boxing Canada's Online Services" (back to the website's home page), links to Portal, Tournaments and Committees with Portal underlined, and the English / Français switch. It replaces the website's white header on the portal; the choice of language carries over to the website's other pages.
+* The dark header scrolls away; the person's bar and the main tabs stay at the top.
 
 = 0.5.96 =
 * One look across the Portal, Tournaments and Committees: the same fonts, colours and buttons in all three.
