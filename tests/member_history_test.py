@@ -1,6 +1,7 @@
 """Members and Approvals tabs; membership history; season history counts people (one person on two Trackie numbers counts once)."""
 import json, os, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -25,11 +26,12 @@ with sync_playwright() as pw:
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
     nav = p.locator('nav[aria-label="Sections"]')
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(400)
     check(nav.get_by_role('button', name='Registered Participants', exact=True).count() == 1 and nav.locator('button', has_text=re.compile(r'^Approvals')).count() == 1, 'separate Members and Approvals tabs')
-    nav.locator('button', has_text=re.compile(r'^Approvals')).first.click(); p.wait_for_timeout(600)
+    open_section(p, re.compile(r'^Approvals')); p.wait_for_timeout(600)
     t = p.inner_text('main')
     check('Penny Pending' in t and 'Accounts awaiting approval' in t and 'National Registered Participant Directory' not in t, 'Approvals tab: pending accounts, no directory')
-    nav.get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(600)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(600)
     t = p.inner_text('main')
     check('National Registered Participant Directory' in t and 'Accounts awaiting approval' not in t, 'Members tab: directory, no approvals')
     # a 2026 Trackie file where Liam is on two Trackie numbers (one new), plus a Coach row
@@ -60,7 +62,7 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape'); p.wait_for_timeout(300)
     # duplicates: same name, different DOB
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]'); p.wait_for_timeout(800)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(500)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(500)
     p.locator('main').get_by_role('button', name='Review').first.click()
     dd = p.locator('[role="dialog"]').last.inner_text()
     check('different date of birth' in dd and 'Sofia' in dd, 'same name, different date of birth listed for checking')

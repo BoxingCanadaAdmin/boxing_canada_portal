@@ -1,6 +1,7 @@
 """Add NSO and PTSO administrators from Members & Approvals."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -32,7 +33,7 @@ with sync_playwright() as pw:
         p.goto(BASE + '/portal/?subtabs=off')
         p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
         p.wait_for_timeout(1200)
-        p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click()
+        open_section(p, 'Registered Participants', exact=True)
         p.wait_for_timeout(800)
         return p
     def wait_saved(p):

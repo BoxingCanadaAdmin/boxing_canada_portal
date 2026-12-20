@@ -1,6 +1,7 @@
 """Sections by type of access: a grid in the WordPress settings decides which sections each type of member sees."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import all_sections
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); update_option("bcp_hidden_tabs", array("EVENTS","SANCTIONS","SAFESPORT","DOCS"), false); require_once ABSPATH."wp-admin/includes/user.php"; $u=get_user_by("login","grid.admin"); if($u) wp_delete_user($u->ID); wp_insert_user(array("user_login"=>"grid.admin","user_email"=>"grid.admin@example.ca","user_pass"=>"GridAdmin123!","role"=>"administrator")); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
@@ -14,7 +15,7 @@ def open_as(b, login):
     p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(800)
     return ctx, p, errs
-def tabs(p): return [t.strip() for t in p.locator('nav[aria-label="Sections"] button').all_inner_texts()]
+def tabs(p): return all_sections(p)
 allerrs = []
 try:
     with sync_playwright() as pw:

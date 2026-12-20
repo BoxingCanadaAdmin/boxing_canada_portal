@@ -75,6 +75,24 @@ TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
 TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
+/* Administrators' main tabs come in groups (Dec 2026): each group is one main tab, and the sections in it show as a
+   row of buttons under the main tabs (above the sub-tabs). The section keys stay the same everywhere else (links,
+   counts, Sections by type of access). A group with one section left shows that section's own name. */
+const TAB_GROUPS = [
+  { key: 'G_OVERVIEW', label: 'Overview', tabs: ['DASHBOARD'] },
+  { key: 'G_PEOPLE', label: 'Participants', tabs: ['USERS', 'APPROVALS', 'SCREENING'] },
+  { key: 'G_COMPETITION', label: 'Competition', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'MEDICALS', 'CALENDAR'] },
+  { key: 'G_PROGRAMS', label: 'Programs', tabs: ['COACHPROG', 'OFFPROG', 'SSPROG', 'UPLOADS', 'EVALUATOR'] },
+  { key: 'G_RESOURCES', label: 'Resources', tabs: ['SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'CLUB'] }
+];
+const GROUPED_ROLES = ['nsoadmin', 'ptso'];
+// the main tabs for a list of sections: groups for administrators, one main tab per section for everyone else
+const tabGroupsFor = (v, tabs) => {
+  if (!v || !GROUPED_ROLES.includes(v.role)) return tabs.map(t => ({ key: t, tabs: [t] }));
+  const used = new Set();
+  const groups = TAB_GROUPS.map(g => ({ key: g.key, label: g.label, tabs: g.tabs.filter(t => tabs.includes(t) && !used.has(t) && !!used.add(t)) })).filter(g => g.tabs.length);
+  return [...groups, ...tabs.filter(t => !used.has(t)).map(t => ({ key: t, tabs: [t] }))];
+};
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
 /* Who sees which section is set in WordPress (Boxing Canada > Settings > Sections by type of access): WP.hiddenTabs = { role: [sections hidden for it] }. */
 const hiddenTabs = role => (WP && WP.hiddenTabs && Array.isArray(WP.hiddenTabs[role]) ? WP.hiddenTabs[role] : []);
@@ -8804,6 +8822,11 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"Overview": "Aperçu",
+"Participants": "Participants",
+"Competition": "Compétition",
+"Programs": "Programmes",
+"Resources": "Ressources",
 "My Screening": "Ma vérification",
 "Go to My Screening": "Aller à Ma vérification",
 "Open My Screening": "Ouvrir Ma vérification",
@@ -11759,7 +11782,7 @@ function App() {
   };
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
   SCREENING_USERS = new Set((data.screening || []).map(x => x.userId));
-  const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : tabsFor(viewer)[0])) : null;
+  const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : (tabGroupsFor(viewer, tabsFor(viewer))[0] || { tabs: [] }).tabs[0])) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
@@ -11810,6 +11833,13 @@ function App() {
   // pages from other plugins on this website (same site) open inside the portal, so the header and tabs stay put
   const sameSite = u => { try { return new URL(u, window.location.href).origin === window.location.origin; } catch (e) { return false; } };
   const pickTab = t => { const l = extOf(t); if (l && !sameSite(l.url)) { window.location.href = l.url; return; } go(t); };
+  // main tabs: administrators' sections are grouped (TAB_GROUPS); a group opens on the section last used in it
+  const navGroups = tabGroupsFor(viewer, navTabs);
+  const curGroup = navGroups.find(g => g.tabs.includes(tab)) || null;
+  const groupLabel = g => g.label && g.tabs.length > 1 ? g.label : tabLabel(g.tabs[0]);
+  const groupCount = g => g.tabs.reduce((n, t) => n + (extOf(t) ? 0 : tabCount(t)), 0);
+  const pickGroup = key => { const g = navGroups.find(x => x.key === key); if (!g) return; const last = subTabStore.get('group.' + g.key); pickTab(g.tabs.includes(last) ? last : g.tabs[0]); };
+  if (curGroup && curGroup.tabs.length > 1) subTabStore.set('group.' + curGroup.key, tab); // (not a hook: this runs after the signed-out early return)
   let main = null;
   if (tab === 'DASHBOARD') main = viewer.role === 'boxer' ? <RecordBook boxerId={viewer.id} /> : viewer.role === 'coach' ? <CoachDashboard /> : <DirectoryDashboard national={viewer.role === 'nsoadmin'} />;
   if (tab === 'EVENTS') main = <EventsView />;
@@ -11866,9 +11896,16 @@ function App() {
             <AccountMenu roles={rolesOf(member).filter(r => ROLES[r])} role={viewer.role} onRole={switchRole} scan={CARD_SCANNER_ROLES.includes(viewer.role)} card={!isNonMember(viewer)} onCard={() => setCardOpen(true)} onProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           </div>
         </div>
-        <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />
-        <nav className="mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex" aria-label="Sections">
-          {navTabs.map(t => <button key={t} type="button" onClick={() => pickTab(t)} aria-current={tab === t ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', tab === t ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{tabLabel(t)}{(() => { const n = extOf(t) ? 0 : tabCount(t); return n ? <span className="ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span> : null; })()}</button>)}
+        <MobileSectionMenu items={navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) }))} current={curGroup && curGroup.key} onPick={pickGroup} />
+        <nav aria-label="Sections">
+          <div className="mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex">
+            {navGroups.map(g => { const on = curGroup === g; const n = groupCount(g); return <button key={g.key} type="button" onClick={() => pickGroup(g.key)} aria-current={on ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{groupLabel(g)}{n ? <span className="ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span> : null}</button>; })}
+          </div>
+          {curGroup && curGroup.tabs.length > 1 && <div className="border-t border-line bg-sunk" data-testid="group-sections">
+            <div role="group" aria-label={groupLabel(curGroup)} className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 py-1.5">
+              {curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return <button key={t} type="button" onClick={() => pickTab(t)} aria-current={on ? 'page' : undefined} className={cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink')}>{tabLabel(t)}{n ? <span className={cx('ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-white text-maple' : 'bg-maple text-white')}>{n}</span> : null}</button>; })}
+            </div>
+          </div>}
         </nav>
       </header>
       {(!WP || WP.testMode) && <div className="hidden border-b border-line bg-sunk md:block">

@@ -2,6 +2,7 @@
 reading the list live (fictional clubs; the map service is replaced by a stand-in that returns made-up coordinates)."""
 import json, os, re, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SITE = os.path.join(HERE, '.wordpress/site/wp-content'); MU = os.path.join(SITE, 'mu-plugins')
 REPO = os.path.dirname(HERE)
@@ -57,7 +58,7 @@ with sync_playwright() as pw:
     # ---- the editor map (PTSO Ontario) ----
     ctx, p, e = login(b, 'claire.vance@example.ca'); allerr += e
     p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(600)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Clubs', exact=True).click(); p.wait_for_timeout(600)
+    open_section(p, 'Clubs', exact=True); p.wait_for_timeout(600)
     t = p.inner_text('main')
     check('2 clubs have an address but no map location yet' in t, 'administrators are told which of their clubs aren’t on the map (own province only)')
     check('Not on the map yet' in t, 'cards say so too')

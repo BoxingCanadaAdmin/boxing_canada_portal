@@ -1,6 +1,7 @@
 """A page left open past the WordPress nonce lifetime still saves: the portal fetches a fresh nonce."""
 import json, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 BASE = 'http://localhost:8080'
 fails = []
 def check(ok, msg):
@@ -13,7 +14,7 @@ with sync_playwright() as pw:
     st = p.evaluate("fetch(window.BCP_WP.rest+'sync?since=0',{headers:{'X-WP-Nonce':'0123456789'}}).then(r=>r.json()).then(j=>j.code)")
     check(st == 'rest_cookie_invalid_nonce', f'an expired token is refused ({st})')
     old = p.evaluate("window.BCP_WP.nonce = '0123456789'")
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     # make a change: add an administrator (saves a user and an email)
     p.get_by_role('button', name='Add administrator').click()
     dlg = p.locator('[role="dialog"]').last

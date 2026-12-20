@@ -1,6 +1,7 @@
 """Registrations by week: seasons run Sept 1 – Aug 31, this season against earlier ones, all PTSOs and each one (fictional data)."""
 import json, os, random, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
@@ -34,7 +35,7 @@ with sync_playwright() as pw:
     php('foreach (json_decode(\'%s\', true) as $s) BCP_Store::put("s_seasons", $s["id"], $s);' % json.dumps(seasons).replace("'", "\\'"))
     php('$all=BCP_Store::all("s_users"); foreach($all as $id=>$u){ if(isset($u["trackie"]["SEASON YEAR"])){ $u["trackie"]["SEASON YEAR"]="2000"; unset($u["trackie"]["REGISTRATION DATE"]); BCP_Store::put("s_users",$id,$u);} }')  # demo members out of the way
     p.reload(); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name=re.compile('^National Overview')).click(); p.wait_for_timeout(500)
+    open_section(p, re.compile('^National Overview')); p.wait_for_timeout(500)
     p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Registrations by week', exact=True).click(); p.wait_for_timeout(800)
     sec = p.locator('#registrations-by-week')
     txt = sec.inner_text(); print(txt[:400])
@@ -60,7 +61,7 @@ with sync_playwright() as pw:
     p.locator('section', has_text='so far, by province and territory').first.screenshot(path='/tmp/regweek2.png')
     # Boxing Canada's manual weekly counts (fictional numbers), pasted on NSO Uploads
     sheet = 'Week of the year\tDate\t2027\t2026\t2025\t2021\n' + '\n'.join('%d\t%s\t\t%d\t%d\t' % (wk, dt, v, v // 2) for wk, dt, v in [(37, '9/8/2025', 10), (38, '9/15/2025', 30), (39, '9/22/2025', 45), (40, '9/29/2025', 50), (41, '10/6/2025', 70), (42, '10/13/2025', 80), (43, '10/20/2025', 90), (44, '10/27/2025', 95)]) + '\n36\t8/31/2026\t\t300\t150\t"4,321"\n'
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name=re.compile('^NSO Uploads')).click(); p.wait_for_timeout(500)
+    open_section(p, re.compile('^NSO Uploads')); p.wait_for_timeout(500)
     p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Weekly counts').click(); p.wait_for_timeout(300)
     p.get_by_label('Weekly counts to import').fill(sheet); p.wait_for_timeout(300)
     t = p.locator('section', has_text='Manual weekly registration counts').first.inner_text()
@@ -68,7 +69,7 @@ with sync_playwright() as pw:
     p.get_by_role('button', name='Save these counts').click(); p.wait_for_timeout(1500)
     m = json.loads(php('$s=BCP_Store::get("s_seasons","season-%d"); echo json_encode($s["manual"]["weeks"]);' % last))
     check(m.get('1') == 10 and m.get('8') == 95, 'saved by season week: the Monday Sept 8 total is week 1 (%s)' % m)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name=re.compile('^National Overview')).click(); p.wait_for_timeout(500)
+    open_section(p, re.compile('^National Overview')); p.wait_for_timeout(500)
     p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Registrations by week', exact=True).click(); p.wait_for_timeout(600)
     sec = p.locator('#registrations-by-week'); sec.get_by_role('button', name='All PTSOs').click(); sec.get_by_role('button', name='Total so far').click(); sec.get_by_label('Show earlier seasons').check(); p.wait_for_timeout(300)
     t = sec.inner_text()
@@ -86,7 +87,7 @@ with sync_playwright() as pw:
     ctx = b.new_context(viewport={'width': 1400, 'height': 1000})
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'claire.vance@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name=re.compile('^Provincial Overview')).click(); p.wait_for_timeout(600)
+    open_section(p, re.compile('^Provincial Overview')); p.wait_for_timeout(600)
     t = p.locator('#registrations-by-week').inner_text()
     check('Registrations by week · Ontario' in t and 'All PTSOs' not in t, 'a PTSO Administrator sees their own province')
     b.close()
@@ -99,7 +100,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); ctx = b.new_context(viewport={'width': 1400, 'height': 1000})
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(800)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(500)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(500)
     p.get_by_role('button', name='Import from Trackie').click(); dlg = p.locator('[role="dialog"]').last
     dlg.locator('input[type=file][accept=".csv,text/csv"]').set_input_files(csv); p.wait_for_selector('text=Match existing registered participants', timeout=20000)
     dlg.get_by_role('button', name=re.compile(r'^Import')).click(); p.wait_for_selector('text=Import complete', timeout=60000)

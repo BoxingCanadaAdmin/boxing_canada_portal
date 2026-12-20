@@ -1,6 +1,7 @@
 """Import committees from the Committee app (Formal Voting plugin tables) onto the Boxing Canada page."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -45,7 +46,7 @@ with sync_playwright() as pw:
 
     login('philippe.stlaurent@example.ca')
     p = open_portal()
-    p.locator('nav[aria-label="Sections"] button', has_text='Boxing Canada & PTSOs').first.click()
+    open_section(p, 'Boxing Canada & PTSOs')
     p.wait_for_timeout(800)
     p.get_by_role('button', name='Edit this page').click()
     p.get_by_role('button', name='Import committees from the Committee app').click()
@@ -71,7 +72,7 @@ with sync_playwright() as pw:
 
     # re-import is idempotent: no duplicate groups
     p = open_portal()
-    p.locator('nav[aria-label="Sections"] button', has_text='Boxing Canada & PTSOs').first.click()
+    open_section(p, 'Boxing Canada & PTSOs')
     p.wait_for_timeout(800)
     p.get_by_role('button', name='Edit this page').click()
     p.get_by_role('button', name='Import committees from the Committee app').click()

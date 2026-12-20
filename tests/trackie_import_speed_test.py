@@ -1,6 +1,7 @@
 """A 9,000-row past-season Trackie file on a 10,000-member site imports in seconds, with progress shown."""
 import json, os, random, re, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -25,7 +26,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'BC-NSO-0001', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=60000); p.wait_for_timeout(3000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(800)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(800)
     p.get_by_role('button', name='Import from Trackie').click()
     dlg = p.locator('[role="dialog"]').last
     t0 = time.time()

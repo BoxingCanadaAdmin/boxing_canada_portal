@@ -1,6 +1,7 @@
 """Coach evaluations: the evaluator can send a coach who hasn't activated their account a fresh activation email."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins(); BCP_Mail_Guard::clear(); BCP_Plugin::update_settings(array("email_mode"=>"hold"));'
@@ -18,7 +19,7 @@ def login(b, who):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     ctx, p, errs = login(b, 'sarah.lin@example.ca')
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='My Evaluation Assignments').click(); p.wait_for_timeout(600)
+    open_section(p, 'My Evaluation Assignments'); p.wait_for_timeout(600)
     p.get_by_role('button', name='Priya Shah').first.click() if p.get_by_role('button', name='Priya Shah').count() else p.locator('button', has_text='Priya Shah').first.click()
     p.wait_for_timeout(600)
     body = p.inner_text('main')

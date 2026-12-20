@@ -1,6 +1,7 @@
 """Members › Batch printing › Batch Shipping Report: a page per province, categories with counts, a tick box per member."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'
 def php(code): return subprocess.run(['php', WPCLI, code], capture_output=True, text=True, check=True).stdout
@@ -17,7 +18,7 @@ with sync_playwright() as pw:
     ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants', exact=True).click(); p.wait_for_timeout(500)
+    open_section(p, 'Registered Participants', exact=True); p.wait_for_timeout(500)
     sec = p.locator('section', has=p.get_by_role('heading', name='Print by purchase date'))
     sec.get_by_role('button', name='Open', exact=True).click(); p.wait_for_timeout(800)
     sec.get_by_label('From', exact=True).fill('2026-02-01'); sec.get_by_label('To', exact=True).fill('2026-02-07'); p.wait_for_timeout(500)

@@ -1,6 +1,7 @@
 """Course completion emails after a Locker Events import: list, edit text, preview, send, log."""
 import json, os, subprocess, sys, tempfile, datetime
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -40,7 +41,7 @@ with sync_playwright() as pw:
     p.goto(BASE + '/portal/?subtabs=off')
     p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000)
     p.wait_for_timeout(1200)
-    p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click()
+    open_section(p, 'NSO Uploads')
     p.wait_for_timeout(800)
     p.locator('label', has_text='Upload Locker reports').locator('input[type=file]').set_input_files(csv)
     p.wait_for_selector('text=Send congratulations emails?', timeout=10000)
@@ -100,7 +101,7 @@ with sync_playwright() as pw:
 
     # edit the text, then the change shows in preview
     check(p.locator('section', has=p.get_by_role('heading', name='Course Completion Emails')).count() == 0, 'not on NSO Uploads any more')
-    p.locator('nav[aria-label="Sections"] button', has_text='Coach Programs').first.click(); p.wait_for_timeout(800)
+    open_section(p, 'Coach Programs'); p.wait_for_timeout(800)
     sec = p.locator('section', has=p.get_by_role('heading', name='Course Completion Emails'))
     check(sec.count() == 1, 'Course Completion Emails is on the Coach Programs tab')
     sec.get_by_role('button', name='Edit email text').click()

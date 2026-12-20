@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.94
+Stable tag: 0.5.95
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.95 =
+* Fewer main tabs for administrators: NSO Administrators go from 16 main tabs to 5, and PTSO Administrators from 13 to 5. The main tabs are now National (or Provincial) Overview, Participants (Registered Participants, Approvals, Screening), Competition (Competition Events, Sanction Approvals, International Travel Passes, Calendar), Programs (Coach Programs, Officials Programs, Safe Sport Programs, NSO Uploads, My Evaluation Assignments) and Resources (Safe Sport, Document Library, Clubs, Boxing Canada & PTSOs, Club Manager).
+* The sections in a main tab show as a row of buttons under the main tabs, with each section's own sub-tabs below that. Each main tab reopens on the section you last used in it, and its badge adds up the items waiting in its sections.
+* On phones the menu lists the five main tabs, and the row of sections scrolls sideways under it.
+* Other types of access keep one main tab per section. Sections by type of access works as before.
 
 = 0.5.94 =
 * Portal header: a new user bar at the top shows the signed-in person's name, participant ID and province, the type of access they're using (or a switch, if they have more than one), then the notification bell, Scan card, My card, My profile and Sign Out. The main tabs sit right under it and the sub-tabs under those. The separate line with the name and ID that scrolled away is gone.

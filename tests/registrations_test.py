@@ -1,6 +1,7 @@
 """Members vs registrations on the National Overview and the PTSO Provincial Overview; PTSOs see only their province's season history."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__))
 WPCLI = os.path.join(HERE, 'wpcli.php')
 BASE = 'http://localhost:8080'
@@ -46,7 +47,7 @@ with sync_playwright() as pw:
     p = open_portal()
     nav = p.inner_text('nav[aria-label="Sections"]')
     check('Provincial Overview' in nav, 'PTSO tab is called Provincial Overview')
-    p.locator('nav[aria-label="Sections"] button', has_text='Provincial Overview').first.click()
+    open_section(p, 'Provincial Overview')
     p.wait_for_timeout(800)
     txt = p.inner_text('main')
     check('Registered Participants and Registrations' in txt and 'Athlete Record Books' in txt, 'PTSO sees members/registrations above record books')

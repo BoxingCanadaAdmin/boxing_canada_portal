@@ -1,6 +1,7 @@
 """Administrators can activate a member's portal account for them without any email: a link to pass on, or a password."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins(); BCP_Mail_Guard::clear(); BCP_Plugin::update_settings(array("email_mode"=>"hold"));'
@@ -21,7 +22,7 @@ def api(ctx, p, path, body):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     ctx, p, errs, _ = login(b, 'philippe.stlaurent@example.ca')
-    p.locator('nav[aria-label="Sections"]').get_by_role('button', name='Registered Participants').click(); p.wait_for_timeout(600)
+    open_section(p, 'Registered Participants'); p.wait_for_timeout(600)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Priya'); p.wait_for_timeout(400)
     row = p.locator('tr', has_text='Priya Shah')
     check(row.get_by_role('button', name='Activate', exact=True).count() == 1, 'the member directory offers Activate for a member who hasn’t activated')

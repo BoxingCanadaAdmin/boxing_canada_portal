@@ -1,6 +1,7 @@
 """Officials Programs › Officials courses: instructor, course, officials looked up in the portal, then record qualifications."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'
 import math, tempfile
@@ -25,7 +26,7 @@ with sync_playwright() as pw:
     p = ctx.new_page(); errors = []; p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
     # the Executive Director's signature (NSO Uploads)
-    p.locator('nav[aria-label="Sections"] button', has_text='NSO Uploads').first.click(); p.wait_for_timeout(800)
+    open_section(p, 'NSO Uploads'); p.wait_for_timeout(800)
     sig = p.locator('section', has=p.get_by_role('heading', name='Executive Director’s signature'))
     check(sig.count() == 1, 'signature upload on NSO Uploads')
     sig.get_by_label('Upload the signature').set_input_files(SIGIMG); p.wait_for_timeout(1200)
@@ -37,7 +38,7 @@ with sync_playwright() as pw:
     check(r.strip() == 'deny', 'a PTSO can’t change the signature')
     r = php('$c=array("role"=>"boxer","id"=>"u-b1","province"=>"ON","club"=>"","clubBoxers"=>array()); echo BCP_Access::read("s_signatures","ed",BCP_Store::get("s_signatures","ed"),$c) ? "seen" : "hidden";')
     check(r.strip() == 'hidden', 'members can’t see the signature')
-    p.locator('nav[aria-label="Sections"] button', has_text='Officials Programs').first.click(); p.wait_for_timeout(800)
+    open_section(p, 'Officials Programs'); p.wait_for_timeout(800)
     sec = p.locator('section', has=p.get_by_role('heading', name='Officials courses'))
     check(sec.count() == 1, 'Officials courses on the Officials Programs tab')
     sec.get_by_role('button', name='New course').click(); p.wait_for_timeout(500)
