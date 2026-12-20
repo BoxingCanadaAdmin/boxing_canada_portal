@@ -456,11 +456,29 @@ function Btn({ variant = 'secondary', size = 'md', className, ...p }) {
   const s = { xs: 'px-2 py-0.5 text-xs', sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm' }[size];
   return <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', v, s, className)} />;
 }
-function Banner({ tone = 'ok', children, onClose, action, className }) {
+/* Warning banners a person can dismiss: hidden until the next day or the next sign-in, whichever comes first.
+   Remembered per person in this browser; signing out forgets every dismissal. */
+const DISMISS_PREFIX = 'bcp.dismiss.';
+const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const signInStamp = () => (WP ? (WP.signIn || '') : (LS.get('bc-session') || ''));
+const clearDismissals = () => { try { Object.keys(localStorage).filter(k => k.startsWith(DISMISS_PREFIX)).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
+function useDismissed(id) {
+  const app = useContext(AppCtx); const who = app && app.viewer ? app.viewer.id : '';
+  const key = id ? DISMISS_PREFIX + who + '.' + id : '';
+  const read = () => { if (!key) return false; try { const v = JSON.parse(LS.get(key) || 'null'); return !!v && v.day === localDay() && v.s === signInStamp(); } catch (e) { return false; } };
+  const [off, setOff] = useState(read);
+  useEffect(() => { setOff(read()); }, [key]); // eslint-disable-line
+  const dismiss = useCallback(() => { if (key) LS.set(key, JSON.stringify({ day: localDay(), s: signInStamp() })); setOff(true); }, [key]);
+  return [off, dismiss];
+}
+function Banner({ tone = 'ok', children, onClose, action, className, dismissId }) {
+  const [dismissed, dismiss] = useDismissed(dismissId);
+  if (dismissId && dismissed) return null;
   const t = { ok: 'bg-oksoft text-ok border-ok', bad: 'bg-maplesoft text-maple border-maple', warn: 'bg-warnsoft text-warn border-warn', info: 'bg-ropesoft text-rope border-rope' }[tone];
   return <div role="status" className={cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium', t, className)}>
-    <div className="min-w-0 flex-1">{children}</div>
+    <div className="min-w-[12rem] flex-1">{children}</div>
     {action}
+    {dismissId && <Btn size="sm" variant="ghost" onClick={dismiss} title="Hide this warning until tomorrow or your next sign-in">Dismiss warning</Btn>}
     {onClose && <button type="button" onClick={onClose} aria-label="Dismiss" className="rounded px-1.5 font-bold opacity-70 hover:opacity-100">✕</button>}
   </div>;
 }
@@ -524,7 +542,7 @@ function EmbeddedPage({ link, lang }) {
     <p className="mt-1 px-4 text-right text-xs text-muted sm:px-0"><a className="underline" href={link.url} target="_blank" rel="noopener">Open in its own window</a></p>
   </div>;
 }
-function SubTabsHost({ tabKey, children }) {
+function SubTabsHost({ tabKey, children, notices }) {
   const [items, setItems] = useState([]);
   const [active, setActive] = useState(() => subTabStore.get(tabKey));
   const register = useCallback((id, label, ref, order = 0) => {
@@ -551,6 +569,7 @@ function SubTabsHost({ tabKey, children }) {
           className={cx('shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:border-line hover:text-ink')}>{x.label}</button>; })}
       </div>
     </div>}
+    {notices}
     {children}
   </SubTabCtx.Provider>;
 }
@@ -1730,7 +1749,7 @@ function NationalOverview({ onOpen }) {
   const rm = nccpReminder(data);
   return <div className="space-y-5">
     <CardTasks />
-    {rm.overdue && <Banner tone="warn" action={<Btn size="sm" variant="primary" onClick={() => go('UPLOADS')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
+    {rm.overdue && <Banner tone="warn" dismissId="weekly-uploads" action={<Btn size="sm" variant="primary" onClick={() => go('UPLOADS')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7">
       {stats.map(([l, n, fn], i) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className={cx('p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface')}>
         <div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm leading-tight text-muted">{l}</div></button>)}
@@ -6284,7 +6303,7 @@ function NotificationBell() {
   return <div className="relative">
     <Btn size="sm" variant="ghost" onClick={() => setOpen(o => !o)} aria-label={`Notifications, ${unread.length} unread`}>🔔{unread.length > 0 && <span className="rounded-full bg-maple px-1.5 text-[10px] font-bold text-white">{unread.length}</span>}</Btn>
     {open && <div className="absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden rounded-md border border-line bg-surface shadow-xl">
-      <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className="text-xs font-semibold text-rope" onClick={() => mark(unread.map(n => n.id))}>Mark all read</button>}</div>
+      <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className="text-xs font-semibold text-rope" onClick={() => { mark(unread.map(n => n.id)); setOpen(false); }}>Mark all read</button>}</div>
       <ul className="max-h-80 divide-y divide-line overflow-y-auto">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{n.text}</span><span className="block text-xs text-muted">{fmtStamp(n.at)}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
     </div>}
   </div>;
@@ -8732,6 +8751,28 @@ function PublicLivestreamsView() {
   return <Section logo title="Livestreams" sub={`Watch Olympic-style boxing online. Boxing Canada national events are listed ${LIVE_WINDOW.NSO} days ahead and provincial events ${LIVE_WINDOW.PTSO} days ahead.`}><LivestreamCards /></Section>;
 }
 /* ---------- Mobile section menu (replaces sideways-scrolling tabs on phones) ---------- */
+/* On phones the personal actions fold into one menu beside the bell. */
+function AccountMenu({ roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
+  const [open, setOpen] = useState(false);
+  const [startScan, scanModal] = useCardScanner();
+  useEffect(() => { if (!open) return; const h = e => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  const item = (label, fn) => <li><button type="button" role="menuitem" onClick={() => { setOpen(false); fn(); }} className="flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base text-ink hover:bg-sunk">{label}</button></li>;
+  return <div className="relative md:hidden">
+    <Btn size="sm" variant="secondary" aria-expanded={open} aria-haspopup="true" aria-label="Account menu" onClick={() => setOpen(o => !o)} className="min-h-[36px]"><span aria-hidden="true">👤</span><span aria-hidden="true">{open ? '▴' : '▾'}</span></Btn>
+    {open && <>
+      <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setOpen(false)} aria-hidden="true" />
+      <ul role="menu" className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-xl">
+        {roles.length > 1 && <li className="border-b border-line px-4 pb-2 pt-1"><div className="mb-1 text-xs font-semibold text-muted">Use the portal as</div>{roles.map(r => <button key={r} type="button" role="menuitemradio" aria-checked={role === r} onClick={() => { setOpen(false); if (role !== r) onRole(r); }} className={cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk')}>{ROLES[r].emoji} {ROLES[r].label}{role === r && <span aria-hidden="true" className="ml-auto">✓</span>}</button>)}</li>}
+        {scan && item('Scan card', startScan)}
+        {card && item('My card', onCard)}
+        {item('My profile', onProfile)}
+        {!SITE_HEADER && <li className="px-4 py-2"><LangToggle /></li>}
+        <li className="border-t border-line">{/* separate from the rest so it isn't tapped by mistake */}<button type="button" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }} className="flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base font-semibold text-maple hover:bg-sunk">Sign Out</button></li>
+      </ul>
+    </>}
+    {scanModal}
+  </div>;
+}
 function MobileSectionMenu({ items, current, onPick }) {
   const [open, setOpen] = useState(false);
   const cur = items.find(i => i.key === current) || items[0];
@@ -8922,6 +8963,10 @@ const FR_DICT = {
 "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.": "Notre mission est de promouvoir, d’organiser et de coordonner la boxe olympique pour l’avancement du sport et de ses membres de tous les niveaux et de tous les âges.",
 "My profile": "Mon profil",
 "Sign Out": "Déconnexion",
+"Dismiss warning": "Masquer l’avertissement",
+"Hide this warning until tomorrow or your next sign-in": "Masquer cet avertissement jusqu’à demain ou jusqu’à votre prochaine connexion",
+"Account menu": "Menu du compte",
+"Use the portal as": "Utiliser le portail en tant que",
 "Notifications": "Notifications",
 "Mark all read": "Tout marquer comme lu",
 "No notifications.": "Aucune notification.",
@@ -11002,7 +11047,7 @@ const ScreeningBanner = () => {
   const n = screenTodoCount(data, viewer);
   if (!n) return null;
   const sc = screeningOf(data, viewer.id); const s = screenSummary(data, sc, viewer);
-  return <Banner tone="warn" className="mb-4" action={<Btn size="sm" variant="primary" onClick={() => go('SCREENING')}>Open My Screening</Btn>}>Screening Policy: {s.status === 'questions' ? 'answer the questions about your role.' : `${n} requirement${n === 1 ? '' : 's'} still outstanding (${s.todo.map(r => r.def.title).join(', ')}).`}</Banner>;
+  return <Banner tone="warn" className="mb-4" dismissId="screening" action={<Btn size="sm" variant="primary" onClick={() => go('SCREENING')}>Open My Screening</Btn>}>Screening Policy: {s.status === 'questions' ? 'answer the questions about your role.' : `${n} requirement${n === 1 ? '' : 's'} still outstanding (${s.todo.map(r => r.def.title).join(', ')}).`}</Banner>;
 };
 
 /* ---------- NSO Administrators ---------- */
@@ -11326,7 +11371,7 @@ function PrintQueueAlert({ onOpen }) {
   if (!late.length) return null;
   const crit = late.filter(g => g.oldest >= PRINT_CRIT_DAYS);
   const names = gs => gs.map(g => PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province').join(', ');
-  return <Banner tone={crit.length ? 'bad' : 'warn'} className="mb-4" action={<Btn size="sm" variant={crit.length ? 'danger' : 'primary'} onClick={onOpen}>Open the print queue</Btn>}>
+  return <Banner tone={crit.length ? 'bad' : 'warn'} className="mb-4" dismissId={'print-queue-' + (crit.length ? 'overdue' : 'due')} action={<Btn size="sm" variant={crit.length ? 'danger' : 'primary'} onClick={onOpen}>Open the print queue</Btn>}>
     {crit.length ? <><b>Participant materials are overdue.</b> {names(crit)}: memberships have waited {PRINT_CRIT_DAYS} days or more for their cards or stickers.{late.length > crit.length ? ` Also waiting over ${PRINT_WARN_DAYS} days: ${names(late.filter(g => g.oldest < PRINT_CRIT_DAYS))}.` : ''}</>
       : <><b>Time to print participant materials.</b> {names(late)}: memberships have waited {PRINT_WARN_DAYS} days or more for their cards or stickers.</>}
   </Banner>;
@@ -11718,7 +11763,7 @@ function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
-  const signOut = () => { if (WP) { if (userId) { setUserId(null); wpLogout(); } return; } setUserId(null); LS.del('bc-session'); LS.del('bc-acting-as'); setActingAs(null); setActiveTab(null); setNav({}); };
+  const signOut = () => { clearDismissals(); if (WP) { if (userId) { setUserId(null); wpLogout(); } return; } setUserId(null); LS.del('bc-session'); LS.del('bc-acting-as'); setActingAs(null); setActiveTab(null); setNav({}); };
   const [publicTab, setPublicTab] = useState('signin');
   const [activationCode, setActivationCode] = useState('');
   useEffect(() => {
@@ -11799,19 +11844,26 @@ function App() {
     <div className="flex min-h-screen flex-col">
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
         {!SITE_HEADER && <div className="rope-rule" />}
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
-          {!SITE_HEADER && <BoxingCanadaLogo size="lg" />}
-          <div className="min-w-0 flex-1">
-            {!SITE_HEADER && <div className="font-display text-sm font-bold text-maple">BOXING CANADA</div>}
-            <h1 className="font-display text-lg font-bold leading-tight sm:text-xl">{role.title}</h1>
+        {/* User bar: who is signed in, the access they're using, and their personal actions. Main tabs sit right under it. */}
+        <div className="mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap">
+          {!SITE_HEADER && <BoxingCanadaLogo size="md" />}
+          <h1 className="sr-only">{role.title}</h1>
+          <div className="min-w-0 flex-1 md:flex-none" data-testid="user-identity">
+            <div className="flex min-w-0 items-center gap-1.5"><span className="truncate font-display text-base font-bold leading-tight sm:text-lg">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /></div>
+            <div className="truncate text-xs text-muted">{[viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · ')}</div>
+            <div className="truncate text-xs font-semibold md:hidden">{role.emoji} {role.label}</div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {rolesOf(member).length > 1
+            ? <div className="hidden flex-wrap items-center gap-1 rounded-full border border-line bg-sunk p-0.5 md:flex" role="group" aria-label="Use the portal as">{rolesOf(member).filter(r => ROLES[r]).map(r => <button key={r} type="button" aria-pressed={viewer.role === r} onClick={() => viewer.role !== r && switchRole(r)} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink')} title={viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view`}>{ROLES[r].emoji} {ROLES[r].label}</button>)}</div>
+            : <span className="hidden items-center gap-1 rounded-full border border-line bg-sunk px-2.5 py-1 text-xs font-semibold md:inline-flex" title={role.title}><span aria-hidden="true">{role.emoji}</span>{role.label}</span>}
+          <div className="ml-auto flex items-center gap-1.5">
             {!WP && <><label className="sr-only" htmlFor="user-switch">Active user</label>
-            <select id="user-switch" className="field w-auto max-w-[260px] py-1.5" value={viewer.id} onChange={e => switchUser(e.target.value)}>
+            <select id="user-switch" className="field hidden w-auto max-w-[220px] py-1.5 lg:block" value={viewer.id} onChange={e => switchUser(e.target.value)}>
               {Object.keys(ROLES).map(rk => <optgroup key={rk} label={ROLES[rk].emoji + ' ' + ROLES[rk].label}>{approvedUsers.filter(u => u.role === rk).map(u => <option key={u.id} value={u.id}>{ROLES[u.role].emoji} {nameOf(data, u.id)}</option>)}</optgroup>)}
             </select></>}
-            {rolesOf(member).length > 1 && <div className="flex items-center gap-1 rounded-full border border-line bg-sunk p-0.5" role="group" aria-label="Use the portal as">{rolesOf(member).filter(r => ROLES[r]).map(r => <button key={r} type="button" aria-pressed={viewer.role === r} onClick={() => viewer.role !== r && switchRole(r)} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink')} title={viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view`}>{ROLES[r].emoji} {ROLES[r].label}</button>)}</div>}
-            <NotificationBell />{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{!isNonMember(viewer) && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn>
+            <NotificationBell />
+            <div className="hidden items-center gap-1.5 md:flex">{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{!isNonMember(viewer) && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn></div>
+            <AccountMenu roles={rolesOf(member).filter(r => ROLES[r])} role={viewer.role} onRole={switchRole} scan={CARD_SCANNER_ROLES.includes(viewer.role)} card={!isNonMember(viewer)} onCard={() => setCardOpen(true)} onProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           </div>
         </div>
         <MobileSectionMenu items={navTabs.map(t => ({ key: t, label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t) }))} current={tab} onPick={pickTab} />
@@ -11823,16 +11875,17 @@ function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-1.5">
           <span className="whitespace-nowrap text-xs font-semibold text-muted">Quick role demo</span>
           {(WP ? (WP.demoUsers || []).map(x => x.id) : DEMO_BAR).map(id => { const u = getUser(data, id); if (!u || u.status !== 'approved') return null; return <button key={id} type="button" onClick={() => switchUser(id)} aria-pressed={viewer.id === id} className={cx('whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold', viewer.id === id ? 'border-rope bg-rope text-white' : 'border-line bg-surface text-ink hover:bg-sunk')}><span aria-hidden="true">{ROLES[u.role].emoji}</span> {u.firstName}</button>; })}
+          <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>
         </div>
       </div>}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5" key={viewer.id + tab}>
-        {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
+        {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" dismissId={store.failed ? undefined : 'storage'} action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span aria-hidden="true" className="text-lg">{role.emoji}</span><span className="font-semibold">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /><span className="text-muted">{[viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(', ')}</span>{(!WP || WP.testMode) && <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>}</div>
-        {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
-        {tab !== 'SCREENING' && <ScreeningBanner />}
         <ScreeningSignInReminder key={viewer.id} />
-        <SubTabsHost key={tab} tabKey={tab}>{main}</SubTabsHost>
+        <SubTabsHost key={tab} tabKey={tab} notices={<>
+          {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
+          {tab !== 'SCREENING' && <ScreeningBanner />}
+        </>}>{main}</SubTabsHost>
       </main>
       <footer className="border-t border-line bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted">

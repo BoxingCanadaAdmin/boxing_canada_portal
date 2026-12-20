@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.93
+Stable tag: 0.5.94
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.94 =
+* Portal header: a new user bar at the top shows the signed-in person's name, participant ID and province, the type of access they're using (or a switch, if they have more than one), then the notification bell, Scan card, My card, My profile and Sign Out. The main tabs sit right under it and the sub-tabs under those. The separate line with the name and ID that scrolled away is gone.
+* On phones the user bar stays on one line: the bell plus an account menu holding Scan card, My card, My profile, the language and Sign Out (and the access switch for people with more than one).
+* Warning banners (screening, print queue, weekly uploads, storage) now sit under the sub-tabs and have a "Dismiss warning" button. A dismissed warning stays hidden until the next day or the next sign-in.
+* Notifications: "Mark all read" now closes the dropdown.
 
 = 0.5.93 =
 * WordPress admin menu: the plugin's menu is now called "Boxing Canada Portal" (was "Boxing Canada") and sits at the very top of the side menu, above Dashboard, followed by Boxing Canada Tournaments and Boxing Canada Committees.
