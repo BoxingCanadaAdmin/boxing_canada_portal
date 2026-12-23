@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.97
+Stable tag: 0.5.98
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.98 =
+* Sign in with Face ID, Touch ID, a fingerprint, Windows Hello or any other passkey: a new button on the sign-in page, in English and French. Password and participant card sign-in work as before.
+* Setting it up: after a password sign-in, a phone or computer that supports it offers "Set it up". Passkeys can also be added and removed under My profile. Adding one more than 15 minutes after signing in asks for the password again, and the person gets an email whenever a passkey is added (under the email settings).
+* Faces and fingerprints never leave the person's device; the website keeps only a public key. Needs PHP 8 and https.
+* After signing in, the portal opens at the top of the page.
 
 = 0.5.97 =
 * Every portal screen, signed in or not, now opens with Boxing Canada's dark site header, the same as in Tournaments and Committees: the logo and "Ring – Boxing Canada's Online Services" (back to the website's home page), links to Portal, Tournaments and Committees with Portal underlined, and the English / Français switch. It replaces the website's white header on the portal; the choice of language carries over to the website's other pages.

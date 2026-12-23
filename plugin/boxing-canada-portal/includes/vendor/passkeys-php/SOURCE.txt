@@ -1,0 +1,1 @@
+report-uri/passkeys-php v2.0.1 (f8cddbfe00f9ecff1eebeb6bcae18b111f6bc468), unmodified src/. MIT licence. https://github.com/report-uri/passkeys-php

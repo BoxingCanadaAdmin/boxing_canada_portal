@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.5.97
+Version 0.5.98
 
 ## What this plugin does
 
@@ -9,6 +9,7 @@ The plugin turns a WordPress site into the Boxing Canada National Portal:
 - **Display:** the portal runs full-screen on its own page, with its own design, so it doesn't depend on the theme.
 - **Storage:** all portal data lives in the WordPress database, in the tables `wp_bcp_records` and `wp_bcp_seq`.
 - **Sign-in:** members sign in with WordPress accounts. Passwords, sessions and "Forgot your password?" are handled by WordPress.
+- **Face ID and passkeys:** members can add a passkey under **My profile** (or when the portal offers it after a password sign-in) and then sign in with Face ID, Touch ID, a fingerprint or Windows Hello. This needs PHP 8 and https; without them the option doesn't show. On boxingcanada.org addresses passkeys belong to `boxingcanada.org`, so they keep working if the portal moves to another boxingcanada.org address.
 - **The server enforces access.** Every record is filtered before it leaves the server, and every change is checked before it is saved. Examples:
   - a boxer receives only their own medical records;
   - coaches receive full records only for boxers who chose them;
