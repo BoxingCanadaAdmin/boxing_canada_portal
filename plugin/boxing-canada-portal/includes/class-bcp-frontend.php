@@ -222,6 +222,7 @@ class BCP_Frontend {
 			'nonce'        => wp_create_nonce( 'wp_rest' ),
 			// changes at every sign-in: dismissed warning banners come back at the next sign-in
 			'signIn'       => $wpid ? substr( wp_hash( (string) wp_get_session_token() ), 0, 12 ) : '',
+			'passkeys'     => BCP_Passkeys::config( $wpid ),
 			'portalUserId' => $doc && 'approved' === $doc['status'] ? $doc['id'] : null,
 			'activeRole'   => $doc && 'approved' === $doc['status'] ? BCP_Access::active_role( $doc, get_current_user_id() ) : null,
 			'wpUser'       => $wpu && ! $doc ? $wpu->display_name : null,

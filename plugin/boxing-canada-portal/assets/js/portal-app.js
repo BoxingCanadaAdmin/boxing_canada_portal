@@ -4383,6 +4383,183 @@ function PasswordHelp({ mode, params, initialLogin, onDone }) {
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: ask }, busy ? 'Sending…' : 'Email me a link')),
         React.createElement(Btn, { variant: "ghost", className: "w-full", onClick: onDone }, "Back to sign in"));
 }
+/* ---------- Passkeys: Face ID, Touch ID, a fingerprint, Windows Hello or a security key ----------
+   The device checks the person and signs; the portal checks the signature (class-bcp-passkeys.php). */
+const pkDevice = () => { const ua = navigator.userAgent || ''; return /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : ''; };
+// What people call it on the device they're holding (each whole sentence has its French in FR_DICT)
+const PK_WORD = { iPhone: 'Face ID', iPad: 'Face ID or Touch ID', Mac: 'Touch ID', Android: 'your fingerprint or face', Windows: 'Windows Hello' };
+const pkWord = () => PK_WORD[pkDevice()] || '';
+const pkSignInLabel = () => pkWord() ? `Sign in with ${pkWord()} or a passkey` : 'Sign in with a passkey';
+const pkSupported = () => !!(WP && WP.passkeys && WP.passkeys.on && window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+const pkBytes = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const pkText = buf => { let s = ''; new Uint8Array(buf).forEach(b => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const PK_USED = 'bcp.passkey.used'; // this browser has signed in with, or set up, a passkey: offer it first
+// One passkey request at a time per page: the quiet one behind the email box gives way to the button.
+let pkPending = null;
+async function pkSignIn(quiet) {
+    const ctl = new AbortController();
+    if (pkPending)
+        pkPending.abort();
+    pkPending = ctl;
+    const { publicKey } = await wpApi('passkeys/signin/options', {});
+    if (ctl.signal.aborted)
+        throw new DOMException('Replaced', 'AbortError');
+    const cred = await navigator.credentials.get({ publicKey: { ...publicKey, challenge: pkBytes(publicKey.challenge) }, signal: ctl.signal, ...(quiet ? { mediation: 'conditional' } : {}) });
+    const a = cred.response;
+    try {
+        await wpApi('passkeys/signin', { id: cred.id, userHandle: a.userHandle ? pkText(a.userHandle) : '', clientDataJSON: pkText(a.clientDataJSON), authenticatorData: pkText(a.authenticatorData), signature: pkText(a.signature) });
+    }
+    catch (e) { // removed in My profile: let the device forget it too, where it can
+        if (e.code === 'bcp_passkey_unknown' && PublicKeyCredential.signalUnknownCredential)
+            PublicKeyCredential.signalUnknownCredential({ rpId: publicKey.rpId, credentialId: cred.id }).catch(() => { });
+        throw e;
+    }
+    LS.set(PK_USED, '1');
+}
+async function pkAdd(password) {
+    const { publicKey } = await wpApi('passkeys/add/options', { password: password || '' });
+    const cred = await navigator.credentials.create({ publicKey: { ...publicKey, challenge: pkBytes(publicKey.challenge), user: { ...publicKey.user, id: pkBytes(publicKey.user.id) }, excludeCredentials: publicKey.excludeCredentials.map(c => ({ ...c, id: pkBytes(c.id) })) } });
+    const res = await wpApi('passkeys/add', { clientDataJSON: pkText(cred.response.clientDataJSON), attestationObject: pkText(cred.response.attestationObject), label: pkDevice() });
+    LS.set(PK_USED, '1');
+    WP.passkeys.count = res.passkeys.length;
+    return res.passkeys;
+}
+// The browser's own errors, in plain words ('' = nothing worth saying)
+const pkError = (e, adding) => e.status ? e.message : e.name === 'AbortError' ? '' : e.name === 'InvalidStateError' ? 'This device already has a passkey for your account.'
+    : e.name === 'NotAllowedError' ? (adding ? 'Nothing was set up: it was cancelled or timed out.' : 'Not signed in: it was cancelled, or this device has no portal passkey yet. Sign in with your password, and you can set one up.')
+        : 'Passkeys don’t work in this browser. Try Safari, Chrome or Edge, or use your password.';
+/* On the sign-in form: a button, plus passkeys suggested by the keyboard when the email box is tapped. */
+function PasskeySignIn({ onError, primary }) {
+    const [busy, setBusy] = useState(false);
+    const errRef = useRef(onError);
+    errRef.current = onError;
+    const quiet = useCallback(async () => {
+        try {
+            if (!PublicKeyCredential.isConditionalMediationAvailable || !(await PublicKeyCredential.isConditionalMediationAvailable()))
+                return;
+            await pkSignIn(true);
+            afterSignIn();
+        }
+        catch (e) {
+            if (e.status)
+                errRef.current(e.message);
+        }
+    }, []);
+    useEffect(() => {
+        quiet();
+        const t = setInterval(quiet, 10 * 60 * 1000); // a request can be answered for 15 minutes
+        return () => { clearInterval(t); if (pkPending)
+            pkPending.abort(); };
+    }, [quiet]);
+    const go = async () => { setBusy(true); errRef.current(''); try {
+        await pkSignIn(false);
+        afterSignIn();
+    }
+    catch (e) {
+        setBusy(false);
+        errRef.current(pkError(e));
+        quiet();
+    } };
+    return React.createElement(Btn, { variant: primary ? 'primary' : 'secondary', className: "w-full", disabled: busy, onClick: go }, busy ? 'Waiting for your device…' : pkSignInLabel());
+}
+const OrLine = () => React.createElement("div", { className: "flex items-center gap-2 text-xs text-muted" },
+    React.createElement("span", { className: "h-px flex-1 bg-line" }),
+    "or",
+    React.createElement("span", { className: "h-px flex-1 bg-line" }));
+/* My profile: the person's passkeys, adding one and removing one. */
+function PasskeySettings() {
+    const { notify } = useApp();
+    const [list, setList] = useState(null);
+    const [recent, setRecent] = useState(true);
+    const [err, setErr] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [ask, setAsk] = useState(false);
+    const [pw, setPw] = useState('');
+    useEffect(() => { wpApi('passkeys/list').then(r => { setList(r.passkeys); setRecent(r.recent); }).catch(e => setErr(e.message)); }, []);
+    const add = async () => {
+        if (!recent && !ask) {
+            setAsk(true);
+            return;
+        }
+        setBusy(true);
+        setErr('');
+        try {
+            setList(await pkAdd(pw));
+            setAsk(false);
+            setPw('');
+            notify('Your passkey is ready. Use it the next time you sign in on this device.');
+        }
+        catch (e) {
+            if (e.code === 'bcp_confirm') {
+                setRecent(false);
+                setAsk(true);
+            }
+            else
+                setErr(pkError(e, true));
+        }
+        setBusy(false);
+    };
+    const remove = k => { setBusy(true); setErr(''); wpApi('passkeys/remove', { id: k.id }).then(r => { setList(r.passkeys); WP.passkeys.count = r.passkeys.length; if (!r.passkeys.length)
+        LS.del(PK_USED); setBusy(false); }).catch(e => { setErr(e.message); setBusy(false); }); };
+    return React.createElement("div", { className: "space-y-2 rounded-md border border-line p-3 text-sm", "data-testid": "passkeys" },
+        React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+            React.createElement("h4", { className: "min-w-0 flex-1 font-display text-base font-bold" }, "Face ID and passkeys"),
+            pkSupported() && list && !ask && React.createElement(Btn, { size: "sm", variant: "primary", disabled: busy, onClick: add }, busy ? 'Waiting for your device…' : 'Add this device')),
+        React.createElement("p", { className: "text-xs text-muted" }, "Sign in with your face, your fingerprint or your device\u2019s screen lock instead of your password. Your face and fingerprint stay on your device: Boxing Canada never receives them."),
+        err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
+        ask && React.createElement("form", { className: "flex flex-wrap items-end gap-2", onSubmit: e => { e.preventDefault(); if (pw)
+                add(); } },
+            React.createElement(Field, { label: "Enter your password to confirm it\u2019s you", className: "min-w-[14rem] flex-1" },
+                React.createElement("input", { type: "password", className: "field", autoFocus: true, autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value) })),
+            React.createElement(Btn, { type: "submit", variant: "primary", disabled: busy || !pw }, busy ? 'Waiting for your device…' : 'Continue'),
+            React.createElement(Btn, { variant: "ghost", onClick: () => { setAsk(false); setPw(''); setErr(''); } }, "Cancel")),
+        !pkSupported() && React.createElement("p", { className: "text-xs" }, "This browser doesn\u2019t support passkeys."),
+        list && (list.length ? React.createElement("ul", { className: "divide-y divide-line" }, list.map(k => React.createElement("li", { key: k.id, className: "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5" },
+            React.createElement("span", { className: "font-semibold" }, k.label),
+            React.createElement("span", { className: "min-w-0 flex-1 text-xs text-muted" },
+                React.createElement("span", null, "Added"),
+                " ",
+                fmtStamp(k.createdAt),
+                k.lastUsedAt && React.createElement(React.Fragment, null,
+                    " \u00B7 ",
+                    React.createElement("span", null, "Last used"),
+                    " ",
+                    fmtStamp(k.lastUsedAt))),
+            React.createElement(Btn, { size: "sm", variant: "ghost", disabled: busy, onClick: () => remove(k) }, "Remove")))) : React.createElement("p", { className: "text-xs" }, "None set up yet.")));
+}
+/* Just after signing in with a password on a phone or computer that has Face ID (or similar): offer to set it up. */
+const PK_LATER = 'bcp.passkey.later.';
+function PasskeyOffer() {
+    const { viewer, notify } = useApp();
+    const [show, setShow] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    useEffect(() => {
+        if (!pkSupported() || WP.passkeys.count || !WP.passkeys.recent || Date.now() < Number(LS.get(PK_LATER + viewer.id) || 0) || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)
+            return undefined;
+        let on = true;
+        PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok => { if (on && ok)
+            setShow(true); }).catch(() => { });
+        return () => { on = false; };
+    }, [viewer.id]);
+    if (!show)
+        return null;
+    const add = async () => { setBusy(true); setErr(''); try {
+        await pkAdd();
+        setShow(false);
+        notify('Your passkey is ready. Use it the next time you sign in on this device.');
+    }
+    catch (e) {
+        setErr(e.code === 'bcp_confirm' ? 'Open My profile to set this up.' : pkError(e, true));
+        setBusy(false);
+    } };
+    const later = () => { LS.set(PK_LATER + viewer.id, String(Date.now() + 30 * 86400000)); setShow(false); };
+    return React.createElement(Banner, { tone: "info", className: "mb-4", action: React.createElement("div", { className: "flex gap-2" },
+            React.createElement(Btn, { size: "sm", variant: "rope", disabled: busy, onClick: add }, busy ? 'Waiting for your device…' : 'Set it up'),
+            React.createElement(Btn, { size: "sm", variant: "ghost", onClick: later }, "Not now")) },
+        React.createElement("div", null, pkWord() ? `Next time, sign in with ${pkWord()} instead of your password.` : 'Next time, sign in with a passkey instead of your password.'),
+        React.createElement("div", { className: "text-xs font-normal" }, err || 'Only set this up on your own device, not a shared one.'));
+}
 function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     const [tab, setTab] = useState('signin');
     const cardParam = (() => { try {
@@ -4407,6 +4584,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     } })();
     const [pwMode, setPwMode] = useState(WP && resetParams ? 'reset' : WP && qp.get('forgot') === '1' ? 'forgot' : ''); // '' | 'forgot' | 'reset'
     const returnTo = WP ? signInReturn() : '';
+    const [pkFirst] = useState(() => pkSupported() && LS.get(PK_USED) === '1');
     const [canResend, setCanResend] = useState(false);
     const [ident, setIdent] = useState(() => (WP && qp.get('login')) || '');
     const [pw, setPw] = useState('');
@@ -4506,17 +4684,18 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                             history.replaceState(null, '', window.location.pathname);
                         }
                         catch (e) { } } }) : tab === 'signin' && byCard ? React.createElement(CardSignIn, { initialCode: cardParam, onCancel: () => setByCard(false) }) : tab === 'signin' ? React.createElement(React.Fragment, null,
+                        pkSupported() && pkFirst && React.createElement(React.Fragment, null,
+                            React.createElement(PasskeySignIn, { primary: true, onError: setErr }),
+                            React.createElement(OrLine, null)),
                         React.createElement(Field, { label: "Email address or Boxing Canada Participant ID", hint: PARTICIPANT_ID_HINT },
-                            React.createElement("input", { className: "field", autoComplete: "username", placeholder: "you@example.com or 24049", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
+                            React.createElement("input", { className: "field", autoComplete: pkSupported() ? 'username webauthn' : 'username', placeholder: "you@example.com or 24049", value: ident, onChange: e => setIdent(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
                         React.createElement(Field, { label: "Password" },
                             React.createElement("input", { type: "password", className: "field", autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && signIn(ident, pw) })),
-                        React.createElement(Btn, { variant: "primary", className: "w-full", onClick: () => signIn(ident, pw) }, "Sign in"),
+                        React.createElement(Btn, { variant: pkFirst ? 'secondary' : 'primary', className: "w-full", onClick: () => signIn(ident, pw) }, "Sign in"),
                         WP && canResend && React.createElement(Btn, { className: "w-full", disabled: busy, onClick: () => { setBusy(true); wpApi('activate/resend', { email: ident.trim() }).then(r => { setBusy(false); setCanResend(false); setErr(''); setInfo((r && r.message) || 'We sent a new activation email.'); }).catch(e => { setBusy(false); setErr(e.message); }); } }, "Email me a new activation link"),
                         WP && React.createElement(React.Fragment, null,
-                            React.createElement("div", { className: "flex items-center gap-2 text-xs text-muted" },
-                                React.createElement("span", { className: "h-px flex-1 bg-line" }),
-                                "or",
-                                React.createElement("span", { className: "h-px flex-1 bg-line" })),
+                            React.createElement(OrLine, null),
+                            pkSupported() && !pkFirst && React.createElement(PasskeySignIn, { onError: setErr }),
                             React.createElement(Btn, { className: "w-full", onClick: () => { setErr(''); setInfo(''); setByCard(true); } },
                                 React.createElement("span", { "aria-hidden": "true" }, "\u25A3"),
                                 " Sign in with my participant card")),
@@ -6499,6 +6678,7 @@ function MembershipProfileModal({ userId, onClose }) {
                 canEditT && (editing ? React.createElement(React.Fragment, null,
                     React.createElement(Btn, { size: "sm", onClick: () => { setEditing(false); setDraft({}); } }, "Cancel"),
                     React.createElement(Btn, { size: "sm", variant: "primary", onClick: saveT }, "Save record")) : React.createElement(Btn, { size: "sm", onClick: () => setEditing(true) }, "Edit record"))),
+            self && WP && WP.passkeys && WP.passkeys.on && React.createElement(PasskeySettings, null),
             (self || adminHere) && (() => { const ss = safeSportOf(data, u); const c = u.cssp; return React.createElement("div", { className: cx('flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ss ? 'border-ok bg-oksoft' : 'border-line') },
                 React.createElement("b", null, "Safe Sport education:"),
                 ss ? React.createElement("span", null,
@@ -15023,6 +15203,42 @@ const FR_DICT = {
     "CANADA": "CANADA",
     "Our goal is to promote, organize, and coordinate Olympic-Style Boxing for the advancement of the sport and its members of all levels and ages.": "Notre mission est de promouvoir, d’organiser et de coordonner la boxe olympique pour l’avancement du sport et de ses membres de tous les niveaux et de tous les âges.",
     "My profile": "Mon profil",
+    "Sign in with Face ID or a passkey": "Se connecter avec Face ID ou une clé d’accès",
+    "Next time, sign in with Face ID instead of your password.": "La prochaine fois, connectez-vous avec Face ID plutôt qu’avec votre mot de passe.",
+    "Sign in with Face ID or Touch ID or a passkey": "Se connecter avec Face ID ou Touch ID ou une clé d’accès",
+    "Next time, sign in with Face ID or Touch ID instead of your password.": "La prochaine fois, connectez-vous avec Face ID ou Touch ID plutôt qu’avec votre mot de passe.",
+    "Sign in with Touch ID or a passkey": "Se connecter avec Touch ID ou une clé d’accès",
+    "Next time, sign in with Touch ID instead of your password.": "La prochaine fois, connectez-vous avec Touch ID plutôt qu’avec votre mot de passe.",
+    "Sign in with your fingerprint or face or a passkey": "Se connecter avec votre empreinte ou votre visage ou une clé d’accès",
+    "Next time, sign in with your fingerprint or face instead of your password.": "La prochaine fois, connectez-vous avec votre empreinte ou votre visage plutôt qu’avec votre mot de passe.",
+    "Sign in with Windows Hello or a passkey": "Se connecter avec Windows Hello ou une clé d’accès",
+    "Next time, sign in with Windows Hello instead of your password.": "La prochaine fois, connectez-vous avec Windows Hello plutôt qu’avec votre mot de passe.",
+    "Sign in with a passkey": "Se connecter avec une clé d’accès",
+    "Next time, sign in with a passkey instead of your password.": "La prochaine fois, connectez-vous avec une clé d’accès plutôt qu’avec votre mot de passe.",
+    "Only set this up on your own device, not a shared one.": "Faites-le seulement sur votre propre appareil, pas sur un appareil partagé.",
+    "Set it up": "Configurer",
+    "Not now": "Pas maintenant",
+    "Waiting for your device…": "En attente de votre appareil…",
+    "Face ID and passkeys": "Face ID et clés d’accès",
+    "Add this device": "Ajouter cet appareil",
+    "None set up yet.": "Aucune pour l’instant.",
+    "Passkey": "Clé d’accès",
+    "Last used": "Dernière utilisation :",
+    "Added": "Ajoutée :",
+    "Sign in with your face, your fingerprint or your device’s screen lock instead of your password. Your face and fingerprint stay on your device: Boxing Canada never receives them.": "Connectez-vous avec votre visage, votre empreinte ou le verrouillage de votre appareil plutôt qu’avec votre mot de passe. Votre visage et votre empreinte restent sur votre appareil : Boxe Canada ne les reçoit jamais.",
+    "Enter your password to confirm it’s you": "Entrez votre mot de passe pour confirmer votre identité",
+    "This browser doesn’t support passkeys.": "Ce navigateur ne prend pas en charge les clés d’accès.",
+    "Your passkey is ready. Use it the next time you sign in on this device.": "Votre clé d’accès est prête. Utilisez-la à votre prochaine connexion sur cet appareil.",
+    "Open My profile to set this up.": "Ouvrez Mon profil pour la configurer.",
+    "This device already has a passkey for your account.": "Cet appareil a déjà une clé d’accès pour votre compte.",
+    "Nothing was set up: it was cancelled or timed out.": "Rien n’a été configuré : l’opération a été annulée ou a expiré.",
+    "Not signed in: it was cancelled, or this device has no portal passkey yet. Sign in with your password, and you can set one up.": "Connexion non effectuée : elle a été annulée, ou cet appareil n’a pas encore de clé d’accès pour le portail. Connectez-vous avec votre mot de passe, puis vous pourrez en configurer une.",
+    "Passkeys don’t work in this browser. Try Safari, Chrome or Edge, or use your password.": "Les clés d’accès ne fonctionnent pas dans ce navigateur. Essayez Safari, Chrome ou Edge, ou utilisez votre mot de passe.",
+    "That took too long. Try again.": "Le délai est dépassé. Réessayez.",
+    "This passkey was removed from your portal account. Sign in with your password, then set it up again.": "Cette clé d’accès a été retirée de votre compte. Connectez-vous avec votre mot de passe, puis configurez-la de nouveau.",
+    "That passkey didn’t work. Try again, or sign in with your password.": "Cette clé d’accès n’a pas fonctionné. Réessayez ou connectez-vous avec votre mot de passe.",
+    "Your device’s answer couldn’t be checked, so the passkey wasn’t saved. Try again.": "La réponse de votre appareil n’a pas pu être vérifiée; la clé d’accès n’a pas été enregistrée. Réessayez.",
+    "You have the most passkeys an account can have. Remove one you no longer use first.": "Vous avez atteint le nombre maximal de clés d’accès. Retirez-en d’abord une que vous n’utilisez plus.",
     "Sign Out": "Déconnexion",
     "Dismiss warning": "Masquer l’avertissement",
     "Hide this warning until tomorrow or your next sign-in": "Masquer cet avertissement jusqu’à demain ou jusqu’à votre prochaine connexion",
@@ -19227,7 +19443,7 @@ const afterSignIn = (serverReturn) => { const r = serverReturn || signInReturn()
 } try {
     history.replaceState(null, '', window.location.pathname);
 }
-catch (e) { } window.location.reload(); };
+catch (e) { } window.scrollTo(0, 0); window.location.reload(); }; // from the top: on phones the sign-in form is further down the page
 const wpLogout = () => wpApi('logout', {}).catch(() => { }).then(() => { try {
     window.location.hash = '';
 }
@@ -19777,6 +19993,7 @@ function App() {
                         backupOpen && React.createElement(DataBackupModal, { store: store, onClose: () => setBackupOpen(false), onReset: resetDemo }),
                         React.createElement(ScreeningSignInReminder, { key: viewer.id }),
                         React.createElement(SubTabsHost, { key: tab, tabKey: tab, title: tabLabel(tab), crumbs: [...(curGroup && curGroup.tabs.length > 1 ? [{ label: groupLabel(curGroup), go: () => pickGroup(curGroup.key) }] : []), { label: tabLabel(tab), go: () => openSubTab(tab, '') }], notices: React.createElement(React.Fragment, null,
+                                WP && React.createElement(PasskeyOffer, { key: 'pk' + viewer.id }),
                                 viewer.role === 'nsoadmin' && React.createElement(PrintQueueAlert, { onOpen: () => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS')
                                         pickTab('USERS'); } }),
                                 tab !== 'SCREENING' && React.createElement(ScreeningBanner, null)) }, main)),
