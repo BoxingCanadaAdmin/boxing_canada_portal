@@ -45,10 +45,10 @@ const ROLES = {
   nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
 };
 const TAB_LABELS = {
-  boxer:      { DASHBOARD: 'My Record Book', EVENTS: 'My Events' },
-  coach:      { DASHBOARD: 'Coach Dashboard', EVENTS: 'Competition Events', SANCTIONS: 'Event Sanction Requests' },
-  official:   { EVENTS: 'Assigned Events & Bouts', SANCTIONS: 'Event Sanction Requests' },
-  medical:    { EVENTS: 'Competition Events', DASHBOARD: 'Athlete Record Books' },
+  boxer:      { DASHBOARD: 'My Record Book', EVENTS: 'My Competitions' },
+  coach:      { DASHBOARD: 'Coach Dashboard', EVENTS: 'My Competitions', SANCTIONS: 'Event Sanction Requests' },
+  official:   { EVENTS: 'My Competitions', SANCTIONS: 'Event Sanction Requests' },
+  medical:    { EVENTS: 'My Competitions', DASHBOARD: 'Athlete Record Books' },
   ptso:       { SANCTIONS: 'PTSO Sanction Approvals', EVENTS: 'Competition Events', DASHBOARD: 'Provincial Overview', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' },
   evaluator: {},
   nsoadmin: { DASHBOARD: 'National Overview', EVENTS: 'Competition Events', SANCTIONS: 'Sanction Approvals', MEDICALS: 'Pre-bout and Post-bout Medical Checks', USERS: 'Registered Participants', APPROVALS: 'Approvals' }
@@ -1307,7 +1307,7 @@ function CoachDashboard() {
         {combined.map(x => x.kind === 'event' ? <tr key={x.key}>
           <Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td><Badge tone="ok">Sanctioned event</Badge></Td><Td className="font-semibold">{x.ev.name}</Td><Td>{x.ev.province}</Td>
           <Td><Badge tone={isUpcoming(x.ev) ? 'info' : 'neutral'}>{isUpcoming(x.ev) ? 'Upcoming' : 'Completed'}</Badge></Td>
-          <Td className="text-right"><Btn size="sm" variant="rope" onClick={() => go('EVENTS', { focusEventId: x.ev.id })}>Open Event</Btn></Td></tr>
+          <Td className="text-right">{seesEvent(data, viewer, x.ev.id) && <Btn size="sm" variant="rope" onClick={() => go('EVENTS', { focusEventId: x.ev.id })}>Open Event</Btn>}</Td></tr>
           : <tr key={x.key}>
           <Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td><Badge tone="neutral">{x.s.type} sanction request</Badge></Td><Td className="font-semibold">{x.s.info.eventName || 'Untitled request'}</Td><Td>{x.s.province}</Td>
           <Td><SanctionStatus s={x.s} /></Td>
@@ -2144,7 +2144,7 @@ function ClassManagerView({ eventId, onBack }) {
   ev.weightClasses.forEach(w => { const c = catOf(w) || 'Other'; (byCat[c] = byCat[c] || []).push(w); });
   const countIn = w => rows.filter(r => r.cur === w).length;
   return <div className="space-y-4">
-    <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to Competition Events</Btn>
+    <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to the competitions</Btn>
     <header className="overflow-hidden rounded-lg border border-line bg-surface"><div className="rope-rule" /><div className="flex flex-wrap items-end gap-3 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-muted">Manage Competitors</p><h2 className="font-display text-2xl font-extrabold leading-tight">{ev.name}</h2><p className="text-sm text-muted">Place each competitor in an age group and weight class approved for this event.</p></div>
       <div className="flex flex-wrap gap-1.5"><Badge tone="info">{comps.length} competitors</Badge><Badge tone={nUnassigned ? 'warn' : 'ok'}>{nUnassigned} unassigned</Badge><Badge tone={nIneligible ? 'bad' : 'ok'}>{nIneligible} ineligible for approved classes</Badge></div></div></header>
     {msg && <Banner tone={msg.tone} onClose={() => setMsg(null)}>{msg.text}</Banner>}
@@ -2249,7 +2249,7 @@ function CompetitorManagerView({ eventId, onBack }) {
     </table></div>;
   };
   return <div className="space-y-4">
-    <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to Competition Events</Btn>
+    <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to the competitions</Btn>
     <header className="overflow-hidden rounded-lg border border-line bg-surface"><div className="rope-rule" /><div className="px-4 py-3"><p className="text-sm font-semibold text-muted">Register Competitors</p><h2 className="font-display text-2xl font-extrabold leading-tight">{ev.name}</h2><p className="text-sm text-muted">{fmtDate(ev.date)}, {ev.location}. Drag boxers between the lists, or select them and use the arrows.</p></div></header>
     {msg && <Banner tone={msg.tone} onClose={() => setMsg(null)}>{msg.text}</Banner>}
     <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -2289,9 +2289,14 @@ function loadRing() {
     .catch(() => { /* the portal's own events still show; tried again at the next look */ }).finally(() => { RING.at = Date.now(); RING.busy = false; });
 }
 const ringSub = f => { RING.subs.add(f); return () => RING.subs.delete(f); };
-function useRing() {
+function useRing(on = true) {
   const st = useSyncExternalStore(ringSub, () => RING.state);
-  useEffect(() => { loadRing(); const t = setInterval(() => { if (!document.hidden) loadRing(); }, 61000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (!on) return;
+    const look = () => { if (!document.hidden) loadRing(); };
+    loadRing(); const t = setInterval(look, 61000); document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
+  }, [on]);
   return st;
 }
 const ringKey = (name, date) => String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + '|' + (date || '');
@@ -2299,6 +2304,15 @@ const ringKey = (name, date) => String(name || '').toLowerCase().normalize('NFD'
 const ringFor = (ring, ev) => ring.events.find(r => r.sanctionId && r.sanctionId === ev.sanctionId) || ring.events.find(r => !r.sanctionId && r.start && ringKey(r.name, r.start) === ringKey(ev.name, ev.date)) || null;
 // the Events app's events that aren't a Competition Event of the portal
 const ringOnly = (ring, events) => { const used = new Set(events.map(ev => ringFor(ring, ev)).filter(Boolean).map(r => r.id)); return ring.events.filter(r => !used.has(r.id)); };
+/* Who sees which competition: administrators see them all; everyone else only the ones they take part in, as a
+   competitor, a coach of one, an official or a medical practitioner (`my`, worked out by the server for the Events app). */
+const inPortalEvent = (data, v, ev) => ev.registeredBoxerIds.includes(v.id) || ev.officials.some(o => o.userId === v.id) || ev.physicianIds.includes(v.id)
+  || ev.registeredBoxerIds.some(id => { const b = getUser(data, id); return !!b && (b.selectedCoachIds || []).includes(v.id); });
+function seesEvent(data, v, id) {
+  if (isAdmin(v)) return true;
+  const ev = data.events.find(e => e.id === id), r = ev ? ringFor(RING.state, ev) : RING.state.events.find(x => 'ring-' + x.id === id);
+  return !!(r && r.my) || !!(ev && inPortalEvent(data, v, ev));
+}
 const ringUpcoming = r => !r.end || r.end >= REF_DATE;
 const RING_STATUS = { Setup: 'Setting up', Registrations: 'Registrations open', Drawn: 'Draw done', Scheduled: 'Schedule ready', 'In progress': 'In progress', Complete: 'Complete' };
 const RingLink = ({ href, children }) => <a href={href} target="_blank" rel="noopener" className="inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white">{children}</a>;
@@ -2312,6 +2326,56 @@ function RingFacts({ r }) {
   const facts = [['Boxers', r.athletes], ['Weight classes', r.divisions], ['Bouts', r.bouts], ['Results', r.results]];
   return <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">{facts.map(([k, v]) => <div key={k} className="flex gap-1.5"><dt className="text-muted">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}</dl>;
 }
+const RING_ROLES = { boxer: 'Competitor', coach: 'Coach', official: 'Official', medical: 'Medical practitioner' };
+// words with names and times in them are put together here in both languages
+const bi = (en, fr) => UI_LANG === 'fr' ? fr : en;
+const clock = hm => { const m = /(\d{2}):(\d{2})$/.exec(hm || ''); return !m ? '' : UI_LANG === 'fr' ? `${+m[1]} h ${m[2]}` : `${(+m[1] % 12) || 12}:${m[2]} ${+m[1] < 12 ? 'AM' : 'PM'}`; };
+const longDay = d => new Date(toUTC(d)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+const dayClock = at => `${new Date(toUTC(at.slice(0, 10))).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short', day: 'numeric' })}, ${clock(at)}`;
+const ringFormHref = (r, b) => `${WP.rest}ring-form?event=${r.id}&boxer=${encodeURIComponent(b.id)}&_wpnonce=${WP.nonce}`;
+// the pre-bout forms this person still has to do: [{ r, b }]
+const ringForms = ring => ring.events.flatMap(r => (r.my ? r.my.boxers : []).filter(b => b.form && !b.form.done).map(b => ({ r, b })));
+const ringFormText = ({ r, b }) => b.form.guardian ? bi(`Your parent or guardian needs to complete your pre-bout medical form for ${r.name} by ${dayClock(b.form.closes)}. The link was emailed to them.`, `Votre parent ou tuteur doit remplir votre formulaire médical d’avant-combat pour ${r.name} avant le ${dayClock(b.form.closes)}. Le lien lui a été envoyé par courriel.`)
+  : b.self ? bi(`Complete your pre-bout medical form for ${r.name} by ${dayClock(b.form.closes)}.`, `Remplissez votre formulaire médical d’avant-combat pour ${r.name} avant le ${dayClock(b.form.closes)}.`)
+  : bi(`Co-sign the pre-bout medical form of ${b.name} for ${r.name} by ${dayClock(b.form.closes)}.`, `Cosignez le formulaire médical d’avant-combat de ${b.name} pour ${r.name} avant le ${dayClock(b.form.closes)}.`);
+const noteText = n => (UI_LANG === 'fr' && n.textFr) || n.text;
+function RingForm({ r, b }) {
+  const f = b.form;
+  if (f.done) return <p className="text-sm font-semibold text-ok">✓ {b.self ? 'Pre-bout medical form complete' : 'Pre-bout medical form co-signed'}</p>;
+  if (!f.open) return <p className="text-sm text-muted">{bi(`The pre-bout medical form opens ${dayClock(f.opens)} and closes ${dayClock(f.closes)}.`, `Le formulaire médical d’avant-combat ouvre le ${dayClock(f.opens)} et ferme le ${dayClock(f.closes)}.`)}</p>;
+  return <div data-testid="ring-form" className="flex flex-wrap items-center gap-2 rounded-md border border-maple px-3 py-2 text-sm"><span className="min-w-0 flex-1 font-semibold">{ringFormText({ r, b })}</span>
+    {!f.guardian && <a href={ringFormHref(r, b)} target="_blank" rel="noopener" onClick={() => { RING.at = 0; }} className="inline-flex items-center rounded-md bg-maple px-3 py-1.5 text-sm font-semibold text-white">{b.self ? 'Complete the form' : 'Co-sign the form'}</a>}</div>;
+}
+function RingTimes({ rows }) {
+  return <ul className="divide-y divide-line text-sm">{rows.map((x, i) => <li key={i} className="flex gap-3 py-1.5"><span className="w-20 shrink-0 font-semibold tabular-nums">{x.time ? clock(x.time) : <span className="font-normal text-muted">Time to come</span>}{x.time && x.est && <span className="block text-[10px] font-normal text-muted">estimated</span>}</span><span className="min-w-0 flex-1">{x.what}{x.sub && <span className="block text-xs text-muted">{x.sub}</span>}</span></li>)}</ul>;
+}
+// one person's own page of an event: what to do, their times, and the messages about it
+function RingMine({ r }) {
+  const { data, viewer } = useApp();
+  const my = r.my, notes = (data.notifications || []).filter(n => n.to === viewer.id && n.nav && n.nav.focusEventId === 'ring-' + r.id).slice(0, 5);
+  const corner = { red: bi('Red corner', 'Coin rouge'), blue: bi('Blue corner', 'Coin bleu') };
+  const ringNo = n => n ? bi(`Ring ${n}`, `Ring ${n}`) : '';
+  const join = list => list.filter(Boolean).join(' · ');
+  const seat = s => s === 'R' ? bi('Referee', 'Arbitre') : /^J\d$/.test(s) ? bi(`Judge ${s.slice(1)}`, `Juge ${s.slice(1)}`) : s;
+  const dutyDays = [...new Set(my.duties.map(d => d.date))];
+  const head = 'text-xs font-semibold uppercase text-muted';
+  return <div data-testid="ring-mine" className="space-y-3 border-t border-line pt-3">
+    {my.boxers.map(b => <section key={b.id} className="space-y-1.5">
+      <h4 className="font-display text-base font-bold">{b.self ? 'My schedule' : b.name} <span className="text-sm font-semibold text-muted">{b.cls}</span></h4>
+      {b.withdrawn ? <p className="text-sm text-muted">Withdrawn from this event.</p> : <>
+        {b.form && <RingForm r={r} b={b} />}
+        {b.days.length ? b.days.map(d => <div key={d.date}><div className={head}>{longDay(d.date)}</div>
+          <RingTimes rows={[...(d.check ? [{ time: d.check, what: 'Medical check and weigh-in' }] : []), ...d.bouts.map(x => ({ time: x.time, est: x.est, what: bi(`Bout ${x.num}`, `Combat ${x.num}`) + (x.opponent ? bi(' against ', ' contre ') + x.opponent + (x.club ? ` (${x.club})` : '') : bi(', opponent to be decided', ', adversaire à déterminer')), sub: join([ringNo(x.ring), corner[x.corner], x.round]) }))]} /></div>)
+          : <p className="text-sm text-muted">No bouts scheduled yet.</p>}</>}
+    </section>)}
+    {my.roles.includes('coach') && !my.boxers.some(b => !b.self) && <p className="text-sm text-muted">You are registered as a coach. No boxer in this event names you as their coach yet, so ask the organizer to add you to your boxers’ entries.</p>}
+    {my.roles.includes('official') && <section className="space-y-1.5"><h4 className="font-display text-base font-bold">My officiating assignments</h4>
+      {!my.planShown ? <p className="text-sm text-muted">The organizer hasn’t published the officials’ assignments yet.</p> : !dutyDays.length ? <p className="text-sm text-muted">No bouts assigned yet.</p>
+        : dutyDays.map(day => <div key={day}><div className={head}>{longDay(day)}</div><RingTimes rows={my.duties.filter(d => d.date === day).map(d => ({ time: d.time, est: d.est, what: `${bi('Bout', 'Combat')} ${d.num} · ${seat(d.seat)}`, sub: join([ringNo(d.ring), d.cls]) }))} /></div>)}</section>}
+    <section><h4 className="font-display text-base font-bold">Messages</h4>
+      {notes.length ? <ul className="divide-y divide-line text-sm">{notes.map(n => <li key={n.id} className="py-1.5">{noteText(n)}<span className="block text-xs text-muted">{fmtStamp(n.at)}</span></li>)}</ul> : <p className="text-sm text-muted">No messages about this event yet. Changes to your schedule show here and under the bell.</p>}</section>
+  </div>;
+}
 function RingEventCard({ r, highlight }) {
   const day = r.start || '';
   return <article id={'event-ring-' + r.id} data-testid="ring-event" className={cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line')}>
@@ -2321,11 +2385,12 @@ function RingEventCard({ r, highlight }) {
         <div className="text-[10px] text-muted">{day.slice(0, 4)}</div></> : <div className="px-1 py-2 text-xs text-muted">No date yet</div>}
     </div>
     <div className="min-w-0 flex-1 space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2"><h3 className="font-display text-xl font-bold leading-tight">{r.name}</h3><Badge tone="neutral">{r.province === 'national' ? 'National' : r.province}</Badge>{RING_STATUS[r.status] && <Badge tone={r.status === 'In progress' ? 'ok' : r.status === 'Complete' ? 'neutral' : 'info'}>{RING_STATUS[r.status]}</Badge>}{!r.published && <Badge tone="warn">Not public yet</Badge>}{r.mine && <Badge tone="ok">You’re taking part</Badge>}</div>
+      <div className="flex flex-wrap items-center gap-2"><h3 className="font-display text-xl font-bold leading-tight">{r.name}</h3><Badge tone="neutral">{r.province === 'national' ? 'National' : r.province}</Badge>{RING_STATUS[r.status] && <Badge tone={r.status === 'In progress' ? 'ok' : r.status === 'Complete' ? 'neutral' : 'info'}>{RING_STATUS[r.status]}</Badge>}{!r.published && <Badge tone="warn">Not public yet</Badge>}{r.my && r.my.roles.map(x => <Badge key={x} tone="ok">{RING_ROLES[x]}</Badge>)}</div>
       {r.venue && <p className="text-sm text-muted">{r.venue}</p>}
-      {r.end && r.end !== r.start && <p className="text-sm font-semibold">{fmtDate(r.start)} to {fmtDate(r.end)}</p>}
-      <RingFacts r={r} />
+      {r.end && r.end !== r.start && <p className="text-sm font-semibold">{bi(`${fmtDate(r.start)} to ${fmtDate(r.end)}`, `${fmtDate(r.start)} au ${fmtDate(r.end)}`)}</p>}
+      {!r.my && <RingFacts r={r} />}
       <RingLinks r={r} />
+      {r.my && <RingMine r={r} />}
     </div>
     {r.logo && <img src={r.logo} alt="" className="hidden h-16 w-16 shrink-0 object-contain sm:block" />}
   </article>;
@@ -2342,7 +2407,7 @@ function EventsView() {
   const { data, viewer, nav, clearNav } = useApp();
   const ring = useRing();
   const [modal, setModal] = useState(null);
-  const [mine, setMine] = useState(true);
+  const own = !isAdmin(viewer);   // participants: only the competitions they take part in
   const [open, setOpen] = useState(() => new Set());
   const [openYears, setOpenYears] = useState(() => new Set());
   const [showRecent, setShowRecent] = useState(true);
@@ -2350,11 +2415,13 @@ function EventsView() {
   const cutoff = (() => { const d = new Date(toUTC(REF_DATE)); d.setUTCMonth(d.getUTCMonth() - 3); return d.toISOString().slice(0, 10); })();
   useEffect(() => {
     if (nav.focusEventId) {
-      const id = nav.focusEventId; const rf = ring.events.find(x => 'ring-' + x.id === id); const ev = rf ? { date: rf.end || REF_DATE } : data.events.find(e => e.id === id);
+      const linked = own && data.events.find(e => e.id === nav.focusEventId), lr = linked && ringFor(ring, linked);
+      const id = lr && lr.my ? 'ring-' + lr.id : nav.focusEventId; const rf = ring.events.find(x => 'ring-' + x.id === id); const ev = rf ? { date: rf.end || REF_DATE } : data.events.find(e => e.id === id);
       setOpen(s => new Set([...s, id])); setHl(id); clearNav();
       if (ev && ev.date < cutoff) setOpenYears(s => new Set([...s, ev.date.slice(0, 4)]));
       if (ev && ev.date < REF_DATE && ev.date >= cutoff) setShowRecent(true);
-      setTimeout(() => { const el = document.getElementById('event-' + id); if (el) { revealSubTab(el); setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } }, 80);
+      const show = n => setTimeout(() => { const el = document.getElementById('event-' + id); if (el) { revealSubTab(el); setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } else if (n) show(n - 1); }, n === 10 ? 80 : 400);   // the Events app's list may still be loading
+      show(10);
       setTimeout(() => setHl(null), 2600);
     }
   }, [nav.focusEventId]);
@@ -2365,11 +2432,12 @@ function EventsView() {
   if (rosterFor) return <CompetitorManagerView eventId={rosterFor} onBack={() => { setRosterFor(null); window.scrollTo({ top: 0 }); }} />;
   if (ringsideFor) return <MedicalConsoleView fixedEventId={ringsideFor} onBack={() => { setRingsideFor(null); window.scrollTo({ top: 0 }); }} />;
   let evs = data.events.slice();
-  if (viewer.role === 'boxer') evs = evs.filter(e => e.registeredBoxerIds.includes(viewer.id));
-  if (viewer.role === 'official' && mine) evs = evs.filter(e => e.officials.some(o => o.userId === viewer.id));
   // the Events app's events sit in the same lists, by date; `day` is their last day, so an event under way is still current
   let ringEvs = ringOnly(ring, data.events);
-  if (viewer.role === 'boxer' || (viewer.role === 'official' && mine)) ringEvs = ringEvs.filter(r => r.mine);
+  if (own) {   // an event run in the Events app shows as that app's card, with the person's own times
+    evs = evs.filter(e => { const r = ringFor(ring, e); return !(r && r.my) && inPortalEvent(data, viewer, e); });
+    ringEvs = ring.events.filter(r => r.my);
+  }
   const asRow = r => ({ id: 'ring-' + r.id, ringEvent: r, name: r.name, date: r.start || '9999-12-31', day: r.end || '9999-12-31', province: r.province === 'national' ? 'National' : r.province });
   const rows = [...evs.map(e => ({ ...e, day: e.date })), ...ringEvs.filter(r => r.published).map(asRow)];
   const priv = ringEvs.filter(r => !r.published).map(asRow).sort((a, b) => b.date.localeCompare(a.date));
@@ -2383,21 +2451,20 @@ function EventsView() {
   const GroupHead = ({ title, sub, list, extra }) => <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 className="font-display text-xl font-bold">{title} <span className="text-base font-semibold text-muted">({list.length})</span></h3>{sub && <p className="text-xs text-muted">{sub}</p>}</div><div className="flex flex-wrap gap-1">{extra}{list.some(e => !e.ringEvent) && (list.some(e => open.has(e.id)) ? <Btn size="xs" variant="ghost" onClick={() => setMany(list, false)}>Collapse all</Btn> : <Btn size="xs" variant="ghost" onClick={() => setMany(list, true)}>Expand all</Btn>)}</div></div>;
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center gap-3">
-      <p className="flex-1 text-sm text-muted">{viewer.role === 'boxer' ? 'Events you are entered in. Complete your 24-hour forms before each first pre-bout check.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'}</p>
-      {viewer.role === 'official' && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={mine} onChange={e => setMine(e.target.checked)} />Only events I’m assigned to</label>}
+      <p className="flex-1 text-sm text-muted">{own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'}</p>
       {(ring.appUrl || ring.eventsUrl) && <RingLink href={ring.appUrl || ring.eventsUrl}>Open the Events app</RingLink>}
       {isAdmin(viewer) && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>}
     </div>
     <SubPanel title={`Current and upcoming (${current.length})`} id="ev-current" className="space-y-3">
-      <GroupHead title={viewer.role === 'boxer' ? 'My Current and Upcoming Events' : 'Current and Upcoming Events'} sub={viewer.role === 'boxer' ? 'Only events you’re registered in, today and later, soonest first. To find other events, see the Calendar.' : 'Today and later, soonest first.'} list={current} />
-      {current.length ? current.map(card) : <p className="text-sm text-muted">No current or upcoming events.</p>}
+      <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? 'Only competitions you take part in, soonest first. To find others, see the Calendar.' : 'Today and later, soonest first.'} list={current} />
+      {current.length ? current.map(card) : <p className="text-sm text-muted">{own ? 'You aren’t registered in a current or upcoming competition.' : 'No current or upcoming events.'}</p>}
     </SubPanel>
     <SubPanel title={`Recently completed (${recent.length})`} id="ev-recent" className="space-y-3">
-      <GroupHead title={viewer.role === 'boxer' ? 'My Recently Completed Events' : 'Recently Completed Events'} sub={`${viewer.role === 'boxer' ? 'Events you were registered in, completed' : 'Completed'} in the last 3 months (since ${fmtDate(cutoff)}), most recent first.`} list={recent} extra={<Btn size="xs" variant="ghost" onClick={() => setShowRecent(v => !v)}>{showRecent ? 'Hide list' : 'Show list'}</Btn>} />
+      <GroupHead title={own ? 'My Recently Completed Competitions' : 'Recently Completed Events'} sub={`${own ? 'Events you were registered in, completed' : 'Completed'} in the last 3 months (since ${fmtDate(cutoff)}), most recent first.`} list={recent} extra={<Btn size="xs" variant="ghost" onClick={() => setShowRecent(v => !v)}>{showRecent ? 'Hide list' : 'Show list'}</Btn>} />
       {showRecent && (recent.length ? recent.map(card) : <p className="text-sm text-muted">No events completed in the last 3 months.</p>)}
     </SubPanel>
     <SubPanel title={`Archive (${archived.length})`} id="ev-archive" className="space-y-3">
-      <div><h3 className="font-display text-xl font-bold">Archive <span className="text-base font-semibold text-muted">({archived.length})</span></h3><p className="text-xs text-muted">{viewer.role === 'boxer' ? 'Your events' : 'Events'} completed more than 3 months ago move here automatically, grouped by year.</p></div>
+      <div><h3 className="font-display text-xl font-bold">Archive <span className="text-base font-semibold text-muted">({archived.length})</span></h3><p className="text-xs text-muted">{own ? 'Your events' : 'Events'} completed more than 3 months ago move here automatically, grouped by year.</p></div>
       {years.length ? <div className="space-y-2">{years.map(y => { const list = archived.filter(e => e.date.startsWith(y)); const isOpen = openYears.has(y); return <div key={y} className="rounded-lg border border-line bg-surface">
         <button type="button" aria-expanded={isOpen} onClick={() => setOpenYears(s => { const n = new Set(s); n.has(y) ? n.delete(y) : n.add(y); return n; })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-sunk">
           <span className="font-display text-lg font-bold">{y} events</span><Badge>{list.length} event{list.length === 1 ? '' : 's'}</Badge>
@@ -2432,7 +2499,7 @@ function MedicalConsoleView({ fixedEventId, onBack }) {
   const rests = data.restPeriodExams.filter(r => !fixedEventId || !ev || ev.registeredBoxerIds.includes(r.boxerId) || r.eventId === ev.id).sort((a, b) => (restOpen(b) - restOpen(a)) || a.dueDate.localeCompare(b.dueDate));
   const examFor = (bid, type) => data.ringsideExams.filter(x => x.eventId === evId && x.boxerId === bid && x.type === type).pop();
   return <div className="space-y-5">
-    {onBack && <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to Competition Events</Btn>}
+    {onBack && <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to the competitions</Btn>}
     {fixedEventId && ev && <header className="overflow-hidden rounded-lg border border-line bg-surface"><div className="rope-rule" /><div className="px-4 py-3"><p className="text-sm font-semibold text-muted">Pre-bout and Post-bout Medical Checks</p><h2 className="font-display text-2xl font-extrabold leading-tight">{ev.name}</h2><p className="text-sm text-muted">{fmtDate(ev.date)}, {ev.location}. 1st pre-bout check {fmtDT(ev.firstPreBoutCheckDateTime)}</p></div></header>}
     <Section title="Ringside Pre-Bout & Post-Bout Examinations" actions={fixedEventId ? null : <select className="field w-auto max-w-full" value={evId} onChange={e => setEvId(e.target.value)} aria-label="Event">{sorted.map(e => <option key={e.id} value={e.id}>{fmtDate(e.date)}, {e.name}</option>)}</select>}>
       {ev ? <Table head={['Boxer', 'Eligibility', '24h forms', 'Pre-bout', 'Post-bout', '']} isEmpty={!ev.registeredBoxerIds.length} empty="No competitors registered for this event.">
@@ -2700,7 +2767,7 @@ function SanctionSystemView() {
           <Td><div className="flex flex-wrap justify-end gap-1.5">
             <Btn size="sm" onClick={() => setWizard(s)}>{s.status === 'draft' && s.requestedByUserId === viewer.id ? 'Continue' : 'Inspect'}</Btn>
             {canApprove(s) && <><Btn size="sm" variant="ok" onClick={() => approve(s)}>Approve & Create Event</Btn><Btn size="sm" variant="danger" onClick={() => setDeny(s)}>Deny</Btn></>}
-            {s.status === 'approved' && s.eventId && <Btn size="sm" variant="rope" onClick={() => go('EVENTS', { focusEventId: s.eventId })}>Open Event</Btn>}
+            {s.status === 'approved' && s.eventId && seesEvent(data, viewer, s.eventId) && <Btn size="sm" variant="rope" onClick={() => go('EVENTS', { focusEventId: s.eventId })}>Open Event</Btn>}
             {s.tournamentUrl && <a className="inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white" href={s.tournamentUrl} target="_blank" rel="noopener">Open in the Tournament App</a>}
           </div></Td></tr>; })}
       </Table>
@@ -3937,7 +4004,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
   return <Modal size="lg" title={e.title} subtitle={`${e.type} · ${calWhere(e)}`} onClose={onClose}
     footer={<>
       <Btn variant="primary" onClick={downloadIcs}>📅 Add to my calendar (.ics)</Btn>
-      {e.derived && roleTabs.includes('EVENTS') && <Btn variant="rope" onClick={() => { onClose(); go('EVENTS', { focusEventId: e.eventId }); }}>Open in Competition Events</Btn>}
+      {e.derived && roleTabs.includes('EVENTS') && seesEvent(data, viewer, e.eventId) && <Btn variant="rope" onClick={() => { onClose(); go('EVENTS', { focusEventId: e.eventId }); }}>{isAdmin(viewer) ? 'Open in Competition Events' : 'Open in My Competitions'}</Btn>}
       {canEdit && <Btn onClick={() => onEdit(e)}>{e.rejection ? 'Edit & resubmit' : 'Edit'}</Btn>}
       {canDelete && <Btn variant="danger" onClick={del}>Remove</Btn>}
       <Btn onClick={onClose}>Close</Btn>
@@ -6525,16 +6592,19 @@ function EvalAdminView({ kind = 'coach' }) {
 function NotificationBell() {
   const { data, update, viewer, go } = useApp();
   const [open, setOpen] = useState(false);
+  const comps = !isAdmin(viewer) && tabsFor(viewer).includes('EVENTS');
+  const ring = useRing(comps);
+  const forms = comps ? ringForms(ring).filter(x => x.b.form.open).map(x => ({ id: `ring-form-${x.r.id}-${x.b.id}`, to: viewer.id, text: '🩺 ' + ringFormText(x), tab: 'EVENTS', nav: { focusEventId: 'ring-' + x.r.id }, readBy: [], sticky: true })) : [];
   const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
     ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
-  const mine = [...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
+  const mine = [...forms, ...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
   const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id)) n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
   return <div className="relative">
     <Btn size="sm" variant="ghost" onClick={() => setOpen(o => !o)} aria-label={`Notifications, ${unread.length} unread`}>🔔{unread.length > 0 && <span className="rounded-full bg-maple px-1.5 text-[10px] font-bold text-white">{unread.length}</span>}</Btn>
     {open && <div className="absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden rounded-md border border-line bg-surface shadow-xl">
       <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className="text-xs font-semibold text-rope" onClick={() => { mark(unread.map(n => n.id)); setOpen(false); }}>Mark all read</button>}</div>
-      <ul className="max-h-80 divide-y divide-line overflow-y-auto">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{n.text}</span><span className="block text-xs text-muted">{fmtStamp(n.at)}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
+      <ul className="max-h-80 divide-y divide-line overflow-y-auto">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{noteText(n)}</span><span className="block text-xs text-muted">{n.at ? fmtStamp(n.at) : 'To do'}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
     </div>}
   </div>;
 }
@@ -9162,6 +9232,33 @@ const FR_DICT = {
 "NSO Administrator: Boxing Canada National Console": "Administrateur ONS : console nationale de Boxe Canada",
 "My Record Book": "Mon carnet",
 "My Events": "Mes événements",
+"My Competitions": "Mes compétitions",
+"Open in My Competitions": "Ouvrir dans Mes compétitions",
+"Open My Competitions": "Ouvrir Mes compétitions",
+"‹ Back to the competitions": "‹ Retour aux compétitions",
+"The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.": "Les compétitions où vous êtes inscrit comme athlète, entraîneur ou officiel, avec votre horaire, vos formulaires à remplir et vos messages.",
+"My Current and Upcoming Competitions": "Mes compétitions en cours et à venir",
+"Only competitions you take part in, soonest first. To find others, see the Calendar.": "Seulement les compétitions auxquelles vous participez, la plus proche en premier. Pour en trouver d’autres, consultez le calendrier.",
+"You aren’t registered in a current or upcoming competition.": "Vous n’êtes inscrit à aucune compétition en cours ou à venir.",
+"My Recently Completed Competitions": "Mes compétitions récentes",
+"Competitor": "Athlète",
+"Medical practitioner": "Professionnel de la santé",
+"Pre-bout medical form complete": "Formulaire médical d’avant-combat rempli",
+"Pre-bout medical form co-signed": "Formulaire médical d’avant-combat cosigné",
+"Complete the form": "Remplir le formulaire",
+"Co-sign the form": "Cosigner le formulaire",
+"Time to come": "Heure à venir",
+"estimated": "estimée",
+"My schedule": "Mon horaire",
+"Withdrawn from this event.": "Retiré de cet événement.",
+"Medical check and weigh-in": "Examen médical et pesée",
+"No bouts scheduled yet.": "Aucun combat à l’horaire pour l’instant.",
+"You are registered as a coach. No boxer in this event names you as their coach yet, so ask the organizer to add you to your boxers’ entries.": "Vous êtes inscrit comme entraîneur. Aucun boxeur de cet événement ne vous désigne encore comme entraîneur : demandez à l’organisateur de vous ajouter aux inscriptions de vos boxeurs.",
+"My officiating assignments": "Mes affectations d’officiel",
+"The organizer hasn’t published the officials’ assignments yet.": "L’organisateur n’a pas encore publié les affectations des officiels.",
+"No bouts assigned yet.": "Aucun combat assigné pour l’instant.",
+"No messages about this event yet. Changes to your schedule show here and under the bell.": "Aucun message sur cet événement pour l’instant. Les changements à votre horaire s’affichent ici et sous la cloche.",
+"To do": "À faire",
 "My Coaches": "Mes entraîneurs",
 "My Boxers": "Mes boxeurs",
 "Safe Sport": "Sport sécuritaire",
@@ -10303,7 +10400,7 @@ function ClubManagerView() {
       </Table>
     </Section>}
 
-    {sub === 'events' && <Section title="Events associated with the club" sub="Events the club’s boxers are entered in, and events the club hosts." actions={<Btn size="sm" onClick={() => go('EVENTS')}>Open Competition Events</Btn>}>
+    {sub === 'events' && <Section title="Events associated with the club" sub="Events the club’s boxers are entered in, and events the club hosts." actions={<Btn size="sm" onClick={() => go('EVENTS')}>{isAdmin(viewer) ? 'Open Competition Events' : 'Open My Competitions'}</Btn>}>
       <Table head={['Event', 'Date', 'Club boxers', 'Pre-bout forms', 'SCAT6']} isEmpty={!events.length} empty="No events yet.">
         {events.map(ev => { const mine = ev.registeredBoxerIds.filter(id => bIds.has(id)).map(id => getUser(data, id)); const done = mine.filter(b => qStatus(data, ev, b).complete).length; const scatNeed = ev.scatRequired ? mine.filter(b => { const s2 = scatForEvent(data, ev, b.id); return s2 && s2.state !== 'ok'; }).length : 0; return <tr key={ev.id}><Td className="font-semibold">{ev.name}<div className="text-xs font-normal text-muted">{ev.location}</div></Td><Td className="whitespace-nowrap">{fmtDate(ev.date)}{isUpcoming(ev) ? <div><Badge tone="info">Upcoming</Badge></div> : null}</Td><Td className="text-xs">{mine.length ? mine.map(b => b.firstName + ' ' + b.lastName).join(', ') : <span className="text-muted">Host only</span>}</Td><Td>{mine.length ? <Badge tone={done === mine.length ? 'ok' : 'warn'}>{done} / {mine.length} complete</Badge> : '—'}</Td><Td>{ev.scatRequired ? (scatNeed ? <Badge tone="warn">{scatNeed} needed</Badge> : <Badge tone="ok">All set</Badge>) : <span className="text-xs text-muted">Not required</span>}</Td></tr>; })}
       </Table>
