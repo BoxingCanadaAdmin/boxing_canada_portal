@@ -1,4 +1,4 @@
-"""Every sanction request approved in the portal creates its event in Competitions (the other plugin, 1.322.0 or later).
+"""Every sanction request approved in the portal creates its event in Competitions (the other plugin, 1.323.0 or later).
 RING_PLUGIN_DIR=/path/to/boxing-tournament-manager python3 tests/sanction_event_test.py"""
 import json, os, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
@@ -20,7 +20,7 @@ php(RESET); shutil.rmtree(DEST, ignore_errors=True); shutil.copytree(RING, DEST)
 php('$r = activate_plugin("boxing-tournament-manager/boxing-tournament-manager.php"); if (is_wp_error($r)) { echo $r->get_error_message(); exit(1); }')
 # s-1: waiting, made before the change (answered No). s-2: approved long ago without the tournament software.
 php('global $wpdb; $wpdb->query("DELETE FROM " . BTM_DB::tournaments_table()); delete_option("btm_sanction_events"); delete_option(BTM_Organizers::OPT); $s = BCP_Store::get("s_sanctions", "s-1"); $s["info"]["useTournamentApp"] = false; $s["info"]["weightClasses"][] = "Novice Men 60 kg"; BCP_Store::put("s_sanctions", "s-1", $s, 0);')
-events = lambda: json.loads(php('echo wp_json_encode(array_map(function($r) { $t = BTM_DB::get($r["id"]); $o = BTM_Organizers::organizer_of($r["id"]); return array("name" => $r["name"], "ages" => $t["data"]->settings->ageCategories, "org" => $o ? get_userdata($o)->user_email : ""); }, BTM_DB::list_tournaments()));'))
+events = lambda: json.loads(php('echo wp_json_encode(array_map(function($r) { $t = BTM_DB::get($r["id"]); $o = current(BTM_Organizers::admins_of($r["id"])); return array("name" => $r["name"], "ages" => $t["data"]->settings->ageCategories, "org" => $o ? get_userdata($o)->user_email : ""); }, BTM_DB::list_tournaments()));'))
 sanction = lambda i: json.loads(php('echo wp_json_encode(BCP_Store::get("s_sanctions", "%s"));' % i))
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None); errors = []

@@ -1,5 +1,5 @@
-"""Create New Event opens the Competitions app (the other plugin on the website, 1.321.0 or later), where administrators
-create the event and choose its age categories. A PTSO Administrator organizes the events they create, and no others.
+"""Create New Event opens the Competitions app (the other plugin on the website, 1.322.0 or later), where administrators
+create the event and choose its age categories. A PTSO Administrator administers the events they create, and no others; an NSO Administrator every event.
 RING_PLUGIN_DIR=/path/to/boxing-tournament-manager python3 tests/create_event_test.py"""
 import json, os, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
@@ -46,15 +46,16 @@ with sync_playwright() as pw:
         m.locator('input[name=btm-newmode][value="0"]').check(); m.locator('.btm-modal-input').fill(role + ' Cup')
         p.screenshot(path=SHOTS + f'create-event-{role}.png')
         m.get_by_role('button', name='Create', exact=True).click(); p.wait_for_timeout(3000)
-        row = json.loads(php('foreach (BTM_DB::list_tournaments() as $r) if ($r["name"] === "%s Cup") { $x = BTM_DB::get($r["id"]); $o = BTM_Organizers::organizer_of($r["id"]); echo wp_json_encode(array("id" => $r["id"], "ages" => $x["data"]->settings->ageCategories, "org" => $o ? get_userdata($o)->user_email : "")); }' % role) or 'null')
+        row = json.loads(php('foreach (BTM_DB::list_tournaments() as $r) if ($r["name"] === "%s Cup") { $x = BTM_DB::get($r["id"]); $o = current(BTM_Organizers::admins_of($r["id"])); echo wp_json_encode(array("id" => $r["id"], "ages" => $x["data"]->settings->ageCategories, "org" => $o ? get_userdata($o)->user_email : "")); }' % role) or 'null')
         check(row and row['ages'] == ['Elite', 'U23', 'U19', 'U17', 'U15', 'Masters', 'Para', 'Novice'], f'{role}: the event has the chosen categories: ' + str(row and row['ages']))
-        check(row and row['org'] == email(role), f'{role}: they organize the event they created')
+        check(row and row['org'] == (email(role) if role == 'ptso' else ''), f'{role}: ' + ('they administer the event they created' if role == 'ptso' else 'administers every event, so is not listed on it'))
         check(role + ' Cup' in p.locator('body').inner_text(), f'{role}: the event is open in the app')
         n = p.evaluate('BTM_CONFIG.nonce'); api = lambda method, path, body=None: p.context.request.fetch(BASE + '/wp-json/' + p.evaluate('BTM_CONFIG.restUrl').split('/wp-json/')[1] + path, method=method, headers={'X-WP-Nonce': n, 'Content-Type': 'application/json'}, data=body)
         names = [x['name'] for x in api('GET', 'tournaments').json()]
-        check(names == [role + ' Cup'], f'{role}: sees only their own events: ' + str(names))
+        want = [role + ' Cup'] if role == 'ptso' else ['Someone Else Cup', 'nsoadmin Cup', 'ptso Cup']
+        check(sorted(names) == want, f'{role}: sees ' + ('only their own events: ' if role == 'ptso' else 'every event: ') + str(names))
         other = php('foreach (BTM_DB::list_tournaments() as $r) if ($r["name"] === "Someone Else Cup") echo $r["id"];')
-        check(api('GET', 'tournaments/' + other).status == 403 and api('DELETE', 'tournaments/' + str(row['id'])).status == 403, f'{role}: cannot open another organizer’s event or delete events')
+        check(api('GET', 'tournaments/' + other).status == (403 if role == 'ptso' else 200) and api('DELETE', 'tournaments/' + str(row['id'])).status == 403, f'{role}: ' + ('cannot open another organizer’s event' if role == 'ptso' else 'opens every event') + f', and cannot delete events')
         # adding a boxer: U23 is offered the Elite weights
         w = lambda a: p.evaluate('a => BTMEngine.weightClassesFor(a)', a)
         check(w('U23') == w('Elite') and len(w('U23')) == 20 and 'M46kg' in w('U17'), 'U23 has the Elite weight classes')
