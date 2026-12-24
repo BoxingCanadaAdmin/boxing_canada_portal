@@ -257,9 +257,9 @@ class BCP_Frontend {
 		);
 	}
 
-	/** bcu_apps: the Portal, for everyone (signed out, it opens on the sign-in). */
+	/** bcu_apps: the Member Portal, for everyone (signed out, it opens on the sign-in). */
 	public static function bcu_app( $apps, $lang = 'en' ) {
-		$apps[] = array( 'key' => 'portal', 'label' => 'fr' === $lang ? 'Portail' : 'Portal', 'url' => BCP_REST::portal_url(), 'order' => 10 );
+		$apps[] = array( 'key' => 'portal', 'label' => 'fr' === $lang ? 'Portail des membres' : 'Member Portal', 'url' => BCP_REST::portal_url(), 'order' => 10 );
 		return $apps;
 	}
 
