@@ -28,7 +28,7 @@ try:
         bar = p.locator('.bcu-appbar')
         check(bar.count() == 1, 'the dark site header is there')
         check('Online Services' in bar.locator('.bcu-name').text_content(), 'with the site name')
-        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Portal', 'and the Portal underlined')
+        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Member Portal', 'and the Member Portal underlined')
         check(p.locator('header.bc-head').count() == 0, 'the website header is left out')
         main(p, 'Participants')
         c = crumbs(p); print('crumbs', c)
@@ -46,7 +46,7 @@ try:
         ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca'); allerrs += e
         bar = p.locator('.bcu-appbar')
         bar.locator('.bcu-lang button[lang="fr"]').click(); p.wait_for_timeout(600)
-        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Portail', 'in French: Portail')
+        check(bar.locator('.bcu-apps a[aria-current="page"]').inner_text().strip() == 'Portail des membres', 'in French: Portail des membres')
         check('Services en ligne' in bar.locator('.bcu-name').text_content(), 'and the French site name')
         check(any(c['name'] == 'btm_lang' and c['value'] == 'fr' for c in ctx.cookies()), 'the website remembers French (btm_lang)')
         bar.locator('.bcu-lang button[lang="en"]').click(); p.wait_for_timeout(300)

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.1 =
+* The black header's links now read Member Portal, Competitions and Governance (in French: Portail des membres, Compétitions, Gouvernance). They were Portal, Tournaments and Committees.
+* On phones and small tablets the header keeps its logo, name and language switch on one line.
 
 = 0.6.0 =
 * My Competitions: boxers, coaches, officials and medical practitioners now see only the competitions they are registered in (it was called My Events, Competition Events or Assigned Events & Bouts). Administrators still see every event.
