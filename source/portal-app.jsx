@@ -7230,11 +7230,14 @@ function potentialMatches(index, item) {
   }
   return { likely: [...likely], sameLast: [...shared].filter(u => !likely.has(u)) };
 }
+const MATCH_FILTERS = [['all', 'All'], ['likely', 'Potential matches'], ['last', 'Same last name only'], ['none', 'No match']];
+const matchGroup = pm => pm.likely.length ? 'likely' : pm.sameLast.length ? 'last' : 'none';
 function ImportReviewSection() {
   const { data, update, notify, viewer } = useApp();
   const [tab, setTab] = useState('cssp'); const [q, setQ] = useState(''); const [show, setShow] = useState('open'); const [limit, setLimit] = useState(50);
-  const [match, setMatch] = useState(null); const [tx, setTx] = useState(null);
-  const index = useMemo(() => matchIndex(data.users), [data.users]);
+  const [match, setMatch] = useState(null); const [tx, setTx] = useState(null); const [mf, setMf] = useState('all'); const [bulk, setBulk] = useState(null);
+  // Worked out once per person for the filter counts, and again only when the registered participants change.
+  const pmFor = useMemo(() => { const index = matchIndex(data.users), seen = new Map(); return it => { const k = `${it.kind}|${it.key}|${it.name}`; let pm = seen.get(k); if (!pm) { pm = potentialMatches(index, it); seen.set(k, pm); } return pm; }; }, [data.users]);
   const items = data.importReview || [];
   const usedNos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean));
   const lockerState = new Map(items.filter(x => x.kind === 'locker').map(x => [x.key, x]));
@@ -7243,11 +7246,23 @@ function ImportReviewSection() {
   const cssp = items.filter(x => x.kind === 'cssp');
   const lockerOpen = Object.values((data.nccp || {}).records || {}).filter(r => !usedNos.has(String(r.no)) && !lockerState.has(String(r.no)));
   const counts = { cssp: cssp.filter(x => x.state === 'open').length, locker: lockerOpen.length };
-  const rows = tab === 'cssp'
+  const found = tab === 'cssp'
     ? cssp.filter(x => x.state === show && hit(`${x.name} ${x.email} ${x.org}`)).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
     : show === 'open' ? lockerOpen.filter(r => hit(`${r.firstName} ${r.lastName} ${r.no} ${r.region}`)).sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`)).map(r => ({ id: 'lk-' + r.no, kind: 'locker', key: String(r.no), name: `${r.firstName} ${r.lastName}`.trim(), rec: r }))
       : items.filter(x => x.kind === 'locker' && x.state === show && hit(`${x.name} ${x.key}`));
-  const dismiss = it => { update(d => { d.importReview = d.importReview || []; const x = d.importReview.find(y => y.kind === it.kind && y.key === it.key); if (x) Object.assign(x, { state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); else d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, state: 'dismissed', by: viewer.id, decidedAt: nowIso() }); }); notify(`${it.name || it.key}: marked as not a registered participant.`, 'info'); };
+  const groupCounts = { all: found.length, likely: 0, last: 0, none: 0 };
+  if (show === 'open') found.forEach(it => { groupCounts[matchGroup(pmFor(it))]++; });
+  const rows = show === 'open' && mf !== 'all' ? found.filter(it => matchGroup(pmFor(it)) === mf) : found;
+  // Marked together (batch): can be undone together from the "Not registered participants" list.
+  const dismissAll = (list, batch) => update(d => {
+    d.importReview = d.importReview || [];
+    const byKey = new Map(d.importReview.map(x => [x.kind + '|' + x.key, x])); const done = { state: 'dismissed', by: viewer.id, decidedAt: nowIso(), ...(batch ? { batch } : {}) };
+    list.forEach(it => { const x = byKey.get(it.kind + '|' + it.key); if (!x) d.importReview.push({ id: it.id, kind: it.kind, key: it.key, name: it.name, ...done }); else if (x.state === 'open' || !batch) { if (!batch) delete x.batch; Object.assign(x, done); } });
+  }, ['importReview']);
+  const dismiss = it => { dismissAll([it]); notify(`${it.name || it.key}: marked as not a registered participant.`, 'info'); };
+  const dismissBulk = list => { dismissAll(list, uid('batch')); setBulk(null); setLimit(50); notify(`${list.length.toLocaleString()} ${list.length === 1 ? 'record' : 'records'} marked as not a registered participant. To undo, choose “Not registered participants” in the list above.`, 'info'); };
+  const batches = useMemo(() => { const m = new Map(); (data.importReview || []).forEach(x => { if (x.state !== 'dismissed' || !x.batch || x.kind !== tab) return; const b = m.get(x.batch); if (b) b.n++; else m.set(x.batch, { id: x.batch, n: 1, at: x.decidedAt, by: x.by }); }); return [...m.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))); }, [data.importReview, tab]);
+  const undoBatch = b => { update(d => { const inB = x => x.batch === b.id && x.state === 'dismissed'; d.importReview = d.importReview.filter(x => !(inB(x) && x.kind === 'locker')); d.importReview.filter(inB).forEach(x => { x.state = 'open'; x.userId = null; delete x.batch; }); }, ['importReview']); notify(`Undone. ${b.n.toLocaleString()} ${b.n === 1 ? 'record is' : 'records are'} back in the list to match.`, 'info'); };
   const undo = it => { update(d => {
     const x = (d.importReview || []).find(y => y.kind === it.kind && y.key === it.key); if (!x) return;
     if (x.state === 'matched' && x.userId) { const u = d.users.find(y => y.id === x.userId); if (u) { if (it.kind === 'locker' && u.nccpLinked === it.key) delete u.nccpLinked; if (it.kind === 'cssp' && u.cssp && u.cssp.matchedFrom === it.key) delete u.cssp; } }
@@ -7262,8 +7277,13 @@ function ImportReviewSection() {
     </div>
     <p className="mb-2 text-xs text-muted">{tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a registered participant.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any registered participant: a coach who isn’t a registered participant, or a registered participant whose NCCP # is missing or different in Trackie. Matching links the Locker record to the registered participant in the portal; Trackie isn’t changed.'}</p>
     {show === 'open' && <p className="mb-2 text-xs text-muted"><b>Potential matches</b> counts registered participants with the same or a very similar name. Others who only share the last name are shown under it. Someone registered under a different last name isn’t counted.</p>}
+    {show === 'open' && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by potential matches">{MATCH_FILTERS.map(([k, l]) => <button key={k} type="button" aria-pressed={mf === k} onClick={() => { setMf(k); setLimit(50); }} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', mf === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{l} <span className="tabular-nums">({groupCounts[k]})</span></button>)}</div>
+      {rows.length > 0 && <Btn size="sm" onClick={() => setBulk({ list: rows, screen: rows.slice(0, limit), label: MATCH_FILTERS.find(x => x[0] === mf)[1], q: q.trim() })}>Mark all as not a registered participant</Btn>}
+    </div>}
+    {show === 'dismissed' && batches.length > 0 && <div className="mb-3 divide-y divide-line rounded-md border border-line text-sm" data-testid="bulk-batches">{batches.map(b => <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"><span><b>{b.n.toLocaleString()}</b> marked together {fmtStamp(b.at)} by {nameOf(data, b.by)}</span><Btn size="xs" onClick={() => undoBatch(b)}>Undo all {b.n.toLocaleString()}</Btn></div>)}</div>}
     <Table head={[...(tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization'] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record']), ...(show === 'open' ? ['Potential matches'] : []), '']} isEmpty={!rows.length} empty={show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.'}>
-      {rows.slice(0, limit).map(it => { const u = it.userId ? getUser(data, it.userId) : null; const r = it.rec || nccpRecord(data, it.key); const pm = show === 'open' ? potentialMatches(index, it) : null; return <tr key={it.kind + it.key}>
+      {rows.slice(0, limit).map(it => { const u = it.userId ? getUser(data, it.userId) : null; const r = it.rec || nccpRecord(data, it.key); const pm = show === 'open' ? pmFor(it) : null; return <tr key={it.kind + it.key}>
         <Td className="font-semibold">{it.name || '—'}{u && <div className="text-xs font-normal text-ok">Matched to {fullName(u)}{u.membershipId ? ` (${u.membershipId})` : ''}</div>}</Td>
         {tab === 'cssp' ? <><Td className="text-xs">{it.email || '—'}</Td><Td className="text-xs">{it.status === 'Complete' ? <Badge tone="ok">Complete{it.date ? ` ${fmtDate(it.date)}` : ''}</Badge> : <Badge tone="neutral">{it.status || 'In progress'}</Badge>}</Td><Td className="text-xs">{it.org || '—'}</Td></>
           : <><Td>{it.key}</Td><Td>{r ? r.region || '—' : '—'}</Td><Td className="text-xs text-muted">{r ? `${r.events.length} workshop${r.events.length === 1 ? '' : 's'}, ${r.modules.length} module${r.modules.length === 1 ? '' : 's'}${(r.pd || []).length ? `, ${r.pd.length} PD course${r.pd.length === 1 ? '' : 's'}` : ''}` : '—'}</Td></>}
@@ -7275,9 +7295,24 @@ function ImportReviewSection() {
       </tr>; })}
     </Table>
     {rows.length > limit && <div className="mt-2 flex items-center gap-2 text-xs text-muted">Showing {limit} of {rows.length}. <Btn size="xs" onClick={() => setLimit(l => l + 100)}>Show more</Btn></div>}
+    {bulk && <BulkDismissModal bulk={bulk} likely={list => list.filter(it => pmFor(it).likely.length).length} onClose={() => setBulk(null)} onGo={dismissBulk} />}
     {match && <MatchImportModal item={match} onClose={() => setMatch(null)} />}
     {tx && <NccpTranscriptModal no={tx} onClose={() => setTx(null)} />}
   </Section>;
+}
+/* The list is what was on the page when the button was pressed: records arriving meanwhile aren't included. */
+function BulkDismissModal({ bulk, likely, onClose, onGo }) {
+  const more = bulk.list.length > bulk.screen.length;
+  const [scope, setScope] = useState('all');
+  const list = scope === 'all' ? bulk.list : bulk.screen; const n = list.length, close = likely(list);
+  return <Modal size="md" title="Mark as Not a Registered Participant" subtitle={`Filter: ${bulk.label}${bulk.q ? `, search “${bulk.q}”` : ''}`} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={() => onGo(list)}>Mark {n.toLocaleString()} {n === 1 ? 'record' : 'records'}</Btn></>}>
+    <div className="space-y-3 text-sm">
+      {more && <div className="space-y-1">{[['all', `All ${bulk.list.length.toLocaleString()} records in this list, including those not on screen yet`], ['screen', `Only the ${bulk.screen.length.toLocaleString()} on screen now`]].map(([k, l]) => <label key={k} className="flex cursor-pointer items-center gap-2"><input type="radio" name="bulk-scope" checked={scope === k} onChange={() => setScope(k)} />{l}</label>)}</div>}
+      {close > 0 && <Banner tone="warn">{close.toLocaleString()} of these {close === 1 ? 'has a potential match' : 'have potential matches'}: a registered participant with the same or a very similar name.</Banner>}
+      <p className="text-muted">They leave the list to match and stay out of it after the next import. Nothing is deleted, and you can undo them all together under “Not registered participants”.</p>
+    </div>
+  </Modal>;
 }
 function MatchImportModal({ item, onClose }) {
   const { data, update, notify, viewer } = useApp();
