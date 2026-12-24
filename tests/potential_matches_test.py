@@ -1,4 +1,4 @@
-"""Imported records to match: the Potential matches column, and the same people first in the match window (fictional people)."""
+"""Imported records to match: the Potential matches column and filter, marking many at once, and the same people first in the match window (fictional people)."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
@@ -45,6 +45,41 @@ with sync_playwright() as pw:
     dlg.get_by_role('button', name='Cancel').click()
     sec.get_by_label('Show', exact=True).select_option('dismissed'); p.wait_for_timeout(300)
     check('Potential matches' not in sec.locator('thead').inner_text(), 'no column on the lists already decided')
+    # Filter buttons and marking many at once
+    def ir(i): return json.loads(php('echo json_encode(BCP_Store::get("s_importReview","%s"));' % i))
+    def saved(i, f):
+        for _ in range(20):
+            if f(ir(i)): return True
+            p.wait_for_timeout(300)
+        return False
+    sec.get_by_label('Show', exact=True).select_option('open'); sec.get_by_label('Search', exact=True).fill('z'); p.wait_for_timeout(300)
+    grp = sec.get_by_role('group', name='Filter by potential matches'); names = lambda: ' '.join(sec.locator('tbody tr').all_inner_texts())
+    labels = grp.get_by_role('button').all_inner_texts()
+    check(labels == ['All (7)', 'Potential matches (4)', 'Same last name only (1)', 'No match (2)'], 'filter buttons with counts %s' % labels)
+    grp.get_by_role('button', name=re.compile('^Potential')).click(); p.wait_for_timeout(200)
+    check(sec.locator('tbody tr').count() == 4 and 'Zyxwell' not in names() and 'Harriet' not in names(), 'only records with potential matches')
+    mark = sec.get_by_role('button', name='Mark all as not a registered participant'); mark.click()
+    check('4 of these have potential matches' in dlg.inner_text(), 'the confirmation warns about potential matches')
+    dlg.get_by_role('button', name='Cancel').click()
+    check(ir('lk-8800001') is None, 'cancelling changes nothing')
+    grp.get_by_role('button', name=re.compile('^No match')).click(); p.wait_for_timeout(200)
+    check('Zyxwell' in names() and 'Zotter' in names() and sec.locator('tbody tr').count() == 2, 'only records with no match')
+    mark.click(); check('potential match' not in dlg.inner_text() and 'search “z”' in dlg.inner_text(), 'the confirmation names the filter, with no warning')
+    dlg.get_by_role('button', name='Mark 2 records').click()
+    check(saved('lk-8800005', lambda x: x and x['state'] == 'dismissed') and saved('lk-8800006', lambda x: x and x['state'] == 'dismissed'), 'both are saved as not a registered participant')
+    check(ir('lk-8800007') is None and ir('lk-8800001') is None and 'All (5)' in grp.inner_text(), 'the others stay')
+    grp.get_by_role('button', name=re.compile('^All')).click(); sec.locator('tbody tr', has_text='8800007').get_by_role('button', name='Not a registered participant', exact=True).click()
+    check(saved('lk-8800007', lambda x: x and x['state'] == 'dismissed' and not x.get('batch')), 'one at a time still works')
+    sec.get_by_label('Show', exact=True).select_option('dismissed'); p.wait_for_timeout(300)
+    box = sec.get_by_test_id('bulk-batches'); check('2 marked together' in box.inner_text(), 'the ones marked together are listed')
+    box.get_by_role('button', name='Undo all 2').click()
+    check(saved('lk-8800005', lambda x: x is None) and saved('lk-8800006', lambda x: x is None) and ir('lk-8800007')['state'] == 'dismissed', 'undo all brings back those two only')
+    # Safe Sport records keep their details when undone
+    sec.get_by_role('button', name=re.compile('^Safe Sport report')).click(); sec.get_by_label('Show', exact=True).select_option('open'); sec.get_by_label('Search', exact=True).fill('')
+    mark.click(); dlg.get_by_role('button', name='Mark 1 record').click()
+    check(saved('ir-pm', lambda x: x['state'] == 'dismissed'), 'Safe Sport records too')
+    sec.get_by_label('Show', exact=True).select_option('dismissed'); box.get_by_role('button', name='Undo all 1').click()
+    check(saved('ir-pm', lambda x: x['state'] == 'open' and x['email'] == 'zz@example.com' and not x.get('batch')), 'and undone with their details')
     check(not errs, 'no page errors ' + '; '.join(errs[:2]))
     b.close()
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
