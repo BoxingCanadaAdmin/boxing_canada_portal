@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.5
+Stable tag: 0.6.6
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.6 =
+* Imported records to match: when choosing the registered participant, details that are the same in the imported record (each part of the name, province, email, club) are highlighted in green. The Locker record's province is shown at the top of the window.
 
 = 0.6.5 =
 * NSO Uploads, Imported records to match: buttons to show only the records with potential matches, with the same last name only, or with no match. "Mark all as not a registered participant" marks every record in the filtered list at once, after a confirmation. Records marked together can be undone together under "Not registered participants".
