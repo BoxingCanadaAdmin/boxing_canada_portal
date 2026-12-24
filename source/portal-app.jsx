@@ -7191,10 +7191,50 @@ function MergedRecordsSection() {
   </Section>;
 }
 const trackieName = t => `${t['FIRST NAME'] || ''} ${t['LAST NAME'] || ''}`.trim() || t['FULL NAME'] || 'Trackie person';
+/* Registered participants who could be the person in an imported record. "likely": the last name matches and the
+   first name is the same or close (Chris/Christopher, an initial, one letter off), the first name matches and the
+   last name is one letter off, or the two are swapped. "sameLast": others who only share the last name. */
+const NAME_PARTICLES = new Set(['van', 'von', 'der', 'den', 'del', 'des', 'dos', 'las', 'los', 'the', 'bin', 'ben', 'abu']);
+const canBeMatched = u => u.role !== 'nsoadmin' || !!nccpOf(u);
+const squash = s => pdName(s).replace(/ /g, '');
+const lastNameKeys = s => [...new Set([squash(s), ...pdName(s).split(' ').filter(w => w.length > 2 && !NAME_PARTICLES.has(w))])].filter(Boolean);
+/* At most one letter added, dropped or changed, or two neighbours swapped. */
+function oneLetterOff(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
+const similarFirst = (a, b) => pdName(a).split(' ').some(x => pdName(b).split(' ').some(y => {
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  return ((s.length === 1 || s.length > 2) && l.startsWith(s)) || (s.length > 3 && oneLetterOff(s, l));
+}));
+function matchIndex(users) {
+  const byLast = new Map(), byFirst = new Map();
+  const add = (m, k, u) => { const l = m.get(k); if (l) l.push(u); else m.set(k, [u]); };
+  users.filter(canBeMatched).forEach(u => { lastNameKeys(u.lastName).forEach(k => add(byLast, k, u)); const f = squash(u.firstName); if (f) add(byFirst, f, u); });
+  return { byLast, byFirst };
+}
+function potentialMatches(index, item) {
+  const parts = String(item.name || '').trim().split(/\s+/);
+  const first = item.rec ? item.rec.firstName : parts.length > 1 ? parts[0] : '', last = item.rec ? item.rec.lastName : parts.slice(1).join(' ') || parts[0];
+  const f = squash(first), l = squash(last);
+  const shared = new Set(lastNameKeys(last).flatMap(k => index.byLast.get(k) || []));
+  const likely = new Set([...shared].filter(u => similarFirst(first, u.firstName)));
+  if (f && l) {
+    (index.byFirst.get(f) || []).forEach(u => { const ul = squash(u.lastName); if (Math.min(l.length, ul.length) > 3 && oneLetterOff(l, ul)) likely.add(u); });
+    (index.byFirst.get(l) || []).forEach(u => { if (squash(u.lastName) === f) likely.add(u); });
+  }
+  return { likely: [...likely], sameLast: [...shared].filter(u => !likely.has(u)) };
+}
 function ImportReviewSection() {
   const { data, update, notify, viewer } = useApp();
   const [tab, setTab] = useState('cssp'); const [q, setQ] = useState(''); const [show, setShow] = useState('open'); const [limit, setLimit] = useState(50);
   const [match, setMatch] = useState(null); const [tx, setTx] = useState(null);
+  const index = useMemo(() => matchIndex(data.users), [data.users]);
   const items = data.importReview || [];
   const usedNos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean));
   const lockerState = new Map(items.filter(x => x.kind === 'locker').map(x => [x.key, x]));
@@ -7221,11 +7261,13 @@ function ImportReviewSection() {
       <input className="field max-w-xs py-1 text-sm" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder={tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province'} aria-label="Search" />
     </div>
     <p className="mb-2 text-xs text-muted">{tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a registered participant.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any registered participant: a coach who isn’t a registered participant, or a registered participant whose NCCP # is missing or different in Trackie. Matching links the Locker record to the registered participant in the portal; Trackie isn’t changed.'}</p>
-    <Table head={tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization', ''] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record', '']} isEmpty={!rows.length} empty={show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.'}>
-      {rows.slice(0, limit).map(it => { const u = it.userId ? getUser(data, it.userId) : null; const r = it.rec || nccpRecord(data, it.key); return <tr key={it.kind + it.key}>
+    {show === 'open' && <p className="mb-2 text-xs text-muted"><b>Potential matches</b> counts registered participants with the same or a very similar name. Others who only share the last name are shown under it. Someone registered under a different last name isn’t counted.</p>}
+    <Table head={[...(tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization'] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record']), ...(show === 'open' ? ['Potential matches'] : []), '']} isEmpty={!rows.length} empty={show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.'}>
+      {rows.slice(0, limit).map(it => { const u = it.userId ? getUser(data, it.userId) : null; const r = it.rec || nccpRecord(data, it.key); const pm = show === 'open' ? potentialMatches(index, it) : null; return <tr key={it.kind + it.key}>
         <Td className="font-semibold">{it.name || '—'}{u && <div className="text-xs font-normal text-ok">Matched to {fullName(u)}{u.membershipId ? ` (${u.membershipId})` : ''}</div>}</Td>
         {tab === 'cssp' ? <><Td className="text-xs">{it.email || '—'}</Td><Td className="text-xs">{it.status === 'Complete' ? <Badge tone="ok">Complete{it.date ? ` ${fmtDate(it.date)}` : ''}</Badge> : <Badge tone="neutral">{it.status || 'In progress'}</Badge>}</Td><Td className="text-xs">{it.org || '—'}</Td></>
           : <><Td>{it.key}</Td><Td>{r ? r.region || '—' : '—'}</Td><Td className="text-xs text-muted">{r ? `${r.events.length} workshop${r.events.length === 1 ? '' : 's'}, ${r.modules.length} module${r.modules.length === 1 ? '' : 's'}${(r.pd || []).length ? `, ${r.pd.length} PD course${r.pd.length === 1 ? '' : 's'}` : ''}` : '—'}</Td></>}
+        {pm && <Td className="whitespace-nowrap" data-testid="potential-matches">{pm.likely.length ? <Badge tone="info">{pm.likely.length}</Badge> : <span className="text-muted">0</span>}{pm.sameLast.length > 0 && <div className="text-xs text-muted">{pm.sameLast.length} with same last name</div>}</Td>}
         <Td className="text-right"><div className="flex flex-wrap justify-end gap-1">
           {tab === 'locker' && r && <Btn size="xs" variant="ghost" onClick={() => setTx(it.key)}>Transcript</Btn>}
           {show === 'open' ? <><Btn size="xs" variant="primary" onClick={() => setMatch(it)}>Match to registered participant</Btn><Btn size="xs" variant="ghost" onClick={() => dismiss(it)}>Not a registered participant</Btn></> : <Btn size="xs" onClick={() => undo(it)}>Undo</Btn>}
@@ -7244,8 +7286,10 @@ function MatchImportModal({ item, onClose }) {
   const [pick, setPick] = useState('');
   const term = pdName(q); const words = term.split(' ').filter(Boolean);
   const nameKey = pdName(item.name);
-  const pool = data.users.filter(u => u.role !== 'nsoadmin' || nccpOf(u)).filter(u => { const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
-    .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+  const likely = useMemo(() => new Set(potentialMatches(matchIndex(data.users), item).likely.map(x => x.id)), [data.users, item]);
+  const [typed, setTyped] = useState(false);
+  const pool = data.users.filter(canBeMatched).filter(u => { if (!typed && likely.has(u.id)) return true; const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
+    .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || likely.has(b.id) - likely.has(a.id) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
   const u = pick ? getUser(data, pick) : null;
   const otherLinked = item.kind === 'locker' ? data.users.find(x => x.nccpLinked === item.key && x.id !== pick) : null;
   const go = () => {
@@ -7265,8 +7309,8 @@ function MatchImportModal({ item, onClose }) {
   return <Modal size="lg" title="Match to a Registered Participant" subtitle={item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!u} onClick={go}>Match{u ? ` to ${fullName(u)}` : ''}</Btn></>}>
     <div className="space-y-3">
-      <Field label="Find the registered participant" hint="Search by name, email, participant ID, club or NCCP #. Any word you type must appear."><input className="field" value={q} onChange={e => setQ(e.target.value)} autoFocus /></Field>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey && <Badge tone="info" className="ml-1">Same name</Badge>}<span className="block text-xs text-muted">{x.email || 'No email'} · {x.province} · {x.club || 'No club'} · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No registered participants match. Try fewer words.</p>}</div>
+      <Field label="Find the registered participant" hint="Search by name, email, participant ID, club or NCCP #. Any word you type must appear."><input className="field" value={q} onChange={e => { setQ(e.target.value); setTyped(true); }} autoFocus /></Field>
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey ? <Badge tone="info" className="ml-1">Same name</Badge> : likely.has(x.id) && <Badge tone="neutral" className="ml-1">Similar name</Badge>}<span className="block text-xs text-muted">{x.email || 'No email'} · {x.province} · {x.club || 'No club'} · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No registered participants match. Try fewer words.</p>}</div>
       {u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && <Banner tone="warn">{fullName(u)} has NCCP # {nccpOf(u)}{trackieOf(u)['NCCP #'] ? ' in Trackie' : ''}. Matching makes the portal use {item.key} for them instead (for their transcript and pathway). Trackie isn’t changed; correct it there too if the Trackie number is wrong.</Banner>}
       {otherLinked && <Banner tone="warn">This Locker record is linked to {fullName(otherLinked)} now. Matching moves it to the registered participant you choose.</Banner>}
       {u && item.kind === 'cssp' && u.cssp && u.cssp.status === 'complete' && <Banner tone="info">{fullName(u)} already has Safe Sport completed{u.cssp.date ? ` (${fmtDate(u.cssp.date)})` : ''}. The match is still remembered for next week’s report.</Banner>}

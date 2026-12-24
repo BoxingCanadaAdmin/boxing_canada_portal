@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.3
+Stable tag: 0.6.4
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.4 =
+* NSO Uploads, Imported records to match: a new Potential matches column counts the registered participants with the same or a very similar name, and shows how many others share the last name. The match window lists those people first, including when the last name is spelled slightly differently.
 
 = 0.6.3 =
 * Every approved sanction request now creates its event in the Competitions app, with the applicant as organizer (needs Competitions 1.322.0 or later). The request form no longer asks whether to use the tournament software; it asks only for the rings and the last day.
