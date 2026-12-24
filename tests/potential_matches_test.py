@@ -13,9 +13,15 @@ def locker(no, first, last):
 people = [('Christopher', 'Zellwood'), ('Dana', 'Zellwood'), ('Morgan', 'Zellwood'), ('Renée', 'Zorn-Quillby', 'BC'), ('Paula', 'Zimmerly'), ('Zedrick', 'Zao'), ('Ali', 'van Zuyder'), ('Michael', 'Zuberbuhler'), ('Teresa', 'Zuk', 'AB'), ('Teresa', 'Zukowskiba')]
 records = {'8800001': ('Chris', 'ZELLWOOD', 1, 2), '8800002': ('RENEE', 'Zorn', 1, 0), '8800003': ('Paula', 'Zimmerley', 1, 0), '8800004': ('Zao', 'Zedrick', 1, 0),
            '8800005': ('Nobody', 'Zyxwell', 0, 0), '8800006': ('Omar', 'van Zotter', 0, 0), '8800007': ('Harriet', 'Zellwood', 0, 3), '8800008': ('Mike', 'Zuberbuhler', 1, 0), '8800009': ('Teresa', 'Zuk', 1, 0), '8800010': ('Teresa', 'Zukowskiba', 1, 0)}
+# for matching many at once: clear, two with the same name, one with another number, two records for one person, another province
+def by(i, first, last, prov='ON'): return user(i, first, last, prov).replace('u-pm', 'u-by')
+bulk = (by(0, 'Bernard', 'Yqorkshire') + by(1, 'Quentin', 'Yqardborough') + by(2, 'Quentin', 'Yqardborough') + by(3, 'Olivia', 'Yqellowstein') + by(4, 'Walter', 'Yqankovich') + by(5, 'Sylvie', 'Yqoungblood', 'QC') + by(6, 'Gordon', 'Yqarnold')
+    + '$u = BCP_Store::get("s_users","u-by3"); $u["nccpLinked"] = "555"; BCP_Store::put("s_users","u-by3",$u); $u = BCP_Store::get("s_users","u-pm1"); $u["cssp"] = array("status"=>"in_progress","date"=>"","org"=>"Before"); BCP_Store::put("s_users","u-pm1",$u);')
+ACTIVE['8900006'] = (3, 3, 3)
+bulk += ''.join(locker(*x) for x in [('8900001', 'Bernard', 'Yqorkshire'), ('8900002', 'Quentin', 'Yqardborough'), ('8900004', 'Olivia', 'Yqellowstein'), ('8900005', 'Walter', 'Yqankovich'), ('8900015', 'Walter', 'Yqankovich'), ('8900006', 'Sylvie', 'Yqoungblood'), ('8900007', 'Gordon', 'Yqarnold')])
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
     + ''.join(user(i, *x) for i, x in enumerate(people)) + ''.join(locker(no, x[0], x[1]) for no, x in records.items())
-    + 'BCP_Store::put("s_importReview","ir-pm",array("id"=>"ir-pm","kind"=>"cssp","key"=>"zz@example.com","name"=>"Dana Zellwood","email"=>"PM2@example.ca","org"=>"Zed Boxing","state"=>"open"));')
+    + bulk + 'BCP_Store::put("s_importReview","ir-pm",array("id"=>"ir-pm","kind"=>"cssp","key"=>"zz@example.com","name"=>"Dana Zellwood","email"=>"PM2@example.ca","org"=>"Zed Boxing","state"=>"open"));')
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -106,6 +112,54 @@ with sync_playwright() as pw:
     check(saved('ir-pm', lambda x: x['state'] == 'dismissed'), 'Safe Sport records too')
     sec.get_by_label('Show', exact=True).select_option('dismissed'); box.get_by_role('button', name='Undo all 1').click()
     check(saved('ir-pm', lambda x: x['state'] == 'open' and x['email'] == 'PM2@example.ca' and not x.get('batch')), 'and undone with their details')
+    # Matching many at once
+    sec.get_by_role('button', name=re.compile('^Locker records')).click(); sec.get_by_label('Show', exact=True).select_option('open'); sec.get_by_label('Search', exact=True).fill('yq'); p.wait_for_timeout(300)
+    def usr(i): return json.loads(php('echo json_encode(BCP_Store::get("s_users","%s"));' % i))
+    def saved_user(i, f):
+        for _ in range(20):
+            if f(usr(i)): return True
+            p.wait_for_timeout(300)
+        return False
+    match_all = sec.get_by_role('button', name='Match all to registered participants'); match_all.click(); p.wait_for_timeout(300)
+    pairs = lambda: [x.split('\n')[0] for x in dlg.locator('tbody tr td:nth-child(2)').all_inner_texts()]
+    check(sorted(pairs()) == ['Bernard Yqorkshire', 'Gordon Yqarnold'], 'only clear matches are proposed %s' % pairs())
+    lo = dlg.get_by_test_id('left-out').inner_text()
+    for t in ['1: fits two or more', '1: the registered participant already has a different NCCP #', '2: another record fits the same', '1: the registered participant is in a different province']:
+        check(t in lo, 'left in the list: ' + t)
+    dlg.get_by_label('Include people in a different province').check(); p.wait_for_timeout(200)
+    check('Sylvie Yqoungblood' in pairs(), 'another province only when asked')
+    dlg.get_by_label('Include people in a different province').uncheck()
+    dlg.get_by_label('Match Gordon Yqarnold').uncheck()
+    if os.environ.get('SHOT3'): p.wait_for_timeout(400); p.screenshot(path=os.environ['SHOT3'])
+    dlg.get_by_role('button', name='Match 1 record').click()
+    check(saved_user('u-by0', lambda u: u.get('nccpLinked') == '8900001') and saved('lk-8900001', lambda x: x and x['state'] == 'matched' and x['userId'] == 'u-by0'), 'the record is linked to the participant')
+    check('nccpLinked' not in usr('u-by6') and ir('lk-8900007') is None, 'the unticked one isn’t')
+    sec.get_by_label('Show', exact=True).select_option('matched'); p.wait_for_timeout(300)
+    check('1 matched together' in box.inner_text(), 'matched together is listed'); box.get_by_role('button', name='Undo all 1').click()
+    check(saved_user('u-by0', lambda u: 'nccpLinked' not in u) and saved('lk-8900001', lambda x: x is None), 'undo all removes the link and brings the record back')
+    # one at a time: matching over another number, then undoing it, puts the earlier link back
+    sec.get_by_label('Show', exact=True).select_option('open'); p.wait_for_timeout(300)
+    sec.locator('tbody tr', has_text='8900004').get_by_role('button', name='Match to registered participant').click(); rows.first.locator('input').check(); dlg.get_by_role('button', name=re.compile('^Match to')).click()
+    check(saved_user('u-by3', lambda u: u.get('nccpLinked') == '8900004'), 'one at a time can still replace a number')
+    sec.get_by_label('Show', exact=True).select_option('matched'); sec.locator('tbody tr', has_text='8900004').get_by_role('button', name='Undo').click()
+    check(saved_user('u-by3', lambda u: u.get('nccpLinked') == '555'), 'undo puts the earlier link back')
+    # Safe Sport in bulk keeps the participant's earlier Safe Sport record
+    sec.get_by_role('button', name=re.compile('^Safe Sport report')).click(); sec.get_by_label('Show', exact=True).select_option('open'); sec.get_by_label('Search', exact=True).fill(''); match_all.click()
+    dlg.get_by_role('button', name='Match 1 record').click()
+    check(saved_user('u-pm1', lambda u: u['cssp'].get('matchedFrom') == 'zz@example.com'), 'Safe Sport records can be matched in bulk')
+    sec.get_by_label('Show', exact=True).select_option('matched'); box.get_by_role('button', name='Undo all 1').click()
+    check(saved_user('u-pm1', lambda u: u['cssp'] == {'status': 'in_progress', 'date': '', 'org': 'Before'}) and ir('ir-pm')['state'] == 'open', 'and undone, with the earlier Safe Sport status back')
+    # Only the ones on screen, or all found
+    php(''.join(user(200 + i, 'Vyq%s' % (chr(97 + i % 26) * 4 + chr(97 + i // 26) * 4), 'Wyqington%s' % (chr(97 + i % 26) * 3)) + locker('89%05d' % (100 + i), 'Vyq%s' % (chr(97 + i % 26) * 4 + chr(97 + i // 26) * 4), 'Wyqington%s' % (chr(97 + i % 26) * 3)) for i in range(60)))
+    p.reload(); p.wait_for_selector('nav[aria-label="Sections"]', timeout=30000); p.wait_for_timeout(1500); open_section(p, 'NSO Uploads'); p.wait_for_timeout(400)
+    p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Imported records to match').click(); sec.get_by_role('button', name=re.compile('^Locker records')).click(); sec.get_by_label('Search', exact=True).fill('wyqington'); p.wait_for_timeout(400)
+    match_all.click(); check('Only the 50 shown on screen' in dlg.inner_text() and 'All 60 found' in dlg.inner_text() and dlg.get_by_role('button', name='Match 50 records').is_visible(), 'it asks: the 50 shown, or all 60 found')
+    dlg.get_by_label(re.compile('^All 60 found')).check(); dlg.get_by_role('button', name='Match 60 records').click()
+    n = lambda: int(php('echo count(array_filter(BCP_Store::all("s_users"), function($u){ return isset($u["nccpLinked"]) && strpos($u["nccpLinked"],"8900") === 0; }));'))
+    for _ in range(20):
+        if n() == 60: break
+        p.wait_for_timeout(400)
+    check(n() == 60, 'all 60 are matched')
     check(not errs, 'no page errors ' + '; '.join(errs[:2]))
     b.close()
 print('FAILED' if fails else 'ALL PASSED'); sys.exit(1 if fails else 0)
