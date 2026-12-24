@@ -260,5 +260,6 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 })();
 </script>
 <?php endif; ?>
+<?php do_action( 'bcu_recorder', 'portal', 'card-phone' ); // Usage & replay (Boxing Canada Tournaments plugin); only ever records signed-in people ?>
 </body>
 </html>

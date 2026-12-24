@@ -177,5 +177,6 @@ $bcp_site_head = (bool) has_action( 'bcp_site_header' );
 		<?php if ( ! $scopes && ! $self && ! is_wp_error( $res ) ) : ?><br><?php $e( $t( 'Officials, medical staff and administrators: ', 'Officiels, personnel médical et administrateurs : ' ) ); ?><a href="<?php echo esc_url( $portal ); ?>"><?php $e( $t( 'sign in to the portal', 'connectez-vous au portail' ) ); ?></a><?php $e( $t( ', then scan again for the full details.', ', puis numérisez de nouveau pour voir tous les détails.' ) ); ?><?php endif; ?>
 	</p>
 </div>
+<?php do_action( 'bcu_recorder', 'portal', 'card-scan' ); // Usage & replay (Boxing Canada Tournaments plugin); only ever records signed-in people ?>
 </body>
 </html>

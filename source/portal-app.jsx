@@ -625,6 +625,8 @@ function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
   const current = sorted.some(x => x.id === active) ? active : (sorted[0] || {}).id;
   const pick = id => { setActive(id); subTabStore.set(tabKey, id); try { window.scrollTo({ top: 0 }); } catch (e) {} };
   // ?subtabs=off shows every section on one page (used by the automated tests; stays for the browser tab)
+  // which screen is showing, for the website's Usage & replay (its recorder reads this on <html>)
+  useEffect(() => { document.documentElement.setAttribute('data-rec-screen', tabKey + (sorted.length > 1 && current ? '/' + current : '')); }, [tabKey, current, sorted.length > 1]);
   const off = (() => { try { if (/[?&]subtabs=off\b/.test(window.location.search)) sessionStorage.setItem('bcp.subtabs.off', '1'); return sessionStorage.getItem('bcp.subtabs.off') === '1'; } catch (e) { return false; } })();
   const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1 }), [register, current, sorted.length, off]);
   const onKey = e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b) b.focus(); }, 0); };
@@ -752,7 +754,7 @@ function ScanPage({ med, boxer, page }) {
     {page === 2 && <div className="mt-3 space-y-1">{qs.map((q, i) => <div key={i} className="flex justify-between gap-2 border-b border-dotted border-black/40"><span>{i + 1}. {q}</span><span className="font-bold uppercase">{(med.history || {})['q' + (i + 1)] || '—'}</span></div>)}</div>}
     {page === 3 && <div className="mt-3 space-y-1">{EXAM_SYSTEMS.map(s => <div key={s} className="flex justify-between border-b border-dotted border-black/40"><span>{s}</span><span className="font-bold uppercase">{(med.exam || {})[s]}</span></div>)}
       <div className="mt-3">TUEs: {med.tues} &nbsp; High myopia: {med.highMyopia} &nbsp; Deafness: {med.deafness}</div>
-      <div className="mt-2">Notes: {med.notes}</div>
+      <div className="mt-2">Notes: <span data-rec-private="">{med.notes}</span></div>
       <div className="mt-8">Fit to box: <b>{med.fitToBox === 'yes' ? 'YES' : 'NO'}</b></div>
       <div className="mt-6 w-56 border-t border-black pt-1">Signature, {med.physicianName}</div>
     </div>}
@@ -832,7 +834,7 @@ function AnnualMedicalDetail({ med, boxer, onScan }) {
         <div><dt className="text-xs text-muted">High myopia</dt><dd className="font-semibold capitalize">{med.highMyopia}</dd></div>
         <div><dt className="text-xs text-muted">Deafness</dt><dd className="font-semibold capitalize">{med.deafness}</dd></div>
       </dl>
-      <div className="mt-3 rounded-md border border-line p-3 text-sm"><div className="text-xs text-muted">Physician clinical summary notes</div><p className="mt-1 max-w-prose">{med.notes}</p></div>
+      <div className="mt-3 rounded-md border border-line p-3 text-sm"><div className="text-xs text-muted">Physician clinical summary notes</div><p className="mt-1 max-w-prose" data-rec-private="">{med.notes}</p></div>
     </div>
   </div>;
 }
@@ -884,7 +886,7 @@ function AnnualMedicalForm({ boxer, onSave, onCancel }) {
         <Field label="High myopia"><YesNo value={f.highMyopia} onChange={v => set('highMyopia', v)} /></Field>
         <Field label="Deafness"><YesNo value={f.deafness} onChange={v => set('deafness', v)} /></Field>
       </div>
-      <Field label="Physician clinical summary notes" className="mt-3"><textarea rows={3} className="field" value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
+      <Field label="Physician clinical summary notes" className="mt-3"><textarea rows={3} className="field" data-rec-private="" value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
       <div className="mt-3 flex flex-wrap items-end gap-4">
         <Field label="Fit to box"><YesNo value={f.fitToBox} onChange={v => set('fitToBox', v)} expect="yes" /></Field>
         <Field label="Uploaded Original (optional PDF or image of the paper form)"><input type="file" accept="image/*,application/pdf" onChange={onScan} className="text-sm" /></Field>
@@ -1065,7 +1067,7 @@ function RestClearanceModal({ restId, onClose }) {
         <div><dt className="text-xs text-muted">Rest ordered</dt><dd className="font-semibold">{r.days} days from {fmtDate(r.startDate)}</dd></div>
         <div><dt className="text-xs text-muted">Recovery exam due</dt><dd className="font-semibold">{fmtDate(r.dueDate)}</dd></div>
         <div><dt className="text-xs text-muted">Ordering physician</dt><dd className="font-semibold">{src ? nameOf(data, src.physicianId) : '—'}</dd></div>
-        {src && <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-muted">Post-bout findings</dt><dd>{src.flags.length ? src.flags.join(', ') + '. ' : ''}{src.notes}</dd></div>}
+        {src && <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-muted">Post-bout findings</dt><dd>{src.flags.length ? src.flags.join(', ') + '. ' : ''}<span data-rec-private="">{src.notes}</span></dd></div>}
       </dl>
       {!canSign && !r.completed && <Banner tone="info">A Medical Official completes and signs the Post-Rest Recovery Clearance. The boxer stays ineligible until it is signed and fit to box is “Yes”.</Banner>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1075,7 +1077,7 @@ function RestClearanceModal({ restId, onClose }) {
         <Field label="Neurological exam"><NormalAbnormal disabled={!canSign} value={f.checks.neuro} onChange={v => setF(p => ({ ...p, checks: { ...p.checks, neuro: v } }))} /></Field>
         <Field label="Balance and coordination"><NormalAbnormal disabled={!canSign} value={f.checks.balance} onChange={v => setF(p => ({ ...p, checks: { ...p.checks, balance: v } }))} /></Field>
         <Field label="Fit to box"><YesNo disabled={!canSign} expect="yes" value={f.isFitToBox} onChange={v => setF(p => ({ ...p, isFitToBox: v }))} /></Field>
-        <Field label="Clinical notes" className="sm:col-span-2"><textarea rows={3} className="field" readOnly={!canSign} value={f.notes} onChange={e => setF(p => ({ ...p, notes: e.target.value }))} /></Field>
+        <Field label="Clinical notes" className="sm:col-span-2"><textarea rows={3} className="field" data-rec-private="" readOnly={!canSign} value={f.notes} onChange={e => setF(p => ({ ...p, notes: e.target.value }))} /></Field>
         <Field label="Physician digital signature"><input className="field font-semibold italic" readOnly={!canSign} value={f.physicianSignature} onChange={e => setF(p => ({ ...p, physicianSignature: e.target.value }))} /></Field>
         <Field label="License #"><input className="field" readOnly={!canSign} value={f.license} onChange={e => setF(p => ({ ...p, license: e.target.value }))} /></Field>
       </div>
@@ -1126,7 +1128,7 @@ function RingsideExamModal({ eventId, boxerId, type, onClose }) {
         {type === 'post' && <Field label="Mandatory rest period" hint="A rest period creates a recovery exam record that must be signed before the boxer competes again.">
           <select className="field" value={f.restDays} onChange={e => setF(p => ({ ...p, restDays: e.target.value }))}>{REST_OPTIONS.map(n => <option key={n} value={n}>{n ? `${n} days` : 'No rest required'}</option>)}</select>
         </Field>}
-        <Field label="Clinical notes" className="sm:col-span-2"><textarea rows={3} className="field" value={f.notes} onChange={e => setF(p => ({ ...p, notes: e.target.value }))} /></Field>
+        <Field label="Clinical notes" className="sm:col-span-2"><textarea rows={3} className="field" data-rec-private="" value={f.notes} onChange={e => setF(p => ({ ...p, notes: e.target.value }))} /></Field>
         <Field label="Ringside physician signature"><input className="field font-semibold italic" value={f.signature} onChange={e => setF(p => ({ ...p, signature: e.target.value }))} /></Field>
       </div>
     </div>
@@ -9071,7 +9073,7 @@ function ScatFollowUpModal({ screen, onClose }) {
     <div className="space-y-3">
       <Field label="Outcome"><div className="space-y-1.5">{SCAT_FOLLOWUPS.map(o => <label key={o} className="flex items-start gap-2 text-sm"><input type="radio" name="fu" className="mt-1" checked={outcome === o} onChange={() => setOutcome(o)} />{o}</label>)}</div></Field>
       <Field label="Date of assessment"><input type="date" className="field max-w-[200px]" value={date} onChange={e => setDate(e.target.value)} /></Field>
-      <Field label="Clinical note (optional)"><textarea rows={3} className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
+      <Field label="Clinical note (optional)"><textarea rows={3} className="field" data-rec-private="" value={note} onChange={e => setNote(e.target.value)} /></Field>
       <p className="text-xs text-muted">If a concussion is diagnosed, also order a mandatory rest period from the event’s post-bout examination so eligibility updates.</p>
     </div>
   </Modal>;
@@ -9088,7 +9090,7 @@ function ScatSection({ b, onRun, onFollowUp }) {
         <Td className="whitespace-nowrap">{fmtStamp(s.at)}</Td><Td>{nameOf(data, s.by)}</Td><Td>{s.context || '—'}</Td>
         <Td>{s.required ? <Badge tone="bad">{s.emergency ? '🚨 Emergency: ' : ''}Practitioner SCAT6 required</Badge> : <Badge tone="ok">No SCAT6 needed</Badge>}<div className="mt-1 text-[11px] text-muted">Memory {s.scores.imm}/5, delayed {s.scores.del}/5, symptoms {s.scores.symCount}</div></Td>
         <Td className="text-xs">{s.reasons.length ? <ul className="list-disc pl-4">{s.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul> : <span className="text-muted">No indicators</span>}</Td>
-        <Td className="text-xs">{s.followUp ? <><b>{s.followUp.outcome}</b><div className="text-muted">{fmtDate(s.followUp.date)}, {nameOf(data, s.followUp.by)}</div>{s.followUp.note && <div>{s.followUp.note}</div>}</> : s.required ? (viewer.role === 'medical' ? <Btn size="xs" variant="primary" onClick={() => onFollowUp(s)}>Record follow-up</Btn> : <span className="font-semibold text-maple">Awaiting a practitioner</span>) : '—'}</Td>
+        <Td className="text-xs">{s.followUp ? <><b>{s.followUp.outcome}</b><div className="text-muted">{fmtDate(s.followUp.date)}, {nameOf(data, s.followUp.by)}</div>{s.followUp.note && <div data-rec-private="">{s.followUp.note}</div>}</> : s.required ? (viewer.role === 'medical' ? <Btn size="xs" variant="primary" onClick={() => onFollowUp(s)}>Record follow-up</Btn> : <span className="font-semibold text-maple">Awaiting a practitioner</span>) : '—'}</Td>
       </tr>)}
     </Table>
   </Section>;

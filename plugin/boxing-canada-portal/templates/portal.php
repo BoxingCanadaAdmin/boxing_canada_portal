@@ -29,5 +29,6 @@ $bcp_cfg = BCP_Frontend::config();
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/react.production.min.js?ver=18.3.1' ); ?>"></script>
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/react-dom.production.min.js?ver=18.3.1' ); ?>"></script>
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/portal-app.js?ver=' . $bcp_v ); ?>"></script>
+<?php do_action( 'bcu_recorder', 'portal', 'home' ); // Usage & replay (Boxing Canada Tournaments plugin); only ever records signed-in people ?>
 </body>
 </html>
