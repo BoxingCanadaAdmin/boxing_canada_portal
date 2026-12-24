@@ -6,11 +6,13 @@ HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'w
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 def user(i, first, last, prov='ON'):
     return 'BCP_Store::put("s_users","u-pm%d",array("id"=>"u-pm%d","firstName"=>"%s","lastName"=>"%s","role"=>"boxer","gender"=>"F","dob"=>"2000-01-01","province"=>"%s","email"=>"pm%d@example.ca","membershipId"=>"7700%d","status"=>"invited","certs"=>array(),"evaluatorPrograms"=>array()));' % (i, i, first, last, prov, i, i)
+ACTIVE = {'8800008': (4, 3, 3)}
+def php_list(n): return 'array(' + ','.join('array("event"=>"W%d","module"=>"M%d","course"=>"P%d","date"=>"2025-01-01")' % (i, i, i) for i in range(n)) + ')'
 def locker(no, first, last):
-    return 'BCP_Store::put("s_nccp","%s",array("no"=>"%s","firstName"=>"%s","lastName"=>"%s","region"=>"ON","modules"=>array(),"events"=>array(),"certs"=>array()));' % (no, no, first, last)
-people = [('Christopher', 'Zellwood'), ('Dana', 'Zellwood'), ('Morgan', 'Zellwood'), ('Renée', 'Zorn-Quillby', 'BC'), ('Paula', 'Zimmerly'), ('Zedrick', 'Zao'), ('Ali', 'van Zuyder')]
+    return 'BCP_Store::put("s_nccp","%s",array("no"=>"%s","firstName"=>"%s","lastName"=>"%s","region"=>"ON","modules"=>%s,"events"=>%s,"pd"=>%s,"certs"=>array()));' % (no, no, first, last, *[php_list(n) for n in ACTIVE.get(no, (0, 0, 0))])
+people = [('Christopher', 'Zellwood'), ('Dana', 'Zellwood'), ('Morgan', 'Zellwood'), ('Renée', 'Zorn-Quillby', 'BC'), ('Paula', 'Zimmerly'), ('Zedrick', 'Zao'), ('Ali', 'van Zuyder'), ('Michael', 'Zuberbuhler'), ('Teresa', 'Zuk', 'AB'), ('Teresa', 'Zukowskiba')]
 records = {'8800001': ('Chris', 'ZELLWOOD', 1, 2), '8800002': ('RENEE', 'Zorn', 1, 0), '8800003': ('Paula', 'Zimmerley', 1, 0), '8800004': ('Zao', 'Zedrick', 1, 0),
-           '8800005': ('Nobody', 'Zyxwell', 0, 0), '8800006': ('Omar', 'van Zotter', 0, 0), '8800007': ('Harriet', 'Zellwood', 0, 3)}
+           '8800005': ('Nobody', 'Zyxwell', 0, 0), '8800006': ('Omar', 'van Zotter', 0, 0), '8800007': ('Harriet', 'Zellwood', 0, 3), '8800008': ('Mike', 'Zuberbuhler', 1, 0), '8800009': ('Teresa', 'Zuk', 1, 0), '8800010': ('Teresa', 'Zukowskiba', 1, 0)}
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
     + ''.join(user(i, *x) for i, x in enumerate(people)) + ''.join(locker(no, x[0], x[1]) for no, x in records.items())
     + 'BCP_Store::put("s_importReview","ir-pm",array("id"=>"ir-pm","kind"=>"cssp","key"=>"zz@example.com","name"=>"Dana Zellwood","email"=>"PM2@example.ca","org"=>"Zed Boxing","state"=>"open"));')
@@ -37,6 +39,18 @@ with sync_playwright() as pw:
     for no, (f, l, n, same) in records.items():
         got = cell(no); want = [str(n)] + (['%d with same last name' % same] if same else [])
         check(got == want, f'{f} {l}: {want} (got {got})')
+    def score(no): return int(sec.locator('tbody tr', has_text=no).get_by_test_id('confidence').inner_text().split()[-1])
+    sc = {no: score(no) for no in records}; print(sc)
+    check(sc['8800005'] == 0 and sc['8800006'] == 0, 'no match scores 0')
+    check(sc['8800007'] < 50, 'a shared last name alone is low')
+    check(sc['8800010'] > sc['8800009'], 'a long name in the same province scores above a short one in another')
+    check(sc['8800010'] > sc['8800003'] > sc['8800007'], 'the more letters match, the higher')
+    check(sc['8800008'] >= 75, 'a short form (Mike/Michael) with the same province and plenty on record is high')
+    order = [int(x.split()[-1]) for x in sec.get_by_test_id('confidence').all_inner_texts()]
+    check(order == sorted(order, reverse=True) and order[0] > 0, 'highest confidence first %s' % order)
+    sec.get_by_label('Sort by', exact=True).select_option('name'); p.wait_for_timeout(300)
+    check('Zyxwell' not in sec.locator('tbody tr').first.inner_text() and 'Zellwood' not in sec.locator('tbody tr').first.inner_text(), 'can still be sorted by name')
+    sec.get_by_label('Sort by', exact=True).select_option('score'); p.wait_for_timeout(300)
     if os.environ.get('SHOT'):
         sec.get_by_label('Search', exact=True).fill('z'); p.wait_for_timeout(300); p.screenshot(path=os.environ['SHOT'])
     sec.locator('tbody tr', has_text='8800003').get_by_role('button', name='Match to registered participant').click(); p.wait_for_timeout(400)
@@ -67,11 +81,11 @@ with sync_playwright() as pw:
     sec.get_by_label('Show', exact=True).select_option('open'); sec.get_by_label('Search', exact=True).fill('z'); p.wait_for_timeout(300)
     grp = sec.get_by_role('group', name='Filter by potential matches'); names = lambda: ' '.join(sec.locator('tbody tr').all_inner_texts())
     labels = grp.get_by_role('button').all_inner_texts()
-    check(labels == ['All (7)', 'Potential matches (4)', 'Same last name only (1)', 'No match (2)'], 'filter buttons with counts %s' % labels)
+    check(labels == ['All (10)', 'Potential matches (7)', 'Same last name only (1)', 'No match (2)'], 'filter buttons with counts %s' % labels)
     grp.get_by_role('button', name=re.compile('^Potential')).click(); p.wait_for_timeout(200)
-    check(sec.locator('tbody tr').count() == 4 and 'Zyxwell' not in names() and 'Harriet' not in names(), 'only records with potential matches')
+    check(sec.locator('tbody tr').count() == 7 and 'Zyxwell' not in names() and 'Harriet' not in names(), 'only records with potential matches')
     mark = sec.get_by_role('button', name='Mark all as not a registered participant'); mark.click()
-    check('4 of these have potential matches' in dlg.inner_text(), 'the confirmation warns about potential matches')
+    check('7 of these have potential matches' in dlg.inner_text(), 'the confirmation warns about potential matches')
     dlg.get_by_role('button', name='Cancel').click()
     check(ir('lk-8800001') is None, 'cancelling changes nothing')
     grp.get_by_role('button', name=re.compile('^No match')).click(); p.wait_for_timeout(200)
@@ -79,7 +93,7 @@ with sync_playwright() as pw:
     mark.click(); check('potential match' not in dlg.inner_text() and 'search “z”' in dlg.inner_text(), 'the confirmation names the filter, with no warning')
     dlg.get_by_role('button', name='Mark 2 records').click()
     check(saved('lk-8800005', lambda x: x and x['state'] == 'dismissed') and saved('lk-8800006', lambda x: x and x['state'] == 'dismissed'), 'both are saved as not a registered participant')
-    check(ir('lk-8800007') is None and ir('lk-8800001') is None and 'All (5)' in grp.inner_text(), 'the others stay')
+    check(ir('lk-8800007') is None and ir('lk-8800001') is None and 'All (8)' in grp.inner_text(), 'the others stay')
     grp.get_by_role('button', name=re.compile('^All')).click(); sec.locator('tbody tr', has_text='8800007').get_by_role('button', name='Not a registered participant', exact=True).click()
     check(saved('lk-8800007', lambda x: x and x['state'] == 'dismissed' and not x.get('batch')), 'one at a time still works')
     sec.get_by_label('Show', exact=True).select_option('dismissed'); p.wait_for_timeout(300)

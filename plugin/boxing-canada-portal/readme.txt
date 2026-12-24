@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.6
+Stable tag: 0.6.7
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.7 =
+* Imported records to match: each record has a confidence score (0 to 100) for its closest registered participant, from how much of the name matches and how long it is, the same province, and the workshops, modules and PD courses on record. The list shows the highest confidence first (or by name), and the match window shows each person's score.
+* Common short names (Mike/Michael, Bill/William) now count as potential matches.
 
 = 0.6.6 =
 * Imported records to match: when choosing the registered participant, details that are the same in the imported record (each part of the name, province, email, club) are highlighted in green. The Locker record's province is shown at the top of the window.

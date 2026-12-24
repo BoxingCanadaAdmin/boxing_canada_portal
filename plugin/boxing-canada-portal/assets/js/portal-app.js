@@ -11869,10 +11869,14 @@ function oneLetterOff(a, b) {
         return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
     return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
+/* Everyday short names that aren't the start of the full name (Chris/Christopher is caught without a list). */
+const NICKNAMES = ['michael mike mick mikey', 'william bill billy will willy', 'robert bob bobby rob robbie', 'richard rick ricky dick rich', 'james jim jimmy jamie', 'john jack johnny jon', 'edward ed eddie ted teddy', 'charles chuck charlie', 'joseph joe joey', 'anthony tony', 'lawrence laurence larry', 'henry harry hank', 'elizabeth liz beth betty lisa eliza', 'margaret peggy maggie meg', 'katherine catherine kathryn kate katie kathy cathy', 'patricia pat patty trish', 'patrick pat paddy', 'jennifer jen jenny', 'rebecca becky', 'deborah debra deb debbie', 'susan sue suzanne', 'alexander alexandre alex sandy sasha', 'alexandra alex sandra', 'andrew andy drew', 'steven stephen steve', 'geoffrey jeffrey geoff jeff', 'gerald gerard gerry jerry', 'peter pete', 'david dave', 'daniel dan danny', 'matthew matt', 'gregory greg', 'theodore ted theo', 'francois frank francis', 'jacques jack']
+    .map(x => x.split(' ')).reduce((m, g) => { g.forEach(n => { m.set(n, [...(m.get(n) || []), g]); }); return m; }, new Map());
+const sameNickname = (a, b) => (NICKNAMES.get(a) || []).some(g => g.includes(b));
 const similarFirst = (a, b) => pdName(a).split(' ').some(x => pdName(b).split(' ').some(y => {
     if (!x || !y)
         return false;
-    if (x === y)
+    if (x === y || sameNickname(x, y))
         return true;
     const [s, l] = x.length <= y.length ? [x, y] : [y, x];
     return ((s.length === 1 || s.length > 2) && l.startsWith(s)) || (s.length > 3 && oneLetterOff(s, l));
@@ -11887,9 +11891,61 @@ function matchIndex(users) {
         add(byFirst, f, u); });
     return { byLast, byFirst };
 }
-function potentialMatches(index, item) {
+/* First and last name of an imported record; the Safe Sport list keeps only the full name. */
+function importedName(item) {
     const parts = String(item.name || '').trim().split(/\s+/);
-    const first = item.rec ? item.rec.firstName : parts.length > 1 ? parts[0] : '', last = item.rec ? item.rec.lastName : parts.slice(1).join(' ') || parts[0];
+    return item.rec ? [item.rec.firstName, item.rec.lastName] : [parts.length > 1 ? parts[0] : '', parts.slice(1).join(' ') || parts[0]];
+}
+const provinceKey = v => { const k = pdName(v); return k && (PROVINCE_CODES.find(c => c.toLowerCase() === k || pdName(PROVINCE_INFO[c].name) === k) || k); };
+/* Share of the letters that are the same, 0 to 1 (Levenshtein). */
+function letterMatch(a, b) {
+    if (a === b)
+        return a ? 1 : 0;
+    if (!a || !b)
+        return 0;
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= b.length; j++)
+            next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        row = next;
+    }
+    return 1 - row[b.length] / Math.max(a.length, b.length);
+}
+const lastNameMatch = (a, b) => { const x = letterMatch(squash(a), squash(b)); if (x === 1)
+    return 1; const kb = lastNameKeys(b); return lastNameKeys(a).some(k => kb.includes(k)) ? Math.max(x, 0.9) : x; };
+const firstNameMatch = (a, b) => {
+    const x = letterMatch(squash(a), squash(b));
+    if (x === 1)
+        return 1;
+    const wa = pdName(a).split(' '), wb = pdName(b).split(' ');
+    if (wa.some(w => w.length > 1 && wb.includes(w)))
+        return Math.max(x, 0.9);
+    if (!similarFirst(a, b))
+        return x;
+    return Math.max(x, wa[0].length === 1 || wb[0].length === 1 ? 0.6 : 0.85);
+};
+/* How likely it is that an imported record is this registered participant, 0 to 100. The name decides: first and last
+   name match multiplied together, so a shared last name alone stays low. On top of the name (55 points), up to 10 for
+   a longer name (less likely to be a coincidence), 20 for the same province, and 15 for activity on the Locker record:
+   5 each for workshops, modules and PD courses, full marks from 3. What a report doesn't say counts for half. */
+function matchScore(item, u) {
+    const [first, last] = importedName(item);
+    const name = Math.max(firstNameMatch(first, u.firstName) * lastNameMatch(last, u.lastName), squash(first) === squash(u.lastName) && squash(last) === squash(u.firstName) ? 0.9 : 0);
+    const letters = Math.min(1, Math.max(0, (squash(item.name).length - 6) / 8));
+    const rec = item.rec, p = provinceKey(rec && rec.region), up = provinceKey(u.province);
+    const province = !p || !up ? 0.5 : p === up ? 1 : 0;
+    const some = l => Math.min(3, (l || []).length) / 3;
+    const activity = rec ? (some(rec.events) + some(rec.modules) + some(rec.pd)) / 3 : 0.5;
+    return Math.round(name * (55 + 10 * letters + 20 * province + 15 * activity));
+}
+const confidenceTone = n => n >= 75 ? ['High', 'ok'] : n >= 50 ? ['Medium', 'warn'] : ['Low', 'neutral'];
+const Confidence = ({ score, className }) => { const [l, tone] = confidenceTone(score); return React.createElement(Badge, { tone: tone, className: className },
+    l,
+    " ",
+    score); };
+function potentialMatches(index, item) {
+    const [first, last] = importedName(item);
     const f = squash(first), l = squash(last);
     const shared = new Set(lastNameKeys(last).flatMap(k => index.byLast.get(k) || []));
     const likely = new Set([...shared].filter(u => similarFirst(first, u.firstName)));
@@ -11899,7 +11955,7 @@ function potentialMatches(index, item) {
         (index.byFirst.get(l) || []).forEach(u => { if (squash(u.lastName) === f)
             likely.add(u); });
     }
-    return { likely: [...likely], sameLast: [...shared].filter(u => !likely.has(u)) };
+    return { likely: [...likely], sameLast: [...shared].filter(u => !likely.has(u)), score: [...new Set([...likely, ...shared])].reduce((n, u) => Math.max(n, matchScore(item, u)), 0) };
 }
 const MATCH_FILTERS = [['all', 'All'], ['likely', 'Potential matches'], ['last', 'Same last name only'], ['none', 'No match']];
 const matchGroup = pm => pm.likely.length ? 'likely' : pm.sameLast.length ? 'last' : 'none';
@@ -11913,11 +11969,22 @@ function ImportReviewSection() {
     const [tx, setTx] = useState(null);
     const [mf, setMf] = useState('all');
     const [bulk, setBulk] = useState(null);
+    const [sort, setSort] = useState('score');
     // Worked out once per person for the filter counts, and again only when the registered participants change.
-    const pmFor = useMemo(() => { const index = matchIndex(data.users), seen = new Map(); return it => { const k = `${it.kind}|${it.key}|${it.name}`; let pm = seen.get(k); if (!pm) {
-        pm = potentialMatches(index, it);
-        seen.set(k, pm);
-    } return pm; }; }, [data.users]);
+    const pmCache = useRef({ sig: null, fn: null });
+    const pmFor = useMemo(() => {
+        // every match changes data.users: start over only if a name or province did (scoring 12,000 records takes about a second)
+        const sig = data.users.map(u => `${u.id}|${u.firstName}|${u.lastName}|${u.province}|${canBeMatched(u)}`).join('\n');
+        if (pmCache.current.sig === sig)
+            return pmCache.current.fn;
+        const index = matchIndex(data.users), seen = new Map(), n = l => (l || []).length;
+        const fn = it => { const r = it.rec, k = `${it.kind}|${it.key}|${it.name}|${r ? `${r.region}|${n(r.events)}|${n(r.modules)}|${n(r.pd)}` : ''}`; let pm = seen.get(k); if (!pm) {
+            pm = potentialMatches(index, it);
+            seen.set(k, pm);
+        } return pm; };
+        pmCache.current = { sig, fn };
+        return fn;
+    }, [data.users]);
     const items = data.importReview || [];
     const usedNos = new Set(data.users.map(u => String(nccpOf(u) || '').trim()).filter(Boolean));
     const lockerState = new Map(items.filter(x => x.kind === 'locker').map(x => [x.key, x]));
@@ -11933,7 +12000,8 @@ function ImportReviewSection() {
     const groupCounts = { all: found.length, likely: 0, last: 0, none: 0 };
     if (show === 'open')
         found.forEach(it => { groupCounts[matchGroup(pmFor(it))]++; });
-    const rows = show === 'open' && mf !== 'all' ? found.filter(it => matchGroup(pmFor(it)) === mf) : found;
+    const group = show === 'open' && mf !== 'all' ? found.filter(it => matchGroup(pmFor(it)) === mf) : found;
+    const rows = show === 'open' && sort === 'score' ? [...group].sort((a, b) => pmFor(b).score - pmFor(a).score) : group; // equal scores stay in name order
     // Marked together (batch): can be undone together from the "Not registered participants" list.
     const dismissAll = (list, batch) => update(d => {
         d.importReview = d.importReview || [];
@@ -11982,15 +12050,21 @@ function ImportReviewSection() {
             " Safe Sport to match") },
         React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
             React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['cssp', `Safe Sport report (${counts.cssp})`], ['locker', `Locker records with no registered participant (${counts.locker})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setTab(k); setLimit(50); }, className: cx('rounded px-3 py-1 text-sm font-semibold', tab === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
-            React.createElement("select", { className: "field w-auto py-1 text-sm", value: show, onChange: e => { setShow(e.target.value); setLimit(50); }, "aria-label": "Show" },
+            React.createElement("select", { className: "field py-1 text-sm", style: { width: 'auto' }, value: show, onChange: e => { setShow(e.target.value); setLimit(50); }, "aria-label": "Show" },
                 React.createElement("option", { value: "open" }, "To match"),
                 React.createElement("option", { value: "matched" }, "Matched by hand"),
                 React.createElement("option", { value: "dismissed" }, "Not registered participants")),
-            React.createElement("input", { className: "field max-w-xs py-1 text-sm", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, placeholder: tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province', "aria-label": "Search" })),
+            React.createElement("input", { className: "field max-w-xs py-1 text-sm", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, placeholder: tab === 'cssp' ? 'Search name, email or organization' : 'Search name, NCCP # or province', "aria-label": "Search" }),
+            show === 'open' && React.createElement("select", { className: "field py-1 text-sm", style: { width: 'auto' }, value: sort, onChange: e => { setSort(e.target.value); setLimit(50); }, "aria-label": "Sort by" },
+                React.createElement("option", { value: "score" }, "Highest confidence first"),
+                React.createElement("option", { value: "name" }, "By name"))),
         React.createElement("p", { className: "mb-2 text-xs text-muted" }, tab === 'cssp' ? (lastCssp ? `From the Sport Integrity Canada report imported ${fmtStamp(lastCssp.at)}. Matched by email, then name; anyone here had neither in common with a registered participant.` : 'Import the Sport Integrity Canada report (Import Locker reports, above) to see anyone who couldn’t be matched.') : 'Locker records whose NCCP # isn’t on any registered participant: a coach who isn’t a registered participant, or a registered participant whose NCCP # is missing or different in Trackie. Matching links the Locker record to the registered participant in the portal; Trackie isn’t changed.'),
         show === 'open' && React.createElement("p", { className: "mb-2 text-xs text-muted" },
             React.createElement("b", null, "Potential matches"),
-            " counts registered participants with the same or a very similar name. Others who only share the last name are shown under it. Someone registered under a different last name isn\u2019t counted."),
+            " counts registered participants with the same or a very similar name. Others who only share the last name are shown under it. Someone registered under a different last name isn\u2019t counted. ",
+            React.createElement("b", null, "Confidence"),
+            " (0 to 100) is for the closest registered participant: ",
+            tab === 'cssp' ? 'how much of the name matches, and how long it is. This report has no province or courses to compare.' : 'how much of the name matches and how long it is, the same province, and how many workshops, modules and PD courses are on record.'),
         show === 'open' && React.createElement("div", { className: "mb-3 flex flex-wrap items-center justify-between gap-2" },
             React.createElement("div", { className: "flex flex-wrap gap-2", role: "group", "aria-label": "Filter by potential matches" }, MATCH_FILTERS.map(([k, l]) => React.createElement("button", { key: k, type: "button", "aria-pressed": mf === k, onClick: () => { setMf(k); setLimit(50); }, className: cx('rounded-full border px-3 py-1 text-sm font-semibold', mf === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') },
                 l,
@@ -12010,7 +12084,7 @@ function ImportReviewSection() {
             React.createElement(Btn, { size: "xs", onClick: () => undoBatch(b) },
                 "Undo all ",
                 b.n.toLocaleString())))),
-        React.createElement(Table, { head: [...(tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization'] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record']), ...(show === 'open' ? ['Potential matches'] : []), ''], isEmpty: !rows.length, empty: show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.' }, rows.slice(0, limit).map(it => {
+        React.createElement(Table, { head: [...(tab === 'cssp' ? ['Name (from the report)', 'Email', 'Safe Sport', 'Organization'] : ['Name (from The Locker)', 'NCCP #', 'Province', 'On record']), ...(show === 'open' ? ['Confidence', 'Potential matches'] : []), ''], isEmpty: !rows.length, empty: show === 'open' ? 'Nothing to match.' : show === 'matched' ? 'No matches made by hand yet.' : 'None marked as not a registered participant.' }, rows.slice(0, limit).map(it => {
             const u = it.userId ? getUser(data, it.userId) : null;
             const r = it.rec || nccpRecord(data, it.key);
             const pm = show === 'open' ? pmFor(it) : null;
@@ -12031,6 +12105,7 @@ function ImportReviewSection() {
                         React.createElement(Td, null, it.key),
                         React.createElement(Td, null, r ? r.region || '—' : '—'),
                         React.createElement(Td, { className: "text-xs text-muted" }, r ? `${r.events.length} workshop${r.events.length === 1 ? '' : 's'}, ${r.modules.length} module${r.modules.length === 1 ? '' : 's'}${(r.pd || []).length ? `, ${r.pd.length} PD course${r.pd.length === 1 ? '' : 's'}` : ''}` : '—')),
+                pm && React.createElement(Td, { className: "whitespace-nowrap", "data-testid": "confidence" }, matchGroup(pm) === 'none' ? React.createElement("span", { className: "text-muted" }, "0") : React.createElement(Confidence, { score: pm.score })),
                 pm && React.createElement(Td, { className: "whitespace-nowrap", "data-testid": "potential-matches" },
                     pm.likely.length ? React.createElement(Badge, { tone: "info" }, pm.likely.length) : React.createElement("span", { className: "text-muted" }, "0"),
                     pm.sameLast.length > 0 && React.createElement("div", { className: "text-xs text-muted" },
@@ -12083,11 +12158,10 @@ const Same = ({ on, children }) => on ? React.createElement("span", { className:
 /* Compares an imported record with registered participants, one detail at a time. */
 function sameDetails(item) {
     const words = new Set(String(item.name || '').split(/[\s-]+/).map(squash).filter(Boolean));
-    const prov = v => { const k = pdName(v); return k && (PROVINCE_CODES.find(c => c.toLowerCase() === k || pdName(PROVINCE_INFO[c].name) === k) || k); };
-    const province = prov(item.rec && item.rec.region), email = String(item.email || '').trim().toLowerCase(), org = pdName(item.org);
+    const province = provinceKey(item.rec && item.rec.region), email = String(item.email || '').trim().toLowerCase(), org = pdName(item.org);
     return {
         word: w => words.has(squash(w)),
-        province: u => !!province && prov(u.province) === province,
+        province: u => !!province && provinceKey(u.province) === province,
         email: u => !!email && [u.email, trackieOf(u)['EMAIL']].some(e => String(e || '').trim().toLowerCase() === email),
         club: u => !!org && pdName(u.club) === org
     };
@@ -12106,7 +12180,7 @@ function MatchImportModal({ item, onClose }) {
     const same = useMemo(() => sameDetails(item), [item]);
     const pool = data.users.filter(canBeMatched).filter(u => { if (!typed && likely.has(u.id))
         return true; const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
-        .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || likely.has(b.id) - likely.has(a.id) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+        .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || likely.has(b.id) - likely.has(a.id) || matchScore(item, b) - matchScore(item, a) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
     const u = pick ? getUser(data, pick) : null;
     const otherLinked = item.kind === 'locker' ? data.users.find(x => x.nccpLinked === item.key && x.id !== pick) : null;
     const go = () => {
@@ -12154,6 +12228,8 @@ function MatchImportModal({ item, onClose }) {
                 React.createElement("span", { className: "min-w-0 flex-1" },
                     React.createElement("b", null, fullName(x).split(/([\s-]+)/).map((w, i) => React.createElement(Same, { key: i, on: same.word(w) }, w))),
                     pdName(`${x.firstName} ${x.lastName}`) === nameKey ? React.createElement(Badge, { tone: "info", className: "ml-1" }, "Same name") : likely.has(x.id) && React.createElement(Badge, { tone: "neutral", className: "ml-1" }, "Similar name"),
+                    " ",
+                    React.createElement(Confidence, { score: matchScore(item, x) }),
                     React.createElement("span", { className: "block text-xs text-muted" },
                         React.createElement(Same, { on: same.email(x) }, x.email || 'No email'),
                         " \u00B7 ",
