@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.1
+Stable tag: 0.6.2
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.2 =
+* Create New Event now opens the Competitions app, the one place to create events. NSO and PTSO Administrators can create events there and organize the ones they create (needs Competitions 1.321.0 or later).
+* Age categories: Youth Men and Youth Women are now U19 Men and U19 Women; Junior Boys and Junior Girls are now U17 Men and U17 Women. Events and sanction requests saved before show the new names.
+* New age categories on sanction requests and events: U23 Men and U23 Women (same weight classes as Elite), Para Men and Para Women, and "+ Add age category" for any other, with its own weight classes.
+* Competitors aged 19 to 22 can be placed in Elite or U23.
 
 = 0.6.1 =
 * The black header's links now read Member Portal, Competitions and Governance (in French: Portail des membres, Compétitions, Gouvernance). They were Portal, Tournaments and Committees.

@@ -107,9 +107,19 @@ class BCP_Ring_Events {
 		return array(
 			'available' => true,
 			'eventsUrl' => $page,
+			'createUrl' => self::create_url( $c, $app ),
 			'appUrl'    => ( $staff || $own ) && class_exists( 'BTM_Start' ) ? BTM_Start::url() : '',
 			'events'    => $out,
 		);
+	}
+
+	/** Administrators create events in the Competitions app: its "new event" window, or '' for anyone else. */
+	private static function create_url( $c, $app ) {
+		if ( ! $app || ! in_array( $c['role'], array( 'nsoadmin', 'ptso' ), true ) ) {
+			return '';
+		}
+		$can = method_exists( 'BTM_Organizers', 'can_create' ) ? BTM_Organizers::can_create() : BTM_REST::can_manage();   // can_create: Competitions 1.321.0
+		return $can ? add_query_arg( 'go', 'comp', $app ) . '#new' : '';
 	}
 
 	private static function day( $s, $k ) {

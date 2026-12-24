@@ -144,12 +144,32 @@ const MEN = ['50', '55', '60', '65', '70', '75', '80', '85', '90', '90+'];
 const WOMEN = ['48', '51', '54', '57', '60', '65', '70', '75', '80', '80+'];
 const CATEGORIES = [
   { name: 'Elite Men', weights: MEN }, { name: 'Elite Women', weights: WOMEN },
-  { name: 'Youth Men', weights: MEN }, { name: 'Youth Women', weights: WOMEN },
-  { name: 'Junior Boys', weights: ['46', '48', '50', '52', '54', '57', '60', '63', '66', '70', '75', '80', '80+'] },
-  { name: 'Junior Girls', weights: ['46', '48', '50', '52', '54', '57', '60', '63', '66', '70', '70+'] },
-  { name: 'Masters Men', weights: MEN }, { name: 'Masters Women', weights: WOMEN }
+  { name: 'U23 Men', weights: MEN }, { name: 'U23 Women', weights: WOMEN },
+  { name: 'U19 Men', weights: MEN }, { name: 'U19 Women', weights: WOMEN },
+  { name: 'U17 Men', weights: ['46', '48', '50', '52', '54', '57', '60', '63', '66', '70', '75', '80', '80+'] },
+  { name: 'U17 Women', weights: ['46', '48', '50', '52', '54', '57', '60', '63', '66', '70', '70+'] },
+  { name: 'Masters Men', weights: MEN }, { name: 'Masters Women', weights: WOMEN },
+  { name: 'Para Men', weights: MEN, open: true }, { name: 'Para Women', weights: WOMEN, open: true } // open: any age, and weights can be added
 ];
 const wcLabel = (cat, w) => `${cat} ${w} kg`;
+// 'U23 Men 60 kg' -> 'U23 Men'. Works for categories an organizer added too: they exist only as the names of their classes.
+const catOf = wc => { const m = /^(.+) \S+ kg$/.exec(wc); return m ? m[1] : undefined; };
+const weightOf = wc => { const m = / (\S+) kg$/.exec(wc); return m ? m[1] : ''; };
+const stdCategory = name => CATEGORIES.find(c => c.name === name);
+const extraCategories = classes => [...new Set(classes.map(catOf).filter(c => c && !stdCategory(c)))];
+const sortWeights = ws => [...new Set(ws)].sort((a, b) => (parseFloat(a) - parseFloat(b)) || (a.endsWith('+') ? 1 : 0) - (b.endsWith('+') ? 1 : 0));
+const isWomens = name => /\b(women|girls)$/i.test(name), isMens = name => /\b(men|boys)$/i.test(name);
+/* Categories were renamed in December 2026. Saved events and sanction requests (and requests from the public sanction form)
+   can still hold the old names, so they are renamed as data is read; a record is stored with the new names the next time it is saved. */
+const OLD_CATEGORY_NAMES = { 'Youth Men': 'U19 Men', 'Youth Women': 'U19 Women', 'Junior Boys': 'U17 Men', 'Junior Girls': 'U17 Women' };
+const newClassName = wc => { const c = typeof wc === 'string' ? catOf(wc) : ''; return c && Object.prototype.hasOwnProperty.call(OLD_CATEGORY_NAMES, c) ? OLD_CATEGORY_NAMES[c] + wc.slice(c.length) : wc; };
+function renameOldClasses(d) {
+  const list = o => { if (o && Array.isArray(o.weightClasses)) o.weightClasses = [...new Set(o.weightClasses.map(newClassName))]; };
+  const one = o => { if (o && o.weightClass) o.weightClass = newClassName(o.weightClass); };
+  (d.events || []).forEach(ev => { list(ev); (ev.bouts || []).forEach(one); (ev.classRequests || []).forEach(one); Object.values(ev.entries || {}).forEach(one); });
+  (d.sanctions || []).forEach(s => list(s.info));
+  return d;
+}
 
 /* =========================================================
    Clinical question sets
@@ -275,7 +295,7 @@ function makeSeed() {
     seedMedical({ id: 'am-5', boxerId: 'u-b4', examDate: '2026-03-03', female: true, physicianName: 'Dre Isabelle Côté', license: 'CMQ #1-08877', clinicAddress: 'Clinique de médecine du sport, 4200 rue Saint-Denis, Montréal QC', bp: '112/72', hr: '55' })
   ];
   const events = [
-    { id: 'e-1', name: 'Ottawa Golden Gloves 2026', province: 'ON', date: '2026-11-07', firstPreBoutCheckDateTime: '2026-11-07T10:00', firstBoutTime: '13:00', location: 'Bytown Community Arena, 100 Riverside Dr, Ottawa ON', weightClasses: ['Elite Men 75 kg', 'Elite Men 80 kg', 'Youth Women 60 kg', 'Elite Women 60 kg'], registeredBoxerIds: ['u-b1', 'u-b2', 'u-b3', 'u-b6'], officials: [{ userId: 'u-o1', checkedIn: false, roles: ['Referee', 'Judge'] }, { userId: 'u-o2', checkedIn: false, roles: ['TD/Supervisor'] }], physicianIds: ['u-m1'], medicalRoles: { 'u-m1': { checkedIn: false, roles: ['Ringside Practitioner', 'Pre Bout Checks', 'Post Bout Checks'] } }, bouts: [{ id: 'bt-1', redId: 'u-b1', blueName: 'Kevin Osei (ON)', weightClass: 'Elite Men 75 kg', winner: '', method: '', round: '' }, { id: 'bt-2', redId: 'u-b2', blueName: 'Ava Chen (QC)', weightClass: 'Youth Women 60 kg', winner: '', method: '', round: '' }], sanctionId: 's-2', classRequests: [{ id: 'cr-1', weightClass: 'Junior Boys 54 kg', boxerIds: ['u-b6'], reason: 'Owen Clarke (15) is entered but the approved sanction lists no Junior categories. Kanata Boxing Academy has a Junior Boys 54 kg opponent available for this card.', requestedBy: 'u-o2', requestedAt: '2026-10-22T16:30:00', status: 'pending' }] },
+    { id: 'e-1', name: 'Ottawa Golden Gloves 2026', province: 'ON', date: '2026-11-07', firstPreBoutCheckDateTime: '2026-11-07T10:00', firstBoutTime: '13:00', location: 'Bytown Community Arena, 100 Riverside Dr, Ottawa ON', weightClasses: ['Elite Men 75 kg', 'Elite Men 80 kg', 'U19 Women 60 kg', 'Elite Women 60 kg'], registeredBoxerIds: ['u-b1', 'u-b2', 'u-b3', 'u-b6'], officials: [{ userId: 'u-o1', checkedIn: false, roles: ['Referee', 'Judge'] }, { userId: 'u-o2', checkedIn: false, roles: ['TD/Supervisor'] }], physicianIds: ['u-m1'], medicalRoles: { 'u-m1': { checkedIn: false, roles: ['Ringside Practitioner', 'Pre Bout Checks', 'Post Bout Checks'] } }, bouts: [{ id: 'bt-1', redId: 'u-b1', blueName: 'Kevin Osei (ON)', weightClass: 'Elite Men 75 kg', winner: '', method: '', round: '' }, { id: 'bt-2', redId: 'u-b2', blueName: 'Ava Chen (QC)', weightClass: 'U19 Women 60 kg', winner: '', method: '', round: '' }], sanctionId: 's-2', classRequests: [{ id: 'cr-1', weightClass: 'U17 Men 54 kg', boxerIds: ['u-b6'], reason: 'Owen Clarke (15) is entered but the approved sanction lists no U17 categories. Kanata Boxing Academy has a U17 Men 54 kg opponent available for this card.', requestedBy: 'u-o2', requestedAt: '2026-10-22T16:30:00', status: 'pending' }] },
     { id: 'e-3', name: 'Championnat de Montréal 2026', province: 'QC', date: '2026-10-25', firstPreBoutCheckDateTime: '2026-10-25T09:00', firstBoutTime: '12:00', location: 'Centre sportif Mont-Royal, 1500 av. du Parc, Montréal QC', weightClasses: ['Elite Men 75 kg', 'Elite Women 60 kg'], registeredBoxerIds: ['u-b4', 'u-b1'], officials: [{ userId: 'u-o1', checkedIn: true, roles: ['TD/Supervisor'] }], physicianIds: ['u-m1'], medicalRoles: { 'u-m1': { checkedIn: true, roles: ['Ringside Practitioner', 'Pre Bout Checks'] } }, bouts: [{ id: 'bt-3', redId: 'u-b1', blueName: 'Olivier Gagnon (QC)', weightClass: 'Elite Men 75 kg', winner: '', method: '', round: '' }, { id: 'bt-4', redId: 'u-b4', blueName: 'Léa Fortin (QC)', weightClass: 'Elite Women 60 kg', winner: '', method: '', round: '' }], sanctionId: null },
     { id: 'e-2', name: 'Toronto Fall Classic', province: 'ON', date: '2026-09-19', firstPreBoutCheckDateTime: '2026-09-19T09:00', firstBoutTime: '12:00', location: 'Lakeshore Athletic Centre, Toronto ON', weightClasses: ['Elite Men 75 kg'], registeredBoxerIds: ['u-b1', 'u-b3'], officials: [{ userId: 'u-o1', checkedIn: true, roles: ['Referee'] }], physicianIds: ['u-m1'], medicalRoles: { 'u-m1': { checkedIn: true, roles: ['Ringside Practitioner', 'Pre Bout Checks', 'Post Bout Checks'] } }, bouts: [{ id: 'bt-5', redId: 'u-b1', blueName: 'Daniel Ruiz (ON)', weightClass: 'Elite Men 75 kg', winner: 'red', method: 'Unanimous decision', round: '3' }, { id: 'bt-6', redId: 'u-b3', blueName: 'Marcus Hill (ON)', weightClass: 'Elite Men 75 kg', winner: 'blue', method: 'RSC (referee stops contest)', round: '2' }], sanctionId: null },
     { id: 'e-4', name: 'Ontario Provincial Championships 2025', province: 'ON', date: '2025-03-15', firstPreBoutCheckDateTime: '2025-03-15T09:00', firstBoutTime: '12:00', location: 'Queen City Sports Hall, Toronto ON', weightClasses: ['Elite Men 75 kg'], registeredBoxerIds: ['u-b1'], officials: [], physicianIds: ['u-m1'], bouts: [{ id: 'bt-7', redId: 'u-b1', blueName: 'Tyler Brooks (ON)', weightClass: 'Elite Men 75 kg', winner: 'red', method: 'Split decision', round: '3' }], sanctionId: null }
@@ -297,11 +317,11 @@ function makeSeed() {
   ];
   const b = { user: users.find(u => u.id === 'u-c1') };
   const sanctions = [
-    seedSanction(b, { id: 's-2', type: 'PTSO', province: 'ON', status: 'approved', createdAt: '2026-08-30T15:00:00', eventId: 'e-1', decidedAt: '2026-09-04T10:00:00', decidedBy: 'u-p1', info: { region: 'Eastern', club: 'Bytown Boxing Club', eventName: 'Ottawa Golden Gloves 2026', date: '2026-11-07', firstBoutTime: '13:00', venueName: 'Bytown Community Arena', venueAddress: '100 Riverside Dr, Ottawa ON', hostPhone: '613-555-0142', hospital: 'Ottawa General Hospital (Emergency)', hospitalKm: '4.2', anticipated: '10', ringSupplier: 'Bytown Boxing Club (owned ring)', weightClasses: ['Elite Men 75 kg', 'Elite Men 80 kg', 'Youth Women 60 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dr. Elena Rostova', license: 'CPSO #84412', phone: '613-555-0199', email: 'elena.rostova@example.ca' } }),
-    seedSanction(b, { id: 's-1', type: 'PTSO', province: 'ON', status: 'submitted', createdAt: '2026-10-18T11:30:00', info: { region: 'Eastern', club: 'Kanata Boxing Academy', eventName: 'Kanata Fight Night', date: '2026-12-05', firstBoutTime: '18:00', venueName: 'Kanata Recreation Complex', venueAddress: '100 Walter Baker Pl, Kanata ON', hostPhone: '613-555-0177', hospital: 'Queensway Carleton Hospital (Emergency)', hospitalKm: '11.5', anticipated: '12', ringSupplier: 'Ringside Rentals Ottawa', gloveRental: true, weightClasses: ['Elite Men 70 kg', 'Elite Men 75 kg', 'Elite Women 57 kg', 'Youth Men 65 kg'] }, physician: { name: 'Dr. Amira Haddad', license: 'CPSO #98213', phone: '613-555-0110', email: 'a.haddad@example.ca' } })
+    seedSanction(b, { id: 's-2', type: 'PTSO', province: 'ON', status: 'approved', createdAt: '2026-08-30T15:00:00', eventId: 'e-1', decidedAt: '2026-09-04T10:00:00', decidedBy: 'u-p1', info: { region: 'Eastern', club: 'Bytown Boxing Club', eventName: 'Ottawa Golden Gloves 2026', date: '2026-11-07', firstBoutTime: '13:00', venueName: 'Bytown Community Arena', venueAddress: '100 Riverside Dr, Ottawa ON', hostPhone: '613-555-0142', hospital: 'Ottawa General Hospital (Emergency)', hospitalKm: '4.2', anticipated: '10', ringSupplier: 'Bytown Boxing Club (owned ring)', weightClasses: ['Elite Men 75 kg', 'Elite Men 80 kg', 'U19 Women 60 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dr. Elena Rostova', license: 'CPSO #84412', phone: '613-555-0199', email: 'elena.rostova@example.ca' } }),
+    seedSanction(b, { id: 's-1', type: 'PTSO', province: 'ON', status: 'submitted', createdAt: '2026-10-18T11:30:00', info: { region: 'Eastern', club: 'Kanata Boxing Academy', eventName: 'Kanata Fight Night', date: '2026-12-05', firstBoutTime: '18:00', venueName: 'Kanata Recreation Complex', venueAddress: '100 Walter Baker Pl, Kanata ON', hostPhone: '613-555-0177', hospital: 'Queensway Carleton Hospital (Emergency)', hospitalKm: '11.5', anticipated: '12', ringSupplier: 'Ringside Rentals Ottawa', gloveRental: true, weightClasses: ['Elite Men 70 kg', 'Elite Men 75 kg', 'Elite Women 57 kg', 'U19 Men 65 kg'] }, physician: { name: 'Dr. Amira Haddad', license: 'CPSO #98213', phone: '613-555-0110', email: 'a.haddad@example.ca' } })
   ];
   const off = { user: users.find(u => u.id === 'u-o1') };
-  sanctions.push(seedSanction(off, { id: 's-3', type: 'NSO', province: 'NB', status: 'submitted', createdAt: '2026-10-10T09:00:00', info: { region: 'East', club: 'Moncton Tidal Boxing Club', eventName: 'Canadian Junior Championships 2027', date: '2027-02-20', firstBoutTime: '11:00', venueName: 'Avenir Arena Annex', venueAddress: 'Moncton NB', hostPhone: '506-555-0123', hospital: 'Moncton Hospital (Emergency)', hospitalKm: '3.0', anticipated: 'over12', overExplanation: 'National championship over three days, up to 40 bouts per day across two rings.', international: false, ringSupplier: 'Boxing Canada national ring', weightClasses: ['Junior Boys 54 kg', 'Junior Boys 57 kg', 'Junior Girls 52 kg', 'Junior Girls 57 kg'] }, physician: { name: 'Dr. Paul LeBlanc', license: 'CPSNB #12044', phone: '506-555-0188', email: 'p.leblanc@example.ca' } }));
+  sanctions.push(seedSanction(off, { id: 's-3', type: 'NSO', province: 'NB', status: 'submitted', createdAt: '2026-10-10T09:00:00', info: { region: 'East', club: 'Moncton Tidal Boxing Club', eventName: 'Canadian Junior Championships 2027', date: '2027-02-20', firstBoutTime: '11:00', venueName: 'Avenir Arena Annex', venueAddress: 'Moncton NB', hostPhone: '506-555-0123', hospital: 'Moncton Hospital (Emergency)', hospitalKm: '3.0', anticipated: 'over12', overExplanation: 'National championship over three days, up to 40 bouts per day across two rings.', international: false, ringSupplier: 'Boxing Canada national ring', weightClasses: ['U17 Men 54 kg', 'U17 Men 57 kg', 'U17 Women 52 kg', 'U17 Women 57 kg'] }, physician: { name: 'Dr. Paul LeBlanc', license: 'CPSNB #12044', phone: '506-555-0188', email: 'p.leblanc@example.ca' } }));
   const sl = { user: users.find(u => u.id === 'u-c2') };
   sanctions.push(seedSanction(sl, { id: 's-4', type: 'PTSO', province: 'QC', status: 'submitted', createdAt: '2026-10-20T14:00:00', info: { region: 'Montréal', club: 'Boxe Laval Élite', eventName: 'Gala de boxe de Laval', date: '2026-11-28', firstBoutTime: '19:00', venueName: 'Aréna de Laval', venueAddress: 'Laval QC', hostPhone: '450-555-0133', hospital: 'Hôpital de la Cité-de-la-Santé', hospitalKm: '5.6', anticipated: '9', ringSupplier: 'Boxe Laval Élite', weightClasses: ['Elite Men 65 kg', 'Elite Women 60 kg'] }, physician: { name: 'Dre Isabelle Côté', license: 'CMQ #1-08877', phone: '514-555-0166', email: 'i.cote@example.ca' } }));
   const seed = { version: 7, users, annualMedicals, events, ringsideExams, restPeriodExams, preBoutQuestionnaires, sanctions, itps: makeItps(), docs: makeDocs(), calendar: makeCalendar(), logos: {} };
@@ -1814,11 +1834,44 @@ function NationalOverview({ onOpen }) {
    ========================================================= */
 function WeightPicker({ value, onChange, disabled }) {
   const [cat, setCat] = useState(CATEGORIES[0].name);
-  const c = CATEGORIES.find(x => x.name === cat);
+  const [added, setAdded] = useState(() => Object.fromEntries(extraCategories(value).map(c => [c, []])));   // category -> weights offered besides the standard and selected ones
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState('Elite Men');
+  const [weight, setWeight] = useState('');
+  const [err, setErr] = useState('');
+  const names = [...new Set([...CATEGORIES.map(c => c.name), ...Object.keys(added), ...extraCategories(value)])];
+  const current = names.includes(cat) ? cat : names[0];
+  const std = stdCategory(current);
+  const weights = sortWeights([...(std ? std.weights : []), ...(added[current] || []), ...value.filter(v => catOf(v) === current).map(weightOf)]);
   const toggle = l => onChange(value.includes(l) ? value.filter(x => x !== l) : [...value, l]);
+  const pick = c => { setCat(c); setErr(''); setWeight(''); };
+  const addCategory = () => {
+    const typed = name.trim().replace(/\s+/g, ' ');
+    if (!typed) { setErr('Type a name for the age category.'); return; }
+    const known = OLD_CATEGORY_NAMES[Object.keys(OLD_CATEGORY_NAMES).find(o => o.toLowerCase() === typed.toLowerCase())] || names.find(n => n.toLowerCase() === typed.toLowerCase());
+    if (!known) setAdded(a => ({ ...a, [typed]: from ? stdCategory(from).weights : [] }));
+    pick(known || typed); setName(''); setAdding(false);
+  };
+  const addWeight = () => {
+    const w = weight.replace(/kg/i, '').replace(/\s/g, '').replace(',', '.').replace(/^\+(.+)$/, '$1+');
+    if (!/^[1-9]\d{1,2}(\.\d)?\+?$/.test(w)) { setErr('Type a weight in kilograms, such as 60 or 90+.'); return; }
+    setAdded(a => ({ ...a, [current]: [...(a[current] || []), w] }));
+    if (!value.includes(wcLabel(current, w))) onChange([...value, wcLabel(current, w)]);
+    setWeight(''); setErr('');
+  };
+  const onEnter = fn => e => { if (e.key === 'Enter') { e.preventDefault(); fn(); } };
   return <div className="space-y-2">
-    <div className="flex flex-wrap gap-1">{CATEGORIES.map(x => { const n = value.filter(v => v.startsWith(x.name + ' ')).length; return <button key={x.name} type="button" onClick={() => setCat(x.name)} className={cx('rounded-md border px-2.5 py-1 text-xs font-semibold', cat === x.name ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{x.name}{n ? ` (${n})` : ''}</button>; })}</div>
-    <div className="flex flex-wrap gap-1.5">{c.weights.map(w => { const l = wcLabel(cat, w), on = value.includes(l); return <button key={w} type="button" disabled={disabled} onClick={() => toggle(l)} aria-pressed={on} className={cx('min-w-[52px] rounded-md border px-2 py-1 text-sm font-semibold tabular-nums disabled:cursor-not-allowed', on ? 'border-maple bg-maple text-white' : 'border-line bg-surface hover:bg-sunk')}>{w}</button>; })}</div>
+    <div className="flex flex-wrap gap-1">{names.map(x => { const n = value.filter(v => catOf(v) === x).length; return <button key={x} type="button" onClick={() => pick(x)} className={cx('rounded-md border px-2.5 py-1 text-xs font-semibold', current === x ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{x}{n ? ` (${n})` : ''}</button>; })}
+      {!disabled && !adding && <button type="button" onClick={() => { setAdding(true); setErr(''); }} className="rounded-md border border-dashed border-line px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk">+ Add age category</button>}</div>
+    {adding && !disabled && <div className="flex flex-wrap items-end gap-2 rounded-md border border-line bg-sunk p-2">
+      <div className="min-w-[180px] flex-1"><span className="mb-1 block text-xs font-semibold text-muted">Age category name</span><input className="field" autoFocus maxLength={40} value={name} placeholder="For example: U15 Men" aria-label="Age category name" onChange={e => setName(e.target.value)} onKeyDown={onEnter(addCategory)} /></div>
+      <div><span className="mb-1 block text-xs font-semibold text-muted">Weight classes to offer</span><select className="field w-auto" aria-label="Weight classes to offer" value={from} onChange={e => setFrom(e.target.value)}>{CATEGORIES.slice(0, 2).concat(CATEGORIES.filter(c => c.name.startsWith('U17 '))).map(c => <option key={c.name} value={c.name}>{`Same as ${c.name}`}</option>)}<option value="">I’ll type them</option></select></div>
+      <Btn size="md" variant="rope" onClick={addCategory}>Add category</Btn><Btn size="md" variant="ghost" onClick={() => { setAdding(false); setName(''); setErr(''); }}>Cancel</Btn>
+    </div>}
+    <div className="flex flex-wrap items-center gap-1.5">{weights.map(w => { const l = wcLabel(current, w), on = value.includes(l); return <button key={w} type="button" disabled={disabled} onClick={() => toggle(l)} aria-pressed={on} className={cx('min-w-[52px] rounded-md border px-2 py-1 text-sm font-semibold tabular-nums disabled:cursor-not-allowed', on ? 'border-maple bg-maple text-white' : 'border-line bg-surface hover:bg-sunk')}>{w}</button>; })}
+      {!disabled && (!std || std.open) && <span className="inline-flex items-center gap-1"><input className="field w-24 py-1" value={weight} placeholder="Other kg" aria-label="Other weight in kg" onChange={e => setWeight(e.target.value)} onKeyDown={onEnter(addWeight)} /><Btn size="sm" onClick={addWeight}>Add weight</Btn></span>}</div>
+    {err && <p className="text-xs font-semibold text-maple" role="alert">{err}</p>}
     <div className="flex flex-wrap gap-1">{value.length ? value.map(v => <Badge key={v} tone="info">{v}{!disabled && <button type="button" aria-label={'Remove ' + v} onClick={() => toggle(v)} className="ml-0.5 font-bold">×</button>}</Badge>) : <span className="text-xs text-muted">No weight classes selected.</span>}</div>
   </div>;
 }
@@ -1846,7 +1899,7 @@ function CreateEventModal({ onClose, initial }) {
         <Field label="Livestream link (optional)" className="sm:col-span-2"><input type="url" className="field" placeholder="https://" value={f.livestreamUrl} onChange={e => setF(p => ({ ...p, livestreamUrl: e.target.value }))} /></Field>
         <Field label="Require a recent SCAT6 screening?" className="sm:col-span-2"><div className="flex flex-wrap items-center gap-3"><YesNo value={f.scatRequired ? 'yes' : 'no'} onChange={v => setF(p => ({ ...p, scatRequired: v === 'yes' }))} />{f.scatRequired && <label className="flex items-center gap-2 text-sm">within<select className="field w-auto py-1" value={f.scatWithinDays} onChange={e => setF(p => ({ ...p, scatWithinDays: Number(e.target.value) }))}>{SCAT_WINDOW_CHOICES.map(n => <option key={n} value={n}>{n} days</option>)}</select>before the event</label>}</div></Field>
       </div>
-      <Field label="Contested weight categories"><WeightPicker value={f.weightClasses} onChange={v => setF(p => ({ ...p, weightClasses: v }))} /></Field>
+      <div><span className="mb-1 block text-xs font-semibold text-muted">Contested weight categories</span><WeightPicker value={f.weightClasses} onChange={v => setF(p => ({ ...p, weightClasses: v }))} /></div>
     </div>
   </Modal>;
 }
@@ -2023,15 +2076,18 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
    Verify the ranges against current Boxing Canada rules.
    ========================================================= */
 const AGE_GROUPS = [
-  { key: 'Junior', min: 15, max: 16, M: 'Junior Boys', F: 'Junior Girls' },
-  { key: 'Youth', min: 17, max: 18, M: 'Youth Men', F: 'Youth Women' },
+  { key: 'U17', min: 15, max: 16, M: 'U17 Men', F: 'U17 Women' },
+  { key: 'U19', min: 17, max: 18, M: 'U19 Men', F: 'U19 Women' },
   { key: 'Elite', min: 19, max: 40, M: 'Elite Men', F: 'Elite Women' },
+  { key: 'U23', min: 19, max: 22, M: 'U23 Men', F: 'U23 Women' },   // 19 to 22: may box Elite or U23
   { key: 'Masters', min: 41, max: 99, M: 'Masters Men', F: 'Masters Women' }
 ];
+const AGED_CATEGORIES = new Set(AGE_GROUPS.flatMap(g => [g.M, g.F]));
 const compAge = (b, ev) => Number(ev.date.slice(0, 4)) - Number(b.dob.slice(0, 4));
-const ageCategory = (b, ev) => { const a = compAge(b, ev); const g = AGE_GROUPS.find(x => a >= x.min && a <= x.max); return g ? g[b.gender] : null; };
-const catOf = wc => (CATEGORIES.find(c => wc.startsWith(c.name + ' ')) || {}).name;
-const eventClassesFor = (ev, b) => { const c = ageCategory(b, ev); return c ? ev.weightClasses.filter(w => catOf(w) === c) : []; };
+const ageCategories = (b, ev) => { const a = compAge(b, ev); return AGE_GROUPS.filter(x => a >= x.min && a <= x.max).map(g => g[b.gender]).filter(Boolean); };
+// Para and categories an organizer added have no set ages: only a name ending in Men or Women limits who fits.
+const fitsCategory = (b, ev, cat) => AGED_CATEGORIES.has(cat) ? ageCategories(b, ev).includes(cat) : !!cat && !(isWomens(cat) && b.gender !== 'F') && !(isMens(cat) && b.gender !== 'M');
+const eventClassesFor = (ev, b) => ev.weightClasses.filter(w => fitsCategory(b, ev, catOf(w)));
 function entryClass(ev, bid) {
   const e = (ev.entries || {})[bid];
   if (e) return e.weightClass || '';
@@ -2048,9 +2104,10 @@ function ClassRequestModal({ ev, category, boxerIds, onClose }) {
   const [ids, setIds] = useState(boxerIds || []);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
-  const c = CATEGORIES.find(x => x.name === cat);
+  const extras = extraCategories(ev.weightClasses);
+  const weights = extras.includes(cat) ? sortWeights([...(isWomens(cat) ? WOMEN : MEN), ...ev.weightClasses.filter(x => catOf(x) === cat).map(weightOf)]) : stdCategory(cat).weights;
   const label = w ? wcLabel(cat, w) : '';
-  const candidates = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(b => b && ageCategory(b, ev) === cat);
+  const candidates = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(b => b && fitsCategory(b, ev, cat));
   const submit = () => {
     if (!w) { setErr('Choose a weight class.'); return; }
     if (ev.weightClasses.includes(label)) { setErr(`${label} is already approved for this event.`); return; }
@@ -2065,13 +2122,13 @@ function ClassRequestModal({ ev, category, boxerIds, onClose }) {
     <div className="space-y-3">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Age group and category" required><select className="field" value={cat} onChange={e => { setCat(e.target.value); setW(''); setIds([]); }}>{CATEGORIES.map(x => <option key={x.name}>{x.name}</option>)}</select></Field>
-        <Field label="Weight class" required><select className="field" value={w} onChange={e => setW(e.target.value)}><option value="">Choose…</option>{c.weights.map(x => <option key={x} value={x} disabled={ev.weightClasses.includes(wcLabel(cat, x))}>{x} kg{ev.weightClasses.includes(wcLabel(cat, x)) ? ' (already approved)' : ''}</option>)}</select></Field>
+        <Field label="Age group and category" required><select className="field" value={cat} onChange={e => { setCat(e.target.value); setW(''); setIds([]); }}>{[...CATEGORIES.map(x => x.name), ...extras].map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Weight class" required><select className="field" value={w} onChange={e => setW(e.target.value)}><option value="">Choose…</option>{weights.map(x => <option key={x} value={x} disabled={ev.weightClasses.includes(wcLabel(cat, x))}>{x} kg{ev.weightClasses.includes(wcLabel(cat, x)) ? ' (already approved)' : ''}</option>)}</select></Field>
       </div>
       <Field label="Competitors this would cover">
         <div className="divide-y divide-line rounded-md border border-line">{candidates.length ? candidates.map(b => <label key={b.id} className="flex items-center gap-2 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={ids.includes(b.id)} onChange={e => setIds(s => e.target.checked ? [...s, b.id] : s.filter(x => x !== b.id))} />{fullName(b)} <span className="text-xs text-muted">age {compAge(b, ev)}{lastWeight(data, b.id) ? `, last weigh-in ${lastWeight(data, b.id)} kg` : ''}</span></label>) : <p className="px-3 py-2 text-sm text-muted">No entered competitors fall in {cat}.</p>}</div>
       </Field>
-      <Field label="Reason" required><textarea rows={3} className="field" value={reason} onChange={e => setReason(e.target.value)} placeholder="For example: two Junior Boys at 54 kg are entered and matched." /></Field>
+      <Field label="Reason" required><textarea rows={3} className="field" value={reason} onChange={e => setReason(e.target.value)} placeholder="For example: two U17 Men at 54 kg are entered and matched." /></Field>
       <p className="text-xs text-muted">Once approved, {label || 'the class'} is added to the event’s weight classes and the competitors ticked above are placed in it.</p>
     </div>
   </Modal>;
@@ -2138,7 +2195,7 @@ function ClassManagerView({ eventId, onBack }) {
   const comps = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(Boolean).sort((a, b) => a.lastName.localeCompare(b.lastName));
   const reqs = ev.classRequests || [];
   const setClass = (b, wc) => { update(d => { const x = d.events.find(e => e.id === eventId); x.entries = x.entries || {}; x.entries[b.id] = { weightClass: wc }; }); setMsg({ tone: 'ok', text: wc ? `${fullName(b)} placed in ${wc}.` : `${fullName(b)} is no longer assigned to a weight class.` }); };
-  const rows = comps.map(b => { const cat = ageCategory(b, ev), opts = eventClassesFor(ev, b), cur = entryClass(ev, b.id); return { b, cat, opts, cur, curOk: !cur || opts.includes(cur), pend: reqs.find(r => r.status === 'pending' && r.boxerIds.includes(b.id)), eligible: opts.length > 0 }; });
+  const rows = comps.map(b => { const cats = ageCategories(b, ev), cat = cats[0], opts = eventClassesFor(ev, b), cur = entryClass(ev, b.id); return { b, cat, cats, opts, cur, curOk: !cur || opts.includes(cur), pend: reqs.find(r => r.status === 'pending' && r.boxerIds.includes(b.id)), eligible: opts.some(w => AGED_CATEGORIES.has(catOf(w))) || (!!cur && opts.includes(cur)) }; });
   const nIneligible = rows.filter(r => !r.eligible).length, nUnassigned = rows.filter(r => r.eligible && !r.cur).length;
   const byCat = {};
   ev.weightClasses.forEach(w => { const c = catOf(w) || 'Other'; (byCat[c] = byCat[c] || []).push(w); });
@@ -2155,13 +2212,13 @@ function ClassManagerView({ eventId, onBack }) {
 
     <Section title="Competitors" sub="Age group uses the competition-year rule: event year minus year of birth.">
       <Table head={['Competitor', 'Age', 'Age group', 'Last weigh-in', 'Weight class', 'Status', '']} isEmpty={!rows.length} empty="No competitors registered yet. Use Register Competitors first.">
-        {rows.map(({ b, cat, opts, cur, curOk, pend, eligible }) => <tr key={b.id} className={!eligible ? 'bg-maplesoft' : ''}>
+        {rows.map(({ b, cat, cats, opts, cur, curOk, pend, eligible }) => <tr key={b.id} className={!eligible ? 'bg-maplesoft' : ''}>
           <Td className="font-semibold">{fullName(b)} <ClassBadge u={b} /><div className="text-xs font-normal text-muted">{b.membershipId}, {b.gender === 'F' ? 'Female' : 'Male'}, {b.club || '—'}</div></Td>
           <Td className="tabular-nums">{compAge(b, ev)}</Td>
-          <Td>{cat || <span className="text-maple">Outside all age groups</span>}</Td>
+          <Td>{cats.length ? cats.join(' / ') : <span className="text-maple">Outside all age groups</span>}</Td>
           <Td className="tabular-nums">{lastWeight(data, b.id) ? lastWeight(data, b.id) + ' kg' : '—'}</Td>
-          <Td><select className="field min-w-[170px] py-1.5" aria-label={'Weight class for ' + fullName(b)} value={cur} disabled={!eligible && !cur} onChange={e => setClass(b, e.target.value)}>
-            <option value="">{eligible ? 'Choose a weight class…' : 'No approved class'}</option>
+          <Td><select className="field min-w-[170px] py-1.5" aria-label={'Weight class for ' + fullName(b)} value={cur} disabled={!opts.length && !cur} onChange={e => setClass(b, e.target.value)}>
+            <option value="">{opts.length ? 'Choose a weight class…' : 'No approved class'}</option>
             {opts.map(w => <option key={w} value={w}>{w}</option>)}
             {cur && !opts.includes(cur) && <option value={cur}>{cur} (doesn’t match age group)</option>}
           </select></Td>
@@ -2285,7 +2342,7 @@ const RING = { state: { available: false, events: [], eventsUrl: '', appUrl: '' 
 function loadRing() {
   if (!WP || RING.busy || Date.now() - RING.at < 60000) return;
   RING.busy = true;
-  wpApi('ring-events').then(j => { if (j && Array.isArray(j.events) && JSON.stringify(j) !== JSON.stringify(RING.state)) { RING.state = j; RING.subs.forEach(f => f()); } })
+  wpApi('ring-events').then(r => { const j = r && { ...r, checked: true }; if (j && Array.isArray(j.events) && JSON.stringify(j) !== JSON.stringify(RING.state)) { RING.state = j; RING.subs.forEach(f => f()); } })
     .catch(() => { /* the portal's own events still show; tried again at the next look */ }).finally(() => { RING.at = Date.now(); RING.busy = false; });
 }
 const ringSub = f => { RING.subs.add(f); return () => RING.subs.delete(f); };
@@ -2453,7 +2510,9 @@ function EventsView() {
     <div className="flex flex-wrap items-center gap-3">
       <p className="flex-1 text-sm text-muted">{own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'}</p>
       {(ring.appUrl || ring.eventsUrl) && <RingLink href={ring.appUrl || ring.eventsUrl}>Open the Events app</RingLink>}
-      {isAdmin(viewer) && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>}
+      {isAdmin(viewer) && (ring.createUrl   // events are created in the Competitions app; the portal's own form is only for a site without it
+        ? <a href={ring.createUrl} className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110">Create New Event</a>
+        : (!WP || ring.checked) && !ring.available && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>)}
     </div>
     <SubPanel title={`Current and upcoming (${current.length})`} id="ev-current" className="space-y-3">
       <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? 'Only competitions you take part in, soonest first. To find others, see the Calendar.' : 'Today and later, soonest first.'} list={current} />
@@ -8946,7 +9005,7 @@ function createSharedSync(db, { arrayKeys, metaKeys, getLocal, onRemote, onStatu
     const migrated = migrateData(structuredClone(raw));
     if (!migrated) return;
     if (JSON.stringify(migrated) !== JSON.stringify(raw)) push(raw, migrated);
-    onRemote(migrated);
+    onRemote(renameOldClasses(migrated));   // after the comparison above, so opening the portal never writes the new names
   };
   const scheduleRemote = () => { clearTimeout(timer); timer = setTimeout(applyRemote, 120); };
   const onLoaded = async () => {
@@ -9028,7 +9087,7 @@ function upgradeTo17(d) {
   const e3 = (d.events || []).find(e => e.id === 'e-3');
   if (e3 && e3.livestreamUrl === undefined) e3.livestreamUrl = 'https://live.boxingquebec.example/championnat-montreal-2026';
   if (!d.events.some(e => e.id === 'e-5')) d.events.push({ id: 'e-5', name: 'Canadian Elite Championships 2026', province: 'AB', date: '2026-11-15', firstPreBoutCheckDateTime: '2026-11-15T09:00', firstBoutTime: '12:00', location: 'Edmonton Expo Centre, Edmonton AB', weightClasses: ['Elite Men 75 kg', 'Elite Women 60 kg'], registeredBoxerIds: ['u-b1', 'u-b4'], officials: [], physicianIds: [], bouts: [], sanctionId: null, sanctionLevel: 'NSO', livestreamUrl: 'https://live.boxingcanada.example/elite-championships-2026' });
-  if (!d.events.some(e => e.id === 'e-6')) d.events.push({ id: 'e-6', name: 'Atlantic Fall Classic', province: 'NS', date: '2026-10-24', firstPreBoutCheckDateTime: '2026-10-24T15:00', firstBoutTime: '18:00', location: 'Halifax Forum, Halifax NS', weightClasses: ['Elite Men 70 kg', 'Youth Men 65 kg'], registeredBoxerIds: [], officials: [], physicianIds: [], bouts: [], sanctionId: null, sanctionLevel: 'PTSO', livestreamUrl: 'https://live.boxingns.example/atlantic-fall-classic' });
+  if (!d.events.some(e => e.id === 'e-6')) d.events.push({ id: 'e-6', name: 'Atlantic Fall Classic', province: 'NS', date: '2026-10-24', firstPreBoutCheckDateTime: '2026-10-24T15:00', firstBoutTime: '18:00', location: 'Halifax Forum, Halifax NS', weightClasses: ['Elite Men 70 kg', 'U19 Men 65 kg'], registeredBoxerIds: [], officials: [], physicianIds: [], bouts: [], sanctionId: null, sanctionLevel: 'PTSO', livestreamUrl: 'https://live.boxingns.example/atlantic-fall-classic' });
   d.version = 17; return d;
 }
 function LivestreamCards({ compact }) {
@@ -9668,6 +9727,22 @@ const FR_DICT = {
 "No current or upcoming events.": "Aucun événement en cours ou à venir.",
 "Create New Event": "Créer un événement",
 "Contested weight categories": "Catégories de poids disputées",
+"No weight classes selected.": "Aucune catégorie de poids sélectionnée.",
+"+ Add age category": "+ Ajouter une catégorie d’âge",
+"Age category name": "Nom de la catégorie d’âge",
+"For example: U15 Men": "Par exemple : U15 Men",
+"Weight classes to offer": "Catégories de poids à proposer",
+"Same as Elite Men": "Comme Elite Men",
+"Same as Elite Women": "Comme Elite Women",
+"Same as U17 Men": "Comme U17 Men",
+"Same as U17 Women": "Comme U17 Women",
+"I’ll type them": "Je les écris moi-même",
+"Add category": "Ajouter la catégorie",
+"Other kg": "Autre (kg)",
+"Other weight in kg": "Autre poids en kg",
+"Add weight": "Ajouter le poids",
+"Type a name for the age category.": "Écrivez le nom de la catégorie d’âge.",
+"Type a weight in kilograms, such as 60 or 90+.": "Écrivez un poids en kilogrammes, comme 60 ou 90+.",
 "Bout sheet": "Feuille des combats",
 "Red corner": "Coin rouge",
 "Blue corner": "Coin bleu",
@@ -12041,7 +12116,7 @@ function emptyPortalData() {
    App shell data
    ========================================================= */
 const DATA_KEY = 'bc-national-portal-v3';
-function loadData() { try { const raw = LS.get(DATA_KEY); if (raw) { const d = migrateData(JSON.parse(raw)); if (d) return d; } } catch (e) {} return makeSeed(); }
+function loadData() { try { const raw = LS.get(DATA_KEY); if (raw) { const d = migrateData(JSON.parse(raw)); if (d) return renameOldClasses(d); } } catch (e) {} return makeSeed(); }
 const DEMO_BAR = ['u-b1', 'u-b2', 'u-c1', 'u-c2', 'u-c5', 'u-o1', 'u-m1', 'u-p1', 'u-s1'];
 
 /* PTSO administrators (and medical officials) see Athlete Record Books; a PTSO administrator also gets their
@@ -12187,7 +12262,7 @@ function App() {
 
   if (!viewer || !role) return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={{ data, update, viewer: PUBLIC_VIEWER, notify, go: () => {}, nav: {}, clearNav: () => {}, openActivation, openGuardian }}>{NoteStack}{(shared.phase === 'connecting' || shared.phase === 'seeding') && <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30" role="status"><div className="rounded-lg border border-line bg-surface px-5 py-4 text-sm font-semibold shadow-xl">{shared.phase === 'seeding' ? 'Setting up the shared test data…' : 'Connecting to the shared test data…'}</div></div>}<SharedStatusBar shared={shared} /><PublicPortal data={data} onSignIn={id => { setActivationCode(''); setPublicTab('signin'); switchUser(id); }} onRegister={register} tab={publicTab} setTab={setPublicTab} activationCode={activationCode} guardianCode={guardianCode} /></AppCtx.Provider></LogoCtx.Provider></LangCtx.Provider>;
 
-  const restoreData = obj => { const d = migrateData(structuredClone(obj)); if (!d) return false; if (!LS.set(DATA_KEY, JSON.stringify(d)) && shared.phase !== 'live') return false; commit(d); if (!getUser(d, userId)) signOut(); return true; };
+  const restoreData = obj => { const d = migrateData(structuredClone(obj)); if (!d) return false; renameOldClasses(d); if (!LS.set(DATA_KEY, JSON.stringify(d)) && shared.phase !== 'live') return false; commit(d); if (!getUser(d, userId)) signOut(); return true; };
   const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
   const approvedUsers = data.users.filter(u => u.status === 'approved');
   const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
