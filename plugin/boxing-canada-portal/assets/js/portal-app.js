@@ -2504,7 +2504,8 @@ function NationalOverview({ onOpen }) {
     const { data, go } = useApp();
     const pending = data.users.filter(u => u.status === 'pending').length;
     const sub = data.sanctions.filter(s => s.status === 'submitted');
-    const upcoming = data.events.filter(isUpcoming).length;
+    const ring = useRing();
+    const upcoming = data.events.filter(isUpcoming).length + ringOnly(ring, data.events).filter(r => r.published && ringUpcoming(r)).length;
     const rest = data.restPeriodExams.filter(restOpen).length;
     const stats = [
         ['Registered Participants (current)', currentMembersOf(data).length.toLocaleString(), null],
@@ -2625,7 +2626,7 @@ function StaffList({ entries, emoji, roleOptions, canEditRoles, canToggle, onRol
                 : o.roles.length ? roleOptions.filter(r => o.roles.includes(r)).map(r => React.createElement(Badge, { key: r, tone: "info" }, r)) : React.createElement("span", { className: "text-xs text-muted" }, "No role assigned yet")));
     }) : React.createElement("li", { className: "px-3 py-2 text-sm text-muted" }, empty));
 }
-function EventCard({ ev, expanded, onToggle, highlight, setModal, onRingside, onRoster, onClasses }) {
+function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingside, onRoster, onClasses }) {
     const { data, update, viewer, notify } = useApp();
     const admin = isAdmin(viewer);
     const upcoming = isUpcoming(ev);
@@ -2725,6 +2726,7 @@ function EventCard({ ev, expanded, onToggle, highlight, setModal, onRingside, on
                 })()),
             React.createElement("span", { className: "text-sm font-semibold text-muted" }, expanded ? 'Hide' : 'Details')),
         expanded && React.createElement("div", { className: "space-y-4 border-t border-line px-4 py-4" },
+            ring && React.createElement(RingPanel, { r: ring }),
             (() => { const alerts = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(b => b && scatOpen(data, b.id) && canSeeScat(viewer, b)); return alerts.length > 0 && React.createElement(Banner, { tone: "bad" },
                 React.createElement("b", null, "SCAT6 alert:"),
                 " ",
@@ -3347,8 +3349,87 @@ function CompetitorManagerView({ eventId, onBack }) {
                         " eligible")),
                 right.length ? React.createElement(List, { rows: right, side: "comp", sel: selR, setSel: setSelR }) : React.createElement("p", { className: "px-3 py-10 text-center text-sm text-muted" }, "No competitors yet. Drag boxers here, or select them and press Add."))));
 }
+/* ---------- Events app: the events run in Boxing Canada Tournaments (the website's Events page) ----------
+   Read from the server (class-bcp-ring-events.php), never changed here. An event made from a sanction request is the
+   same event as the portal's own Competition Event for that request: it shows once, on that event's card. */
+const RING = { state: { available: false, events: [], eventsUrl: '', appUrl: '' }, at: 0, busy: false, subs: new Set() };
+function loadRing() {
+    if (!WP || RING.busy || Date.now() - RING.at < 60000)
+        return;
+    RING.busy = true;
+    wpApi('ring-events').then(j => { if (j && Array.isArray(j.events) && JSON.stringify(j) !== JSON.stringify(RING.state)) {
+        RING.state = j;
+        RING.subs.forEach(f => f());
+    } })
+        .catch(() => { }).finally(() => { RING.at = Date.now(); RING.busy = false; });
+}
+const ringSub = f => { RING.subs.add(f); return () => RING.subs.delete(f); };
+function useRing() {
+    const st = useSyncExternalStore(ringSub, () => RING.state);
+    useEffect(() => { loadRing(); const t = setInterval(() => { if (!document.hidden)
+        loadRing(); }, 61000); return () => clearInterval(t); }, []);
+    return st;
+}
+const ringKey = (name, date) => String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + '|' + (date || '');
+// the Events app's event for one of the portal's Competition Events
+const ringFor = (ring, ev) => ring.events.find(r => r.sanctionId && r.sanctionId === ev.sanctionId) || ring.events.find(r => !r.sanctionId && r.start && ringKey(r.name, r.start) === ringKey(ev.name, ev.date)) || null;
+// the Events app's events that aren't a Competition Event of the portal
+const ringOnly = (ring, events) => { const used = new Set(events.map(ev => ringFor(ring, ev)).filter(Boolean).map(r => r.id)); return ring.events.filter(r => !used.has(r.id)); };
+const ringUpcoming = r => !r.end || r.end >= REF_DATE;
+const RING_STATUS = { Setup: 'Setting up', Registrations: 'Registrations open', Drawn: 'Draw done', Scheduled: 'Schedule ready', 'In progress': 'In progress', Complete: 'Complete' };
+const RingLink = ({ href, children }) => React.createElement("a", { href: href, target: "_blank", rel: "noopener", className: "inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white" }, children);
+function RingLinks({ r }) {
+    return React.createElement("div", { className: "flex flex-wrap gap-1.5" },
+        r.url && React.createElement(React.Fragment, null,
+            React.createElement(RingLink, { href: r.url + '-schedule' }, "Schedule"),
+            React.createElement(RingLink, { href: r.url + '-draw' }, "Draw sheets"),
+            r.results > 0 && React.createElement(React.Fragment, null,
+                React.createElement(RingLink, { href: r.url + '-results' }, "Results"),
+                React.createElement(RingLink, { href: r.url + '-medals' }, "Medalists"))),
+        r.openUrl && React.createElement(RingLink, { href: r.openUrl }, "Manage in the Events app"));
+}
+function RingFacts({ r }) {
+    const facts = [['Boxers', r.athletes], ['Weight classes', r.divisions], ['Bouts', r.bouts], ['Results', r.results]];
+    return React.createElement("dl", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" }, facts.map(([k, v]) => React.createElement("div", { key: k, className: "flex gap-1.5" },
+        React.createElement("dt", { className: "text-muted" }, k),
+        React.createElement("dd", { className: "font-semibold tabular-nums" }, v))));
+}
+function RingEventCard({ r, highlight }) {
+    const day = r.start || '';
+    return React.createElement("article", { id: 'event-ring-' + r.id, "data-testid": "ring-event", className: cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line') },
+        React.createElement("div", { className: "w-16 shrink-0 rounded-md border border-line bg-sunk py-1 text-center" }, day ? React.createElement(React.Fragment, null,
+            React.createElement("div", { className: "text-xs font-semibold uppercase text-maple" }, new Date(toUTC(day)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })),
+            React.createElement("div", { className: "font-display text-2xl font-extrabold leading-none" }, day.slice(8, 10)),
+            React.createElement("div", { className: "text-[10px] text-muted" }, day.slice(0, 4))) : React.createElement("div", { className: "px-1 py-2 text-xs text-muted" }, "No date yet")),
+        React.createElement("div", { className: "min-w-0 flex-1 space-y-1.5" },
+            React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                React.createElement("h3", { className: "font-display text-xl font-bold leading-tight" }, r.name),
+                React.createElement(Badge, { tone: "neutral" }, r.province === 'national' ? 'National' : r.province),
+                RING_STATUS[r.status] && React.createElement(Badge, { tone: r.status === 'In progress' ? 'ok' : r.status === 'Complete' ? 'neutral' : 'info' }, RING_STATUS[r.status]),
+                !r.published && React.createElement(Badge, { tone: "warn" }, "Not public yet"),
+                r.mine && React.createElement(Badge, { tone: "ok" }, "You\u2019re taking part")),
+            r.venue && React.createElement("p", { className: "text-sm text-muted" }, r.venue),
+            r.end && r.end !== r.start && React.createElement("p", { className: "text-sm font-semibold" },
+                fmtDate(r.start),
+                " to ",
+                fmtDate(r.end)),
+            React.createElement(RingFacts, { r: r }),
+            React.createElement(RingLinks, { r: r })),
+        r.logo && React.createElement("img", { src: r.logo, alt: "", className: "hidden h-16 w-16 shrink-0 object-contain sm:block" }));
+}
+function RingPanel({ r }) {
+    return React.createElement("div", { "data-testid": "ring-panel", className: "space-y-2 rounded-md border border-rope bg-ropesoft px-3 py-2.5" },
+        React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+            React.createElement("span", { className: "text-sm font-semibold text-rope" }, "This event is run in the Events app."),
+            RING_STATUS[r.status] && React.createElement(Badge, { tone: "info" }, RING_STATUS[r.status]),
+            !r.published && React.createElement(Badge, { tone: "warn" }, "Not public yet")),
+        React.createElement("p", { className: "text-sm" }, "Its entries, draw, schedule and results are kept there."),
+        React.createElement(RingFacts, { r: r }),
+        React.createElement(RingLinks, { r: r }));
+}
 function EventsView() {
     const { data, viewer, nav, clearNav } = useApp();
+    const ring = useRing();
     const [modal, setModal] = useState(null);
     const [mine, setMine] = useState(true);
     const [open, setOpen] = useState(() => new Set());
@@ -3359,7 +3440,8 @@ function EventsView() {
     useEffect(() => {
         if (nav.focusEventId) {
             const id = nav.focusEventId;
-            const ev = data.events.find(e => e.id === id);
+            const rf = ring.events.find(x => 'ring-' + x.id === id);
+            const ev = rf ? { date: rf.end || REF_DATE } : data.events.find(e => e.id === id);
             setOpen(s => new Set([...s, id]));
             setHl(id);
             clearNav();
@@ -3388,13 +3470,20 @@ function EventsView() {
         evs = evs.filter(e => e.registeredBoxerIds.includes(viewer.id));
     if (viewer.role === 'official' && mine)
         evs = evs.filter(e => e.officials.some(o => o.userId === viewer.id));
-    const current = evs.filter(isUpcoming).sort((a, b) => a.date.localeCompare(b.date));
-    const recent = evs.filter(e => e.date < REF_DATE && e.date >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
-    const archived = evs.filter(e => e.date < cutoff).sort((a, b) => b.date.localeCompare(a.date));
+    // the Events app's events sit in the same lists, by date; `day` is their last day, so an event under way is still current
+    let ringEvs = ringOnly(ring, data.events);
+    if (viewer.role === 'boxer' || (viewer.role === 'official' && mine))
+        ringEvs = ringEvs.filter(r => r.mine);
+    const asRow = r => ({ id: 'ring-' + r.id, ringEvent: r, name: r.name, date: r.start || '9999-12-31', day: r.end || '9999-12-31', province: r.province === 'national' ? 'National' : r.province });
+    const rows = [...evs.map(e => ({ ...e, day: e.date })), ...ringEvs.filter(r => r.published).map(asRow)];
+    const priv = ringEvs.filter(r => !r.published).map(asRow).sort((a, b) => b.date.localeCompare(a.date));
+    const current = rows.filter(e => e.day >= REF_DATE).sort((a, b) => a.date.localeCompare(b.date));
+    const recent = rows.filter(e => e.day < REF_DATE && e.day >= cutoff).sort((a, b) => b.date.localeCompare(a.date));
+    const archived = rows.filter(e => e.day < cutoff).sort((a, b) => b.date.localeCompare(a.date));
     const years = [...new Set(archived.map(e => e.date.slice(0, 4)))].sort().reverse();
     const toggle = id => setOpen(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
     const setMany = (list, on) => setOpen(s => { const n = new Set(s); list.forEach(e => on ? n.add(e.id) : n.delete(e.id)); return n; });
-    const card = ev => React.createElement(EventCard, { key: ev.id, onClasses: id => { setClassesFor(id); window.scrollTo({ top: 0 }); }, onRoster: id => { setRosterFor(id); window.scrollTo({ top: 0 }); }, onRingside: id => { setRingsideFor(id); window.scrollTo({ top: 0 }); }, ev: ev, expanded: open.has(ev.id), onToggle: () => toggle(ev.id), highlight: hl === ev.id, setModal: setModal });
+    const card = ev => ev.ringEvent ? React.createElement(RingEventCard, { key: ev.id, r: ev.ringEvent, highlight: hl === ev.id }) : React.createElement(EventCard, { key: ev.id, ring: ringFor(ring, ev), onClasses: id => { setClassesFor(id); window.scrollTo({ top: 0 }); }, onRoster: id => { setRosterFor(id); window.scrollTo({ top: 0 }); }, onRingside: id => { setRingsideFor(id); window.scrollTo({ top: 0 }); }, ev: ev, expanded: open.has(ev.id), onToggle: () => toggle(ev.id), highlight: hl === ev.id, setModal: setModal });
     const GroupHead = ({ title, sub, list, extra }) => React.createElement("div", { className: "flex flex-wrap items-end justify-between gap-2" },
         React.createElement("div", null,
             React.createElement("h3", { className: "font-display text-xl font-bold" },
@@ -3407,13 +3496,14 @@ function EventsView() {
             sub && React.createElement("p", { className: "text-xs text-muted" }, sub)),
         React.createElement("div", { className: "flex flex-wrap gap-1" },
             extra,
-            list.length > 0 && (list.some(e => open.has(e.id)) ? React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, false) }, "Collapse all") : React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, true) }, "Expand all"))));
+            list.some(e => !e.ringEvent) && (list.some(e => open.has(e.id)) ? React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, false) }, "Collapse all") : React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, true) }, "Expand all"))));
     return React.createElement("div", { className: "space-y-6" },
         React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
             React.createElement("p", { className: "flex-1 text-sm text-muted" }, viewer.role === 'boxer' ? 'Events you are entered in. Complete your 24-hour forms before each first pre-bout check.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'),
             viewer.role === 'official' && React.createElement("label", { className: "flex items-center gap-2 text-sm font-semibold" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: mine, onChange: e => setMine(e.target.checked) }),
                 "Only events I\u2019m assigned to"),
+            (ring.appUrl || ring.eventsUrl) && React.createElement(RingLink, { href: ring.appUrl || ring.eventsUrl }, "Open the Events app"),
             isAdmin(viewer) && React.createElement(Btn, { variant: "primary", onClick: () => setModal({ kind: 'create' }) }, "Create New Event")),
         React.createElement(SubPanel, { title: `Current and upcoming (${current.length})`, id: "ev-current", className: "space-y-3" },
             React.createElement(GroupHead, { title: viewer.role === 'boxer' ? 'My Current and Upcoming Events' : 'Current and Upcoming Events', sub: viewer.role === 'boxer' ? 'Only events you’re registered in, today and later, soonest first. To find other events, see the Calendar.' : 'Today and later, soonest first.', list: current }),
@@ -3448,6 +3538,16 @@ function EventsView() {
                         React.createElement("span", { className: "ml-auto text-sm font-semibold text-muted" }, isOpen ? 'Hide' : 'Show')),
                     isOpen && React.createElement("div", { className: "space-y-3 border-t border-line p-3" }, list.map(card)));
             })) : React.createElement("p", { className: "text-sm text-muted" }, "Nothing archived yet.")),
+        priv.length > 0 && React.createElement(SubPanel, { title: `Not public yet (${priv.length})`, id: "ev-private", className: "space-y-3" },
+            React.createElement("div", null,
+                React.createElement("h3", { className: "font-display text-xl font-bold" },
+                    "Not public yet ",
+                    React.createElement("span", { className: "text-base font-semibold text-muted" },
+                        "(",
+                        priv.length,
+                        ")")),
+                React.createElement("p", { className: "text-xs text-muted" }, "Events in the Events app that aren\u2019t published on the website. Only administrators and their organizers see them.")),
+            priv.map(card)),
         modal && modal.kind === 'create' && React.createElement(CreateEventModal, { onClose: () => setModal(null) }),
         modal && modal.kind === 'pre' && React.createElement(PreBoutQuestionnaireModal, { eventId: modal.eventId, boxerId: modal.boxerId, onClose: () => setModal(null) }),
         modal && modal.kind === 'scat' && React.createElement(ScatToolModal, { boxerId: modal.boxerId, contextDefault: modal.eventName ? `Competition requirement: ${modal.eventName}` : '', onClose: () => setModal(null) }));
@@ -5618,7 +5718,8 @@ const calCanNso = (e, v) => !e.derived && !e.rejection && !e.nsoApproval && v.ro
 const calWhere = e => e.province === 'national' ? 'National' : PROVINCE_INFO[e.province].name;
 function calAllEvents(data) {
     const comps = data.events.map(ev => ({ id: 'comp-' + ev.id, derived: true, eventId: ev.id, title: ev.name, type: 'Sanctioned Competition', province: ev.province, location: ev.location, startDate: ev.date, endDate: ev.endDate || ev.date, startTime: ev.firstBoutTime || '', endTime: '', isPublic: ev.isPublic !== false, link: ev.livestreamUrl || '', description: `Sanctioned competition. 1st pre-bout check ${fmtDT(ev.firstPreBoutCheckDateTime)}. ${ev.weightClasses.length} weight classes.`, hostClub: '', contactName: '', contactEmail: '' }));
-    return [...comps, ...(data.calendar || [])];
+    const rings = ringOnly(RING.state, data.events).filter(r => r.published && r.start).map(r => ({ id: 'comp-ring-' + r.id, derived: true, ring: true, eventId: 'ring-' + r.id, title: r.name, type: 'Sanctioned Competition', province: r.province, location: r.venue, startDate: r.start, endDate: r.end || r.start, startTime: '', endTime: '', isPublic: true, link: r.url, description: '', hostClub: '', contactName: '', contactEmail: '' }));
+    return [...comps, ...rings, ...(data.calendar || [])];
 }
 function calVisible(data, v) {
     return calAllEvents(data).filter(e => {
@@ -5858,7 +5959,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
     const canEdit = !e.derived && (e.createdBy === viewer.id || viewer.role === 'nsoadmin');
     const appr = a => a ? `${a.byName || nameOf(data, a.by)}, ${fmtStamp(a.at)}` : null;
     const roleTabs = ROLES[viewer.role] ? tabsFor(viewer) : [];
-    const canPublic = viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province) || (!e.derived && e.createdBy === viewer.id);
+    const canPublic = !e.ring && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && e.province === viewer.province) || (!e.derived && e.createdBy === viewer.id));
     const setPublic = v => { update(d => { if (e.derived) {
         const x = d.events.find(y => y.id === e.eventId);
         if (x)
@@ -5883,11 +5984,11 @@ function CalEventModal({ ev, onClose, onEdit }) {
                     e.type),
                 React.createElement(Badge, { tone: st.tone }, st.label),
                 e.province !== 'national' ? React.createElement(Badge, { tone: "info" }, e.province) : React.createElement(Badge, { tone: "bad" }, "\uD83C\uDF41 National")),
-            React.createElement("dl", { className: "grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3" }, [['Dates', calDates(e)], ['Time', calTime(e)], ['Location', e.location], ['Host club', e.hostClub], ['Contact', [e.contactName, e.contactEmail].filter(Boolean).join(', ')], ['Added by', e.derived ? 'Created from the approved sanction' : nameOf(data, e.createdBy)]].map(([k, v]) => React.createElement("div", { key: k },
+            React.createElement("dl", { className: "grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3" }, [['Dates', calDates(e)], ['Time', calTime(e)], ['Location', e.location], ['Host club', e.hostClub], ['Contact', [e.contactName, e.contactEmail].filter(Boolean).join(', ')], ['Added by', e.ring ? 'Events app' : e.derived ? 'Created from the approved sanction' : nameOf(data, e.createdBy)]].map(([k, v]) => React.createElement("div", { key: k },
                 React.createElement("dt", { className: "text-xs text-muted" }, k),
                 React.createElement("dd", { className: "font-semibold" }, v || '—')))),
             e.description && React.createElement("p", { className: "max-w-prose text-sm" }, e.description),
-            e.link && React.createElement("p", { className: "text-sm" },
+            e.ring && e.link ? React.createElement(RingLink, { href: e.link + '-schedule' }, "Schedule and results") : e.link && React.createElement("p", { className: "text-sm" },
                 "More information: ",
                 React.createElement("span", { className: "font-semibold text-rope break-all" }, e.link)),
             viewer.role !== 'public' && React.createElement("div", { className: "flex flex-wrap items-center gap-3 rounded-md border border-line px-3 py-2 text-sm" },
@@ -5942,6 +6043,7 @@ function CalendarView() {
     const [day, setDay] = useState(null);
     const [exporting, setExporting] = useState(false);
     const canCreate = CAL_CREATORS.includes(viewer.role);
+    useRing(); // the Events app's events are on the calendar too (calAllEvents)
     const all = calVisible(data, viewer);
     const shown = all.filter(e => (prov === 'all' || (prov === 'mine' ? (e.province === 'national' || e.province === viewer.province) : e.province === prov)) && (!types.length || types.includes(e.type)) && calStatus(e).key !== 'rejected');
     const on = d => shown.filter(e => e.startDate <= d && (e.endDate || e.startDate) >= d).sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
@@ -15541,6 +15643,27 @@ const FR_DICT = {
     "The 24-hour window has closed. This form is view only.": "La période de 24 heures est terminée. Ce formulaire est en lecture seule.",
     "Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.": "Événements de compétition sanctionnés, feuilles de combats et préparation avant combat. Sélectionnez un événement pour voir les détails.",
     "Events you are entered in. Complete your 24-hour forms before each first pre-bout check.": "Événements auxquels vous êtes inscrit. Remplissez vos formulaires 24 h avant chaque premier examen d’avant-combat.",
+    "This event is run in the Events app.": "Cet événement est géré dans l’application Événements.",
+    "Its entries, draw, schedule and results are kept there.": "Les inscriptions, le tirage, l’horaire et les résultats s’y trouvent.",
+    "Open the Events app": "Ouvrir l’application Événements",
+    "Manage in the Events app": "Gérer dans l’application Événements",
+    "Events app": "Application Événements",
+    "Schedule": "Horaire",
+    "Draw sheets": "Feuilles de tirage",
+    "Medalists": "Médaillés",
+    "Schedule and results": "Horaire et résultats",
+    "Setting up": "En préparation",
+    "Registrations open": "Inscriptions en cours",
+    "Draw done": "Tirage fait",
+    "Schedule ready": "Horaire prêt",
+    "In progress": "En cours",
+    "Not public yet": "Pas encore public",
+    "You’re taking part": "Vous y participez",
+    "No date yet": "Date à venir",
+    "Results": "Résultats",
+    "Weight classes": "Catégories de poids",
+    "National": "National",
+    "Events in the Events app that aren’t published on the website. Only administrators and their organizers see them.": "Événements de l’application Événements qui ne sont pas publiés sur le site Web. Seuls les administrateurs et leurs organisateurs les voient.",
     "Current and Upcoming Events": "Événements en cours et à venir",
     "My Current and Upcoming Events": "Mes événements en cours et à venir",
     "Today and later, soonest first.": "Aujourd’hui et plus tard, les plus proches en premier.",
@@ -15607,7 +15730,7 @@ const FR_DICT = {
     "Sanctioned event": "Événement sanctionné",
     "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
