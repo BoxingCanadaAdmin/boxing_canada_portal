@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.7
+Stable tag: 0.6.8
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.8 =
+* Imported records to match: "Match all to registered participants" matches many records at once. It asks whether to match only the records shown on screen or all found, lists who goes with whom so any can be unticked, and leaves doubtful ones in the list. Records matched together can be undone together under "Matched by hand".
+* Undoing a match now puts back the NCCP link or Safe Sport status the participant had before it.
 
 = 0.6.7 =
 * Imported records to match: each record has a confidence score (0 to 100) for its closest registered participant, from how much of the name matches and how long it is, the same province, and the workshops, modules and PD courses on record. The list shows the highest confidence first (or by name), and the match window shows each person's score.
