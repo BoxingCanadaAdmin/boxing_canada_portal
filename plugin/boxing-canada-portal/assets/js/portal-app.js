@@ -761,6 +761,8 @@ function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
     }
     catch (e) { } };
     // ?subtabs=off shows every section on one page (used by the automated tests; stays for the browser tab)
+    // which screen is showing, for the website's Usage & replay (its recorder reads this on <html>)
+    useEffect(() => { document.documentElement.setAttribute('data-rec-screen', tabKey + (sorted.length > 1 && current ? '/' + current : '')); }, [tabKey, current, sorted.length > 1]);
     const off = (() => { try {
         if (/[?&]subtabs=off\b/.test(window.location.search))
             sessionStorage.setItem('bcp.subtabs.off', '1');
@@ -940,7 +942,7 @@ function ScanPage({ med, boxer, page }) {
                 med.deafness),
             React.createElement("div", { className: "mt-2" },
                 "Notes: ",
-                med.notes),
+                React.createElement("span", { "data-rec-private": "" }, med.notes)),
             React.createElement("div", { className: "mt-8" },
                 "Fit to box: ",
                 React.createElement("b", null, med.fitToBox === 'yes' ? 'YES' : 'NO')),
@@ -1032,7 +1034,7 @@ function AnnualMedicalDetail({ med, boxer, onScan }) {
                     React.createElement("dd", { className: "font-semibold capitalize" }, med.deafness))),
             React.createElement("div", { className: "mt-3 rounded-md border border-line p-3 text-sm" },
                 React.createElement("div", { className: "text-xs text-muted" }, "Physician clinical summary notes"),
-                React.createElement("p", { className: "mt-1 max-w-prose" }, med.notes))));
+                React.createElement("p", { className: "mt-1 max-w-prose", "data-rec-private": "" }, med.notes))));
 }
 function AnnualMedicalForm({ boxer, onSave, onCancel }) {
     const { viewer } = useApp();
@@ -1106,7 +1108,7 @@ function AnnualMedicalForm({ boxer, onSave, onCancel }) {
                 React.createElement(Field, { label: "Deafness" },
                     React.createElement(YesNo, { value: f.deafness, onChange: v => set('deafness', v) }))),
             React.createElement(Field, { label: "Physician clinical summary notes", className: "mt-3" },
-                React.createElement("textarea", { rows: 3, className: "field", value: f.notes, onChange: e => set('notes', e.target.value) })),
+                React.createElement("textarea", { rows: 3, className: "field", "data-rec-private": "", value: f.notes, onChange: e => set('notes', e.target.value) })),
             React.createElement("div", { className: "mt-3 flex flex-wrap items-end gap-4" },
                 React.createElement(Field, { label: "Fit to box" },
                     React.createElement(YesNo, { value: f.fitToBox, onChange: v => set('fitToBox', v), expect: "yes" })),
@@ -1374,7 +1376,7 @@ function RestClearanceModal({ restId, onClose }) {
                     React.createElement("dt", { className: "text-xs text-muted" }, "Post-bout findings"),
                     React.createElement("dd", null,
                         src.flags.length ? src.flags.join(', ') + '. ' : '',
-                        src.notes))),
+                        React.createElement("span", { "data-rec-private": "" }, src.notes)))),
             !canSign && !r.completed && React.createElement(Banner, { tone: "info" }, "A Medical Official completes and signs the Post-Rest Recovery Clearance. The boxer stays ineligible until it is signed and fit to box is \u201CYes\u201D."),
             React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 React.createElement(Field, { label: "Recovery exam date" },
@@ -1389,7 +1391,7 @@ function RestClearanceModal({ restId, onClose }) {
                 React.createElement(Field, { label: "Fit to box" },
                     React.createElement(YesNo, { disabled: !canSign, expect: "yes", value: f.isFitToBox, onChange: v => setF(p => ({ ...p, isFitToBox: v })) })),
                 React.createElement(Field, { label: "Clinical notes", className: "sm:col-span-2" },
-                    React.createElement("textarea", { rows: 3, className: "field", readOnly: !canSign, value: f.notes, onChange: e => setF(p => ({ ...p, notes: e.target.value })) })),
+                    React.createElement("textarea", { rows: 3, className: "field", "data-rec-private": "", readOnly: !canSign, value: f.notes, onChange: e => setF(p => ({ ...p, notes: e.target.value })) })),
                 React.createElement(Field, { label: "Physician digital signature" },
                     React.createElement("input", { className: "field font-semibold italic", readOnly: !canSign, value: f.physicianSignature, onChange: e => setF(p => ({ ...p, physicianSignature: e.target.value })) })),
                 React.createElement(Field, { label: "License #" },
@@ -1451,7 +1453,7 @@ function RingsideExamModal({ eventId, boxerId, type, onClose }) {
                 type === 'post' && React.createElement(Field, { label: "Mandatory rest period", hint: "A rest period creates a recovery exam record that must be signed before the boxer competes again." },
                     React.createElement("select", { className: "field", value: f.restDays, onChange: e => setF(p => ({ ...p, restDays: e.target.value })) }, REST_OPTIONS.map(n => React.createElement("option", { key: n, value: n }, n ? `${n} days` : 'No rest required')))),
                 React.createElement(Field, { label: "Clinical notes", className: "sm:col-span-2" },
-                    React.createElement("textarea", { rows: 3, className: "field", value: f.notes, onChange: e => setF(p => ({ ...p, notes: e.target.value })) })),
+                    React.createElement("textarea", { rows: 3, className: "field", "data-rec-private": "", value: f.notes, onChange: e => setF(p => ({ ...p, notes: e.target.value })) })),
                 React.createElement(Field, { label: "Ringside physician signature" },
                     React.createElement("input", { className: "field font-semibold italic", value: f.signature, onChange: e => setF(p => ({ ...p, signature: e.target.value })) })))));
 }
@@ -15201,7 +15203,7 @@ function ScatFollowUpModal({ screen, onClose }) {
             React.createElement(Field, { label: "Date of assessment" },
                 React.createElement("input", { type: "date", className: "field max-w-[200px]", value: date, onChange: e => setDate(e.target.value) })),
             React.createElement(Field, { label: "Clinical note (optional)" },
-                React.createElement("textarea", { rows: 3, className: "field", value: note, onChange: e => setNote(e.target.value) })),
+                React.createElement("textarea", { rows: 3, className: "field", "data-rec-private": "", value: note, onChange: e => setNote(e.target.value) })),
             React.createElement("p", { className: "text-xs text-muted" }, "If a concussion is diagnosed, also order a mandatory rest period from the event\u2019s post-bout examination so eligibility updates.")));
 }
 function ScatSection({ b, onRun, onFollowUp }) {
@@ -15244,7 +15246,7 @@ function ScatSection({ b, onRun, onFollowUp }) {
                     fmtDate(s.followUp.date),
                     ", ",
                     nameOf(data, s.followUp.by)),
-                s.followUp.note && React.createElement("div", null, s.followUp.note)) : s.required ? (viewer.role === 'medical' ? React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => onFollowUp(s) }, "Record follow-up") : React.createElement("span", { className: "font-semibold text-maple" }, "Awaiting a practitioner")) : '—')))));
+                s.followUp.note && React.createElement("div", { "data-rec-private": "" }, s.followUp.note)) : s.required ? (viewer.role === 'medical' ? React.createElement(Btn, { size: "xs", variant: "primary", onClick: () => onFollowUp(s) }, "Record follow-up") : React.createElement("span", { className: "font-semibold text-maple" }, "Awaiting a practitioner")) : '—')))));
 }
 /* =========================================================
    Shared test mode (claude.ai shared database)
