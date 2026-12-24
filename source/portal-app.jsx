@@ -7314,6 +7314,20 @@ function BulkDismissModal({ bulk, likely, onClose, onGo }) {
     </div>
   </Modal>;
 }
+/* A detail that is the same in the imported record and the registered participant's: green. */
+const Same = ({ on, children }) => on ? <span className="rounded bg-oksoft px-1 font-semibold text-ok" data-same="">{children}</span> : <>{children}</>;
+/* Compares an imported record with registered participants, one detail at a time. */
+function sameDetails(item) {
+  const words = new Set(String(item.name || '').split(/[\s-]+/).map(squash).filter(Boolean));
+  const prov = v => { const k = pdName(v); return k && (PROVINCE_CODES.find(c => c.toLowerCase() === k || pdName(PROVINCE_INFO[c].name) === k) || k); };
+  const province = prov(item.rec && item.rec.region), email = String(item.email || '').trim().toLowerCase(), org = pdName(item.org);
+  return {
+    word: w => words.has(squash(w)),
+    province: u => !!province && prov(u.province) === province,
+    email: u => !!email && [u.email, trackieOf(u)['EMAIL']].some(e => String(e || '').trim().toLowerCase() === email),
+    club: u => !!org && pdName(u.club) === org
+  };
+}
 function MatchImportModal({ item, onClose }) {
   const { data, update, notify, viewer } = useApp();
   const parts = String(item.name || '').trim().split(/\s+/); const last = parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
@@ -7323,6 +7337,7 @@ function MatchImportModal({ item, onClose }) {
   const nameKey = pdName(item.name);
   const likely = useMemo(() => new Set(potentialMatches(matchIndex(data.users), item).likely.map(x => x.id)), [data.users, item]);
   const [typed, setTyped] = useState(false);
+  const same = useMemo(() => sameDetails(item), [item]);
   const pool = data.users.filter(canBeMatched).filter(u => { if (!typed && likely.has(u.id)) return true; const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
     .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || likely.has(b.id) - likely.has(a.id) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
   const u = pick ? getUser(data, pick) : null;
@@ -7341,11 +7356,12 @@ function MatchImportModal({ item, onClose }) {
     notify(`${item.name || item.key} matched to ${fullName(u)}.`);
     onClose();
   };
-  return <Modal size="lg" title="Match to a Registered Participant" subtitle={item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`} onClose={onClose}
+  return <Modal size="lg" title="Match to a Registered Participant" subtitle={item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}${item.rec && item.rec.region ? `, ${item.rec.region}` : ''}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!u} onClick={go}>Match{u ? ` to ${fullName(u)}` : ''}</Btn></>}>
     <div className="space-y-3">
       <Field label="Find the registered participant" hint="Search by name, email, participant ID, club or NCCP #. Any word you type must appear."><input className="field" value={q} onChange={e => { setQ(e.target.value); setTyped(true); }} autoFocus /></Field>
-      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey ? <Badge tone="info" className="ml-1">Same name</Badge> : likely.has(x.id) && <Badge tone="neutral" className="ml-1">Similar name</Badge>}<span className="block text-xs text-muted">{x.email || 'No email'} · {x.province} · {x.club || 'No club'} · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No registered participants match. Try fewer words.</p>}</div>
+      <p className="text-xs text-muted"><Same on>Green</Same> is the same in the imported record: {item.kind === 'cssp' ? 'name, email or club' : 'name or province'}.</p>
+      <div className="max-h-72 overflow-y-auto rounded-md border border-line">{pool.length ? pool.map(x => <label key={x.id} className={cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft')}><input type="radio" checked={pick === x.id} onChange={() => setPick(x.id)} /><span className="min-w-0 flex-1"><b>{fullName(x).split(/([\s-]+)/).map((w, i) => <Same key={i} on={same.word(w)}>{w}</Same>)}</b>{pdName(`${x.firstName} ${x.lastName}`) === nameKey ? <Badge tone="info" className="ml-1">Same name</Badge> : likely.has(x.id) && <Badge tone="neutral" className="ml-1">Similar name</Badge>}<span className="block text-xs text-muted"><Same on={same.email(x)}>{x.email || 'No email'}</Same> · <Same on={same.province(x)}>{x.province}</Same> · <Same on={same.club(x)}>{x.club || 'No club'}</Same> · {x.membershipId || 'No ID'} · NCCP {nccpOf(x) || '—'}{x.status !== 'approved' ? ' · not activated' : ''}</span></span></label>) : <p className="p-3 text-sm text-muted">No registered participants match. Try fewer words.</p>}</div>
       {u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && <Banner tone="warn">{fullName(u)} has NCCP # {nccpOf(u)}{trackieOf(u)['NCCP #'] ? ' in Trackie' : ''}. Matching makes the portal use {item.key} for them instead (for their transcript and pathway). Trackie isn’t changed; correct it there too if the Trackie number is wrong.</Banner>}
       {otherLinked && <Banner tone="warn">This Locker record is linked to {fullName(otherLinked)} now. Matching moves it to the registered participant you choose.</Banner>}
       {u && item.kind === 'cssp' && u.cssp && u.cssp.status === 'complete' && <Banner tone="info">{fullName(u)} already has Safe Sport completed{u.cssp.date ? ` (${fmtDate(u.cssp.date)})` : ''}. The match is still remembered for next week’s report.</Banner>}

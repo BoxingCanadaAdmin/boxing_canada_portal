@@ -12078,6 +12078,20 @@ function BulkDismissModal({ bulk, likely, onClose, onGo }) {
                 ": a registered participant with the same or a very similar name."),
             React.createElement("p", { className: "text-muted" }, "They leave the list to match and stay out of it after the next import. Nothing is deleted, and you can undo them all together under \u201CNot registered participants\u201D.")));
 }
+/* A detail that is the same in the imported record and the registered participant's: green. */
+const Same = ({ on, children }) => on ? React.createElement("span", { className: "rounded bg-oksoft px-1 font-semibold text-ok", "data-same": "" }, children) : React.createElement(React.Fragment, null, children);
+/* Compares an imported record with registered participants, one detail at a time. */
+function sameDetails(item) {
+    const words = new Set(String(item.name || '').split(/[\s-]+/).map(squash).filter(Boolean));
+    const prov = v => { const k = pdName(v); return k && (PROVINCE_CODES.find(c => c.toLowerCase() === k || pdName(PROVINCE_INFO[c].name) === k) || k); };
+    const province = prov(item.rec && item.rec.region), email = String(item.email || '').trim().toLowerCase(), org = pdName(item.org);
+    return {
+        word: w => words.has(squash(w)),
+        province: u => !!province && prov(u.province) === province,
+        email: u => !!email && [u.email, trackieOf(u)['EMAIL']].some(e => String(e || '').trim().toLowerCase() === email),
+        club: u => !!org && pdName(u.club) === org
+    };
+}
 function MatchImportModal({ item, onClose }) {
     const { data, update, notify, viewer } = useApp();
     const parts = String(item.name || '').trim().split(/\s+/);
@@ -12089,6 +12103,7 @@ function MatchImportModal({ item, onClose }) {
     const nameKey = pdName(item.name);
     const likely = useMemo(() => new Set(potentialMatches(matchIndex(data.users), item).likely.map(x => x.id)), [data.users, item]);
     const [typed, setTyped] = useState(false);
+    const same = useMemo(() => sameDetails(item), [item]);
     const pool = data.users.filter(canBeMatched).filter(u => { if (!typed && likely.has(u.id))
         return true; const hay = pdName(`${u.firstName} ${u.lastName} ${u.email} ${trackieOf(u)['EMAIL'] || ''} ${u.membershipId || ''} ${u.club || ''} ${nccpOf(u)}`); return !words.length || words.every(w => hay.includes(w)); })
         .sort((a, b) => (pdName(`${b.firstName} ${b.lastName}`) === nameKey) - (pdName(`${a.firstName} ${a.lastName}`) === nameKey) || likely.has(b.id) - likely.has(a.id) || (pdName(b.lastName) === pdName(last)) - (pdName(a.lastName) === pdName(last)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
@@ -12121,7 +12136,7 @@ function MatchImportModal({ item, onClose }) {
         notify(`${item.name || item.key} matched to ${fullName(u)}.`);
         onClose();
     };
-    return React.createElement(Modal, { size: "lg", title: "Match to a Registered Participant", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: "Match to a Registered Participant", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}${item.rec && item.rec.region ? `, ${item.rec.region}` : ''}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: !u, onClick: go },
                 "Match",
@@ -12129,17 +12144,22 @@ function MatchImportModal({ item, onClose }) {
         React.createElement("div", { className: "space-y-3" },
             React.createElement(Field, { label: "Find the registered participant", hint: "Search by name, email, participant ID, club or NCCP #. Any word you type must appear." },
                 React.createElement("input", { className: "field", value: q, onChange: e => { setQ(e.target.value); setTyped(true); }, autoFocus: true })),
+            React.createElement("p", { className: "text-xs text-muted" },
+                React.createElement(Same, { on: true }, "Green"),
+                " is the same in the imported record: ",
+                item.kind === 'cssp' ? 'name, email or club' : 'name or province',
+                "."),
             React.createElement("div", { className: "max-h-72 overflow-y-auto rounded-md border border-line" }, pool.length ? pool.map(x => React.createElement("label", { key: x.id, className: cx('flex cursor-pointer items-center gap-2 border-b border-line px-3 py-1.5 text-sm last:border-0', pick === x.id && 'bg-ropesoft') },
                 React.createElement("input", { type: "radio", checked: pick === x.id, onChange: () => setPick(x.id) }),
                 React.createElement("span", { className: "min-w-0 flex-1" },
-                    React.createElement("b", null, fullName(x)),
+                    React.createElement("b", null, fullName(x).split(/([\s-]+)/).map((w, i) => React.createElement(Same, { key: i, on: same.word(w) }, w))),
                     pdName(`${x.firstName} ${x.lastName}`) === nameKey ? React.createElement(Badge, { tone: "info", className: "ml-1" }, "Same name") : likely.has(x.id) && React.createElement(Badge, { tone: "neutral", className: "ml-1" }, "Similar name"),
                     React.createElement("span", { className: "block text-xs text-muted" },
-                        x.email || 'No email',
+                        React.createElement(Same, { on: same.email(x) }, x.email || 'No email'),
                         " \u00B7 ",
-                        x.province,
+                        React.createElement(Same, { on: same.province(x) }, x.province),
                         " \u00B7 ",
-                        x.club || 'No club',
+                        React.createElement(Same, { on: same.club(x) }, x.club || 'No club'),
                         " \u00B7 ",
                         x.membershipId || 'No ID',
                         " \u00B7 NCCP ",
