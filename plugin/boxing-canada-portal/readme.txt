@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.99
+Stable tag: 0.6.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.6.0 =
+* My Competitions: boxers, coaches, officials and medical practitioners now see only the competitions they are registered in (it was called My Events, Competition Events or Assigned Events & Bouts). Administrators still see every event.
+* Each competition shows the person's own schedule: every medical check and weigh-in, every bout with its time, ring, corner and opponent, a coach's boxers, and an official's assignments once the organizer publishes them.
+* Pre-bout medical forms: a boxer is reminded under the bell and on the competition to complete theirs, and a coach to co-sign their boxers', with a button that opens the form.
+* Schedule changes: a boxer, their coaches and the officials get one notification when their bouts are added, moved or taken off.
+* The schedule, forms and notifications need Boxing Canada Tournaments 1.318.0 or later.
 
 = 0.5.99 =
 * Competition Events now shows the events of the Events app (Boxing Canada Tournaments): dates, venue, status, number of boxers, bouts and results, with links to each event's schedule, draw sheets, results and medalists. People who run an event also get "Manage in the Events app".

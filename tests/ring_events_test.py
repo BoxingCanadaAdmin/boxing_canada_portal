@@ -65,7 +65,7 @@ with sync_playwright() as pw:
 
     j = api(b, None).request.get(BASE + '/wp-json/bcp/v1/ring-events').json()
     check(names(j) == ['Ring Nationals', 'Ring Past Cup'], 'signed out: published events only')
-    check(all(not e['openUrl'] and not e['sanctionId'] and not e['mine'] for e in j['events']) and not j['appUrl'], 'and no manage links or sanction numbers')
+    check(all(not e['openUrl'] and not e['sanctionId'] and not e['my'] for e in j['events']) and not j['appUrl'], 'and no manage links or sanction numbers')
 
     ctx = api(b, 'philippe.stlaurent@example.ca'); p = portal(ctx)
     check(len(listed(p)['events']) == 4, 'an NSO Administrator gets all four events')
@@ -98,9 +98,9 @@ with sync_playwright() as pw:
 
     ctx = api(b, boxer); p = portal(ctx); j = listed(p)
     check(names(j) == ['Ring Nationals', 'Ring Past Cup'], 'a boxer gets published events only')
-    check([e['name'] for e in j['events'] if e['mine']] == ['Ring Nationals'], 'and is recognised as entered, by the person number in the membership number')
-    open_section(p, 'My Events'); p.wait_for_timeout(700)
-    check(p.locator('#ev-current').get_by_text('Ring Nationals').count() == 1 and p.get_by_text('Ring Past Cup').count() == 0, 'My Events lists only the one they are entered in')
+    check([e['name'] for e in j['events'] if e['my'] and e['my']['roles'] == ['boxer']] == ['Ring Nationals'], 'and is recognised as entered, by the person number in the membership number')
+    open_section(p, 'My Competitions'); p.wait_for_timeout(700)
+    check(p.locator('#ev-current').get_by_text('Ring Nationals').count() == 1 and p.get_by_text('Ring Past Cup').count() == 0, 'My Competitions lists only the one they are entered in')
     p.set_viewport_size({'width': 390, 'height': 844}); p.wait_for_timeout(300)
     p.locator('[data-testid="ring-event"]').first.scroll_into_view_if_needed(); p.screenshot(path=SHOTS + 'ring-events-phone.png')
     check(p.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'nothing is wider than a phone'); check(not p.errs, 'no errors ' + str(p.errs)); ctx.close()
