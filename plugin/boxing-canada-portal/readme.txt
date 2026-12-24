@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.5.98
+Stable tag: 0.5.99
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.5.99 =
+* Competition Events now shows the events of the Events app (Boxing Canada Tournaments): dates, venue, status, number of boxers, bouts and results, with links to each event's schedule, draw sheets, results and medalists. People who run an event also get "Manage in the Events app".
+* An event made from an approved sanction request shows once: its Competition Event says it is run in the Events app and links there.
+* Events that aren't published on the website are in their own "Not public yet" tab, seen only by NSO Administrators, the province's PTSO Administrators (for events made from that province's sanction requests) and the people who run them.
+* Boxers see the events they are entered in under My Events, matched by membership number. Officials see the ones whose published officials list they are on.
+* The Calendar, its exports and the overview's count of upcoming events include the published events too.
 
 = 0.5.98 =
 * Sign in with Face ID, Touch ID, a fingerprint, Windows Hello or any other passkey: a new button on the sign-in page, in English and French. Password and participant card sign-in work as before.
