@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.7.0
+Stable tag: 0.7.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.7.1 =
+* "Safe Sport Training" counts as a Safe Sport credential wherever The Locker lists it: NCCP modules (as before), professional development (non-NCCP) courses and events, in English or French. This applies to profiles, Coach Programs, Safe Sport Programs, club pages, travel passes, Screening and the coaching pathway's Safe Sport requirement.
 
 = 0.7.0 =
 * NSO Event Administrator is now separate from portal administrator access (needs Competitions 1.330.0 or later). NSO Administrators no longer manage every event in Competitions automatically: they manage the events they create or are added to. "Add an administrator" has an option, for NSO and PTSO Administrators, to also make the person an NSO Event Administrator, who manages every event.

@@ -6683,10 +6683,19 @@ const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v,
 const NCCP_CTX = [['Inst-Beg', 'Instruction – Beginners'], ['Comp-Int', 'Competition – Introduction'], ['Comp-Dev', 'Competition – Development']];
 const isEvalEvent = s => /evaluat|évaluat/i.test(s || '');
 const nccpRecord = (d, no) => no && d.nccp && d.nccp.records ? d.nccp.records[String(no).trim()] : null;
+/* "Safe Sport Training" is a Safe Sport credential wherever The Locker lists it: an NCCP module, a professional
+   development (non-NCCP) course or an event. English and French titles. Boxing Canada Ring reads it the same way. */
+const SAFE_SPORT_TRAINING = /safe[\s-]*sport[\s-]+training|s[ée]curit[ée] dans le sport|formation.{0,12}sport s[ée]curitaire/i;
+function safeSportTrainingOf(r) {
+  const last = (list, key) => (list || []).filter(x => SAFE_SPORT_TRAINING.test(x[key] || '')).map(x => String(x.date || '')).sort().pop();
+  const nccp = last(r.modules, 'module'); if (nccp !== undefined) return { level: 'NCCP Safe Sport Training', date: nccp };
+  const other = [last(r.pd, 'course'), last(r.events, 'event')].filter(x => x !== undefined).sort().pop();
+  return other !== undefined ? { level: 'Safe Sport Training', date: other } : null;
+}
 function lockerSafeSport(d, no) {
   const r = nccpRecord(d, no); if (!r) return null;
+  const sst = safeSportTrainingOf(r); if (sst) return sst;
   const find = re => r.modules.filter(m => re.test(m.module)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const sst = find(/safe sport training/i); if (sst) return { level: 'NCCP Safe Sport Training', date: sst.date };
   const med = find(/ethical decisions/i); if (med) return { level: 'NCCP Making Ethical Decisions', date: med.date };
   const ris = find(/respect in sport/i); if (ris) return { level: 'NCCP Respect in Sport', date: ris.date };
   const pd = (r.pd || []).filter(p => /respect in sport/i.test(p.course)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
@@ -7112,7 +7121,7 @@ function NccpSummaryBlock({ no, full }) {
       <div className="text-[11px] font-semibold text-muted">{c.label}</div><div className="text-sm font-semibold">{c.status}</div>{c.count > 0 && <div className="text-[11px] text-muted">{c.count} workshop{c.count === 1 ? '' : 's'}, last {fmtDate(c.last)}</div>}
     </div>)}</div>
     <div className="flex flex-wrap gap-1.5">
-      {ss ? <Badge tone="ok">✓ {ss.level.replace('NCCP ', '')} ({fmtDate(ss.date)})</Badge> : <Badge tone="warn">No Safe Sport module recorded</Badge>}
+      {ss ? <Badge tone="ok">✓ {ss.level.replace('NCCP ', '')} ({fmtDate(ss.date)})</Badge> : <Badge tone="warn">No Safe Sport training recorded</Badge>}
       {has(/making head way/i) && <Badge tone="ok">✓ Making Head Way (concussion)</Badge>}
       {has(/emergency action plan/i) && <Badge tone="ok">✓ Emergency Action Plan</Badge>}
       <Badge tone="neutral">{modules.length} multi-sport module{modules.length === 1 ? '' : 's'}</Badge>
@@ -11464,7 +11473,8 @@ function screenLockerEvidence(d, u, kind) {
   if (!u) return null;
   if (kind === 'safesport') { const s = u.cssp && u.cssp.status === 'complete' ? { level: 'Safe Sport (Sport Integrity Canada)', date: u.cssp.date } : null; if (s) return s; }
   const rec = nccpRecord(d, nccpOf(u)); if (!rec) return null;
-  const re = kind === 'safesport' ? /safe sport training/i : kind === 'med' ? /ethical decisions/i : /respect in sport/i;
+  if (kind === 'safesport') return safeSportTrainingOf(rec);
+  const re = kind === 'med' ? /ethical decisions/i : /respect in sport/i;
   const m = (rec.modules || []).filter(x => re.test(x.module)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
   if (m) return { level: m.module, date: m.date };
   if (kind === 'ris') { const p = (rec.pd || []).filter(x => /respect in sport/i.test(x.course)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]; if (p) return { level: p.course, date: p.date }; }
