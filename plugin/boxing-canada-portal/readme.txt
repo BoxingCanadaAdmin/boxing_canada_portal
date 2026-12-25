@@ -22,7 +22,7 @@ Full instructions are in INSTALL.md inside the plugin folder.
 == Changelog ==
 
 = 0.7.0 =
-* NSO Event Administrator is now separate from portal administrator access (needs Competitions 1.329.0 or later). NSO Administrators no longer manage every event in Competitions automatically: they manage the events they create or are added to. "Add an administrator" has an option, for NSO and PTSO Administrators, to also make the person an NSO Event Administrator, who manages every event.
+* NSO Event Administrator is now separate from portal administrator access (needs Competitions 1.330.0 or later). NSO Administrators no longer manage every event in Competitions automatically: they manage the events they create or are added to. "Add an administrator" has an option, for NSO and PTSO Administrators, to also make the person an NSO Event Administrator, who manages every event.
 * Registered Participants, Administrators: a box beside each name gives or removes this access. It is also in Edit account. Only NSO Administrators can change it.
 
 = 0.6.10 =
