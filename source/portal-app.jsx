@@ -8136,12 +8136,24 @@ function queueAdminActivation(d, u) {
    PTSO administrators for their own province. An existing member keeps their memberships (Coach, Official,
    Athlete) and can switch to them at the top of the portal. Someone new gets an activation email. ---------- */
 const isAdminRole = r => r === 'nsoadmin' || r === 'ptso';
+/* NSO Event Administrator (u.eventAdmin): manages every event in Competitions. Given separately from portal
+   administrator access, by NSO Administrators only (the server checks); it ends when they stop being an administrator. */
+const setEventAdmin = (u, on, by) => {
+  if (!!u.eventAdmin === !!on) return;
+  if (on) u.eventAdmin = true; else delete u.eventAdmin;
+  u.adminLog = [...(u.adminLog || []), { at: nowIso(), by, role: u.role, eventAdmin: !!on }];
+};
+function EventAdminOption({ checked, onChange }) {
+  return <label className="flex cursor-pointer items-start gap-2 rounded-md border border-line px-3 py-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={checked} onChange={e => onChange(e.target.checked)} />
+    <span><b>Also make them an NSO Event Administrator</b><span className="block text-xs text-muted">They can open and manage every event in Competitions, in every province. Without this, they manage only the events they create or are added to.</span></span></label>;
+}
 function AddAdminModal({ onClose }) {
   const { data, update, viewer, notify } = useApp();
   const nso = viewer.role === 'nsoadmin';
   const [kind, setKind] = useState(nso ? 'nsoadmin' : 'ptso');
   const [prov, setProv] = useState(nso ? '' : viewer.province);
   const [mode, setMode] = useState('member');
+  const [eventAdmin, setEv] = useState(false);
   const [q, setQ] = useState(''); const [pick, setPick] = useState(null);
   const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '' });
   const [err, setErr] = useState('');
@@ -8161,9 +8173,10 @@ function AddAdminModal({ onClose }) {
         if (keep.length) u.roles = [kind, ...keep]; else delete u.roles;
         if (u.status === 'lapsed') { u.status = 'invited'; queueAdminActivation(d, u); }
         u.adminLog = [...(u.adminLog || []), { at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }];
-        notifyUsers(d, u.id, `You’re now ${kind === 'nsoadmin' ? 'an NSO Administrator' : 'a PTSO Administrator'} in the portal. Switch roles at the top of the page.`, 'DASHBOARD');
+        if (nso) setEventAdmin(u, eventAdmin, viewer.id);
+        notifyUsers(d, u.id, `You’re now ${kind === 'nsoadmin' ? 'an NSO Administrator' : 'a PTSO Administrator'} in the portal${nso && eventAdmin ? ', and an NSO Event Administrator in Competitions' : ''}. Switch roles at the top of the page.`, 'DASHBOARD');
       });
-      notify(`${fullName(person)} is now ${target}.${person.status === 'invited' || person.status === 'lapsed' ? ' They get access once they activate their account.' : ''}`);
+      notify(`${fullName(person)} is now ${target}${nso && eventAdmin ? ' and NSO Event Administrator' : ''}.${person.status === 'invited' || person.status === 'lapsed' ? ' They get access once they activate their account.' : ''}`);
       onClose(); return;
     }
     const email = f.email.trim();
@@ -8171,8 +8184,9 @@ function AddAdminModal({ onClose }) {
     if (emailTaken) { setErr(`${fullName(emailTaken)} already uses this email. Choose “An existing registered participant” instead.`); return; }
     const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
     update(d => { const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
+      if (nso) setEventAdmin(u, eventAdmin, viewer.id);
       d.users.push(u); queueAdminActivation(d, u); });
-    notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}. An activation email is on its way to ${email}.`);
+    notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}${nso && eventAdmin ? ' and NSO Event Administrator' : ''}. An activation email is on its way to ${email}.`);
     onClose();
   };
   return <Modal size="lg" title="Add an administrator" subtitle="Administrators manage registered participants, sanctions, documents and records in the portal." onClose={onClose}
@@ -8186,7 +8200,7 @@ function AddAdminModal({ onClose }) {
       <div className="flex gap-1">{[['member', 'An existing registered participant'], ['new', 'Someone new']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} aria-pressed={mode === k} className={cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
       {mode === 'member' ? <div className="space-y-2">
         <Field label="Find the registered participant"><input className="field" autoFocus placeholder="Name, email or participant ID" value={q} onChange={e => { setQ(e.target.value); setPick(null); }} /></Field>
-        {!person && hits.length > 0 && <ul className="divide-y divide-line rounded-md border border-line">{hits.map(u => <li key={u.id}><button type="button" onClick={() => { setPick(u.id); setQ(fullName(u)); setErr(''); }} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span className="font-semibold">{fullName(u)}</span><RoleChip role={u.role} /><span className="text-xs text-muted">{u.email || 'no email'} · {u.membershipId} · {u.province}</span></button></li>)}</ul>}
+        {!person && hits.length > 0 && <ul className="divide-y divide-line rounded-md border border-line">{hits.map(u => <li key={u.id}><button type="button" onClick={() => { setPick(u.id); setQ(fullName(u)); setEv(!!u.eventAdmin); setErr(''); }} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk"><span className="font-semibold">{fullName(u)}</span><RoleChip role={u.role} /><span className="text-xs text-muted">{u.email || 'no email'} · {u.membershipId} · {u.province}</span></button></li>)}</ul>}
         {!person && term.length >= 2 && !hits.length && <p className="text-sm text-muted">No registered participant matches. Choose “Someone new” to add them.</p>}
         {person && <div className="rounded-md border border-line bg-sunk p-3 text-sm">
           <div className="font-semibold">{fullName(person)} <span className="font-normal text-muted">· {person.email || 'no email'} · {person.membershipId}</span></div>
@@ -8202,24 +8216,31 @@ function AddAdminModal({ onClose }) {
         <Field label="Last name" required><input className="field" value={f.lastName} onChange={e => setF({ ...f, lastName: e.target.value })} /></Field>
         <Field label="Email" required hint="Their activation email goes here."><input type="email" className="field" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Phone"><input type="tel" className="field" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
-        {emailTaken && <Banner tone="warn" className="sm:col-span-2" action={<Btn size="sm" onClick={() => { setMode('member'); setPick(emailTaken.id); setQ(fullName(emailTaken)); setErr(''); }}>Use {fullName(emailTaken)}</Btn>}>{fullName(emailTaken)} already uses this email.</Banner>}
+        {emailTaken && <Banner tone="warn" className="sm:col-span-2" action={<Btn size="sm" onClick={() => { setMode('member'); setPick(emailTaken.id); setQ(fullName(emailTaken)); setEv(!!emailTaken.eventAdmin); setErr(''); }}>Use {fullName(emailTaken)}</Btn>}>{fullName(emailTaken)} already uses this email.</Banner>}
         <p className="text-xs text-muted sm:col-span-2">They get an email with a code to set their password (valid 14 days). Their account appears under Account activation until then.</p>
       </div>}
+      {nso && <EventAdminOption checked={eventAdmin} onChange={setEv} />}
     </div>
   </Modal>;
 }
 function AdministratorsSection() {
-  const { data, viewer } = useApp();
+  const { data, viewer, update, notify } = useApp();
   const [adding, setAdding] = useState(false);
   const nso = viewer.role === 'nsoadmin';
   if (!nso && viewer.role !== 'ptso') return null;
   const admins = data.users.filter(u => isAdminRole(u.role) && !['declined'].includes(u.status) && (nso || (u.role === 'ptso' && u.province === viewer.province)));
   const groups = nso ? [['NSO', admins.filter(u => u.role === 'nsoadmin')], ...PROVINCE_CODES.map(c => [c, admins.filter(u => u.role === 'ptso' && u.province === c)]).filter(g => g[1].length)] : [[viewer.province, admins]];
+  const giveEvents = (u, on) => {
+    update(d => { const x = d.users.find(y => y.id === u.id); if (!x) return; setEventAdmin(x, on, viewer.id);
+      if (on) notifyUsers(d, x.id, 'You’re now an NSO Event Administrator: you can manage every event in Competitions.', 'EVENTS'); }, ['users', 'notifications']);
+    notify(on ? `${fullName(u)} is now an NSO Event Administrator.` : `${fullName(u)} is no longer an NSO Event Administrator. They keep the events they were added to.`);
+  };
   const label = c => c === 'NSO' ? 'Boxing Canada (NSO)' : `${PROVINCE_INFO[c].ptso} · ${PROVINCE_INFO[c].name}`;
-  return <Section title="Administrators" sub={nso ? 'Who can administer the portal for Boxing Canada and each PTSO. To change or remove someone’s access, use Edit account.' : `Who can administer the portal for ${PROVINCE_INFO[viewer.province].ptso}.`} actions={<Btn variant="primary" onClick={() => setAdding(true)}>Add administrator</Btn>}>
+  return <Section title="Administrators" sub={nso ? 'Who can administer the portal for Boxing Canada and each PTSO. To change or remove someone’s access, use Edit account. Tick “NSO Event Administrator” for those who also manage every event in Competitions; being an administrator here does not include it.' : `Who can administer the portal for ${PROVINCE_INFO[viewer.province].ptso}.`} actions={<Btn variant="primary" onClick={() => setAdding(true)}>Add administrator</Btn>}>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{groups.map(([c, list]) => <div key={c} className="rounded-md border border-line p-3">
       <div className="mb-1.5 font-semibold">{label(c)} <span className="text-xs font-normal text-muted">({list.length})</span></div>
-      {list.length ? <ul className="space-y-1 text-sm">{list.sort((a, b) => a.lastName.localeCompare(b.lastName)).map(u => <li key={u.id} className="flex flex-wrap items-baseline gap-x-2"><span>{fullName(u)}</span><span className="text-xs text-muted">{u.email}</span>{u.status !== 'approved' && <Badge tone="warn">{u.status === 'invited' ? 'Not activated yet' : u.status}</Badge>}</li>)}</ul> : <p className="text-sm text-muted">None yet.</p>}
+      {list.length ? <ul className="space-y-1 text-sm">{list.sort((a, b) => a.lastName.localeCompare(b.lastName)).map(u => <li key={u.id} className="flex flex-wrap items-baseline gap-x-2"><span>{fullName(u)}</span><span className="text-xs text-muted">{u.email}</span>{u.status !== 'approved' && <Badge tone="warn">{u.status === 'invited' ? 'Not activated yet' : u.status}</Badge>}
+        {nso ? <label className="flex w-full items-center gap-1.5 pb-1 text-xs text-muted"><input type="checkbox" className="h-4 w-4" checked={!!u.eventAdmin} onChange={e => giveEvents(u, e.target.checked)} aria-label={`NSO Event Administrator: ${fullName(u)}`} />NSO Event Administrator</label> : u.eventAdmin && <Badge tone="info">NSO Event Administrator</Badge>}</li>)}</ul> : <p className="text-sm text-muted">None yet.</p>}
     </div>)}</div>
     {adding && <AddAdminModal onClose={() => setAdding(false)} />}
   </Section>;
@@ -8777,6 +8798,7 @@ function EditUserModal({ userId, onClose }) {
       ['firstName', 'lastName', 'email', 'membershipId', 'role', 'province', 'club', 'dob', 'gender', 'status', 'nccp', 'license', 'phone'].forEach(k => { u[k] = typeof f[k] === 'string' ? f[k].trim() : f[k]; });
       const allRoles = [...new Set([f.role, ...(f.roles || []).filter(r => MULTI_ROLES.includes(r) && r !== f.role)])];
       if (allRoles.length > 1) u.roles = allRoles; else delete u.roles;
+      setEventAdmin(u, isAdminRole(f.role) && f.eventAdmin, viewer.id);
       if (hasRole(f, 'boxer')) { const before = u.selectedCoachIds || [], after = f.selectedCoachIds || []; after.filter(id => !before.includes(id)).forEach(id => logCoach(d, u.id, id, 'added', 'Administrator change (Edit account)', viewer.id, fullName(viewer))); before.filter(id => !after.includes(id)).forEach(id => logCoach(d, u.id, id, 'removed', 'Administrator change (Edit account)', viewer.id, fullName(viewer))); }
       u.selectedCoachIds = hasRole(f, 'boxer') ? f.selectedCoachIds : (u.selectedCoachIds || []);
       const newCerts = Object.fromEntries(Object.entries(f.certs || {}).filter(([, v]) => v));
@@ -8805,6 +8827,7 @@ function EditUserModal({ userId, onClose }) {
         <Field label="Date of birth"><input type="date" className="field" value={f.dob} onChange={e => set('dob', e.target.value)} /></Field>
         <Field label="Gender"><select className="field" value={f.gender} onChange={e => set('gender', e.target.value)}><option value="M">Male</option><option value="F">Female</option></select></Field>
         <Field label="Club"><input className="field" value={f.club || ''} onChange={e => set('club', e.target.value)} /></Field>
+        {isAdminRole(f.role) && <div className="sm:col-span-2"><EventAdminOption checked={!!f.eventAdmin} onChange={v => set('eventAdmin', v)} /></div>}
         {(hasRole(f, 'coach') || f.nccp) && <Field label="NCCP #"><input className="field" value={f.nccp || ''} onChange={e => set('nccp', e.target.value)} /></Field>}
         {f.role === 'medical' && <Field label="Medical license #"><input className="field" value={f.license || ''} onChange={e => set('license', e.target.value)} /></Field>}
         <Field label="Set a new password (optional)" hint="Leave blank to keep the current password."><input type="password" className="field" autoComplete="new-password" value={f.newPassword} onChange={e => set('newPassword', e.target.value)} /></Field>

@@ -21,10 +21,32 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember', 'eventAdmin', 'adminLog' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
+
+	/**
+	 * NSO Event Administrator: an approved NSO or PTSO Administrator who was also given the management of every event in
+	 * the Competitions app (`eventAdmin` on their record). Being an administrator of the portal does not include it. The
+	 * Competitions app asks this.
+	 */
+	public static function is_event_admin( $u ) {
+		return is_array( $u ) && ! empty( $u['eventAdmin'] ) && isset( $u['role'], $u['status'] ) && 'approved' === $u['status'] && in_array( $u['role'], self::ADMIN_ROLES, true );
+	}
+
+	/**
+	 * Only an NSO Administrator gives or takes away NSO Event Administrator access. It ends when the person stops being
+	 * an administrator, so it does not come back by itself if they are made one again.
+	 */
+	private static function keep_event_admin( $old, $new, $c ) {
+		$on = 'nsoadmin' === $c['role'] ? ! empty( $new['eventAdmin'] ) : ! empty( $old['eventAdmin'] );
+		unset( $new['eventAdmin'] );
+		if ( $on && isset( $new['role'] ) && in_array( $new['role'], self::ADMIN_ROLES, true ) ) {
+			$new['eventAdmin'] = true;
+		}
+		return $new;
+	}
 
 	/** A member's NCCP #: one Boxing Canada linked by hand to a Locker record wins, then Trackie, then the profile. */
 	public static function nccp_of( $u ) {
@@ -703,6 +725,7 @@ class BCP_Access {
 		if ( 'nsoadmin' === $role ) {
 			if ( 's_users' === $coll && ! $is_delete ) {
 				unset( $new['password'] );
+				$new = self::keep_event_admin( $old, $new, $c );
 			}
 			if ( 's_guardianCodes' === $coll ) {
 				return array( 'skip', null, '' );
@@ -1087,7 +1110,7 @@ class BCP_Access {
 			if ( null !== $new && 'ptso' === $new['role'] && ( ! $old || 'ptso' !== $old['role'] || $old['province'] !== $new['province'] ) && ( isset( $new['province'] ) ? $new['province'] : '' ) !== $c['province'] ) {
 				return array( 'deny', null, 'You can only add administrators for your own province.' );
 			}
-			return array( 'ok', $new, '' );
+			return array( 'ok', null === $new ? null : self::keep_event_admin( $old, $new, $c ), '' );
 		}
 		if ( null === $old || null === $new ) {
 			return array( 'deny', null, 'Only administrators can add or remove registered participants.' );

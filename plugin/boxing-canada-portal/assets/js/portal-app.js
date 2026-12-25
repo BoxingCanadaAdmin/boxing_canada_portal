@@ -13526,12 +13526,31 @@ function queueAdminActivation(d, u) {
    PTSO administrators for their own province. An existing member keeps their memberships (Coach, Official,
    Athlete) and can switch to them at the top of the portal. Someone new gets an activation email. ---------- */
 const isAdminRole = r => r === 'nsoadmin' || r === 'ptso';
+/* NSO Event Administrator (u.eventAdmin): manages every event in Competitions. Given separately from portal
+   administrator access, by NSO Administrators only (the server checks); it ends when they stop being an administrator. */
+const setEventAdmin = (u, on, by) => {
+    if (!!u.eventAdmin === !!on)
+        return;
+    if (on)
+        u.eventAdmin = true;
+    else
+        delete u.eventAdmin;
+    u.adminLog = [...(u.adminLog || []), { at: nowIso(), by, role: u.role, eventAdmin: !!on }];
+};
+function EventAdminOption({ checked, onChange }) {
+    return React.createElement("label", { className: "flex cursor-pointer items-start gap-2 rounded-md border border-line px-3 py-2 text-sm" },
+        React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4", checked: checked, onChange: e => onChange(e.target.checked) }),
+        React.createElement("span", null,
+            React.createElement("b", null, "Also make them an NSO Event Administrator"),
+            React.createElement("span", { className: "block text-xs text-muted" }, "They can open and manage every event in Competitions, in every province. Without this, they manage only the events they create or are added to.")));
+}
 function AddAdminModal({ onClose }) {
     const { data, update, viewer, notify } = useApp();
     const nso = viewer.role === 'nsoadmin';
     const [kind, setKind] = useState(nso ? 'nsoadmin' : 'ptso');
     const [prov, setProv] = useState(nso ? '' : viewer.province);
     const [mode, setMode] = useState('member');
+    const [eventAdmin, setEv] = useState(false);
     const [q, setQ] = useState('');
     const [pick, setPick] = useState(null);
     const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '' });
@@ -13570,9 +13589,11 @@ function AddAdminModal({ onClose }) {
                     queueAdminActivation(d, u);
                 }
                 u.adminLog = [...(u.adminLog || []), { at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }];
-                notifyUsers(d, u.id, `You’re now ${kind === 'nsoadmin' ? 'an NSO Administrator' : 'a PTSO Administrator'} in the portal. Switch roles at the top of the page.`, 'DASHBOARD');
+                if (nso)
+                    setEventAdmin(u, eventAdmin, viewer.id);
+                notifyUsers(d, u.id, `You’re now ${kind === 'nsoadmin' ? 'an NSO Administrator' : 'a PTSO Administrator'} in the portal${nso && eventAdmin ? ', and an NSO Event Administrator in Competitions' : ''}. Switch roles at the top of the page.`, 'DASHBOARD');
             });
-            notify(`${fullName(person)} is now ${target}.${person.status === 'invited' || person.status === 'lapsed' ? ' They get access once they activate their account.' : ''}`);
+            notify(`${fullName(person)} is now ${target}${nso && eventAdmin ? ' and NSO Event Administrator' : ''}.${person.status === 'invited' || person.status === 'lapsed' ? ' They get access once they activate their account.' : ''}`);
             onClose();
             return;
         }
@@ -13588,10 +13609,12 @@ function AddAdminModal({ onClose }) {
         const p2 = kind === 'nsoadmin' ? (viewer.province || 'ON') : prov;
         update(d => {
             const u = { id: uid('u'), firstName: f.firstName.trim(), lastName: f.lastName.trim(), email, phone: f.phone.trim(), role: kind, province: p2, gender: '', dob: '', membershipId: newMemberNo(d.users, ''), password: '', status: 'invited', selectedCoachIds: [], club: '', certs: {}, evaluatorPrograms: [], createdBy: viewer.id, adminLog: [{ at: nowIso(), by: viewer.id, role: kind, province: kind === 'ptso' ? prov : '' }] };
+            if (nso)
+                setEventAdmin(u, eventAdmin, viewer.id);
             d.users.push(u);
             queueAdminActivation(d, u);
         });
-        notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}. An activation email is on its way to ${email}.`);
+        notify(`${f.firstName.trim()} ${f.lastName.trim()} added as ${target}${nso && eventAdmin ? ' and NSO Event Administrator' : ''}. An activation email is on its way to ${email}.`);
         onClose();
     };
     return React.createElement(Modal, { size: "lg", title: "Add an administrator", subtitle: "Administrators manage registered participants, sanctions, documents and records in the portal.", onClose: onClose, footer: React.createElement(React.Fragment, null,
@@ -13617,7 +13640,7 @@ function AddAdminModal({ onClose }) {
                 React.createElement(Field, { label: "Find the registered participant" },
                     React.createElement("input", { className: "field", autoFocus: true, placeholder: "Name, email or participant ID", value: q, onChange: e => { setQ(e.target.value); setPick(null); } })),
                 !person && hits.length > 0 && React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, hits.map(u => React.createElement("li", { key: u.id },
-                    React.createElement("button", { type: "button", onClick: () => { setPick(u.id); setQ(fullName(u)); setErr(''); }, className: "flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk" },
+                    React.createElement("button", { type: "button", onClick: () => { setPick(u.id); setQ(fullName(u)); setEv(!!u.eventAdmin); setErr(''); }, className: "flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sunk" },
                         React.createElement("span", { className: "font-semibold" }, fullName(u)),
                         React.createElement(RoleChip, { role: u.role }),
                         React.createElement("span", { className: "text-xs text-muted" },
@@ -13666,23 +13689,35 @@ function AddAdminModal({ onClose }) {
                     React.createElement("input", { type: "email", className: "field", value: f.email, onChange: e => setF({ ...f, email: e.target.value }) })),
                 React.createElement(Field, { label: "Phone" },
                     React.createElement("input", { type: "tel", className: "field", value: f.phone, onChange: e => setF({ ...f, phone: e.target.value }) })),
-                emailTaken && React.createElement(Banner, { tone: "warn", className: "sm:col-span-2", action: React.createElement(Btn, { size: "sm", onClick: () => { setMode('member'); setPick(emailTaken.id); setQ(fullName(emailTaken)); setErr(''); } },
+                emailTaken && React.createElement(Banner, { tone: "warn", className: "sm:col-span-2", action: React.createElement(Btn, { size: "sm", onClick: () => { setMode('member'); setPick(emailTaken.id); setQ(fullName(emailTaken)); setEv(!!emailTaken.eventAdmin); setErr(''); } },
                         "Use ",
                         fullName(emailTaken)) },
                     fullName(emailTaken),
                     " already uses this email."),
-                React.createElement("p", { className: "text-xs text-muted sm:col-span-2" }, "They get an email with a code to set their password (valid 14 days). Their account appears under Account activation until then."))));
+                React.createElement("p", { className: "text-xs text-muted sm:col-span-2" }, "They get an email with a code to set their password (valid 14 days). Their account appears under Account activation until then.")),
+            nso && React.createElement(EventAdminOption, { checked: eventAdmin, onChange: setEv })));
 }
 function AdministratorsSection() {
-    const { data, viewer } = useApp();
+    const { data, viewer, update, notify } = useApp();
     const [adding, setAdding] = useState(false);
     const nso = viewer.role === 'nsoadmin';
     if (!nso && viewer.role !== 'ptso')
         return null;
     const admins = data.users.filter(u => isAdminRole(u.role) && !['declined'].includes(u.status) && (nso || (u.role === 'ptso' && u.province === viewer.province)));
     const groups = nso ? [['NSO', admins.filter(u => u.role === 'nsoadmin')], ...PROVINCE_CODES.map(c => [c, admins.filter(u => u.role === 'ptso' && u.province === c)]).filter(g => g[1].length)] : [[viewer.province, admins]];
+    const giveEvents = (u, on) => {
+        update(d => {
+            const x = d.users.find(y => y.id === u.id);
+            if (!x)
+                return;
+            setEventAdmin(x, on, viewer.id);
+            if (on)
+                notifyUsers(d, x.id, 'You’re now an NSO Event Administrator: you can manage every event in Competitions.', 'EVENTS');
+        }, ['users', 'notifications']);
+        notify(on ? `${fullName(u)} is now an NSO Event Administrator.` : `${fullName(u)} is no longer an NSO Event Administrator. They keep the events they were added to.`);
+    };
     const label = c => c === 'NSO' ? 'Boxing Canada (NSO)' : `${PROVINCE_INFO[c].ptso} · ${PROVINCE_INFO[c].name}`;
-    return React.createElement(Section, { title: "Administrators", sub: nso ? 'Who can administer the portal for Boxing Canada and each PTSO. To change or remove someone’s access, use Edit account.' : `Who can administer the portal for ${PROVINCE_INFO[viewer.province].ptso}.`, actions: React.createElement(Btn, { variant: "primary", onClick: () => setAdding(true) }, "Add administrator") },
+    return React.createElement(Section, { title: "Administrators", sub: nso ? 'Who can administer the portal for Boxing Canada and each PTSO. To change or remove someone’s access, use Edit account. Tick “NSO Event Administrator” for those who also manage every event in Competitions; being an administrator here does not include it.' : `Who can administer the portal for ${PROVINCE_INFO[viewer.province].ptso}.`, actions: React.createElement(Btn, { variant: "primary", onClick: () => setAdding(true) }, "Add administrator") },
         React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 lg:grid-cols-3" }, groups.map(([c, list]) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
             React.createElement("div", { className: "mb-1.5 font-semibold" },
                 label(c),
@@ -13694,7 +13729,10 @@ function AdministratorsSection() {
             list.length ? React.createElement("ul", { className: "space-y-1 text-sm" }, list.sort((a, b) => a.lastName.localeCompare(b.lastName)).map(u => React.createElement("li", { key: u.id, className: "flex flex-wrap items-baseline gap-x-2" },
                 React.createElement("span", null, fullName(u)),
                 React.createElement("span", { className: "text-xs text-muted" }, u.email),
-                u.status !== 'approved' && React.createElement(Badge, { tone: "warn" }, u.status === 'invited' ? 'Not activated yet' : u.status)))) : React.createElement("p", { className: "text-sm text-muted" }, "None yet.")))),
+                u.status !== 'approved' && React.createElement(Badge, { tone: "warn" }, u.status === 'invited' ? 'Not activated yet' : u.status),
+                nso ? React.createElement("label", { className: "flex w-full items-center gap-1.5 pb-1 text-xs text-muted" },
+                    React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: !!u.eventAdmin, onChange: e => giveEvents(u, e.target.checked), "aria-label": `NSO Event Administrator: ${fullName(u)}` }),
+                    "NSO Event Administrator") : u.eventAdmin && React.createElement(Badge, { tone: "info" }, "NSO Event Administrator")))) : React.createElement("p", { className: "text-sm text-muted" }, "None yet.")))),
         adding && React.createElement(AddAdminModal, { onClose: () => setAdding(false) }));
 }
 const markInterestJoined = (d, email) => (d.interests || []).forEach(i => { if (email && i.email.toLowerCase() === String(email).toLowerCase())
@@ -14685,6 +14723,7 @@ function EditUserModal({ userId, onClose }) {
                 u.roles = allRoles;
             else
                 delete u.roles;
+            setEventAdmin(u, isAdminRole(f.role) && f.eventAdmin, viewer.id);
             if (hasRole(f, 'boxer')) {
                 const before = u.selectedCoachIds || [], after = f.selectedCoachIds || [];
                 after.filter(id => !before.includes(id)).forEach(id => logCoach(d, u.id, id, 'added', 'Administrator change (Edit account)', viewer.id, fullName(viewer)));
@@ -14752,6 +14791,8 @@ function EditUserModal({ userId, onClose }) {
                         React.createElement("option", { value: "F" }, "Female"))),
                 React.createElement(Field, { label: "Club" },
                     React.createElement("input", { className: "field", value: f.club || '', onChange: e => set('club', e.target.value) })),
+                isAdminRole(f.role) && React.createElement("div", { className: "sm:col-span-2" },
+                    React.createElement(EventAdminOption, { checked: !!f.eventAdmin, onChange: v => set('eventAdmin', v) })),
                 (hasRole(f, 'coach') || f.nccp) && React.createElement(Field, { label: "NCCP #" },
                     React.createElement("input", { className: "field", value: f.nccp || '', onChange: e => set('nccp', e.target.value) })),
                 f.role === 'medical' && React.createElement(Field, { label: "Medical license #" },
