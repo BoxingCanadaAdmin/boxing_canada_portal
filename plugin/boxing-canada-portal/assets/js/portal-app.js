@@ -27,6 +27,8 @@ const fmtStamp = iso => iso ? new Date(iso).toLocaleString(uiLocale(), { month: 
 const ageOn = (dob, date) => { const a = new Date(toUTC(dob)), b = new Date(toUTC(date)); let y = b.getUTCFullYear() - a.getUTCFullYear(); const m = b.getUTCMonth() - a.getUTCMonth(); if (m < 0 || (m === 0 && b.getUTCDate() < a.getUTCDate()))
     y--; return y; };
 const uid = p => p + '-' + Math.random().toString(36).slice(2, 8);
+/* Searching: capitals and accents never matter ("levesque" finds "Lévesque", and the other way round) */
+const foldText = s => { const t = String(s == null ? '' : s).toLowerCase(); return /[^\x00-\x7f]/.test(t) ? t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae') : t; };
 const fullName = u => u ? u.firstName + ' ' + u.lastName : '—';
 const cx = (...a) => a.filter(Boolean).join(' ');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1772,7 +1774,7 @@ function AthleteDirectory({ onOpen, title = 'Athlete Record Books' }) {
     const { data } = useApp();
     const [q, setQ] = useState('');
     const [prov, setProv] = useState('');
-    const list = allBoxers(data).filter(b => (!prov || b.province === prov) && (fullName(b) + b.membershipId).toLowerCase().includes(q.toLowerCase()));
+    const list = allBoxers(data).filter(b => (!prov || b.province === prov) && foldText(fullName(b) + b.membershipId).includes(foldText(q)));
     return React.createElement(Section, { title: title, sub: "Open any athlete\u2019s Digital Competitor Record Book." },
         React.createElement("div", { className: "mb-3 flex flex-wrap gap-2" },
             React.createElement("input", { className: "field max-w-xs", placeholder: "Search name or participant ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search athletes" }),
@@ -3295,7 +3297,7 @@ function CompetitorManagerView({ eventId, onBack }) {
     const boxers = allBoxers(data);
     const inComp = new Set(ev.registeredBoxerIds);
     const val = (b, k) => k === 'first' ? b.firstName : k === 'last' ? b.lastName : k === 'province' ? b.province : k === 'yob' ? b.dob.slice(0, 4) : (b.club || '');
-    const match = b => ['first', 'last', 'club'].every(k => val(b, k).toLowerCase().includes(f[k].trim().toLowerCase())) && (!f.province || b.province === f.province) && (!f.yob || val(b, 'yob') === f.yob);
+    const match = b => ['first', 'last', 'club'].every(k => foldText(val(b, k)).includes(foldText(f[k].trim()))) && (!f.province || b.province === f.province) && (!f.yob || val(b, 'yob') === f.yob);
     const sortFn = (a, b) => (val(a, sort.key).localeCompare(val(b, sort.key), 'en', { sensitivity: 'base' }) * sort.dir) || a.lastName.localeCompare(b.lastName);
     const pool = boxers.filter(b => !inComp.has(b.id));
     const left = pool.filter(match).sort(sortFn);
@@ -4209,7 +4211,7 @@ function UsersView({ part = 'members' }) {
     const scoped = data.users.filter(u => u.status !== 'pending' && (!scopeProv || u.province === scopeProv));
     const term = q.trim().toLowerCase();
     const searching = term.length >= 2 || role || prov || stat;
-    const list = !searching ? [] : scoped.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!stat || u.status === stat) && (!term || (fullName(u) + ' ' + u.membershipId + ' ' + (u.legacyIds || []).join(' ') + ' ' + u.email + ' ' + (u.club || '') + ' ' + (trackieOf(u)['MEMBER #'] || '') + ' ' + nccpOf(u)).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const list = !searching ? [] : scoped.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!stat || u.status === stat) && (!term || foldText(fullName(u) + ' ' + u.membershipId + ' ' + (u.legacyIds || []).join(' ') + ' ' + u.email + ' ' + (u.club || '') + ' ' + (trackieOf(u)['MEMBER #'] || '') + ' ' + nccpOf(u)).includes(foldText(term)))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const roleCounts = Object.keys(ROLES).map(k => [k, scoped.filter(u => u.role === k && u.status === 'approved').length]).filter(x => x[1]);
     const setStatus = (u, status) => { update(d => { d.users.find(x => x.id === u.id).status = status; }); notify(status === 'approved' ? `${fullName(u)} approved. They can now sign in.` : `${fullName(u)}’s registration declined.`, status === 'approved' ? 'ok' : 'warn'); };
     if (part === 'approvals')
@@ -5153,7 +5155,7 @@ function ItpEditorModal({ initial, onClose }) {
     else
         d.itps.push(rec); });
     const term = q.trim().toLowerCase();
-    const found = term.length >= 2 ? data.users.filter(u => u.status === 'approved' && ['boxer', 'coach', 'official', 'medical'].includes(u.role) && !x.members.some(m => m.userId === u.id) && (fullName(u) + ' ' + u.membershipId + ' ' + (u.club || '')).toLowerCase().includes(term)).slice(0, 6) : [];
+    const found = term.length >= 2 ? data.users.filter(u => u.status === 'approved' && ['boxer', 'coach', 'official', 'medical'].includes(u.role) && !x.members.some(m => m.userId === u.id) && foldText(fullName(u) + ' ' + u.membershipId + ' ' + (u.club || '')).includes(foldText(term))).slice(0, 6) : [];
     const addUser = u => { setX(p => ({ ...p, members: [...p.members, memberFromUser(u)] })); setQ(''); };
     const addManual = () => setX(p => ({ ...p, members: [...p.members, { id: uid('m'), userId: null, role: 'Other', name: '', province: p.province, email: '', phone: '', registration: '', dob: '', nccp: '', vaccinated: '', club: '', emergencyName: '', emergencyCell: '', safeSport: '' }] }));
     const daysToGo = x.departureDate ? daysBetween(REF_DATE, x.departureDate) : null;
@@ -5516,7 +5518,7 @@ function TravelPassView() {
     const sortActive = (a, b) => (needsMe(b) - needsMe(a)) || (a.departureDate || '9999').localeCompare(b.departureDate || '9999');
     const list = active.filter(x => match(x, filter)).sort(sortActive);
     const term = q.trim().toLowerCase();
-    const found = term.length >= 2 ? visible.filter(x => [x.competitionName, x.city, x.country, x.teamLeaderName, x.id, ...x.members.map(m => m.name)].join(' ').toLowerCase().includes(term)).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || '')) : null;
+    const found = term.length >= 2 ? visible.filter(x => foldText([x.competitionName, x.city, x.country, x.teamLeaderName, x.id, ...x.members.map(m => m.name)].join(' ')).includes(foldText(term))).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || '')) : null;
     const years = [...new Set(archived.map(passYear))].sort().reverse();
     const sub = viewer.role === 'nsoadmin' ? 'Co-sign passes once the PTSO has approved them.' : viewer.role === 'ptso' ? `Approve passes for ${PROVINCE_INFO[viewer.province].ptso} registered participants. Boxing Canada co-signs after you.` : 'Passes you submitted or are travelling on. Submit at least 4 weeks before departure.';
     const PassTable = ({ rows, empty }) => React.createElement(Table, { head: ['Competition', 'Travel dates', 'PTSO', 'Travellers', 'Submitted by', 'Status', ''], isEmpty: !rows.length, empty: empty }, rows.map(x => {
@@ -5730,7 +5732,7 @@ function DocCards({ docs }) {
     const { notify } = useApp();
     const [q, setQ] = useState('');
     const [cat, setCat] = useState('');
-    const list = docs.filter(d => (!cat || d.category === cat) && (d.title + ' ' + d.description).toLowerCase().includes(q.trim().toLowerCase()));
+    const list = docs.filter(d => (!cat || d.category === cat) && foldText(d.title + ' ' + d.description).includes(foldText(q.trim())));
     const cats = DOC_CATEGORIES.filter(c => list.some(d => d.category === c));
     return React.createElement("div", { className: "space-y-3" },
         React.createElement("div", { className: "flex flex-wrap gap-2" },
@@ -9207,7 +9209,7 @@ function TestRequestModal({ onClose }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => hasRole(u, 'coach') && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((a, b) => (!!nccpOf(b)) - (!!nccpOf(a)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
+    const pool = data.users.filter(u => hasRole(u, 'coach') && (!term || foldText(fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + (u.club || '')).includes(foldText(term)))).sort((a, b) => (!!nccpOf(b)) - (!!nccpOf(a)) || (a.lastName || '').localeCompare(b.lastName || '')).slice(0, 40);
     const coach = uid2 ? getUser(data, uid2) : null;
     const create = async () => {
         if (!uid2 || !lv) {
@@ -9304,7 +9306,7 @@ function IntakeMatchModal({ item, onClose }) {
     const setN = (k, v) => setNp(x => ({ ...x, [k]: v }));
     const npTaken = np.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === np.email.trim().toLowerCase());
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || (fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (hasRole(b, 'coach')) - (a.role === 'coach')).slice(0, 30);
+    const pool = data.users.filter(u => ['approved', 'invited', 'lapsed', 'pending'].includes(u.status) && (!term || foldText(fullName(u) + ' ' + u.email + ' ' + nccpOf(u) + ' ' + u.membershipId).includes(foldText(term)))).sort((a, b) => ((item.suggest || []).includes(b.id) - (item.suggest || []).includes(a.id)) || (hasRole(b, 'coach')) - (a.role === 'coach')).slice(0, 30);
     const create = async () => {
         const isNew = mode === 'new';
         if (isNew) {
@@ -10038,7 +10040,7 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
     const [prov, setProv] = useState('');
     const term = q.trim().toLowerCase();
     // Any member can be made an evaluator: no activation or membership role needed.
-    const pool = data.users.filter(u => !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).toLowerCase().includes(term)));
+    const pool = data.users.filter(u => !(u.evaluatorPrograms || []).includes(prog.id) && (!prov || u.province === prov) && (!term || foldText(fullName(u) + ' ' + (u.club || '') + ' ' + nccpOf(u)).includes(foldText(term))));
     const rank = u => { const lv = (u.certs || {})[prog.id]; return lv ? prog.levels.findIndex(l => l.id === lv) : -1; };
     const holds = u => (u.role === prog.kind || (u.roles || []).includes(prog.kind) || u.role === 'nsoadmin') ? 1 : 0;
     const list = pool.sort((a, b) => rank(b) - rank(a) || holds(b) - holds(a) || (a.lastName || '').localeCompare(b.lastName || ''));
@@ -10263,8 +10265,8 @@ function applyOffCourse(d, course, by) {
     });
     return n;
 }
-const memberMatches = (u, term) => { const t = term.trim().toLowerCase(); if (!t)
-    return false; const hay = `${fullName(u)} ${u.lastName}, ${u.firstName} ${u.membershipId || ''} ${u.email || ''} ${trackieOf(u)['MEMBER #'] || ''}`.toLowerCase(); return t.split(/\s+/).every(w => hay.includes(w)); };
+const memberMatches = (u, term) => { const t = foldText(term).trim(); if (!t)
+    return false; const hay = foldText(`${fullName(u)} ${u.lastName}, ${u.firstName} ${u.membershipId || ''} ${u.email || ''} ${trackieOf(u)['MEMBER #'] || ''}`); return t.split(/\s+/).every(w => hay.includes(w)); };
 function MemberLookup({ onPick, exclude = [], placeholder = 'Search by name, participant # or email', autoFocus, rank }) {
     const { data } = useApp();
     const [q, setQ] = useState('');
@@ -13406,7 +13408,7 @@ function NationalTeamSection({ onOpen }) {
     const roster = allBoxers(data).filter(b => b.nationalTeam).sort((a, b) => NT_LEVELS.findIndex(l => l.key === a.nationalTeam.level) - NT_LEVELS.findIndex(l => l.key === b.nationalTeam.level) || a.lastName.localeCompare(b.lastName));
     const shown = roster.filter(b => !filter || b.nationalTeam.level === filter);
     const term = q.trim().toLowerCase();
-    const found = term.length >= 2 ? allBoxers(data).filter(b => !b.nationalTeam && (fullName(b) + ' ' + b.membershipId + ' ' + (b.club || '')).toLowerCase().includes(term)).slice(0, 6) : [];
+    const found = term.length >= 2 ? allBoxers(data).filter(b => !b.nationalTeam && foldText(fullName(b) + ' ' + b.membershipId + ' ' + (b.club || '')).includes(foldText(term))).slice(0, 6) : [];
     const add = b => { update(d => setNationalTeam(d, b.id, addLevel, viewer.id)); notify(`${fullName(b)} added to the National Team Program as ${ntLabel(addLevel)}.`); setQ(''); };
     return React.createElement(Section, { logo: true, title: "National Team Program", sub: "Identify athletes at one of four levels. Changes take effect immediately, including access to National Team documents.", actions: React.createElement("div", { className: "flex items-center gap-2" },
             React.createElement(Badge, { tone: "info" },
@@ -13535,7 +13537,7 @@ function AddAdminModal({ onClose }) {
     const [f, setF] = useState({ firstName: '', lastName: '', email: '', phone: '' });
     const [err, setErr] = useState('');
     const term = q.trim().toLowerCase();
-    const hits = term.length < 2 ? [] : data.users.filter(u => !['declined', 'pending'].includes(u.status) && (fullName(u) + ' ' + u.email + ' ' + u.membershipId + ' ' + (trackieOf(u)['MEMBER #'] || '')).toLowerCase().includes(term)).slice(0, 8);
+    const hits = term.length < 2 ? [] : data.users.filter(u => !['declined', 'pending'].includes(u.status) && foldText(fullName(u) + ' ' + u.email + ' ' + u.membershipId + ' ' + (trackieOf(u)['MEMBER #'] || '')).includes(foldText(term))).slice(0, 8);
     const person = pick && getUser(data, pick);
     const target = kind === 'nsoadmin' ? 'NSO Administrator' : `PTSO Administrator${prov ? ', ' + PROVINCE_INFO[prov].ptso : ''}`;
     const emailTaken = mode === 'new' && f.email.trim() && data.users.find(u => u.email && u.email.toLowerCase() === f.email.trim().toLowerCase());
@@ -13974,7 +13976,7 @@ function PublicAccessAdmin() {
     const [confirmDel, setConfirmDel] = useState(null);
     const [bulkLapse, setBulkLapse] = useState(false);
     const aterm = aq.trim().toLowerCase();
-    const waitShown = invited.filter(u => (af === 'all' || (af === 'expired' ? isExpiredInvite(u) : !isExpiredInvite(u))) && (!aterm || (fullName(u) + ' ' + u.email + ' ' + u.membershipId).toLowerCase().includes(aterm)));
+    const waitShown = invited.filter(u => (af === 'all' || (af === 'expired' ? isExpiredInvite(u) : !isExpiredInvite(u))) && (!aterm || foldText(fullName(u) + ' ' + u.email + ' ' + u.membershipId).includes(foldText(aterm))));
     const newCount = interests.filter(i => i.status === 'new').length;
     const LinkRow = ({ scope, label, val }) => React.createElement("tr", null,
         React.createElement(Td, { className: "font-semibold whitespace-nowrap" }, label),
@@ -16580,7 +16582,7 @@ function CoachPickerBody({ boxerId }) {
     const [prov, setProv] = useState(b.province);
     const mine = (b.selectedCoachIds || []).map(id => getUser(data, id)).filter(Boolean);
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
+    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && (!prov || u.province === prov) && (!term || foldText(fullName(u) + ' ' + (u.club || '')).includes(foldText(term)))).sort((x, y) => x.lastName.localeCompare(y.lastName));
     const self = viewer.id === b.id;
     const add = c => { update(d => { const x = d.users.find(u => u.id === b.id); x.selectedCoachIds = [...new Set([...(x.selectedCoachIds || []), c.id])]; logCoach(d, b.id, c.id, 'added', 'Administrator change', viewer.id, fullName(viewer)); notifyUsers(d, c.id, `${fullName(b)} added you as their coach. You can now see their Record Book and co-sign their pre-bout forms.`, 'DASHBOARD'); }); notify(`${fullName(c)} is now ${self ? 'your' : `${b.firstName}’s`} coach.`); };
     const remove = c => { update(d => { const x = d.users.find(u => u.id === b.id); x.selectedCoachIds = (x.selectedCoachIds || []).filter(id => id !== c.id); logCoach(d, b.id, c.id, 'removed', 'Administrator change', viewer.id, fullName(viewer)); notifyUsers(d, c.id, `${fullName(b)} removed you as their coach.`, 'DASHBOARD'); }); notify(`${fullName(c)} removed.`, 'info'); };
@@ -16796,7 +16798,7 @@ function BoxerCoachesView({ boxerId }) {
     const open = reqs.filter(crOpen);
     const coaches = (b.selectedCoachIds || []).map(id => getUser(data, id)).filter(Boolean);
     const term = q.trim().toLowerCase();
-    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && !open.some(r => r.coachId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '')).toLowerCase().includes(term))).sort((x, y) => x.lastName.localeCompare(y.lastName));
+    const pool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved' && !(b.selectedCoachIds || []).includes(u.id) && !open.some(r => r.coachId === u.id) && (!prov || u.province === prov) && (!term || foldText(fullName(u) + ' ' + (u.club || '')).includes(foldText(term)))).sort((x, y) => x.lastName.localeCompare(y.lastName));
     const send = () => {
         if (compose.type === 'end-urgent' && note.trim().length < 10) {
             setErr('Briefly explain why the relationship needs to end right away.');
@@ -17238,7 +17240,7 @@ function CoachBoxersView() {
     const reqs = (data.coachRequests || []).filter(r => r.coachId === viewer.id);
     const sent = reqs.filter(r => crOpen(r) && r.requestedBy === viewer.id);
     const term = q.trim().toLowerCase();
-    const pool = term.length < 2 && !prov ? [] : data.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved' && !(u.selectedCoachIds || []).includes(viewer.id) && !reqs.some(r => crOpen(r) && r.boxerId === u.id) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term))).sort((a, b) => a.lastName.localeCompare(b.lastName));
+    const pool = term.length < 2 && !prov ? [] : data.users.filter(u => hasRole(u, 'boxer') && u.status === 'approved' && !(u.selectedCoachIds || []).includes(viewer.id) && !reqs.some(r => crOpen(r) && r.boxerId === u.id) && (!prov || u.province === prov) && (!term || foldText(fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).includes(foldText(term)))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to My Boxers" });
     const send = () => { update(d => crCreate(d, { boxerId: compose.id, coachId: viewer.id, type: 'start', by: viewer.id, note: note.trim() })); notify(isMinorBoxer(compose) && guardianEmailOf(compose) ? `Request sent. ${compose.firstName}’s parent or guardian approves first, then ${compose.firstName} accepts.` : `Request sent to ${fullName(compose)}.`); setCompose(null); setNote(''); };
@@ -17728,7 +17730,7 @@ function AdminClubManagersSection() {
     const scope = u => viewer.role === 'nsoadmin' || u.province === viewer.province;
     const managers = data.users.filter(u => isClubManager(u) && scope(u)).sort((a, b) => a.clubManagerOf.localeCompare(b.clubManagerOf));
     const term = q.trim().toLowerCase();
-    const pool = term.length < 2 ? [] : data.users.filter(u => (hasRole(u, 'coach') || hasRole(u, 'official')) && u.status === 'approved' && scope(u) && (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term)).slice(0, 20);
+    const pool = term.length < 2 ? [] : data.users.filter(u => (hasRole(u, 'coach') || hasRole(u, 'official')) && u.status === 'approved' && scope(u) && foldText(fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).includes(foldText(term))).slice(0, 20);
     const assign = () => {
         if (!pick || !club) {
             setErr('Choose a registered participant and a club.');
@@ -19315,7 +19317,7 @@ function ScreeningAddModal({ onClose }) {
     const [picked, setPicked] = useState([]);
     const inScreen = new Set((data.screening || []).map(s => s.userId));
     const t = q.trim().toLowerCase();
-    const list = t.length < 2 ? [] : data.users.filter(u => u.status === 'approved' && !inScreen.has(u.id) && (fullName(u).toLowerCase().includes(t) || String(u.membershipId || '').toLowerCase().includes(t) || String(u.email || '').toLowerCase().includes(t))).slice(0, 30);
+    const list = t.length < 2 ? [] : data.users.filter(u => u.status === 'approved' && !inScreen.has(u.id) && (foldText(fullName(u)).includes(foldText(t)) || foldText(String(u.membershipId || '')).includes(foldText(t)) || foldText(String(u.email || '')).includes(foldText(t)))).slice(0, 30);
     const add = () => {
         update(d => { d.screening = d.screening || []; picked.forEach(id => { if (screeningOf(d, id))
             return; d.screening.push({ id, userId: id, groups: groups.slice(), addedAt: nowIso(), addedBy: viewer.id, items: {} }); notifyUsers(d, id, 'Boxing Canada’s Screening Policy now applies to you. Open My Screening to answer a few questions and see the documents you need.', 'SCREENING'); }); });
@@ -19417,7 +19419,7 @@ function ScreeningAdminView() {
     const rows = useMemo(() => (data.screening || []).map(sc => { const u = getUser(data, sc.userId); return u ? { sc, u, s: screenSummary(data, sc, u) } : null; }).filter(Boolean).sort((a, b) => fullName(a.u).localeCompare(fullName(b.u))), [data]);
     const byLevel = l => rows.filter(x => (x.s.level || 0) === l);
     const t = q.trim().toLowerCase();
-    const shown = rows.filter(x => (!t || fullName(x.u).toLowerCase().includes(t) || String(x.u.membershipId || '').toLowerCase().includes(t)) && (!lvF || String(x.s.level || 0) === lvF) && (!grpF || (x.sc.groups || []).includes(grpF)) && (!stF || x.s.status === stF));
+    const shown = rows.filter(x => (!t || foldText(fullName(x.u)).includes(foldText(t)) || foldText(String(x.u.membershipId || '')).includes(foldText(t))) && (!lvF || String(x.s.level || 0) === lvF) && (!grpF || (x.sc.groups || []).includes(grpF)) && (!stF || x.s.status === stF));
     const queue = rows.flatMap(x => x.s.reqs.filter(r => r.state === 'pending').map(r => ({ ...x, r }))).sort((a, b) => String(a.r.item.submittedAt || '').localeCompare(String(b.r.item.submittedAt || '')));
     const cols = SCREEN_REQ_ORDER.filter(k => shown.some(x => x.s.reqs.some(r => r.key === k)));
     const mine = screeningOf(data, viewer.id);
@@ -20005,7 +20007,7 @@ function CardsAdminSection() {
         m.set(c.userId, c); }); return m; }, [data.cards]);
     const members = data.users.filter(u => ['approved', 'invited'].includes(u.status) && (!scopeProv || u.province === scopeProv));
     const term = club.trim().toLowerCase();
-    const list = members.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!term || (fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).toLowerCase().includes(term))
+    const list = members.filter(u => (!role || u.role === role) && (!prov || u.province === prov) && (!term || foldText(fullName(u) + ' ' + (u.club || '') + ' ' + u.membershipId).includes(foldText(term)))
         && (!cs || (cs === 'none' ? !active.has(u.id) : cs === 'unprinted' ? active.has(u.id) && !active.get(u.id).printedAt : active.has(u.id) && active.get(u.id).printedAt))).sort((a, b) => a.lastName.localeCompare(b.lastName));
     const withCard = list.filter(u => active.has(u.id)), without = list.filter(u => !active.has(u.id));
     const resync = () => { if (WP_LISTENERS.resync)
