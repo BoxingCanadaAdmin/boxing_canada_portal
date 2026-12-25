@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.8.0
+Stable tag: 0.8.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.8.1 =
+* Record Book: the "Run SCAT6 screening" button is red, with the same wording, whether Concussion Screenings is shown or hidden.
 
 = 0.8.0 =
 * View as: for testing before launch, an NSO Administrator can open the portal exactly as any registered participant sees it, from Registered Participants. It opens in its own tab, needs no password, and works for people who haven't activated their account yet, without activating it.

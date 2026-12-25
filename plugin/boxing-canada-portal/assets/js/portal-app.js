@@ -15274,8 +15274,8 @@ function ScatSection({ b, onRun, onFollowUp }) {
                 "Optional. ",
                 list.length ? `${list.length} on record, latest ${fmtDate(list[0].at.slice(0, 10))}.` : 'None on record.'),
             React.createElement("span", { className: "ml-auto flex gap-2" },
-                canRunScat(viewer, b) && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: onRun }, "Run a screening"),
-                React.createElement(Btn, { size: "xs", onClick: () => setOpen(true) }, "Show")));
+                canRunScat(viewer, b) && React.createElement(Btn, { size: "sm", variant: "primary", onClick: onRun }, "Run SCAT6 screening"),
+                React.createElement(Btn, { size: "sm", onClick: () => setOpen(true) }, "Show")));
     return React.createElement(Section, { title: "Concussion Screenings (SCAT6)", sub: "Optional screenings completed with the Boxing Canada SCAT6 Online tool. Some competitions require a recent screening. A screen is not a diagnosis.", actions: React.createElement("div", { className: "flex gap-2" },
             canRunScat(viewer, b) && React.createElement(Btn, { size: "sm", variant: "primary", onClick: onRun }, "Run SCAT6 screening"),
             React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setOpen(false) }, "Hide")) },
