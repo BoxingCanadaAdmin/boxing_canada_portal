@@ -35,5 +35,16 @@ with sync_playwright() as pw:
     tl.get_by_role('tab', name='Pre-Bout Questionnaires').click(); p.wait_for_timeout(400)
     check(not p.locator('h3', has_text='Concussion Screenings (SCAT6)').is_visible(), 'screenings stay with Bout History, not on other sub-tabs')
     check(not errs, 'no page errors ' + str(errs[:2]))
+    # The boxer's own Record Book: the button that starts a screening is red whether the screenings are hidden or shown.
+    ctx = b.new_context(viewport={'width': 1366, 'height': 900})
+    ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'liam.tremblay@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    p = ctx.new_page(); p.goto(BASE + '/portal/')
+    run = p.get_by_role('button', name='Run SCAT6 screening')
+    def red(): return run.evaluate('e => getComputedStyle(e).backgroundColor')
+    for state, other in (('hidden', 'Show'), ('shown', 'Hide')):
+        run.wait_for(timeout=20000); p.wait_for_timeout(500); run.scroll_into_view_if_needed()
+        if os.environ.get('SHOT'): p.screenshot(path=f"{os.environ['SHOT']}-{state}.png")
+        check(run.locator('xpath=..').get_by_role('button', name=other, exact=True).count() == 1 and red() == 'rgb(200, 16, 46)', f'boxer: Run SCAT6 screening is red with screenings {state} ({red()})')
+        if other == 'Show': run.locator('xpath=..').get_by_role('button', name='Show', exact=True).click()
     b.close()
 print('FAILURES:', fails) if fails else print('ALL PASS'); sys.exit(1 if fails else 0)
