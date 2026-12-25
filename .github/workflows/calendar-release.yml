@@ -1,0 +1,60 @@
+# Publishes the Boxing Canada Calendar plugin (calendar/boxing-canada-calendar).
+# When its version changes on main, this creates release calendar-vX.Y.Z with boxing-canada-calendar.zip attached.
+# These releases are never marked "latest", so they don't affect the portal's own releases and updates.
+name: Calendar release
+
+on:
+  push:
+    branches: [main]
+    paths: ['calendar/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: calendar-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release
+        id: rel
+        run: |
+          F=calendar/boxing-canada-calendar/boxing-canada-calendar.php
+          V=$(grep -m1 -E '^\s*\*\s*Version:' $F | sed -E 's/.*Version:\s*//')
+          CONST=$(grep -m1 "define( 'BCCAL_VERSION'" $F | sed -E "s/.*'BCCAL_VERSION', '([^']+)'.*/\1/")
+          if [ "$V" != "$CONST" ]; then echo "::error::Calendar header says $V but BCCAL_VERSION says $CONST."; exit 1; fi
+          TAG="calendar-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: nothing to publish."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.rel.outputs.skip != 'true'
+        with:
+          php-version: '8.1'
+          tools: none
+
+      - name: Check PHP syntax
+        if: steps.rel.outputs.skip != 'true'
+        run: find calendar -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Build the zip
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          mkdir -p dist && cd calendar
+          zip -qr ../dist/boxing-canada-calendar.zip boxing-canada-calendar -x "*.DS_Store"
+
+      - name: Publish the release
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          TAG="${{ steps.rel.outputs.tag }}"
+          gh release create "$TAG" dist/boxing-canada-calendar.zip --target "$GITHUB_SHA" --title "Boxing Canada Calendar ${TAG#calendar-}" --notes "The calendar for boxing shows, tournaments, courses and committee meetings. Install: Plugins › Add New › Upload Plugin, on the website that has the Member Portal, Competitions and Governance." --latest=false

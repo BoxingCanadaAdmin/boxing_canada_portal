@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.8.1
+Stable tag: 0.9.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.9.0 =
+* Calendar: when the website has the Boxing Canada Calendar plugin, the portal's Calendar tab, the public Events Calendar tab, calendar notifications and My Competitions open it. Its number is the events waiting for your approval. Without the plugin, the portal's own calendar stays.
+* Links from the calendar open the right sanction request or event in the portal, after signing in if needed.
+* Governance: committee chairs and secretaries who only have a portal account can save their meetings. They were sent back to the portal instead.
 
 = 0.8.1 =
 * Record Book: the "Run SCAT6 screening" button is red, with the same wording, whether Concussion Screenings is shown or hidden.

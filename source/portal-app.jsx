@@ -2519,7 +2519,7 @@ function EventsView() {
         : (!WP || ring.checked) && !ring.available && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>)}
     </div>
     <SubPanel title={`Current and upcoming (${current.length})`} id="ev-current" className="space-y-3">
-      <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? 'Only competitions you take part in, soonest first. To find others, see the Calendar.' : 'Today and later, soonest first.'} list={current} />
+      <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? <>Only competitions you take part in, soonest first. <button type="button" className="font-semibold text-rope underline" onClick={() => go('CALENDAR')}>Find others in the Calendar</button></> : 'Today and later, soonest first.'} list={current} />
       {current.length ? current.map(card) : <p className="text-sm text-muted">{own ? 'You aren’t registered in a current or upcoming competition.' : 'No current or upcoming events.'}</p>}
     </SubPanel>
     <SubPanel title={`Recently completed (${recent.length})`} id="ev-recent" className="space-y-3">
@@ -9570,7 +9570,9 @@ const FR_DICT = {
 "‹ Back to the competitions": "‹ Retour aux compétitions",
 "The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.": "Les compétitions où vous êtes inscrit comme athlète, entraîneur ou officiel, avec votre horaire, vos formulaires à remplir et vos messages.",
 "My Current and Upcoming Competitions": "Mes compétitions en cours et à venir",
-"Only competitions you take part in, soonest first. To find others, see the Calendar.": "Seulement les compétitions auxquelles vous participez, la plus proche en premier. Pour en trouver d’autres, consultez le calendrier.",
+"Only competitions you take part in, soonest first.": "Seulement les compétitions auxquelles vous participez, la plus proche en premier.",
+"Find others in the Calendar": "En trouver d’autres dans le calendrier",
+"Open the calendar": "Ouvrir le calendrier",
 "You aren’t registered in a current or upcoming competition.": "Vous n’êtes inscrit à aucune compétition en cours ou à venir.",
 "My Recently Completed Competitions": "Mes compétitions récentes",
 "Competitor": "Athlète",
@@ -12287,6 +12289,10 @@ function CardsAdminSection() {
    sign-in uses WordPress accounts.
    ========================================================= */
 const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
+// The Boxing Canada Calendar plugin, when this website has it: every mention of the calendar opens it instead of the
+// portal's own. { url, pending: events waiting for this person's approval }
+const CAL_APP = (WP && WP.calendar && WP.calendar.url) ? WP.calendar : null;
+const openCalendar = url => { let to = CAL_APP.url; try { if (url && new URL(url, window.location.href).origin === window.location.origin) to = url; } catch (e) { /* the calendar itself */ } window.location.href = to; };
 // the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
 const SITE_HEADER = !!(WP && WP.siteHeader);
 const WP_GUARDIAN = { code: '' };
@@ -12546,8 +12552,21 @@ function App() {
   const openActivation = code => { signOut(); setActivationCode(code); setPublicTab('activate'); window.scrollTo({ top: 0 }); };
   const [guardianCode, setGuardianCode] = useState('');
   const openGuardian = code => { signOut(); setGuardianCode(code); setPublicTab('guardian'); window.scrollTo({ top: 0 }); };
-  const go = useCallback((t, extra) => { setActiveTab(t); setNav(extra || {}); window.scrollTo({ top: 0 }); }, []);
+  const go = useCallback((t, extra) => { if (t === 'CALENDAR' && CAL_APP) { openCalendar(extra && extra.calendarUrl); return; } setActiveTab(t); setNav(extra || {}); window.scrollTo({ top: 0 }); }, []);
   const clearNav = useCallback(() => setNav({}), []);
+  // the calendar's links into the portal: #open-SANCTIONS-<id>, #open-EVENTS-<id>. They wait for sign-in and for the data.
+  useEffect(() => {
+    if (!role || (WP && shared.phase !== 'live')) return;
+    const read = () => {
+      const m = /^#open-([A-Z]+)(?:-(.+))?$/.exec(window.location.hash || '');
+      if (!m) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (!tabsFor(viewer).includes(m[1])) return;
+      let id = ''; try { id = decodeURIComponent(m[2] || ''); } catch (e) { /* a broken link opens the section */ }
+      go(m[1], m[1] === 'EVENTS' ? (id ? { focusEventId: id } : {}) : m[1] === 'SANCTIONS' ? (id === 'new' ? { newSanction: true } : id ? { openSanctionId: id } : {}) : {});
+    };
+    read(); window.addEventListener('hashchange', read); return () => window.removeEventListener('hashchange', read);
+  }, [viewer && viewer.id, viewer && viewer.role, !!role, shared.phase]);
   const register = r => {
     if (WP) return;
     const id = uid('u'); const num = String(Math.floor(1000 + Math.random() * 9000));
@@ -12564,7 +12583,7 @@ function App() {
     {notes.map(n => <div key={n.id} className="pointer-events-auto shadow-lg"><Banner tone={n.tone} onClose={() => setNotes(x => x.filter(y => y.id !== n.id))} action={n.action && <Btn size="sm" onClick={() => { n.action.fn(); setNotes(x => x.filter(y => y.id !== n.id)); }}>{n.action.label}</Btn>}>{n.msg}</Banner></div>)}
   </div>;
 
-  if (!viewer || !role) return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={{ data, update, viewer: PUBLIC_VIEWER, notify, go: () => {}, nav: {}, clearNav: () => {}, openActivation, openGuardian }}>{NoteStack}{(shared.phase === 'connecting' || shared.phase === 'seeding') && <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30" role="status"><div className="rounded-lg border border-line bg-surface px-5 py-4 text-sm font-semibold shadow-xl">{shared.phase === 'seeding' ? 'Setting up the shared test data…' : 'Connecting to the shared test data…'}</div></div>}<SharedStatusBar shared={shared} /><PublicPortal data={data} onSignIn={id => { setActivationCode(''); setPublicTab('signin'); switchUser(id); }} onRegister={register} tab={publicTab} setTab={setPublicTab} activationCode={activationCode} guardianCode={guardianCode} /></AppCtx.Provider></LogoCtx.Provider></LangCtx.Provider>;
+  if (!viewer || !role) return <LangCtx.Provider value={langCtx}><LogoCtx.Provider value={logoCtx}><AppCtx.Provider value={{ data, update, viewer: PUBLIC_VIEWER, notify, go: () => {}, nav: {}, clearNav: () => {}, openActivation, openGuardian }}>{NoteStack}{(shared.phase === 'connecting' || shared.phase === 'seeding') && <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/30" role="status"><div className="rounded-lg border border-line bg-surface px-5 py-4 text-sm font-semibold shadow-xl">{shared.phase === 'seeding' ? 'Setting up the shared test data…' : 'Connecting to the shared test data…'}</div></div>}<SharedStatusBar shared={shared} /><PublicPortal data={data} onSignIn={id => { setActivationCode(''); setPublicTab('signin'); switchUser(id); }} onRegister={register} tab={publicTab} setTab={t => t === 'calendar' && CAL_APP ? openCalendar() : setPublicTab(t)} activationCode={activationCode} guardianCode={guardianCode} /></AppCtx.Provider></LogoCtx.Provider></LangCtx.Provider>;
 
   const restoreData = obj => { const d = migrateData(structuredClone(obj)); if (!d) return false; renameOldClasses(d); if (!LS.set(DATA_KEY, JSON.stringify(d)) && shared.phase !== 'live') return false; commit(d); if (!getUser(d, userId)) signOut(); return true; };
   const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
@@ -12574,7 +12593,7 @@ function App() {
   const openPending = (data.openRequests || []).filter(r => r.status === 'pending' && (() => { const b = getUser(data, r.boxerId); return b && canDecideOpen(viewer, b); })()).length;
   const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
   const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
-  const tabCountBase = t => t === 'APPROVALS' ? openPending + relUrgent + data.users.filter(u => u.status === 'pending' && (viewer.role === 'nsoadmin' || u.province === viewer.province)).length : t === 'BOXERS' && viewer.role === 'coach' ? relCoach : t === 'COACHES' && viewer.role === 'boxer' ? (data.coachRequests || []).filter(r => r.boxerId === viewer.id && (r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).length : t === 'DOCS' && viewer.role === 'nsoadmin' ? (data.docs || []).filter(d => d.status === 'pending').length : t === 'CALENDAR' ? calPendingFor(data, viewer).length : 0;
+  const tabCountBase = t => t === 'APPROVALS' ? openPending + relUrgent + data.users.filter(u => u.status === 'pending' && (viewer.role === 'nsoadmin' || u.province === viewer.province)).length : t === 'BOXERS' && viewer.role === 'coach' ? relCoach : t === 'COACHES' && viewer.role === 'boxer' ? (data.coachRequests || []).filter(r => r.boxerId === viewer.id && (r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).length : t === 'DOCS' && viewer.role === 'nsoadmin' ? (data.docs || []).filter(d => d.status === 'pending').length : t === 'CALENDAR' ? (CAL_APP ? CAL_APP.pending || 0 : calPendingFor(data, viewer).length) : 0;
   // sections other plugins on this website add for this member (WP.links), e.g. Judging practice for judges: links to their pages
   const extLinks = (WP && Array.isArray(WP.links) ? WP.links : []).filter(l => l && l.url && l.label);
   const navTabs = [...tabsFor(viewer), ...extLinks.map((l, i) => 'LINK' + i)];
@@ -12588,7 +12607,7 @@ function App() {
   const curGroup = navGroups.find(g => g.tabs.includes(tab)) || null;
   const groupLabel = g => g.label && g.tabs.length > 1 ? g.label : tabLabel(g.tabs[0]);
   const groupCount = g => g.tabs.reduce((n, t) => n + (extOf(t) ? 0 : tabCount(t)), 0);
-  const pickGroup = key => { const g = navGroups.find(x => x.key === key); if (!g) return; const last = subTabStore.get('group.' + g.key); pickTab(g.tabs.includes(last) ? last : g.tabs[0]); };
+  const pickGroup = key => { const g = navGroups.find(x => x.key === key); if (!g) return; const last = subTabStore.get('group.' + g.key); pickTab(g.tabs.includes(last) && !(last === 'CALENDAR' && CAL_APP) ? last : g.tabs[0]); };
   if (curGroup && curGroup.tabs.length > 1) subTabStore.set('group.' + curGroup.key, tab); // (not a hook: this runs after the signed-out early return)
   let main = null;
   if (tab === 'DASHBOARD') main = viewer.role === 'boxer' ? <RecordBook boxerId={viewer.id} /> : viewer.role === 'coach' ? <CoachDashboard /> : <DirectoryDashboard national={viewer.role === 'nsoadmin'} />;
@@ -12599,7 +12618,7 @@ function App() {
   if (tab === 'APPROVALS') main = <UsersView part="approvals" />;
   if (tab === 'TRAVEL') main = <TravelPassView />;
   if (tab === 'DOCS') main = <DocumentLibraryView />;
-  if (tab === 'CALENDAR') main = <CalendarView />;
+  if (tab === 'CALENDAR') main = CAL_APP ? <p><a className="font-semibold text-rope underline" href={CAL_APP.url}>Open the calendar</a></p> : <CalendarView />;
   if (tab === 'ORGS') main = <OrgDirectoryView />;
   if (tab === 'CLUBS') main = <ClubsView />;
   if (tab === 'COACHES') main = <MyCoachesView />;
