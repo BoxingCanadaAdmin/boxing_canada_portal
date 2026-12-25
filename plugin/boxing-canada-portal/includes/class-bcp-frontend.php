@@ -199,7 +199,10 @@ class BCP_Frontend {
 	}
 
 	public static function keep_members_out_of_dashboard() {
-		if ( self::is_member_only() && ! wp_doing_ajax() ) {
+		// admin-post.php isn't the dashboard: Governance's forms are sent to it, and each checks its own permissions. Without
+		// this, a committee chair whose only account is the portal's could open a meeting but not save it.
+		$form = isset( $GLOBALS['pagenow'] ) && 'admin-post.php' === $GLOBALS['pagenow'];
+		if ( self::is_member_only() && ! wp_doing_ajax() && ! $form ) {
 			wp_safe_redirect( BCP_REST::portal_url() );
 			exit;
 		}
@@ -241,6 +244,8 @@ class BCP_Frontend {
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => BCP_View_As::run_as( $view, function () use ( $as, $doc ) { return self::member_links( $as, $doc ); } ),
 			'apps'         => BCP_View_As::run_as( $view, function () { return self::bcu_apps(); } ),
+			// the Boxing Canada Calendar plugin, if active: the portal's calendar sections open it
+			'calendar'     => function_exists( 'bccal_url' ) ? BCP_View_As::run_as( $view, function () { return array( 'url' => bccal_url(), 'pending' => bccal_pending() ); } ) : null,
 			'home'         => home_url( '/' ),
 			'emailMode'    => BCP_Mail_Guard::mode(),
 			'hiddenTabs'   => BCP_REST::hidden_tabs(),
