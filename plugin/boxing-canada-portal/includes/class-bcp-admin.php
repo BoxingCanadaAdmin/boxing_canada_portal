@@ -123,6 +123,11 @@ class BCP_Admin {
 				$msg = 'Sections saved. People see the change the next time they open the portal.';
 				break;
 
+			case 'view_as':
+				BCP_Plugin::update_settings( array( 'view_as' => empty( $_POST['view_as'] ) ? 0 : 1 ) );
+				$msg = empty( $_POST['view_as'] ) ? '“View as” is off.' : '“View as” is on.';
+				break;
+
 			case 'cards':
 				$view = isset( $_POST['card_public_view'] ) ? sanitize_key( $_POST['card_public_view'] ) : 'status_name';
 				BCP_Plugin::update_settings( array( 'card_public_view' => in_array( $view, array( 'status_name', 'status', 'login' ), true ) ? $view : 'status_name' ) );
@@ -294,7 +299,7 @@ class BCP_Admin {
 		<div class="wrap">
 			<h1><img src="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>" alt="" style="width:32px;height:32px;vertical-align:middle;margin-right:8px">Boxing Canada Portal</h1>
 			<p style="margin-top:0">
-				<?php foreach ( array( 'settings' => 'Settings', 'sections' => 'Sections', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Participant cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
+				<?php foreach ( array( 'settings' => 'Settings', 'sections' => 'Sections', 'view-as' => 'View as', 'evaluations' => 'Coach evaluations', 'email-log' => 'Email log', 'cards' => 'Participant cards', 'updates' => 'Updates', 'accounts' => 'Administrator accounts', 'data' => 'Data & backups' ) as $bcp_k => $bcp_l ) : ?>
 					<a href="#bcp-<?php echo esc_attr( $bcp_k ); ?>" class="button button-small"><?php echo esc_html( $bcp_l ); ?></a>
 				<?php endforeach; ?>
 			</p>
@@ -358,6 +363,9 @@ class BCP_Admin {
 			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, and My Evaluation Assignments only for evaluators. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
 			$form( 'sections', $bcp_grid, 'Save sections' );
 			?>
+
+			<h2 id="bcp-view-as">View as a registered participant</h2>
+			<?php BCP_View_As::admin_section( $form ); ?>
 
 			<h2 id="bcp-evaluations">Coach evaluations</h2>
 			<p>Square sends each order email to info@boxingcanada.org. Forward those emails to an inbound-email service (Postmark, Mailgun or SendGrid) that posts them to the address below. The portal reads the coach’s name, NCCP # and level, matches the registered participant, and adds the request to <strong>Coach Programs</strong> for an evaluator to be assigned. NSO administrators can also paste an order email in the portal.</p>

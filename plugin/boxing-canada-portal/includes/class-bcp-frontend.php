@@ -215,16 +215,20 @@ class BCP_Frontend {
 	public static function config() {
 		$s    = BCP_Plugin::settings();
 		$wpid = get_current_user_id();
-		$doc  = BCP_Accounts::portal_user_for_wp( $wpid );
+		$view = BCP_View_As::for_page();   // opened as another person by an NSO Administrator
+		$doc  = $view ? $view['doc'] : BCP_Accounts::portal_user_for_wp( $wpid );
 		$wpu  = $wpid ? wp_get_current_user() : null;
+		$as   = $view ? $view['wp'] : $wpid;
 		return array(
 			'rest'         => esc_url_raw( rest_url( BCP_REST::NS . '/' ) ),
 			'nonce'        => wp_create_nonce( 'wp_rest' ),
 			// changes at every sign-in: dismissed warning banners come back at the next sign-in
 			'signIn'       => $wpid ? substr( wp_hash( (string) wp_get_session_token() ), 0, 12 ) : '',
-			'passkeys'     => BCP_Passkeys::config( $wpid ),
+			'passkeys'     => $view ? array( 'on' => false, 'count' => 0, 'recent' => false ) : BCP_Passkeys::config( $wpid ),
 			'portalUserId' => $doc && 'approved' === $doc['status'] ? $doc['id'] : null,
-			'activeRole'   => $doc && 'approved' === $doc['status'] ? BCP_Access::active_role( $doc, get_current_user_id() ) : null,
+			'activeRole'   => $view ? $view['role'] : ( $doc && 'approved' === $doc['status'] ? BCP_Access::active_role( $doc, $wpid ) : null ),
+			'canViewAs'    => ! $view && BCP_View_As::allowed( $wpid ),
+			'viewAs'       => $view ? array( 'id' => $doc['id'], 'role' => $view['role'], 'changes' => $view['changes'], 'activated' => (bool) $view['wp'], 'by' => $wpu->display_name ) : null,
 			'wpUser'       => $wpu && ! $doc ? $wpu->display_name : null,
 			'testMode'     => (bool) $s['test_mode'],
 			'refDate'      => BCP_Plugin::ref_date(),
@@ -235,8 +239,8 @@ class BCP_Frontend {
 			'lostPassword' => wp_lostpassword_url( BCP_REST::portal_url() ),
 			'version'      => BCP_VERSION,
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
-			'links'        => self::member_links( $wpid, $doc ),
-			'apps'         => self::bcu_apps(),
+			'links'        => BCP_View_As::run_as( $view, function () use ( $as, $doc ) { return self::member_links( $as, $doc ); } ),
+			'apps'         => BCP_View_As::run_as( $view, function () { return self::bcu_apps(); } ),
 			'home'         => home_url( '/' ),
 			'emailMode'    => BCP_Mail_Guard::mode(),
 			'hiddenTabs'   => BCP_REST::hidden_tabs(),
