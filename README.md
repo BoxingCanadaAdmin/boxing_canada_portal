@@ -7,6 +7,7 @@ Membership tools for Boxing Canada: the Boxing Canada National Portal, delivered
 | Folder | What it holds |
 |---|---|
 | `plugin/boxing-canada-portal/` | The WordPress plugin, ready to zip and install, including the compiled interface. `INSTALL.md` inside is the installation and operation guide. |
+| `learning/boxing-canada-learning/` | Boxing Canada Learning, a plugin of its own: online courses at `/learning/` with quizzes, branching and live classes. Plain PHP and JavaScript, no build step. To release, change its version (header, `BCL_VERSION`, readme.txt) and merge. |
 | `source/` | The interface source (`portal-app.jsx`, React) and `coach-pathway.json`, the starting coaching pathway. `npm run build` compiles them into the plugin. |
 | `tests/` | Server-rule tests and a browser walkthrough of the coach evaluation flow, run against a throwaway WordPress site. |
 | `docs/` | Guides for developers of other apps, such as `membership-cards-api.md` for reading membership cards. |
@@ -44,6 +45,8 @@ python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera 
 python3 tests/screening_test.py  # Screening Policy: who sees records and files, what members may change
 python3 tests/screening_ui_test.py  # needs Playwright: sign-in reminder, uploading a document, approving it
 python3 tests/passkeys_test.py   # needs Playwright: Face ID and passkeys: adding, signing in, removing, what is refused
+php tests/learning_logic_test.php  # Learning: paths, quizzes and scores (no site needed)
+python3 tests/learning_test.py   # needs Playwright: Learning, from import to a live class
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
 
