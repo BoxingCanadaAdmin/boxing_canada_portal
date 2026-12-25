@@ -1,5 +1,6 @@
 """Create New Event opens the Competitions app (the other plugin on the website, 1.322.0 or later), where administrators
-create the event and choose its age categories. A PTSO Administrator administers the events they create, and no others; an NSO Administrator every event.
+create the event and choose its age categories. A PTSO Administrator administers the events they create, and no others; an NSO
+Event Administrator every event (event_admin_test.py: who has that access).
 RING_PLUGIN_DIR=/path/to/boxing-tournament-manager python3 tests/create_event_test.py"""
 import json, os, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
@@ -24,6 +25,7 @@ php('$r = activate_plugin("boxing-tournament-manager/boxing-tournament-manager.p
 php('global $wpdb; $wpdb->query("DELETE FROM " . BTM_DB::tournaments_table()); delete_option(BTM_Organizers::OPT); BTM_DB::create("Someone Else Cup", array("athletes" => array()), array("status" => "Setup"));')
 users = json.loads(php('echo wp_json_encode(array_map(function($u) { return array($u["id"], $u["role"], $u["email"]); }, array_values(BCP_Store::all("s_users"))));'))
 email = lambda role: next(u[2] for u in users if u[1] == role)
+php('$u = BCP_Store::get("s_users", "%s"); $u["eventAdmin"] = true; BCP_Store::put("s_users", $u["id"], $u);' % next(u[0] for u in users if u[1] == 'nsoadmin'))
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None); errors = []
     def portal(who):
@@ -39,7 +41,7 @@ with sync_playwright() as pw:
         link.click(); m = p.locator('.btm-modal'); m.wait_for(timeout=20000)
         check('/tournament-app/' in p.url and 'What are you organizing?' in m.inner_text(), f'{role}: Create New Event opens the Competitions app at the new event window')
         ages = m.locator('.btm-newages-l label').all_inner_texts()
-        check([a.strip() for a in ages] == ['Elite', 'U23', 'U19', 'U17', 'U15', 'U13', 'Masters', 'Para'], f'{role}: age categories offered: ' + ', '.join(a.strip() for a in ages))
+        check([a.split()[0] for a in ages] == ['Elite', 'U23', 'U19', 'U17', 'U15', 'U13', 'Masters', 'Para'], f'{role}: age categories offered: ' + ', '.join(a.strip() for a in ages))
         m.get_by_label('U13').uncheck(); m.get_by_label('Another age category').fill('Novice'); m.get_by_label('Another age category').press('Enter')
         m.get_by_label('Another age category').fill('youth'); m.get_by_role('button', name='Add', exact=True).click()
         check(m.locator('.btm-newages-l label').count() == 9, 'an added category appears, and Youth is the U19 already there')

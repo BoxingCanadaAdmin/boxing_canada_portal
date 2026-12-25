@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.6.10
+Stable tag: 0.7.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.7.0 =
+* NSO Event Administrator is now separate from portal administrator access (needs Competitions 1.330.0 or later). NSO Administrators no longer manage every event in Competitions automatically: they manage the events they create or are added to. "Add an administrator" has an option, for NSO and PTSO Administrators, to also make the person an NSO Event Administrator, who manages every event.
+* Registered Participants, Administrators: a box beside each name gives or removes this access. It is also in Edit account. Only NSO Administrators can change it.
 
 = 0.6.10 =
 * Searching for a registered participant ignores accents, both ways: Levesque finds Lévesque, and Lévesque finds Levesque. This covers the directory and every place where a participant, coach, official or traveller is looked up.
