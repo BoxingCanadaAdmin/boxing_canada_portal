@@ -212,6 +212,10 @@ class BCP_Cards {
 		return isset( $all[ $sid ] ) ? $all[ $sid ] : null;
 	}
 
+	public static function has_card( $member_id ) {
+		return (bool) self::active_card_of( $member_id );
+	}
+
 	/** Give a member a card if they don't have an active one. Returns the card. */
 	public static function issue( $member_id, $by = '' ) {
 		$card = self::active_card_of( $member_id );

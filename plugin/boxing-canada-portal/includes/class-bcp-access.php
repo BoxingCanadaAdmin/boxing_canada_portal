@@ -122,9 +122,10 @@ class BCP_Access {
 			'code'      => null,
 			'wp'        => get_current_user_id(),
 		);
-		$doc = BCP_Accounts::portal_user_for_wp( $c['wp'] );
+		$view = BCP_View_As::view();   // an NSO Administrator looking at the portal as this person
+		$doc  = $view ? $view['doc'] : BCP_Accounts::portal_user_for_wp( $c['wp'] );
 		if ( $doc && 'approved' === ( isset( $doc['status'] ) ? $doc['status'] : '' ) ) {
-			$c['role']     = self::active_role( $doc, $c['wp'] );
+			$c['role']     = $view ? $view['role'] : self::active_role( $doc, $c['wp'] );
 			$c['id']       = $doc['id'];
 			$c['doc']      = $doc;
 			$c['province'] = isset( $doc['province'] ) ? $doc['province'] : null;

@@ -2393,7 +2393,7 @@ const bi = (en, fr) => UI_LANG === 'fr' ? fr : en;
 const clock = hm => { const m = /(\d{2}):(\d{2})$/.exec(hm || ''); return !m ? '' : UI_LANG === 'fr' ? `${+m[1]} h ${m[2]}` : `${(+m[1] % 12) || 12}:${m[2]} ${+m[1] < 12 ? 'AM' : 'PM'}`; };
 const longDay = d => new Date(toUTC(d)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
 const dayClock = at => `${new Date(toUTC(at.slice(0, 10))).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short', day: 'numeric' })}, ${clock(at)}`;
-const ringFormHref = (r, b) => `${WP.rest}ring-form?event=${r.id}&boxer=${encodeURIComponent(b.id)}&_wpnonce=${WP.nonce}`;
+const ringFormHref = (r, b) => `${WP.rest}ring-form?event=${r.id}&boxer=${encodeURIComponent(b.id)}&_wpnonce=${WP.nonce}${viewAsQuery()}`;
 // the pre-bout forms this person still has to do: [{ r, b }]
 const ringForms = ring => ring.events.flatMap(r => (r.my ? r.my.boxers : []).filter(b => b.form && !b.form.done).map(b => ({ r, b })));
 const ringFormText = ({ r, b }) => b.form.guardian ? bi(`Your parent or guardian needs to complete your pre-bout medical form for ${r.name} by ${dayClock(b.form.closes)}. The link was emailed to them.`, `Votre parent ou tuteur doit remplir votre formulaire médical d’avant-combat pour ${r.name} avant le ${dayClock(b.form.closes)}. Le lien lui a été envoyé par courriel.`)
@@ -2898,7 +2898,7 @@ function UsersView({ part = 'members' }) {
           <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td><Badge tone={u.status === 'approved' ? 'ok' : u.status === 'invited' ? 'info' : u.status === 'lapsed' ? 'neutral' : 'bad'}>{u.status === 'approved' ? 'Approved' : u.status === 'invited' ? 'Invited, not yet activated' : u.status === 'lapsed' ? 'Invitation lapsed' : 'Declined'}</Badge></Td>
-          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{canActivateFor(viewer, u) && <Btn size="sm" variant="primary" onClick={() => setActivateId(u.id)}>Activate</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
+          <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}{viewer.role === 'nsoadmin' && canViewAs(u) && <Btn size="sm" variant="ghost" title={`Open the portal as ${fullName(u)} sees it, in a new tab`} onClick={() => window.open(viewAsUrl(u.id), '_blank')}>View as</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{canActivateFor(viewer, u) && <Btn size="sm" variant="primary" onClick={() => setActivateId(u.id)}>Activate</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
       </Table>
       {list.length > limit && <div className="mt-2 text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
       </>}
@@ -4819,7 +4819,7 @@ async function uploadEvalFile(file, requestId) {
   if (WP) {
     if (WP.maxUpload && file.size > WP.maxUpload) throw new Error(`Files can be up to ${Math.round(WP.maxUpload / 1048576)} MB. Share videos as a YouTube or Google Drive link instead.`);
     const fd = new FormData(); fd.append('requestId', requestId); fd.append('file', file);
-    const r = await fetch(WP.rest + 'files', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce }, body: fd });
+    const r = await fetch(WP.rest + 'files', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() }, body: fd });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (!r.ok || !j || !j.ok) throw new Error((j && j.message) || 'The upload didn’t finish. Try again.');
     return j.file;
@@ -4827,7 +4827,7 @@ async function uploadEvalFile(file, requestId) {
   if (file.size > 1.5 * 1048576) throw new Error('In this test version, files can be up to 1.5 MB. Share videos as a link.');
   return { fileId: uid('f'), name: file.name, mime: file.type, size: file.size, dataUrl: await readFileAsDataUrl(file) };
 }
-const fileHref = s => s.dataUrl || (WP ? `${WP.rest}files/${s.fileId}?_wpnonce=${WP.nonce}` : '#');
+const fileHref = s => s.dataUrl || (WP ? `${WP.rest}files/${s.fileId}?_wpnonce=${WP.nonce}${viewAsQuery()}` : '#');
 const isUrl = s => /^https?:\/\/\S+\.\S+/i.test(String(s || '').trim());
 const linkLabel = u => { const s = String(u); return /youtu\.?be/i.test(s) ? 'YouTube' : /drive\.google|docs\.google/i.test(s) ? 'Google Drive' : /vimeo/i.test(s) ? 'Vimeo' : /dropbox/i.test(s) ? 'Dropbox' : /onedrive|sharepoint/i.test(s) ? 'OneDrive' : 'Link'; };
 
@@ -9425,6 +9425,17 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"View as": "Voir en tant que",
+"Viewing only: nothing you do here is saved.": "Consultation seulement : rien de ce que vous faites ici n’est enregistré.",
+"Changes are on: what you do here is saved to their record.": "Les modifications sont activées : ce que vous faites ici est enregistré dans son dossier.",
+"They haven’t activated their account yet.": "Cette personne n’a pas encore activé son compte.",
+"Turn on changes": "Activer les modifications",
+"Turn off changes": "Désactiver les modifications",
+"Turn on changes?": "Activer les modifications?",
+"Stop viewing": "Arrêter la consultation",
+"You’re only viewing: nothing was saved. Turn on changes at the top of the page to try this.": "Vous êtes en consultation seulement : rien n’a été enregistré. Activez les modifications en haut de la page pour essayer ceci.",
+"No card has been made for this participant yet. Theirs is made the first time they open it.": "Aucune carte n’a encore été créée pour cette personne. Elle est créée la première fois qu’elle l’ouvre.",
+"Anything you submit, sign or edit is saved to this person’s real record, as if they did it. Other people it concerns see it too, and emails follow the portal’s email setting. The log in the portal’s settings lists what was changed.": "Tout ce que vous soumettez, signez ou modifiez est enregistré dans le vrai dossier de cette personne, comme si elle l’avait fait. Les autres personnes concernées le voient aussi, et les courriels suivent le réglage des courriels du portail. Le journal, dans les réglages du portail, indique ce qui a été modifié.",
 "Portal": "Portail",
 "Tournaments": "Tournois",
 "You are here": "Vous êtes ici",
@@ -10065,7 +10076,7 @@ const FR_DICT = {
 "Sanctioned event": "Événement sanctionné",
 "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -11536,7 +11547,7 @@ async function uploadScreeningFile(file, userId) {
   if (WP) {
     if (WP.maxUpload && file.size > WP.maxUpload) throw new Error(`Files can be up to ${Math.round(WP.maxUpload / 1048576)} MB.`);
     const fd = new FormData(); fd.append('screeningFor', userId); fd.append('file', file);
-    const r = await fetch(WP.rest + 'files', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce }, body: fd });
+    const r = await fetch(WP.rest + 'files', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() }, body: fd });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (!r.ok || !j || !j.ok) throw new Error((j && j.message) || 'The upload didn’t finish. Try again.');
     return j.file;
@@ -12279,6 +12290,30 @@ const WP = (typeof window !== 'undefined' && window.BCP_WP) || null;
 // the website shows its own header above the portal (logo, menu, English / Français): no brand bar or language buttons here
 const SITE_HEADER = !!(WP && WP.siteHeader);
 const WP_GUARDIAN = { code: '' };
+/* "View as": an NSO Administrator opened this page as a registered participant (WP.viewAs, from ?view_as= in the address).
+   It belongs to this page only, so every request says who is being viewed. The server checks it each time and refuses
+   changes unless the page was opened with changes on. */
+const VIEW_AS = (WP && WP.viewAs) || null;
+function viewAsHeaders() { return VIEW_AS ? { 'X-BCP-View-As': VIEW_AS.id, 'X-BCP-View-Role': VIEW_AS.role, 'X-BCP-View-Changes': VIEW_AS.changes ? '1' : '0' } : {}; }
+function viewAsQuery() { return VIEW_AS ? `&view_as=${encodeURIComponent(VIEW_AS.id)}&view_role=${VIEW_AS.role}&view_changes=${VIEW_AS.changes ? 1 : 0}` : ''; }
+function viewAsUrl(id, { role, changes } = {}) { const u = new URL(WP.portalUrl, window.location.href); u.searchParams.set('view_as', id); if (role) u.searchParams.set('view_role', role); if (changes) u.searchParams.set('view_changes', '1'); return u.toString(); }
+const canViewAs = u => !!(WP && WP.canViewAs && u && u.role !== 'nsoadmin' && ['approved', 'invited', 'lapsed'].includes(u.status));
+function leaveViewAs() { window.close(); /* it was opened in its own tab; if the browser keeps it, go back to the administrator's portal */ setTimeout(() => { window.location.href = WP.portalUrl; }, 150); }
+function ViewAsBar({ viewer, role }) {
+  const [ask, setAsk] = useState(false);
+  const on = VIEW_AS.changes;
+  const go = changes => { window.location.href = viewAsUrl(VIEW_AS.id, { role, changes }); };
+  return <div data-testid="view-as-bar" role="status" className={cx('border-b-2 text-sm', on ? 'border-maple bg-maplesoft text-maple' : 'border-warn bg-warnsoft text-warn')}>
+    <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
+      <div className="min-w-[14rem] flex-1"><b>{`You’re viewing the portal as ${fullName(viewer)}.`}</b> <span>{on ? 'Changes are on: what you do here is saved to their record.' : 'Viewing only: nothing you do here is saved.'}</span>{!VIEW_AS.activated && <span> They haven’t activated their account yet.</span>}</div>
+      <Btn size="sm" onClick={() => on ? go(false) : setAsk(true)}>{on ? 'Turn off changes' : 'Turn on changes'}</Btn>
+      <Btn size="sm" variant="primary" onClick={leaveViewAs}>Stop viewing</Btn>
+    </div>
+    {ask && <Modal size="md" title="Turn on changes?" subtitle={fullName(viewer)} onClose={() => setAsk(false)} footer={<><Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn variant="primary" onClick={() => go(true)}>Turn on changes</Btn></>}>
+      <p className="text-sm text-ink">Anything you submit, sign or edit is saved to this person’s real record, as if they did it. Other people it concerns see it too, and emails follow the portal’s email setting. The log in the portal’s settings lists what was changed.</p>
+    </Modal>}
+  </div>;
+}
 /* WordPress's security token (nonce) expires after 12 to 24 hours, so a page left open all day would have
    its saves refused ("Cookie check failed"). When that happens, get a fresh token and try once more. */
 let wpNonceRefresh = null;
@@ -12289,7 +12324,7 @@ function refreshWpNonce() {
   return wpNonceRefresh;
 }
 function wpApi(path, body, method, retried) {
-  const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce };
+  const headers = { 'Content-Type': 'application/json', 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() };
   if (WP_GUARDIAN.code) headers['X-BCP-Guardian'] = WP_GUARDIAN.code;
   return fetch(WP.rest + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
     .then(async r => { let j = null; try { j = await r.json(); } catch (e) {}
@@ -12417,7 +12452,7 @@ function App() {
   }, [lang]);
   const langCtx = useMemo(() => ({ lang, setLang: setLangState }), [lang]);
   useEffect(() => {
-    if (!crAutoDue(data).length) return;
+    if (VIEW_AS || !crAutoDue(data).length) return;
     if (WP && (shared.phase !== 'live' || !(viewer && ['ptso', 'nsoadmin'].includes(viewer.role)))) return;
     update(d => crAutoDue(d).forEach(r => { crFinish(d, r, true, null, `Ended automatically: no response from the coach within ${CR_AUTO_DAYS} days`, 'Boxing Canada portal'); }));
   }, [data]);
@@ -12487,9 +12522,11 @@ function App() {
   useEffect(() => { try { const q = new URLSearchParams(window.location.search); if (q.get('pwreset') === '1') { q.delete('pwreset'); history.replaceState(null, '', window.location.pathname + (q.toString() ? '?' + q : '') + window.location.hash); setTimeout(() => notify('Your new password is saved, and you’re signed in.'), 800); } } catch (e) {} }, []); // eslint-disable-line
   // A member with several roles uses the portal as one of them at a time (switched at the top).
   const [actingAs, setActingAs] = useState(() => WP ? (WP.activeRole || null) : (LS.get('bc-acting-as') || null));
-  const member = userId ? getUser(data, userId) : null;
+  const own = userId ? getUser(data, userId) : null;
+  const member = own && VIEW_AS && own.status !== 'approved' ? { ...own, status: 'approved' } : own; // viewed as they will be once they activate
   const viewer = member && actingAs && actingAs !== member.role && rolesOf(member).includes(actingAs) ? { ...member, role: actingAs } : member;
   const switchRole = r => {
+    if (VIEW_AS) { window.location.href = viewAsUrl(VIEW_AS.id, { role: r, changes: VIEW_AS.changes }); return; }
     if (WP) { wpApi('me/role', { role: r }).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; }
     setActingAs(r); LS.set('bc-acting-as', r); setActiveTab(ROLES[r].defaultTab); setNav({});
   };
@@ -12499,7 +12536,7 @@ function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const switchUser = id => { if (WP) { const d = (WP.demoUsers || []).find(x => x.id === id); if (!d) return; wpLogin(d.membershipId, d.password).then(() => window.location.reload()).catch(e => notify(e.message, 'bad')); return; } const u = getUser(data, id); if (!u) return; setUserId(id); LS.set('bc-session', id); setActiveTab(ROLES[u.role].defaultTab); setNav({}); };
-  const signOut = () => { clearDismissals(); if (WP) { if (userId) { setUserId(null); wpLogout(); } return; } setUserId(null); LS.del('bc-session'); LS.del('bc-acting-as'); setActingAs(null); setActiveTab(null); setNav({}); };
+  const signOut = () => { if (VIEW_AS) { leaveViewAs(); return; } clearDismissals(); if (WP) { if (userId) { setUserId(null); wpLogout(); } return; } setUserId(null); LS.del('bc-session'); LS.del('bc-acting-as'); setActingAs(null); setActiveTab(null); setNav({}); };
   const [publicTab, setPublicTab] = useState('signin');
   const [activationCode, setActivationCode] = useState('');
   useEffect(() => {
@@ -12585,6 +12622,7 @@ function App() {
     {profileOpen && <MembershipProfileModal userId={viewer.id} onClose={() => setProfileOpen(false)} />}
     {cardOpen && <MyCardModal onClose={() => setCardOpen(false)} />}
     <div className="flex min-h-screen flex-col">
+      {VIEW_AS && <ViewAsBar viewer={viewer} role={viewer.role} />}
       <AppBar />{/* scrolls away; the person's bar and the main tabs below stay at the top */}
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
         {!SITE_HEADER && <div className="rope-rule" />}
