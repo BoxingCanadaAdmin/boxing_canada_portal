@@ -139,6 +139,7 @@ class BCL_Page {
 <script src="<?php echo $js( 'live.js' ); // phpcs:ignore ?>"></script>
 <?php if ( $cfg['manages'] || $cfg['teaches'] ) : ?>
 <script src="<?php echo $js( 'import.js' ); // phpcs:ignore ?>"></script>
+<script src="<?php echo $js( 'french.js' ); // phpcs:ignore ?>"></script>
 <script src="<?php echo $js( 'build.js' ); // phpcs:ignore ?>"></script>
 <?php endif; ?>
 <script>BCL.start();</script>

@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -13,7 +13,7 @@ Online courses for coaches, judges and officials.
 * Quizzes and YouTube or Vimeo videos between slides. Pass marks, tries, and pass or fail for the course.
 * Branching between slide sets: go on, let the learner choose, or decide by quiz score.
 * Live classes: the instructor moves the slides for everyone, with a video call beside them, quizzes together and attendance.
-* English and French.
+* English and French in one course: every text side by side, French slides drawn from the English PowerPoint, and no publishing before the French is complete.
 * Ready for payments: courses have a price, and people are enrolled as "unpaid" until marked as paid.
 
 The app is at /learning/ on the website. NSO Administrators of the Member Portal and WordPress administrators manage courses.
@@ -27,6 +27,11 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.2.0 =
+* A course can't be published before its French version is complete, and says so when it is created.
+* New French tab: every text of the course side by side, with automatic translation (the service set up in Governance), a spreadsheet for a translator, and French slides drawn from the English PowerPoint.
+* A video can have a French version. Short answers have their French beside them.
 
 = 0.1.0 =
 * First version.

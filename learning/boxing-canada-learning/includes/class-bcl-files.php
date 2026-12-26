@@ -35,11 +35,7 @@ class BCL_Files {
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return new WP_Error( 'disk', 'The website could not save the picture.', array( 'status' => 500 ) );
 		}
-		$top = dirname( $dir );
-		if ( ! file_exists( $top . '/.htaccess' ) ) {
-			file_put_contents( $top . '/.htaccess', "Require all denied\n" ); // phpcs:ignore
-			file_put_contents( $top . '/index.php', "<?php\n" ); // phpcs:ignore
-		}
+		self::protect( $dir );
 		$name = bin2hex( random_bytes( 16 ) ) . '.' . $ext;
 		if ( ! move_uploaded_file( $file['tmp_name'], $dir . $name ) ) {
 			return new WP_Error( 'disk', 'The website could not save the picture.', array( 'status' => 500 ) );
@@ -47,19 +43,64 @@ class BCL_Files {
 		return $name;
 	}
 
-	/** Hand out one picture and stop. */
+	/**
+	 * Keep the PowerPoint a slide set was made from, so French slides can be drawn from it later. It comes in pieces,
+	 * because websites limit the size of one upload.
+	 *
+	 * @return array|WP_Error { id: to send with the next piece, or file: its name once complete }
+	 */
+	public static function deck( $course_id, $id, $at, $bytes, $last ) {
+		$dir = self::dir( $course_id );
+		if ( ! $at && '' === $id ) {
+			$id = bin2hex( random_bytes( 16 ) );
+			if ( "PK\x03\x04" !== substr( $bytes, 0, 4 ) || ! wp_mkdir_p( $dir ) ) {
+				return new WP_Error( 'deck', 'The website could not keep the PowerPoint.', array( 'status' => 400 ) );
+			}
+			self::protect( $dir );
+		}
+		if ( $last && preg_match( '/^[a-f0-9]{32}$/', $id ) && is_file( $dir . $id . '.pptx' ) ) {
+			return array( 'file' => $id . '.pptx' );   // the last piece came twice
+		}
+		$part = $dir . $id . '.part';
+		$have = $at && is_file( $part ) ? filesize( $part ) : 0;
+		$len  = strlen( $bytes );
+		if ( ! preg_match( '/^[a-f0-9]{32}$/', $id ) || ! $len || $at + $len > self::MAX_DECK || ( $have !== $at && $have !== $at + $len ) ) {
+			return new WP_Error( 'deck', 'The website could not keep the PowerPoint.', array( 'status' => 400 ) );
+		}
+		// a piece sent twice (the answer got lost) is not added twice
+		if ( $have === $at && file_put_contents( $part, $bytes, FILE_APPEND | LOCK_EX ) !== $len ) { // phpcs:ignore
+			return new WP_Error( 'deck', 'The website could not keep the PowerPoint.', array( 'status' => 500 ) );
+		}
+		if ( ! $last ) {
+			return array( 'id' => $id );
+		}
+		rename( $part, $dir . $id . '.pptx' ); // phpcs:ignore
+		return array( 'file' => $id . '.pptx' );
+	}
+
+	/** The folder can't be read from outside where the web server listens to .htaccess; names are unguessable anyway. */
+	private static function protect( $dir ) {
+		$top = dirname( $dir );
+		if ( ! file_exists( $top . '/.htaccess' ) ) {
+			file_put_contents( $top . '/.htaccess', "Require all denied\n" ); // phpcs:ignore
+			file_put_contents( $top . '/index.php', "<?php\n" ); // phpcs:ignore
+		}
+	}
+
+	/** Hand out one picture (or, to managers, a PowerPoint) and stop. */
 	public static function serve( $ref ) {
 		$p      = explode( '/', (string) $ref );
-		$name   = BCL_Course::file_name( $p[1] ?? '' );
+		$deck   = BCL_Course::deck_name( $p[1] ?? '' );
+		$name   = $deck ? $deck : BCL_Course::file_name( $p[1] ?? '' );
 		$course = $name && is_user_logged_in() ? BCL_DB::course( (int) $p[0] ) : null;
 		$path   = $course ? self::dir( $course->id ) . $name : '';
-		if ( ! $course || ! BCL_Access::opens( $course ) || ! is_file( $path ) ) {
+		if ( ! $course || ! ( $deck ? BCL_Access::manages() : BCL_Access::opens( $course ) ) || ! is_file( $path ) ) {
 			status_header( 404 );
 			nocache_headers();
 			exit;
 		}
 		status_header( 200 );
-		header( 'Content-Type: ' . ( 'png' === substr( $name, -3 ) ? 'image/png' : 'image/jpeg' ) );
+		header( 'Content-Type: ' . ( $deck ? 'application/octet-stream' : ( 'png' === substr( $name, -3 ) ? 'image/png' : 'image/jpeg' ) ) );
 		header( 'Content-Length: ' . filesize( $path ) );
 		header( 'Cache-Control: private, max-age=604800, immutable' );
 		header( 'X-Content-Type-Options: nosniff' );
@@ -75,7 +116,7 @@ class BCL_Files {
 	public static function remove_course( $course_id ) {
 		$dir = self::dir( $course_id );
 		foreach ( is_dir( $dir ) ? (array) scandir( $dir ) : array() as $f ) {
-			if ( BCL_Course::file_name( $f ) ) {
+			if ( preg_match( '/^[a-f0-9]{32}\.(jpg|png|pptx|part)$/', $f ) ) {
 				wp_delete_file( $dir . $f );
 			}
 		}

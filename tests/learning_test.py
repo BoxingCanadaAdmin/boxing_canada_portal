@@ -1,5 +1,6 @@
 """Learning (learning/boxing-canada-learning) in a real browser: import, building, branching, taking a course, live class, access.
 Needs the test site (tests/setup-wordpress.sh) with the plugin active and people "ann" and "bob" (made here), and Playwright.
+A small must-use plugin made here stands in for the translation service.
 CHROME=/usr/bin/google-chrome uses that browser instead of Playwright's own."""
 import os, subprocess, sys, json, re
 from playwright.sync_api import sync_playwright
@@ -16,6 +17,7 @@ def ok(what, got, want=True):
 
 def wp(code): return subprocess.run(['php', HERE + '/wpcli.php', code], capture_output=True, text=True).stdout
 
+wp('''@mkdir(WPMU_PLUGIN_DIR); file_put_contents(WPMU_PLUGIN_DIR."/bcl-test-translate.php", '<?php add_filter("bcl_translate", function($x,$en){ return "Traduit : ".$en." (en français)"; }, 10, 2);');''')
 wp('''activate_plugin("boxing-canada-learning/boxing-canada-learning.php");
 foreach(["ann"=>"Ann Coach","bob"=>"Bob Judge"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
 global $wpdb; foreach(["courses","versions","enrolments","attempts","sessions","attendance","answers"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bcl_$t"); delete_option("bcl_settings");''')
@@ -42,9 +44,13 @@ with sync_playwright() as pw:
 
     # ---- building
     a = person('admin'); a.goto('/learning/#/manage')
-    a.get_by_placeholder('Name of the new course').fill('Judging fundamentals')
+    ok('the French version is asked for from the start', a.get_by_text('Every course needs a French version').count(), 1); shot(a, 'manage')
+    a.get_by_placeholder('Name of the new course').fill('Judging fundamental')
     a.get_by_role('button', name='Create course').click()
     a.locator('input[type=file]').wait_for(state='attached')
+    ok('and again in the course', a.get_by_text('can’t be offered before its French version').count(), 1)
+    a.get_by_role('button', name='Rename').click(); a.get_by_label('Name of the course').fill('Judging fundamentals'); a.get_by_role('button', name='Save', exact=True).click()
+    a.get_by_role('heading', name='Judging fundamentals').wait_for()
     a.locator('input[type=file]').set_input_files(FIX + '/deck.pptx')
     a.locator('.bcl-setcard .bcl-thumb').first.wait_for(timeout=25000)
     ok('PowerPoint: four slides, the hidden one left out', a.locator('.bcl-setcard .bcl-thumb').count(), 4)
@@ -89,6 +95,46 @@ with sync_playwright() as pw:
     ok('a draft’s slide is not handed out', ann.request.get(f'/learning/?slide={course}/{file}').status, 404)
     ok('no managing for others', [api(ann, 'GET', f'/manage/courses/{course}').get('status'), api(ann, 'POST', '/manage/courses', {'title': 'x'}).get('status'), api(ann, 'GET', '/manage/settings').get('status')], [404, 403, 403])
     a.goto(f'/learning/#/manage/{course}'); a.get_by_role('button', name='Publish', exact=True).click()
+    a.get_by_text('The French version has to be complete before').wait_for()
+
+    # ---- the French version
+    a.goto(f'/learning/#/manage/{course}/french'); a.get_by_text('so the course can’t be offered yet').wait_for(); shot(a, 'french-empty')
+    with a.expect_download() as d: a.get_by_role('button', name='Download for a translator').click()
+    import csv
+    rows = list(csv.reader(open(d.value.path(), encoding='utf-8-sig', newline='')))
+    t1 = next(r for r in rows if r[2] == 'Judging fundamentals' and r[0] != 'c|title'); t1[3] = 'Principes du jugement'
+    name = next(r for r in rows if r[0] == 'c|title'); name[3] = 'Juger : l’essentiel'
+    gone = next(r for r in rows if r[2] == 'Check qa'); gone[2] = 'An older title'; gone[3] = 'Vieux titre'
+    sheet = os.path.join(SHOTS, 'fr.csv')
+    with open(sheet, 'w', encoding='cp1252', newline='', errors='replace') as fh: csv.writer(fh, delimiter=';').writerows([rows[0], t1, name, gone])   # as French Excel saves it
+    a.locator('input[accept^=".csv"]').set_input_files(sheet)
+    a.get_by_text('French texts added or changed: 2').wait_for(); a.get_by_text('changed since: 1').wait_for()
+    a.get_by_role('button', name='Translate what is missing').click()
+    a.get_by_text('French slides: 2 of 3').wait_for(timeout=40000)   # the third came from a PDF
+    a.wait_for_function("[...document.querySelectorAll('.bcl-frslide img, .bcl-fritem img')].every(i=>i.complete||i.loading==='lazy')")
+    a.locator('.is-busy').wait_for(state='detached'); a.get_by_text('All changes saved').wait_for()
+    fm = api(a, 'GET', f'/manage/courses/{course}')['ok']; it = fm['map']['sets'][0]['items'][0]
+    ok('the translator’s words are kept', [it['texts'][0]['fr'], fm['settings']['title_fr']], ['Principes du jugement', 'Juger : l’essentiel'])
+    ok('and are not marked for checking, the automatic ones are', [any(k.startswith(it['id'] + '|t|') and fm['map']['mt'].count(k) for k in [t1[0]]), len(fm['map']['mt']) > 10], [False, True])
+    a.locator('.bcl-fritem img').nth(3).scroll_into_view_if_needed(); a.wait_for_timeout(500); shot(a, 'french-drawn')
+    open(SHOTS + '/learning-french-slide.jpg', 'wb').write(a.request.get(f"/learning/?slide={course}/{fm['map']['sets'][0]['items'][1]['file_fr']}").body())
+    # changing a word on a drawn slide takes its picture away until it is drawn again
+    box = a.locator('.bcl-fritem').first.locator('textarea').first; box.fill('Les principes du jugement')
+    a.get_by_text('French slides: 1 of 3').wait_for(); a.get_by_role('button', name='Draw this slide in French').first.click()
+    a.get_by_text('French slides: 2 of 3').wait_for(timeout=30000)
+    with a.expect_download() as d: a.get_by_role('button', name='Download the French PowerPoint').first.click()
+    import zipfile
+    z = zipfile.ZipFile(d.value.path()); xml = z.read('ppt/slides/slide1.xml').decode()
+    ok('the French PowerPoint has the French', ['Les principes du jugement' in xml, 'Judging fundamentals<' in xml, z.testzip()], [True, False, None])
+    ok('a PowerPoint is only for managers', person('ann').request.get(f"/learning/?slide={course}/{it['deck']}").status, 404)
+    a.get_by_label('Use the same picture in French').last.check()
+    a.get_by_text('The French version is complete').wait_for(); shot(a, 'french-done')
+    # English changed afterwards: the French is marked for checking
+    a.get_by_text('All changes saved').wait_for(); n = len(api(a, 'GET', f'/manage/courses/{course}')['ok']['map']['mt'])
+    a.goto(f'/learning/#/manage/{course}/settings'); a.get_by_label('Name of the course').fill('Judging fundamentals 1'); a.get_by_label('Name of the course').fill('Judging fundamentals')
+    a.wait_for_timeout(1200); a.get_by_label('Name of the course').fill('Judging: the fundamentals'); a.wait_for_timeout(1500)
+    ok('French whose English changed is marked', 'c|title' in api(a, 'GET', f'/manage/courses/{course}')['ok']['map']['mt'])
+    a.goto(f'/learning/#/manage/{course}'); a.get_by_role('button', name='Publish', exact=True).click()
     a.get_by_text('Published', exact=True).first.wait_for()
 
     # ---- taking it: low score, review, then the choice
@@ -130,7 +176,7 @@ with sync_playwright() as pw:
     api(a, 'POST', f'/manage/courses/{course}', {'rev': api(a, 'GET', f'/manage/courses/{course}')['ok']['rev'], 'settings': {'instructors': ['bob@example.org']}})
     bob = person('bob'); bob.goto(f'/learning/#/manage/{course}/live')
     bob.get_by_role('button', name='Plan a live class').click()
-    bob.get_by_label('Title (optional)').fill('Evening class'); bob.locator('select').last.select_option('none')
+    bob.get_by_label('Title (optional)').fill('Evening class'); bob.get_by_label('In French').fill('Classe du soir'); bob.locator('select').last.select_option('none')
     bob.get_by_role('button', name='Save').click(); bob.get_by_text('Evening class').wait_for(); shot(bob, 'live-list')
     ok('instructors can’t change the course', api(bob, 'POST', f'/manage/courses/{course}', {'rev': 1}).get('status'), 404)
     bob.get_by_role('link', name='Open', exact=True).click(); bob.get_by_role('button', name='Start class').click(); bob.locator('.bcl-slide').wait_for()
@@ -156,7 +202,7 @@ with sync_playwright() as pw:
     # ---- price and invitation
     rev = api(a, 'GET', f'/manage/courses/{course}')['ok']['rev']
     c2 = api(a, 'POST', '/manage/courses', {'title': 'Paid course'})['ok']['id']
-    api(a, 'POST', f'/manage/courses/{c2}', {'rev': 1, 'map': {'start': 'x', 'sets': [{'id': 'x', 'name': 'X', 'items': [{'id': 'v', 'type': 'video', 'url': 'https://youtu.be/dQw4w9WgXcQ'}], 'next': {'type': 'finish'}}]}, 'settings': {'price_cents': 4500}})
+    api(a, 'POST', f'/manage/courses/{c2}', {'rev': 1, 'map': {'start': 'x', 'sets': [{'id': 'x', 'name': 'X', 'items': [{'id': 'v', 'type': 'video', 'url': 'https://youtu.be/dQw4w9WgXcQ'}], 'next': {'type': 'finish'}}]}, 'settings': {'price_cents': 4500, 'title_fr': 'Cours payant'}})
     ok('published', api(a, 'POST', f'/manage/courses/{c2}/publish', {})['ok']['status'], 'published')
     ok('no start before paying', api(ann, 'POST', f'/courses/{c2}/start', {}).get('status'), 402)
     uid = [x for x in api(a, 'GET', f'/manage/courses/{c2}/learners')['ok']][0]
@@ -169,7 +215,7 @@ with sync_playwright() as pw:
 
     # ---- French, and a phone
     f = person('admin', 'fr'); f.goto('/learning/'); f.get_by_role('heading', name='Mes cours').wait_for()
-    for path, text in [('#/manage', 'Gérer les cours'), (f'#/manage/{course}', 'Après cette série'), (f'#/manage/{course}/settings', 'Note de passage du cours'), (f'#/manage/{course}/learners', 'Nouveaux essais|Réussi'), (f'#/manage/{course}/live', 'Planifier une classe'), (f'#/preview/{course}', 'Ceci est un aperçu')]:
+    for path, text in [('#/manage', 'Gérer les cours'), (f'#/manage/{course}', 'Après cette série'), (f'#/manage/{course}/french', 'La version française est complète'), (f'#/manage/{course}/settings', 'Note de passage du cours'), (f'#/manage/{course}/learners', 'Nouveaux essais|Réussi'), (f'#/manage/{course}/live', 'Planifier une classe'), (f'#/preview/{course}', 'Ceci est un aperçu')]:
         f.goto('/learning/' + path); f.get_by_text(re.compile(text)).first.wait_for()
     f.goto(f'/learning/#/manage/{course}'); f.locator('.bcl-thumb.quiz').first.click(); f.get_by_text('Ajouter une question').wait_for(); shot(f, 'french')
     ph = person('ann', size={'width': 390, 'height': 800}); ph.goto(f'/learning/#/take/{course}'); ph.locator('.bcl-stage > *').wait_for(); ph.wait_for_timeout(500)

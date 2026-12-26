@@ -3,6 +3,7 @@
 define( 'ABSPATH', '/' );
 function sanitize_text_field( $s ) { return trim( preg_replace( '/\s+/', ' ', strip_tags( $s ) ) ); }
 function sanitize_textarea_field( $s ) { return trim( strip_tags( $s ) ); }
+function wp_check_invalid_utf8( $s ) { return $s; }
 function esc_url_raw( $s ) { return $s; }
 function remove_accents( $s ) { return strtr( $s, array( 'é' => 'e', 'É' => 'E', 'ê' => 'e' ) ); }
 require __DIR__ . '/../learning/boxing-canada-learning/includes/class-bcl-course.php';
@@ -79,7 +80,24 @@ ok( 'a circle without a way out is found', in_array( 'This path never reaches th
 $bad = $map; $bad['sets'][0]['next']['fail'] = 'gone';
 ok( 'a path to nowhere is found', array_column( BCL_Course::problems( $bad ), 'text' ), array( 'Choose where to go after this slide set.' ) );
 ok( 'no script in the map', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'name' => '<script>x</script>Hi', 'items' => array( array( 'id' => 'z', 'type' => 'slide', 'file' => '../../wp-config.php' ) ) ) ) ) )['sets'][0]['items'][0]['file'], '' );
-ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array() ) );
+ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array() ) );
+ok( '"less than" stays in a question', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'items' => array( array( 'id' => 'z', 'type' => 'video', 'title' => 'Under <3 points' ) ) ) ) ) )['sets'][0]['items'][0]['title'], 'Under <3 points' );
+
+/* the French version */
+$names = array( 'title' => 'T', 'title_fr' => 'T', 'about' => '', 'about_fr' => '', 'show_notes' => false );
+$texts = function ( $m, $s ) { return array_values( array_unique( array_column( BCL_Course::french( $m, $s ), 'text' ) ) ); };
+$one   = function ( $item, $next = array( 'type' => 'finish' ) ) { return BCL_Course::clean( array( 'start' => 'a', 'sets' => array( array( 'id' => 'a', 'name' => 'Only for the author', 'items' => array( $item ), 'next' => $next ) ) ) ); };
+ok( 'everything that lacks French is found', $texts( $map, array_merge( $names, array( 'title_fr' => '' ) ) ), array( 'The course’s name or description has no French.', 'A slide has no French version.', 'A quiz has texts without French.', 'The choice of paths has texts without French.' ) );
+$sl = $slide( 's' );
+ok( 'a French picture is enough', $texts( $one( array( 'file_fr' => $sl['file'], 'notes' => 'N' ) + $sl ), $names ), array() );
+ok( 'or the same one', $texts( $one( array( 'same' => true ) + $sl ), $names ), array() );
+ok( 'notes count once learners see them', $texts( $one( array( 'same' => true, 'notes' => 'N' ) + $sl ), array_merge( $names, array( 'show_notes' => true ) ) ), array( 'Speaker notes that learners see have no French.' ) );
+$short = function ( $o ) use ( $one ) { return $one( array( 'id' => 'q', 'type' => 'quiz', 'questions' => array( array_merge( array( 'id' => 'x', 'kind' => 'short', 'text' => 'Q', 'text_fr' => 'Q' ), $o ) ) ) ); };
+ok( 'a number needs no French answer', $texts( $short( array( 'answers' => array( '5' ) ) ), $names ), array() );
+ok( 'a word does', $texts( $short( array( 'answers' => array( 'five' ) ) ), $names ), array( 'A quiz has texts without French.' ) );
+$both = $short( array( 'answers' => array( 'five' ), 'answers_fr' => array( 'cinq' ) ) );
+ok( 'both languages are right', array( $texts( $both, $names ), BCL_Course::grade( $both['sets'][0]['items'][0], array( 'x' => 'Cinq' ) )['earned'], BCL_Course::grade( $both['sets'][0]['items'][0], array( 'x' => 'five' ) )['earned'] ), array( array(), 1, 1 ) );
+ok( 'French answers are not sent out', strpos( json_encode( BCL_Course::public_quiz( $both['sets'][0]['items'][0], false ) ), 'cinq' ), false );
 ok( 'YouTube link', BCL_Course::video_embed( 'https://youtu.be/dQw4w9WgXcQ?t=3' ), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0' );
 ok( 'unlisted Vimeo link', BCL_Course::video_embed( 'https://vimeo.com/123456/abcdef12' ), 'https://player.vimeo.com/video/123456?h=abcdef12' );
 ok( 'other sites are refused', BCL_Course::video_embed( 'https://evil.example/embed/dQw4w9WgXcQ' ), '' );
