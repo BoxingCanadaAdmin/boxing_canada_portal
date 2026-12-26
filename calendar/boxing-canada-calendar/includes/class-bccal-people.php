@@ -111,7 +111,7 @@ class BCCAL_People {
 			return;
 		}
 		$to = array_diff( self::admins( 'nso' === $s ? 'nso' : $e['province'] ), array( $me['id'] ) );
-		self::notify( $to, sprintf( 'Calendar: “%s” is waiting for your approval.', $e['title'] ), sprintf( 'Calendrier : « %s » attend votre approbation.', $e['title'] ), BCCAL_Page::url( array( 'event' => 'own-' . $e['id'] ) ) );
+		self::notify( $to, sprintf( 'Calendar: “%s” is waiting for your approval.', BCCAL_Store::text( $e, 'title', false ) ), sprintf( 'Calendrier : « %s » attend votre approbation.', BCCAL_Store::text( $e, 'title', true ) ), BCCAL_Page::url( array( 'event' => 'own-' . $e['id'] ) ) );
 	}
 
 	/** Tells the organizer what was decided. */
@@ -121,11 +121,11 @@ class BCCAL_People {
 		}
 		$s = BCCAL_Store::state( $e );
 		if ( 'published' === $s ) {
-			$en = sprintf( 'Calendar: “%s” is approved and on the calendar.', $e['title'] );
-			$fr = sprintf( 'Calendrier : « %s » est approuvé et affiché au calendrier.', $e['title'] );
+			$en = sprintf( 'Calendar: “%s” is approved and on the calendar.', BCCAL_Store::text( $e, 'title', false ) );
+			$fr = sprintf( 'Calendrier : « %s » est approuvé et affiché au calendrier.', BCCAL_Store::text( $e, 'title', true ) );
 		} elseif ( 'rejected' === $s ) {
-			$en = sprintf( 'Calendar: “%s” was not approved. Reason: %s', $e['title'], $e['rejection']['reason'] );
-			$fr = sprintf( 'Calendrier : « %s » n’a pas été approuvé. Raison : %s', $e['title'], $e['rejection']['reason'] );
+			$en = sprintf( 'Calendar: “%s” was not approved. Reason: %s', BCCAL_Store::text( $e, 'title', false ), $e['rejection']['reason'] );
+			$fr = sprintf( 'Calendrier : « %s » n’a pas été approuvé. Raison : %s', BCCAL_Store::text( $e, 'title', true ), $e['rejection']['reason'] );
 		} else {
 			return;
 		}

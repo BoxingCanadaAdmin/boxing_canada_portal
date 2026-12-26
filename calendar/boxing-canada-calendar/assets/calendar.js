@@ -76,10 +76,12 @@
   var TYPE = {}; C.types.forEach(function (t) { TYPE[t.key] = t; });
   function typeOne(k) { return L(TYPE[k].one, TYPE[k].oneFr); }
   function typeMany(k) { return L(TYPE[k].en, TYPE[k].fr); }
-  function title(e) { return FR && e.titleFr ? e.titleFr : e.title; }
+  // a text in the reader's language, or in the other one where only that is filled in
+  function tx(e, k) { return (FR ? e[k + 'Fr'] || e[k] : e[k] || e[k + 'Fr']) || ''; }
+  function title(e) { return tx(e, 'title'); }
   function place(p) { return p ? (C.provinces[p] ? L(C.provinces[p].en, C.provinces[p].fr) : p) : L('National', 'National'); }
-  function host(e) { return FR && e.hostFr ? e.hostFr : e.host; }
-  function where(e) { return [e.location, e.delivery === 'online' ? L('Online', 'En ligne') : e.delivery === 'hybrid' ? L('In person and online', 'En personne et en ligne') : ''].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · '); }
+  function host(e) { return tx(e, 'host'); }
+  function where(e) { return [tx(e, 'location'), e.delivery === 'online' ? L('Online', 'En ligne') : e.delivery === 'hybrid' ? L('In person and online', 'En personne et en ligne') : ''].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · '); }
   var APP = { competitions: L('Competitions', 'Compétitions'), governance: L('Governance', 'Gouvernance'), portal: L('the Member Portal', 'le Portail des membres') };
   function appIn(a) { return { competitions: L('in Competitions', 'dans Compétitions'), governance: L('in Governance', 'dans Gouvernance'), portal: L('in the Member Portal', 'dans le Portail des membres') }[a]; }
   function badge(e) {
@@ -151,7 +153,7 @@
       if (S.types.length && S.types.indexOf(e.type) < 0) return false;
       if (S.mine && !(e.mine || []).length) return false;
       if (!words.length) return true;
-      var text = fold([e.title, e.titleFr, e.location, e.host, e.hostFr, e.description, e.descriptionFr, typeOne(e.type), typeMany(e.type), e.province ? place(e.province) + ' ' + e.province : 'national', e.details && [e.details.level, e.details.instructor].join(' ')].join(' '));
+      var text = fold([e.title, e.titleFr, e.location, e.locationFr, e.host, e.hostFr, e.description, e.descriptionFr, typeOne(e.type), typeMany(e.type), e.province ? place(e.province) + ' ' + e.province : 'national', e.details && [e.details.level, e.details.levelFr, e.details.instructor].join(' ')].join(' '));
       return words.every(function (w) { return text.indexOf(w) >= 0; });
     });
   }
@@ -258,7 +260,7 @@
   function card(e, d) {
     var t = d ? timeOn(e, d) : e.startTime;
     return '<button type="button" class="bccal-card' + cls(e) + '" style="--c:' + TYPE[e.type].color + '" data-act="open" data-id="' + esc(e.id) + '">' +
-      (t ? '<small>' + esc(time(t)) + '</small>' : '') + '<b>' + esc(title(e)) + '</b><small>' + esc(e.location || (e.delivery === 'online' ? L('Online', 'En ligne') : host(e) || '')) + '</small></button>';
+      (t ? '<small>' + esc(time(t)) + '</small>' : '') + '<b>' + esc(title(e)) + '</b><small>' + esc(tx(e, 'location') || (e.delivery === 'online' ? L('Online', 'En ligne') : host(e) || '')) + '</small></button>';
   }
   function week(list) {
     var w = weekStart(S.date), h = '<div class="bccal-days">';
@@ -336,18 +338,19 @@
     F('PTSO', esc(e.province ? place(e.province) : L('National (Boxing Canada)', 'National (Boxe Canada)')));
     F(e.src === 'governance' ? L('Committee', 'Comité') : L('Host', 'Hôte'), esc(host(e)));
     var x = e.details || {};
-    F(L('Course', 'Formation'), esc(x.level)); F(L('Instructor', 'Formateur'), esc(x.instructor));
+    F(L('Course', 'Formation'), esc(tx(x, 'level'))); F(L('Instructor', 'Formateur'), esc(x.instructor));
     F(L('Language', 'Langue'), esc({ en: L('English', 'Anglais'), fr: L('French', 'Français'), both: L('English and French', 'Anglais et français') }[e.language] || ''));
-    F(L('Cost', 'Coût'), esc(x.cost)); F(L('Places', 'Places'), esc(x.capacity)); F(L('Register by', 'Inscription avant le'), x.registerBy ? esc(range(x.registerBy, x.registerBy)) : '');
+    F(L('Cost', 'Coût'), esc(tx(x, 'cost'))); F(L('Places', 'Places'), esc(tx(x, 'capacity'))); F(L('Register by', 'Inscription avant le'), x.registerBy ? esc(range(x.registerBy, x.registerBy)) : '');
     F('Contact', [esc(e.contactName), e.contactEmail ? '<a href="mailto:' + esc(e.contactEmail) + '">' + esc(e.contactEmail) + '</a>' : ''].filter(Boolean).join('<br>'));
-    var text = FR && e.descriptionFr ? e.descriptionFr : e.description, h = '<p class="bccal-tags"><span class="bccal-tag">' + dot(e.type) + esc(typeOne(e.type)) + '</span>' + badge(e) + '</p>';
+    var text = tx(e, 'description'), h = '<p class="bccal-tags"><span class="bccal-tag">' + dot(e.type) + esc(typeOne(e.type)) + '</span>' + badge(e) + '</p>';
     if ((e.mine || []).length) h += '<p class="bccal-you">' + esc(mineText(e)) + '</p>';
     h += '<dl class="bccal-dl">' + rows.join('') + '</dl>' + (text ? '<div class="bccal-text">' + linked(text).replace(/\n/g, '<br>') + '</div>' : '');
-    if (e.link) h += '<p><a class="bcu-btn" target="_blank" rel="noopener" href="' + esc(e.link) + '">' + (TYPE[e.type].own && e.type !== 'meeting' ? L('Register or learn more', 'S’inscrire ou en savoir plus') : L('More information', 'Plus de renseignements')) + '</a></p>';
+    if (tx(e, 'link')) h += '<p><a class="bcu-btn" target="_blank" rel="noopener" href="' + esc(tx(e, 'link')) + '">' + (TYPE[e.type].own && e.type !== 'meeting' ? L('Register or learn more', 'S’inscrire ou en savoir plus') : L('More information', 'Plus de renseignements')) + '</a></p>';
     if (e.can && e.can.edit) {
       var ok = function (who, a) { return '<li>' + (a ? tag('ok', who) + ' ' + esc([a.by, a.at].filter(Boolean).join(', ')) : tag('warn', who) + ' ' + L('not yet', 'pas encore')) + '</li>'; };
       h += '<div class="bccal-appr"><h3>' + L('Approvals', 'Approbations') + '</h3><ul>' + (e.province ? ok('PTSO', e.ptsoOk) : '') + (!e.province || C.nsoStep ? ok(L('Boxing Canada', 'Boxe Canada'), e.nsoOk) : '') + '</ul>' +
         (e.rejection ? '<p class="bcu-note bcu-note-bad">' + L('Not approved', 'Non approuvé') + (e.rejection.by ? ' (' + esc(e.rejection.by) + ')' : '') + L(': ', ' : ') + esc(e.rejection.reason) + '</p>' : '') +
+        (lacks(e) ? '<p class="bcu-note bcu-note-warn">' + esc(lacks(e)) + '</p>' : '') +
         '<p class="bccal-meta">' + (e.addedBy ? L('Added by ', 'Ajouté par ') + esc(e.addedBy) + '. ' : '') + (e.isPublic ? L('Everyone can see it.', 'Tout le monde peut le voir.') : L('Only signed-in people can see it.', 'Seules les personnes connectées peuvent le voir.')) + '</p>' +
         (e.can.approve ? '<div class="bccal-decide"><button type="button" class="bcu-btn bcu-btn-primary" data-act="approve">' + L('Approve', 'Approuver') + '</button><button type="button" class="bcu-btn bcu-btn-danger" data-act="refuse">' + L('Don’t approve', 'Ne pas approuver') + '</button></div>' : '') + '</div>';
     }
@@ -358,6 +361,14 @@
     if (e.state !== 'rejected') f += '<a class="bcu-btn" href="' + esc(C.home + (C.home.indexOf('?') < 0 ? '?' : '&') + 'bccal_ics=1&lang=' + C.lang + '&event=' + encodeURIComponent(e.id)) + '">' + L('Add to my calendar', 'Ajouter à mon calendrier') + '</a><a class="bcu-btn" target="_blank" rel="noopener" href="' + esc(google(e)) + '">Google</a>';
     if (C.url && (e.isPublic || me.signed)) f += '<button type="button" class="bcu-btn" data-act="copylink">' + L('Copy link', 'Copier le lien') + '</button>';
     modal(title(e), h, f);
+  }
+  // the texts filled in in one language only: what the organizer and the approvers still have to complete
+  var PAIRS = [['title', L('title', 'titre')], ['location', L('location', 'lieu')], ['description', 'description'], ['host', L('host', 'hôte')], ['level', L('course or level', 'formation ou niveau')], ['cost', L('cost', 'coût')], ['capacity', L('places', 'places')]];
+  function lacks(e) {   // “20” or “$150” is the same in both
+    var x = e.details || {}, get = function (k) { return e[k] || x[k] || ''; };
+    var no = function (from, to) { return PAIRS.filter(function (p) { return /[a-zà-ÿ]/i.test(get(p[0] + from)) && !get(p[0] + to); }).map(function (p) { return p[1]; }).join(', '); };
+    var fr = no('', 'Fr'), en = no('Fr', '');
+    return [fr ? L('Missing in French: ', 'Il manque en français : ') + fr + '.' : '', en ? L('Missing in English: ', 'Il manque en anglais : ') + en + '.' : ''].filter(Boolean).join(' ') + (fr || en ? ' ' + L('Until then, people see the other language there.', 'D’ici là, l’autre langue s’affiche.') : '');
   }
   function linked(s) { return esc(s).replace(/https?:\/\/[^\s<]+/g, function (u) { var end = (u.match(/(?:[.,;:!?)]|&#39;|&quot;)+$/) || [''])[0]; u = u.slice(0, u.length - end.length); return '<a target="_blank" rel="noopener" href="' + u + '">' + u + '</a>' + end; }); }
   function link(e) { return C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'event=' + encodeURIComponent(e.id); }
@@ -398,38 +409,52 @@
     editing = e || null;
     e = e || { type: type, province: me.nso ? '' : me.province, start: addDay, end: '', contactName: me.name, contactEmail: me.email, isPublic: true, status: 'scheduled', details: {} };
     var x = e.details || {}, start = e.firstDay || e.start || '', end = e.start && e.end !== e.start ? add(start, gap(e.start, e.end)) : '';
-    var inp = function (n, label, v, o) { o = o || {}; return '<label class="bccal-f' + (o.wide ? ' is-wide' : '') + (o.course ? ' is-course' : '') + '"><span>' + label + (o.req ? ' *' : '') + '</span><input class="bcu-field" name="' + n + '" type="' + (o.type || 'text') + '" value="' + esc(v) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.req ? ' required' : '') + (o.list ? ' list="' + o.list + '"' : '') + '>' + (o.hint ? '<small>' + o.hint + '</small>' : '') + '</label>'; };
+    var inp = function (n, label, v, o) { o = o || {}; return '<label class="bccal-f' + (o.wide ? ' is-wide' : '') + (o.course ? ' is-course' : '') + '"><span>' + label + (o.req ? ' *' : '') + '</span><input class="bcu-field" name="' + n + '" type="' + (o.type || 'text') + '" value="' + esc(v) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.lang ? ' lang="' + o.lang + '"' : '') + (o.list ? ' list="' + o.list + '"' : '') + '>' + (o.hint ? '<small>' + o.hint + '</small>' : '') + '</label>'; };
     var sel = function (n, label, v, opts, o) { o = o || {}; return '<label class="bccal-f' + (o.course ? ' is-course' : '') + '"><span>' + label + '</span><select class="bcu-field" name="' + n + '">' + opts.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (p[0] === (v || '') ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select></label>'; };
+    // every text is asked for twice, side by side: English, French
+    var two = function (n, en, fr, from, o) {
+      o = o || {};
+      return [['', 'en', L('English', 'anglais')], ['Fr', 'fr', L('French', 'français')]].map(function (l) {
+        var label = L(en, fr) + ' <em>' + l[2] + '</em>', name = n + l[0];
+        if (o.area) return '<label class="bccal-f"><span>' + label + '</span><textarea class="bcu-field" rows="4" name="' + name + '" lang="' + l[1] + '">' + esc(from[name]) + '</textarea></label>';
+        return inp(name, label, from[name], { ph: o.ph, course: o.course, req: o.req, list: o.list ? 'bccal-levels' + l[0] : '', lang: l[1] });
+      }).join('');
+    };
     var provs = Object.keys(C.provinces).sort(function (a, b) { return place(a).localeCompare(place(b), LOC); });
     var zones = {}; provs.forEach(function (p) { zones[C.provinces[p].tz] = 1; });
     var zn = function (z) { try { return cap((new Intl.DateTimeFormat(LOC, { timeZone: z, timeZoneName: 'longGeneric' }).formatToParts(new Date()).filter(function (q) { return q.type === 'timeZoneName'; })[0] || {}).value || z) + ' (' + z.split('/')[1].replace('_', ' ') + ')'; } catch (q) { return z; } };
-    var h = '<form class="bccal-form" novalidate><div class="bccal-err" role="alert"></div><p class="bcu-note bcu-note-info bccal-needs"></p><div class="bccal-grid">' +
+    var h = '<form class="bccal-form" novalidate><div class="bccal-err" role="alert"></div><p class="bcu-note bcu-note-info bccal-needs"></p><p class="bcu-note bcu-note-warn bccal-lacks" hidden></p><div class="bccal-grid">' +
       sel('type', L('Kind of event', 'Type d’événement'), e.type, C.types.filter(function (t) { return t.own; }).map(function (t) { return [t.key, typeOne(t.key)]; })) +
       sel('province', 'PTSO', e.province, [['', L('National (Boxing Canada)', 'National (Boxe Canada)')]].concat(provs.map(function (p) { return [p, place(p)]; }))) +
-      inp('title', L('Title', 'Titre'), e.title, { req: 1, wide: 1 }) + inp('titleFr', L('Title in French', 'Titre en français'), e.titleFr, { wide: 1 }) +
+      two('title', 'Title', 'Titre', e, { req: 1 }) +
       inp('start', L('Start date', 'Date de début'), start, { type: 'date', req: 1 }) + inp('end', L('End date, if more than one day', 'Date de fin, si plus d’un jour'), end, { type: 'date' }) +
       inp('startTime', L('Start time', 'Heure de début'), e.startTime, { type: 'time' }) + inp('endTime', L('End time', 'Heure de fin'), e.endTime, { type: 'time' }) +
       sel('tz', L('Time zone', 'Fuseau horaire'), e.id ? e.tz : '', [['', L('The PTSO’s own time', 'L’heure de l’OSPT')]].concat(Object.keys(zones).sort().map(function (z) { return [z, zn(z)]; }))) +
       sel('delivery', L('Format', 'Formule'), e.delivery, [['', L('In person', 'En personne')], ['online', L('Online', 'En ligne')], ['hybrid', L('In person and online', 'En personne et en ligne')]]) +
-      inp('location', L('Location', 'Lieu'), e.location, { wide: 1, ph: L('Venue and city', 'Lieu et ville') }) +
+      two('location', 'Location', 'Lieu', e, { ph: L('Venue and city', 'Lieu et ville') }) +
       sel('repeat', L('Repeats', 'Répétition'), e.repeat, [['', L('Does not repeat', 'Ne se répète pas')], ['weekly', L('Every week', 'Chaque semaine')], ['biweekly', L('Every two weeks', 'Toutes les deux semaines')], ['monthly', L('Every month, same weekday', 'Chaque mois, même jour de semaine')]]) + inp('repeatUntil', L('Repeats until', 'Se répète jusqu’au'), e.repeatUntil, { type: 'date' }) +
-      inp('level', L('Course or level', 'Formation ou niveau'), x.level, { course: 1, list: 'bccal-levels' }) + inp('instructor', L('Instructor', 'Formateur'), x.instructor, { course: 1 }) +
-      sel('language', L('Language of the course', 'Langue de la formation'), e.language, [['', '—'], ['en', L('English', 'Anglais')], ['fr', L('French', 'Français')], ['both', L('English and French', 'Anglais et français')]], { course: 1 }) + inp('cost', L('Cost', 'Coût'), x.cost, { course: 1 }) +
-      inp('capacity', L('Places', 'Places'), x.capacity, { course: 1 }) + inp('registerBy', L('Register by', 'Inscription avant le'), x.registerBy, { type: 'date', course: 1 }) +
-      inp('host', L('Host club or organization', 'Club ou organisme hôte'), e.host) + inp('link', L('Registration or information link', 'Lien d’inscription ou d’information'), e.link, { ph: 'https://' }) +
+      two('level', 'Course or level', 'Formation ou niveau', x, { course: 1, list: 1 }) + two('cost', 'Cost', 'Coût', x, { course: 1 }) + two('capacity', 'Places', 'Places', x, { course: 1 }) +
+      inp('instructor', L('Instructor', 'Formateur'), x.instructor, { course: 1 }) + sel('language', L('Language of the course', 'Langue de la formation'), e.language, [['', '—'], ['en', L('English', 'Anglais')], ['fr', L('French', 'Français')], ['both', L('English and French', 'Anglais et français')]], { course: 1 }) +
+      inp('registerBy', L('Register by', 'Inscription avant le'), x.registerBy, { type: 'date', course: 1, wide: 1 }) +
+      two('host', 'Host club or organization', 'Club ou organisme hôte', e) + two('link', 'Registration or information link', 'Lien d’inscription ou d’information', e, { ph: 'https://' }) +
+      two('description', 'Description', 'Description', e, { area: 1 }) +
       inp('contactName', L('Contact name', 'Personne-ressource'), e.contactName) + inp('contactEmail', L('Contact email', 'Courriel'), e.contactEmail, { type: 'email', hint: L('Shown to signed-in people only.', 'Visible seulement aux personnes connectées.') }) +
-      '<label class="bccal-f is-wide"><span>Description</span><textarea class="bcu-field" rows="4" name="description">' + esc(e.description) + '</textarea></label><label class="bccal-f is-wide"><span>' + L('Description in French', 'Description en français') + '</span><textarea class="bcu-field" rows="3" name="descriptionFr">' + esc(e.descriptionFr) + '</textarea></label>' +
       (e.id ? sel('status', L('Status', 'État'), e.status, [['scheduled', L('Going ahead', 'Maintenu')], ['postponed', L('Postponed', 'Reporté')], ['cancelled', L('Cancelled', 'Annulé')]]) : '') +
       '<label class="bccal-check is-wide"><input type="checkbox" name="isPublic"' + (e.isPublic ? ' checked' : '') + '> ' + L('Show it to everyone, also without signing in', 'L’afficher à tous, même sans connexion') + '</label></div>' +
-      '<datalist id="bccal-levels"></datalist></form>';
+      '<datalist id="bccal-levels"></datalist><datalist id="bccal-levelsFr"></datalist></form>';
     var d = modal(e.id ? L('Edit event', 'Modifier l’événement') : L('Add an event', 'Ajouter un événement'), h, '<button type="button" class="bcu-btn" data-act="close">' + L('Cancel', 'Annuler') + '</button><button type="button" class="bcu-btn bcu-btn-primary" data-act="save">' + L('Save', 'Enregistrer') + '</button>', 'is-form');
     var f = d.querySelector('form');
-    var LEVELS = { coaching: ['Club Instructor', 'Instruction Beginner', 'Competition Introduction', 'Competition Development'], officials: ['Level 1', 'Level 2', 'Level 3', 'Level 4'], medical: [] };
+    var LEVELS = { coaching: [['Club Instructor', 'Instructeur de club'], ['Competition Introduction', 'Compétition – Introduction'], ['Competition Development', 'Compétition – Développement']], officials: [1, 2, 3, 4].map(function (n) { return ['Level ' + n, 'Niveau ' + n]; }), medical: [] };
     var fit = function () {
       var t = f.elements.type.value, p = f.elements.province.value, course = ['coaching', 'officials', 'medical'].indexOf(t) >= 0;
       f.querySelectorAll('.is-course').forEach(function (n) { n.hidden = !course; });
       f.elements.repeatUntil.closest('label').hidden = !f.elements.repeat.value;
-      f.querySelector('#bccal-levels').innerHTML = (LEVELS[t] || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
+      f.elements.repeat.closest('label').classList.toggle('is-wide', !f.elements.repeat.value);
+      ['', 'Fr'].forEach(function (l, i) { f.querySelector('#bccal-levels' + l).innerHTML = (LEVELS[t] || []).map(function (v) { return '<option value="' + esc(v[i]) + '">'; }).join(''); });
+      // a level from the list is known in both languages
+      (LEVELS[t] || []).forEach(function (v) { var a = f.elements.level, b = f.elements.levelFr; if (a.value === v[0] && !b.value) b.value = v[1]; else if (b.value === v[1] && !a.value) a.value = v[0]; });
+      var now = {}; PAIRS.forEach(function (q) { ['', 'Fr'].forEach(function (l) { var n = f.elements[q[0] + l]; now[q[0] + l] = n.closest('label').hidden ? '' : n.value.trim(); }); });
+      var gapText = lacks(now), gapBox = f.querySelector('.bccal-lacks'); gapBox.hidden = !gapText; gapBox.textContent = gapText;
       var ptso = p && me.ptso !== p, nso = !me.nso && (!p || C.nsoStep);
       if (nso && e.id && p && me.ptso === p && e.nsoOk && p === e.province && t === e.type) nso = false;
       if (me.nso && e.id && e.ptsoOk && p === e.province && t === e.type) ptso = false;
@@ -496,7 +521,7 @@
     var first = S.date.slice(0, 7) + '-01', stop = addMonths(first, 12), list = shown().filter(function (e) { return e.end >= first && e.start < stop; });
     if (!list.length) { say(L('No events to export with these filters.', 'Aucun événement à exporter avec ces filtres.'), true); return; }
     var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-    var cols = [[L('Title', 'Titre'), title], [L('Kind', 'Type'), function (e) { return typeOne(e.type); }], ['PTSO', function (e) { return e.province || 'National'; }], [L('Start date', 'Date de début'), function (e) { return e.start; }], [L('End date', 'Date de fin'), function (e) { return e.end; }], [L('Start time', 'Heure de début'), function (e) { return e.startTime; }], [L('End time', 'Heure de fin'), function (e) { return e.endTime; }], [L('Time zone', 'Fuseau horaire'), zone], [L('Location', 'Lieu'), where], [L('Host', 'Hôte'), host], [L('Link', 'Lien'), function (e) { return e.link || (e.view && e.view.url) || ''; }], ['Description', function (e) { return FR && e.descriptionFr ? e.descriptionFr : e.description; }], [L('Status', 'État'), function (e) { var n = document.createElement('div'); n.innerHTML = badge(e); return Array.prototype.map.call(n.children, function (c) { return c.textContent; }).join(', ') || L('On the calendar', 'Au calendrier'); }]];
+    var cols = [[L('Title', 'Titre'), title], [L('Kind', 'Type'), function (e) { return typeOne(e.type); }], ['PTSO', function (e) { return e.province || 'National'; }], [L('Start date', 'Date de début'), function (e) { return e.start; }], [L('End date', 'Date de fin'), function (e) { return e.end; }], [L('Start time', 'Heure de début'), function (e) { return e.startTime; }], [L('End time', 'Heure de fin'), function (e) { return e.endTime; }], [L('Time zone', 'Fuseau horaire'), zone], [L('Location', 'Lieu'), where], [L('Host', 'Hôte'), host], [L('Link', 'Lien'), function (e) { return tx(e, 'link') || (e.view && e.view.url) || ''; }], ['Description', function (e) { return tx(e, 'description'); }], [L('Status', 'État'), function (e) { var n = document.createElement('div'); n.innerHTML = badge(e); return Array.prototype.map.call(n.children, function (c) { return c.textContent; }).join(', ') || L('On the calendar', 'Au calendrier'); }]];
     var text = '\uFEFF' + [cols.map(function (c) { return q(c[0]); }).join(',')].concat(list.map(function (e) { return cols.map(function (c) { return q(c[1](e)); }).join(','); })).join('\r\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = 'boxing-canada-calendar-' + first.slice(0, 7) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
     say(list.length === 1 ? L('1 event exported.', '1 événement exporté.') : L(list.length + ' events exported, from ', list.length + ' événements exportés, à partir de ') + monthName(first) + L(' for 12 months.', ', pour 12 mois.'));

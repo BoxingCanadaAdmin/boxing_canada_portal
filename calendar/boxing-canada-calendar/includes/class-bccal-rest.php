@@ -102,10 +102,13 @@ class BCCAL_REST {
 			'endTime'       => self::time( $s( 'endTime' ) ),
 			'tz'            => in_array( $s( 'tz' ), array_column( BCCAL_Store::PROVINCES, 2 ), true ) ? $s( 'tz' ) : '',
 			'location'      => $s( 'location' ),
+			'locationFr'    => $s( 'locationFr' ),
 			'delivery'      => $one( 'delivery', array( 'inperson', 'online', 'hybrid' ) ),
 			'language'      => $one( 'language', array( 'en', 'fr', 'both' ) ),
 			'host'          => $s( 'host' ),
+			'hostFr'        => $s( 'hostFr' ),
 			'link'          => $s( 'link', 1000 ),
+			'linkFr'        => $s( 'linkFr', 1000 ),
 			'contactName'   => $s( 'contactName' ),
 			'contactEmail'  => sanitize_email( $s( 'contactEmail' ) ),
 			'description'   => $l( 'description' ),
@@ -119,7 +122,8 @@ class BCCAL_REST {
 		foreach ( BCCAL_Store::DETAILS as $k ) {
 			$e[ $k ] = $course ? ( 'registerBy' === $k ? self::date( $s( $k ) ) : $s( $k, 120 ) ) : '';
 		}
-		if ( '' === $e['title'] || '' === $e['start'] || ( '' === $e['location'] && 'online' !== $e['delivery'] ) ) {
+		// one language is enough to save; the form says which texts the other one still misses
+		if ( '' === BCCAL_Store::text( $e, 'title', false ) || '' === $e['start'] || ( '' === BCCAL_Store::text( $e, 'location', false ) && 'online' !== $e['delivery'] ) ) {
 			return self::err( 'Add a title, a start date and a location.' );
 		}
 		$e['end'] = $e['end'] ? $e['end'] : $e['start'];
@@ -148,8 +152,10 @@ class BCCAL_REST {
 		} else {
 			$e['repeatUntil'] = '';
 		}
-		if ( '' !== $e['link'] ) {
-			$e['link'] = esc_url_raw( preg_match( '#^https?://#i', $e['link'] ) ? $e['link'] : 'https://' . $e['link'], array( 'http', 'https' ) );
+		foreach ( array( 'link', 'linkFr' ) as $k ) {
+			if ( '' !== $e[ $k ] ) {
+				$e[ $k ] = esc_url_raw( preg_match( '#^https?://#i', $e[ $k ] ) ? $e[ $k ] : 'https://' . $e[ $k ], array( 'http', 'https' ) );
+			}
 		}
 		return $e;
 	}
