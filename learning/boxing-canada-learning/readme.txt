@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.5.0
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -27,6 +27,9 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.5.0 =
+* A quiz can show its answers in a random order.
 
 = 0.4.1 =
 * EN → FR button between every English quiz field and its French field.
