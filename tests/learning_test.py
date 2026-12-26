@@ -102,6 +102,7 @@ with sync_playwright() as pw:
     ok('asks before replacing a translation', qn.get_by_label('In French').first.input_value(), 'Un jab est-il un coup?')
     qn.get_by_label('Answer 1').fill('Yes'); qn.locator('.bcl-copy').nth(1).click(); ok('answers too', qn.get_by_label('In French').nth(1).input_value(), 'Yes'); shot(a, 'copy-between')
     qn.get_by_role('button', name='Delete').click()
+    ed1.get_by_label('Show the answers in a random order').check()
     # the English copied into the empty French fields: marked, and not counted as French until changed or confirmed
     a.get_by_role('button', name='Copy this whole quiz').click()
     fr = a.locator('.bcl-qedit').first.locator('textarea, input[type=text]')
@@ -207,6 +208,9 @@ with sync_playwright() as pw:
     ok('the files are under the slides', ann.get_by_role('link', name='Rule book été').count(), 1)
     nxt = lambda p: p.locator('.bcl-foot button').last.click()
     nxt(ann); ann.get_by_text('2 of 3').wait_for(); nxt(ann); ann.locator('.bcl-quiz').wait_for()
+    order = lambda: ann.locator('.bcl-option').all_inner_texts()
+    o1 = order(); ann.reload(); ann.locator('.bcl-quiz, .bcl-slide').first.wait_for(); ann.locator('.bcl-quiz').wait_for()
+    ok('random answers keep their order on reload', [order(), len(o1)], [o1, 2])
     ok('the quiz holds Next', ann.locator('.bcl-foot button').last.is_disabled())
     aid = int(wp('global $wpdb; echo $wpdb->get_var("SELECT id FROM {$wpdb->prefix}bcl_attempts WHERE status=\'going\'");'))
     ok('the browser never gets the answers early', '"ok"' in json.dumps(api(ann, 'GET', f'/attempts/{aid}')['ok']) or 'cinq' in json.dumps(api(ann, 'GET', f'/attempts/{aid}')['ok']), False)

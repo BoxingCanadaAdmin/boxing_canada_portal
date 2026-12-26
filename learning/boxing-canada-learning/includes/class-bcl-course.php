@@ -216,6 +216,7 @@ class BCL_Course {
 		$out['tries']     = max( 0, min( 50, (int) self::get( $i, 'tries', 0 ) ) );
 		$out['must']      = (bool) self::get( $i, 'must', false ) && $out['pass'] > 0;
 		$out['counts']    = (bool) self::get( $i, 'counts', true );
+		$out['shuffle']   = (bool) self::get( $i, 'shuffle', false );   // answers in a random order
 		$out['questions'] = array();
 		foreach ( array_slice( self::rows( $i, 'questions' ), 0, 200 ) as $q ) {
 			$kind = self::get( $q, 'kind' );
@@ -702,6 +703,36 @@ class BCL_Course {
 		return $quiz;
 	}
 
+	/**
+	 * The quiz with its answers in a random order, if it asks for that. The same $seed always gives the same order, so
+	 * nothing moves when the page is loaded again. True/False stays as it is, and "All of the above" stays last.
+	 */
+	public static function mix( $quiz, $seed ) {
+		if ( 'quiz' !== $quiz['type'] || empty( $quiz['shuffle'] ) ) {
+			return $quiz;
+		}
+		foreach ( $quiz['questions'] as &$q ) {
+			$o = $q['options'] ?? array();
+			if ( ! $o || ( 2 === count( $o ) && array( 'true', 'false' ) === array_map( 'strtolower', array_column( $o, 'text' ) ) ) ) {
+				continue;
+			}
+			$rank = array();
+			foreach ( $o as $k => $x ) {
+				$last       = preg_match( '/^(all|none|any|both|neither)\b.*\b(above|these|those|them)\b/i', $x['text'] ) || preg_match( '/^(toutes?|tous|aucune?)\b.*(ci-dessus|ces r(é|e)ponses|r(é|e)ponses pr(é|e)c(é|e)dentes)/iu', $x['text_fr'] );
+				$rank[ $k ] = ( $last ? 'z' . sprintf( '%04d', $k ) : 'a' . md5( $seed . '|' . $quiz['id'] . '|' . $q['id'] . '|' . $x['id'] ) );
+			}
+			asort( $rank );
+			$q['options'] = array_map(
+				function ( $k ) use ( $o ) {
+					return $o[ $k ];
+				},
+				array_keys( $rank )
+			);
+		}
+		unset( $q );
+		return $quiz;
+	}
+
 	public static function public_item( $i, $notes, $solved = false ) {
 		if ( 'quiz' === $i['type'] ) {
 			return self::public_quiz( $i, $solved );
@@ -720,16 +751,18 @@ class BCL_Course {
 	}
 
 	/** The current set for the player: its items, the learner's quiz records, and the choice at the end if there is one. */
-	public static function view( $map, $state, $notes ) {
+	public static function view( $map, $state, $notes, $seed = '' ) {
 		$set   = self::set_now( $map, $state );
 		$items = array();
 		$recs  = array();
 		foreach ( $set['items'] as $i ) {
 			$solved = false;
+			$try    = 0;
 			if ( 'quiz' === $i['type'] ) {
 				$rec = self::record( $state, $i['id'] );
 				if ( $rec ) {
 					$solved            = self::closed( $i, $rec );
+					$try               = $rec['n'] - ( $solved ? 1 : 0 );   // a new order for each try; the results show the last one's
 					$g                 = self::grade( $i, $rec['answers'] );
 					$recs[ $i['id'] ] = array(
 						'n'       => $rec['n'],
@@ -743,7 +776,7 @@ class BCL_Course {
 					);
 				}
 			}
-			$items[] = self::public_item( $i, $notes, $solved );
+			$items[] = self::mix( self::public_item( $i, $notes, $solved ), $seed . '|' . $try );
 		}
 		$choice = null;
 		if ( 'choice' === $set['next']['type'] ) {

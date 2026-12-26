@@ -83,6 +83,21 @@ ok( 'no script in the map', BCL_Course::clean( array( 'sets' => array( array( 'i
 ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array(), 'files' => array(), 'copied' => array() ) );
 ok( '"less than" stays in a question', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'items' => array( array( 'id' => 'z', 'type' => 'video', 'title' => 'Under <3 points' ) ) ) ) ) )['sets'][0]['items'][0]['title'], 'Under <3 points' );
 
+/* answers in a random order */
+$opts  = function ( $names ) { return array_map( function ( $n, $k ) { return array( 'id' => 'o' . $k, 'text' => $n ); }, $names, array_keys( $names ) ); };
+$mixed = function ( $names, $seed, $on = true ) use ( $opts ) {
+	$c = BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'items' => array( array( 'id' => 'q', 'type' => 'quiz', 'shuffle' => $on, 'questions' => array( array( 'id' => 'x', 'kind' => 'one', 'text' => 'Q', 'options' => $opts( $names ) ) ) ) ) ) ) ) );
+	return implode( ',', array_column( BCL_Course::mix( $c['sets'][0]['items'][0], $seed )['questions'][0]['options'], 'text' ) );
+};
+$abcd = array( 'A', 'B', 'C', 'D' ); $seen = array(); $firsts = array_fill_keys( $abcd, 0 );
+for ( $n = 0; $n < 400; $n++ ) { $m = $mixed( $abcd, "run$n" ); $seen[ $m ] = 1; $firsts[ $m[0] ]++; }
+ok( 'every order comes up, each answer first about equally often', array( count( $seen ), min( $firsts ) > 60 ), array( 24, true ) );
+ok( 'the same order when loaded again', $mixed( $abcd, 'run7' ), $mixed( $abcd, 'run7' ) );
+ok( 'only when asked for', $mixed( $abcd, 'run7', false ), 'A,B,C,D' );
+$last = array(); $tf = array();
+for ( $n = 0; $n < 30; $n++ ) { $last[ substr( $mixed( array( 'A', 'B', 'All of the above' ), $n ), 4 ) ] = 1; $tf[ $mixed( array( 'True', 'False' ), $n ) ] = 1; }
+ok( '"All of the above" stays last, True before False', array( array_keys( $last ), array_keys( $tf ) ), array( array( 'All of the above' ), array( 'True,False' ) ) );
+
 /* attached files */
 $att = function ( $f ) use ( $map ) { return BCL_Course::clean( array( 'files' => array( array( 'id' => 'f1' ) + $f ) ) + $map ); };
 $pdf = 'f' . str_repeat( 'b', 32 ) . '.pdf';

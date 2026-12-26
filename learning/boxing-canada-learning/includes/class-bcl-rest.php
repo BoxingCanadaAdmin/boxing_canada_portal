@@ -318,7 +318,7 @@ class BCL_REST {
 				return $a;
 			}
 		}
-		$out = array( 'id' => (int) $a->id, 'preview' => 'preview' === $a->status, 'course' => self::names( $c ), 'files' => self::files( $c, 'preview' === $a->status ? 0 : $c->version ), 'view' => BCL_Course::view( $map, $a->state, $c->settings['show_notes'] ), 'done' => null );
+		$out = array( 'id' => (int) $a->id, 'preview' => 'preview' === $a->status, 'course' => self::names( $c ), 'files' => self::files( $c, 'preview' === $a->status ? 0 : $c->version ), 'view' => BCL_Course::view( $map, $a->state, $c->settings['show_notes'], 'run' . $a->id ), 'done' => null );
 		if ( $a->finished_at ) {
 			$r           = BCL_Course::result( $map, $a->state, (int) $c->settings['pass_mark'] );
 			$out['done'] = $r + array( 'failed_quiz' => ! empty( $a->state['failed'] ), 'at' => BCL_DB::iso( $a->finished_at ), 'tries_left' => 'preview' === $a->status ? null : self::card( $c )['tries_left'] );

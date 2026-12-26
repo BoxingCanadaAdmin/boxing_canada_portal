@@ -253,7 +253,7 @@
     }
 
     function insert(s, at, item) { s.items.splice(at, 0, item); open = item.id; changed(); content(); var e = document.getElementById('edit-' + item.id); if (e) e.scrollIntoView({ block: 'center' }); }
-    function newQuiz() { return { id: B.id(), type: 'quiz', title: '', title_fr: '', pass: 80, tries: 0, must: false, counts: true, questions: [question('one')] }; }
+    function newQuiz() { return { id: B.id(), type: 'quiz', title: '', title_fr: '', pass: 80, tries: 0, must: false, counts: true, shuffle: false, questions: [question('one')] }; }
     function question(kind) {
       var tf = kind === 'tf';
       return { id: B.id(), kind: tf ? 'one' : kind, text: '', text_fr: '', why: '', why_fr: '', points: 1, answers: [], answers_fr: [], options: kind === 'short' ? [] : [{ id: B.id(), text: tf ? 'True' : '', text_fr: tf ? 'Vrai' : '', ok: false }, { id: B.id(), text: tf ? 'False' : '', text_fr: tf ? 'Faux' : '', ok: false }] };
@@ -369,7 +369,7 @@
           Object.keys(map.copied).some(function (k) { return k.indexOf(x.id + '|') === 0; }) ? h('p.bcl-hint', t('Yellow fields still hold the English and don’t count as French yet. Translate them here. If a text is the same in French, confirm it on the French version page.')) : '',
           pair(t('Title'), t('In French'), x, 'title', { ph: t('Quiz'), key: x.id + '|title' }),
           h('div.bcl-rules', field(t('Pass mark (%)'), x, 'pass', { type: 'number', min: 0, max: 100, hint: t('0 = no pass mark') }), field(t('Tries allowed'), x, 'tries', { type: 'number', min: 0, max: 50, hint: t('0 = no limit') }),
-            h('div', check(t('Must be passed to go on'), x, 'must', t('Without tries left, the learner fails the course.')), check(t('Counts toward the course score'), x, 'counts'))),
+            h('div', check(t('Must be passed to go on'), x, 'must', t('Without tries left, the learner fails the course.')), check(t('Counts toward the course score'), x, 'counts'), check(t('Show the answers in a random order'), x, 'shuffle', t('A new order for each learner and each try. True/False and “All of the above” keep their place.')))),
           h('div', x.questions.map(function (q, n) {
             return h('div.bcl-qedit', h('div.bcl-row', h('span.bcl-qn', String(n + 1)), h('b', q.kind === 'one' ? t('One correct answer') : q.kind === 'many' ? t('Several correct answers') : t('Short answer')), h('span.bcl-grow'),
               h('label.bcl-inline', t('Points'), h('input.bcu-field.num', { type: 'number', min: 1, max: 100, value: q.points, disabled: ro, oninput: function () { q.points = parseInt(this.value, 10) || 1; changed(); } })),

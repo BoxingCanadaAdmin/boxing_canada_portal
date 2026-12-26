@@ -126,7 +126,8 @@ class BCL_Live {
 			$sets = BCL_Course::sets( BCL_DB::map( $course, (int) $s->version ) );
 			$item = $sets[ $s->set_id ]['items'][ (int) $s->at ] ?? null;
 			if ( $item ) {
-				$out['item'] = BCL_Course::public_item( $item, $host || $course->settings['show_notes'], $host || $s->reveal );
+				// one order for the whole class, so the instructor can talk about "the second answer"
+				$out['item'] = BCL_Course::mix( BCL_Course::public_item( $item, $host || $course->settings['show_notes'], $host || $s->reveal ), 'class' . $s->id );
 				if ( 'quiz' === $item['type'] ) {
 					$out['mine'] = self::mine( $s, $item );
 					if ( $host ) {
