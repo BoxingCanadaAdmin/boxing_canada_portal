@@ -92,8 +92,18 @@ with sync_playwright() as pw:
     ok('no problems left', r2['problems'], [])
     a.reload(); a.locator('.bcl-flow svg').wait_for(); a.wait_for_timeout(500); shot(a, 'builder')
     a.locator('.bcl-thumb.quiz').first.click(); a.wait_for_timeout(300); shot(a, 'quiz-editor')
+    # EN → FR between two fields, also on a question just written
+    ed1 = a.locator('.bcl-edit'); n = ed1.locator('.bcl-copy').count(); a.get_by_role('button', name='One answer').click()
+    ok('a button per pair of fields: question, two answers, explanation', ed1.locator('.bcl-copy').count() - n, 4)
+    qn = ed1.locator('.bcl-qedit').last; qn.get_by_label('Question').fill('Is a jab a punch?'); qn.locator('.bcl-copy').first.click()
+    ok('copied and marked', [qn.get_by_label('In French').first.input_value(), qn.locator('.is-missing').count()], ['Is a jab a punch?', 1])
+    qn.get_by_label('In French').first.fill('Un jab est-il un coup?'); ok('translated in place', qn.locator('.is-missing').count(), 0)
+    qn.locator('.bcl-copy').first.click(); a.locator('dialog').get_by_role('button', name='Cancel').click()
+    ok('asks before replacing a translation', qn.get_by_label('In French').first.input_value(), 'Un jab est-il un coup?')
+    qn.get_by_label('Answer 1').fill('Yes'); qn.locator('.bcl-copy').nth(1).click(); ok('answers too', qn.get_by_label('In French').nth(1).input_value(), 'Yes'); shot(a, 'copy-between')
+    qn.get_by_role('button', name='Delete').click()
     # the English copied into the empty French fields: marked, and not counted as French until changed or confirmed
-    a.get_by_role('button', name='Copy the English into the French').click()
+    a.get_by_role('button', name='Copy this whole quiz').click()
     fr = a.locator('.bcl-qedit').first.locator('textarea, input[type=text]')
     ok('copied, without touching the French that was there', [a.locator('.bcl-edit').get_by_label('In French').first.input_value(), fr.nth(1).input_value(), a.locator('.bcl-edit .is-missing').count()], ['Check qa', 'Qui signale la fin du round?', 4])
     a.locator('.bcl-edit .is-missing').nth(1).fill('Le chronométreur.'); shot(a, 'quiz-copied')
@@ -102,7 +112,7 @@ with sync_playwright() as pw:
     a.get_by_text('Still in English').nth(2).wait_for(); a.reload(); a.get_by_text('Still in English').nth(2).wait_for()
     ok('kept after reloading', a.get_by_text('Still in English').count(), 3)
     a.get_by_role('button', name='It’s the same in French').first.click(); ok('confirmed as the same', a.get_by_text('Still in English').count(), 2)
-    a.get_by_role('button', name='Copy the English into the French').click(); ok('the other quiz too, from the French page', a.get_by_text('Still in English').count() > 4)
+    a.get_by_role('button', name='Copy this whole quiz').last.click(); ok('the other quiz too, from the French page', a.get_by_text('Still in English').count() > 4)
     a.get_by_text('All changes saved').wait_for(); a.wait_for_timeout(900)
     r = api(a, 'GET', f'/manage/courses/{course}')['ok']
     ok('the website agrees it isn’t French yet', any('A quiz has texts' in x['text'] for x in r['french']))

@@ -93,7 +93,24 @@
       x.changed();
     }
     function copyButton(i, then) {
-      return ro || !gapsOf(i).length ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { copyQuiz(i); then(); } }, t('Copy the English into the French'));
+      return ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () {
+        if (!gapsOf(i).length) { B.toast(t('There is no empty French field with English beside it.')); return; }
+        copyQuiz(i); then();
+      } }, t('Copy this whole quiz, EN → FR'));
+    }
+    /** The button between an English field and its French one. english() gives the text, box is the French field. */
+    function copyOne(key, english, box) {
+      return ro ? null : h('button.bcu-btn.bcu-btn-sm.bcl-copy', { type: 'button', title: t('Copy the English into the French field'), 'aria-label': t('Copy the English into the French field'), onclick: function () {
+        var en = english().trim(), had = box.value.trim();
+        if (!en) { B.toast(t('Write the English first.')); return; }
+        (had && had !== en && !isCopy(key, had) ? B.ask(t('Replace the French that is already there?'), t('Replace')) : Promise.resolve(true)).then(function (y) {
+          if (!y) return;
+          if (/\p{L}/u.test(en)) map.copied[key] = en;
+          box.value = en;
+          box.dispatchEvent(new Event('input'));   // saves it and marks it, as if typed
+          box.focus();
+        });
+      } }, 'EN → FR');
     }
     function slides() {
       var out = [];
@@ -257,7 +274,8 @@
         else tag.replaceChildren(at() >= 0 ? h('span.bcl-pill.warn', t('To check')) : '', at() >= 0 && !ro ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', onclick: function () { map.mt.splice(at(), 1); x.changed(); mark(); count(); } }, t('It’s right')) : '');
       }
       mark();
-      return h('div.bcl-fr', h('div', h('small', u.label + (u.must ? '' : ' (' + t('optional') + ')')), h('p', { lang: 'en' }, u.en)), h('div', box, tag));
+      var copy = u.item && u.item.type === 'quiz' ? copyOne(u.key, function () { return u.en; }, box) : null;
+      return h('div.bcl-fr' + (copy ? '.has-copy' : ''), h('div', h('small', u.label + (u.must ? '' : ' (' + t('optional') + ')')), h('p', { lang: 'en' }, u.en)), copy, h('div', box, tag));
     }
 
     function slideBox(i, us) {
@@ -307,6 +325,6 @@
       window.scrollTo(0, y);
     }
 
-    return { show: show, track: track, copyButton: copyButton, isCopy: isCopy };
+    return { show: show, track: track, copyButton: copyButton, copyOne: copyOne, isCopy: isCopy };
   };
 })();
