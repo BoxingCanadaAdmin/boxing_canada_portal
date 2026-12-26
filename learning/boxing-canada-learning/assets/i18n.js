@@ -204,6 +204,7 @@ window.BCL_FR = {
   "Points": "Points",
   "Press Start class when you are ready.": "Appuyez sur Commencer la classe quand vous êtes prêt.",
   "Preview": "Aperçu",
+  "Previous": "Précédent",
   "Price (CAD)": "Prix (CAD)",
   "Publish": "Publier",
   "Publish changes": "Publier les modifications",

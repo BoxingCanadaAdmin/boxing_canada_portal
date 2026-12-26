@@ -59,6 +59,18 @@ with sync_playwright() as pw:
     a.locator('.bcl-thumb').first.click()
     ok('speaker notes came along', a.locator('.bcl-edit textarea').first.input_value(), 'Welcome everyone.\nIntroduce yourself.')
     a.wait_for_timeout(400); shot(a, 'slide')
+    # Next and Previous stay in reach, and the page stays where it is
+    a.set_viewport_size({'width': 1280, 'height': 420}); a.locator('.bcl-edit textarea').first.scroll_into_view_if_needed(); a.mouse.wheel(0, 60); a.wait_for_timeout(300)
+    y = a.evaluate('scrollY'); seen = []
+    for name in ['Next', 'Next', 'Next', 'Previous', 'Previous']:
+        a.locator('.bcl-edithead').get_by_role('button', name=name).click(); seen.append([a.locator('.bcl-edithead b').inner_text(), a.evaluate('scrollY')]); a.wait_for_timeout(250); seen[-1].append(a.evaluate('scrollY'))
+    ok('next and previous slide without the page moving', y > 200 and seen, [[f'Slide {n}', y, y] for n in (2, 3, 4, 3, 2)])
+    shot(a, 'next'); a.evaluate('scrollTo(0,200)'); y = a.evaluate('scrollY'); a.locator('.bcl-thumb').nth(3).click(); a.wait_for_timeout(300)
+    ok('nor when picking one from the strip', [a.locator('.bcl-edithead b').inner_text(), a.evaluate('scrollY')], ['Slide 4', y])
+    a.locator('.bcl-setcard > div .bcl-edithead').first.wait_for(); a.evaluate("document.querySelector('.bcl-edit').style.height='2500px';scrollTo(0,1500)"); y = a.evaluate('scrollY')
+    a.locator('.bcl-edithead').get_by_role('button', name='Previous').click(); a.wait_for_timeout(300)
+    ok('nor when the next one is much shorter, with the buttons in view', [a.evaluate('scrollY'), a.locator('.bcl-edithead').bounding_box()['y'] >= 0], [y, True])
+    a.locator('.bcl-thumb').first.click(); a.set_viewport_size({'width': 1280, 'height': 900})
     # a second set from the PDF
     a.get_by_role('button', name='Add a slide set').click()
     a.locator('.bcl-setcard').nth(1).locator('input[type=file]').set_input_files(FIX + '/deck.pdf')

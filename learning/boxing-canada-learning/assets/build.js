@@ -38,6 +38,7 @@
   function editor(c, tab, on) {
     var map = c.map, set = c.settings, timer = null, saving = null, dirty = false, dead = false;
     var stateEl = h('span.bcl-hint', { role: 'status' }), head = h('div.bcl-row'), probs = h('div'), pane = h('div'), flow = h('div.bcl-flow');
+    var shape = {};   // each picture's proportions, so its place is kept while it loads
     var open = null;   // id of the item being edited
     var ro = !c.manages, frNote = h('div');
     map.mt = map.mt || [];
@@ -270,7 +271,7 @@
     }
 
     function setCard(s, i) {
-      var strip = h('div.bcl-strip.edit'), edit = h('div'), extra = h('div'), num = 0;
+      var strip = h('div.bcl-strip.edit'), edit = h('div'), extra = h('div'), num = 0, thumbs = {};
       function plus(at) {
         return ro ? null : h('span.bcl-plus', h('button', { type: 'button', title: t('Add a quiz or video here'), 'aria-label': t('Add a quiz or video here'), onclick: function (e) {
           var m = h('span.bcl-menu', h('button', { type: 'button', onclick: function () { insert(s, at, newQuiz()); } }, t('Quiz')), h('button', { type: 'button', onclick: function () { insert(s, at, { id: B.id(), type: 'video', url: '', url_fr: '', title: '', title_fr: '' }); } }, t('Video')));
@@ -282,13 +283,30 @@
       strip.append.apply(strip, [plus(0)].filter(Boolean));
       s.items.forEach(function (x, k) {
         if (x.type === 'slide') num++;
-        strip.append(h('button.bcl-thumb' + (x.id === open ? '.is-on' : '') + (x.type !== 'slide' ? '.' + x.type : ''), { type: 'button', 'aria-expanded': String(x.id === open), onclick: function () { open = open === x.id ? null : x.id; content(); } },
-          x.type === 'slide' ? h('img', { src: B.slideUrl(c.id, B.slideFile(x)), alt: t('Slide {n}', { n: num }), loading: 'lazy' }) : h('span', x.type === 'quiz' ? t('Quiz') : t('Video')),
+        strip.append(thumbs[x.id] = h('button.bcl-thumb' + (x.type !== 'slide' ? '.' + x.type : ''), { type: 'button', onclick: function () { pick(open === x.id ? null : x.id, this); } },
+          x.type === 'slide' ? h('img', { onload: function () { shape[B.slideFile(x)] = this.naturalWidth + '/' + this.naturalHeight; }, src: B.slideUrl(c.id, B.slideFile(x)), alt: t('Slide {n}', { n: num }), loading: 'lazy' }) : h('span', x.type === 'quiz' ? t('Quiz') : t('Video')),
           h('small', x.type === 'slide' ? String(num) + (x.file_fr ? ' · FR' : '') : tx(x, 'title'))));
         var pl = plus(k + 1); if (pl) strip.append(pl);
       });
-      var cur = s.items.filter(function (x) { return x.id === open; })[0];
-      if (cur) edit.append(itemEditor(s, cur));
+      function fill() {
+        var cur = s.items.filter(function (x) { return x.id === open; })[0];
+        Object.keys(thumbs).forEach(function (k) { thumbs[k].classList.toggle('is-on', k === open); thumbs[k].setAttribute('aria-expanded', String(k === open)); });
+        edit.replaceChildren(cur ? itemEditor(s, cur, pick) : '');
+      }
+      /** Opens another item (or none) while the page stays exactly where it is. */
+      function pick(id, from) {
+        var here = !open || thumbs[open], y = window.scrollY, top = from && from.getBoundingClientRect().top;
+        open = id;
+        if (here) {
+          fill(); window.scrollTo(0, y);
+          // a shorter item near the bottom of the page: leave room, or the page would jump up
+          if (id && window.scrollY < y) { var e = edit.firstChild; e.style.minHeight = e.offsetHeight + Math.ceil(y - window.scrollY) + 'px'; window.scrollTo(0, y); }
+          return;
+        }
+        content();   // what was open belongs to another slide set: closing it moves this one
+        window.scrollBy(0, document.getElementById('set-' + s.id).querySelectorAll('.bcl-thumb')[s.items.map(function (i) { return i.id; }).indexOf(id)].getBoundingClientRect().top - top);
+      }
+      fill();
 
       function second(label, french) {
         return h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { extra.replaceChildren(deckBox(label, function (r) { match(s, r, french); }, french)); } }, label);
@@ -309,13 +327,21 @@
         nextBox(s));
     }
 
-    function itemEditor(s, x) {
+    function big(file) { return h('img.bcl-big', { src: B.slideUrl(c.id, file), alt: '', style: 'aspect-ratio:' + (shape[file] || '16/9'), onload: function () { this.style.aspectRatio = shape[file] = this.naturalWidth + '/' + this.naturalHeight; } }); }
+    function itemEditor(s, x, pick) {
       var k = s.items.indexOf(x), body;
+      function step(by, cls, label) {
+        return h('button.bcu-btn.bcu-btn-sm.' + cls, { type: 'button', disabled: !s.items[k + by], onclick: function () {
+          pick(s.items[k + by].id);
+          var e = document.getElementById('edit-' + open), b = e.querySelector('.' + cls);
+          (b.disabled ? e.querySelector('.bcl-prev:not(:disabled),.bcl-fwd:not(:disabled)') : b).focus({ preventScroll: true });
+        } }, label);
+      }
       function shift(by) { s.items.splice(k, 1); s.items.splice(k + by, 0, x); changed(); content(); }
-      if (x.type === 'slide') body = h('div', h('div.bcl-pair', h('img.bcl-big', { src: B.slideUrl(c.id, x.file), alt: '' }), x.file_fr ? h('img.bcl-big', { src: B.slideUrl(c.id, x.file_fr), alt: '' }) : null), pair(t('Speaker notes'), t('In French'), x, 'notes', { long: 4 }));
+      if (x.type === 'slide') body = h('div', h('div.bcl-pair', big(x.file), x.file_fr ? big(x.file_fr) : null), pair(t('Speaker notes'), t('In French'), x, 'notes', { long: 4 }));
       else if (x.type === 'video') body = h('div', h('div.bcl-pair', field(t('YouTube or Vimeo link'), x, 'url', { type: 'url', hint: t('Unlisted videos work.') }), field(t('French video (optional)'), x, 'url_fr', { type: 'url', hint: t('Without it, everyone sees the same video.') })), pair(t('Title'), t('In French'), x, 'title'));
       else body = quizEditor(x);
-      return h('div.bcl-edit', { id: 'edit-' + x.id }, h('div.bcl-row', h('b', x.type === 'slide' ? t('Slide') : x.type === 'quiz' ? t('Quiz') : t('Video')), h('span.bcl-grow'),
+      return h('div.bcl-edit', { id: 'edit-' + x.id }, h('div.bcl-row.bcl-edithead', step(-1, 'bcl-prev', '‹ ' + t('Previous')), step(1, 'bcl-fwd', t('Next') + ' ›'), h('b', x.type === 'slide' ? t('Slide {n}', { n: s.items.slice(0, k + 1).filter(function (i) { return i.type === 'slide'; }).length }) : x.type === 'quiz' ? t('Quiz') : t('Video')), h('span.bcl-grow'),
         ro ? null : [h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: k === 0, onclick: function () { shift(-1); } }, t('Move earlier')), h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: k === s.items.length - 1, onclick: function () { shift(1); } }, t('Move later')),
           B.btn(t('Delete'), 'bcu-btn-sm.bcu-btn-danger', function () { return (x.type === 'quiz' ? B.ask(t('Delete this quiz?'), t('Delete')) : Promise.resolve(true)).then(function (y) { if (y) { s.items.splice(s.items.indexOf(x), 1); open = null; changed(); content(); } }); })],
         h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { open = null; content(); } }, t('Close'))), body);
