@@ -41,7 +41,7 @@
     var shape = {};   // each picture's proportions, so its place is kept while it loads
     var open = null;   // id of the item being edited
     var ro = !c.manages, frNote = h('div');
-    map.mt = map.mt || [];
+    map.mt = map.mt || []; map.files = map.files || [];
     var french = B.frenchPart({ c: c, map: map, set: set, ro: ro, on: on, pane: pane, changed: changed, setName: setName, deckBox: deckBox, match: match });
 
     /* ---- saving ---- */
@@ -92,7 +92,7 @@
       if (live && !c.changed) head.lastChild.disabled = true;
       frNote.replaceChildren(c.french.length && tab !== 'french' ? h('div.bcu-note.bcu-note-warn', live ? t('Changes can’t be published before the French version is complete.') : t('This course can’t be offered before its French version is complete.'), ' ', h('a', { href: '#/manage/' + c.id + '/french' }, t('Go to the French version'))) : '');
       probs.replaceChildren(c.problems.length && map.sets.length ? h('div.bcu-note.bcu-note-warn', h('b', t('Before you can publish:')), h('ul', c.problems.slice(0, 6).map(function (p) {
-        return h('li', p.item || p.set ? h('a', { href: '#', onclick: function (e) { e.preventDefault(); if (tab !== 'content') return; open = p.item || null; content(); var x = document.getElementById(p.item ? 'edit-' + p.item : 'set-' + p.set); if (x) x.scrollIntoView({ block: 'center' }); } }, (p.name ? p.name + ': ' : '') + t(p.text)) : t(p.text));
+        return h('li', p.set === 'files' ? h('a', { href: '#/manage/' + c.id + '/files' }, (p.name ? p.name + ': ' : '') + t(p.text)) : p.item || p.set ? h('a', { href: '#', onclick: function (e) { e.preventDefault(); if (tab !== 'content') return; open = p.item || null; content(); var x = document.getElementById(p.item ? 'edit-' + p.item : 'set-' + p.set); if (x) x.scrollIntoView({ block: 'center' }); } }, (p.name ? p.name + ': ' : '') + t(p.text)) : t(p.text));
       }))) : '');
       drawFlow();
     }
@@ -392,6 +392,54 @@
       document.getElementById('set-' + s.id).scrollIntoView({ block: 'start' });
     }
 
+    /* ---- files attached to the course ---- */
+    function files() {
+      /** Where the file is, in one language: an upload or a link. */
+      function source(f, l) {
+        var box = h('div.bcl-field'), pick = h('input', { type: 'file', hidden: true, onchange: function () { send(this.files[0]); this.value = ''; } });
+        function send(file) {
+          if (!file) return;
+          var bar = h('i', { style: 'width:0' });
+          box.replaceChildren(h('span', { role: 'status' }, t('Uploading {x}…', { x: file.name })), h('div.bcl-bar', bar));
+          function stay(e) { e.preventDefault(); e.returnValue = ''; }
+          window.addEventListener('beforeunload', stay);
+          (file.size > 157286400 ? Promise.reject(new Error(t('The website could not keep this file. It can be up to 150 MB.'))) : !file.size ? Promise.reject(new Error(t('This file is empty.'))) : B.sendFile('/manage/courses/' + c.id + '/attach?name=' + encodeURIComponent(file.name), file, function (a, b) { bar.style.width = Math.round(100 * a / b) + '%'; })).then(function (name) {
+            if (!on()) return;
+            f['file' + l] = name; f['name' + l] = file.name; f['size' + l] = file.size; f['link' + l] = '';
+            if (!l && !f.title) { f.title = file.name.replace(/\.\w+$/, '').replace(/_/g, ' '); files(); }
+            changed();
+          }).catch(B.oops).then(function () { window.removeEventListener('beforeunload', stay); if (on()) draw(); });
+        }
+        function draw() {
+          var up = f['file' + l];
+          box.replaceChildren(h('span', l ? t('French file') : t('English file')), up ? h('div.bcl-row', h('a', { href: B.fileUrl(c.id, up), target: '_blank', rel: 'noopener' }, f['name' + l]), h('small', B.fileInfo(f, l)),
+            ro ? null : h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', onclick: function () { f['file' + l] = f['name' + l] = ''; f['size' + l] = 0; changed(); draw(); } }, t('Remove')))
+            : h('div.bcl-row', ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { pick.click(); } }, t('Upload a file')), pick,
+              h('input.bcu-field', { type: 'url', value: f['link' + l] || '', disabled: ro, placeholder: t('or paste a link'), 'aria-label': l ? t('Link to the French file') : t('Link to the English file'), oninput: function () { f['link' + l] = this.value.trim(); changed(); }, onchange: function () { if (this.value.trim() && !/^https?:\/\//i.test(this.value.trim())) { f['link' + l] = this.value = 'https://' + this.value.trim(); changed(); } } })));
+        }
+        draw();
+        return box;
+      }
+      function card(f, k) {
+        function shift(by) { map.files.splice(k, 1); map.files.splice(k + by, 0, f); changed(); files(); }
+        return h('section.bcu-card', { id: 'file-' + f.id }, h('div.bcl-row', h('b', t('File {n}', { n: k + 1 })), h('span.bcl-grow'), ro ? null : [
+          h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: !k, onclick: function () { shift(-1); } }, t('Move earlier')),
+          h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: k === map.files.length - 1, onclick: function () { shift(1); } }, t('Move later')),
+          B.btn(t('Delete'), 'bcu-btn-sm.bcu-btn-danger', function () { return B.ask(t('Take this file off the course?'), t('Delete')).then(function (y) { if (y) { map.files.splice(map.files.indexOf(f), 1); changed(); files(); } }); })]),
+          pair(t('Title'), t('In French'), f, 'title'), pair(t('Description'), t('In French'), f, 'about', { long: 2 }),
+          h('div.bcl-pair', source(f, ''), f.same ? h('div') : source(f, '_fr')),
+          check(t('The same file serves both languages'), f, 'same', t('For example a bilingual document.'), files));
+      }
+      var y = window.scrollY;
+      pane.replaceChildren(h('p.bcl-hint', t('Learners find these with the course: on their list of courses, under the slides and in live classes. Changes reach them when you publish.')),
+        h('div', map.files.map(card)), ro ? '' : h('div.bcl-row', h('button.bcu-btn.bcu-btn-primary', { type: 'button', onclick: function () {
+          var f = { id: B.id(), title: '', title_fr: '', about: '', about_fr: '', file: '', file_fr: '', name: '', name_fr: '', size: 0, size_fr: 0, link: '', link_fr: '', same: false };
+          map.files.push(f); changed(); files();
+          var e = document.getElementById('file-' + f.id); e.scrollIntoView({ block: 'nearest' }); e.querySelector('input').focus({ preventScroll: true });
+        } }, t('Add a file or link'))));
+      window.scrollTo(0, y);
+    }
+
     /* ---- settings ---- */
     function settings() {
       var price = { v: set.price_cents / 100 };
@@ -469,10 +517,10 @@
     }
     var nameBox = h('div');
 
-    var tabs = [['content', t('Slides and quizzes')], ['french', t('French version')], ['settings', t('Settings')], ['learners', t('Learners')], ['live', t('Live classes')]];
+    var tabs = [['content', t('Slides and quizzes')], ['files', t('Files')], ['french', t('French version')], ['settings', t('Settings')], ['learners', t('Learners')], ['live', t('Live classes')]];
     B.page({ tab: 'manage', crumbs: [[t('Manage courses'), '#/manage'], [tx(set, 'title')]], title: tx(set, 'title'), side: ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: rename }, t('Rename')), body: h('div', nameBox, head, frNote, h('nav.bcu-seg', { 'aria-label': t('Parts of the course') }, tabs.map(function (x) { return h('a', { href: '#/manage/' + c.id + '/' + x[0], 'aria-current': x[0] === tab ? 'true' : null }, x[1]); })), pane) });
     if (!ro) stateEl.textContent = t('All changes saved');
-    var r = { french: french.show, settings: settings, learners: learners, live: live }[tab];
+    var r = { files: files, french: french.show, settings: settings, learners: learners, live: live }[tab];
     header();
     if (r) return r();
     content();

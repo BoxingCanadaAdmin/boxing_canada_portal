@@ -129,7 +129,7 @@
     B.onLeave(function () { alive = false; clearTimeout(timer); });
     var title = tx(s, 'title') || tx(d.course, 'title');
     B.page({ tab: host ? 'manage' : 'learn', wide: true, crumbs: host ? [[t('Manage courses'), '#/manage'], [tx(d.course, 'title'), '#/manage/' + cid + '/live'], [tx(s, 'title') || t('Live class')]] : [[t('My courses'), '#/'], [title]],
-      body: h('div.bcl-room' + (s.video === 'none' ? '.no-video' : ''), h('div.bcl-main', tools, stage, notes), h('aside', video, people)) });
+      body: h('div.bcl-room' + (s.video === 'none' ? '.no-video' : ''), h('div.bcl-main', tools, stage, notes, B.fileList(cid, d.files)), h('aside', video, people)) });
     draw();
     tick();
   }

@@ -34,6 +34,7 @@
         return h('li', h('span', h('b', s.status === 'live' ? t('Live now') : t('Live class')), ' ' + (tx(s, 'title') ? tx(s, 'title') + ', ' : '') + B.date(s.starts, true)),
           c.enrolled === 'active' || !c.price ? h('a.bcu-btn.bcu-btn-sm' + (s.status === 'live' ? '.bcu-btn-primary' : ''), { href: '#/live/' + s.id }, t('Open')) : null);
       })) : null,
+      B.fileList(c.id, c.files),
       act ? h('div.bcl-row', act) : null);
   }
 
@@ -171,7 +172,7 @@
     B.onLeave(function () { document.removeEventListener('keydown', key); });
 
     B.page({ tab: a.preview ? 'manage' : 'learn', crumbs: a.preview ? [[t('Manage courses'), '#/manage'], [name, '#/manage/' + a.course.id], [t('Preview')]] : [[t('My courses'), '#/'], [name]],
-      body: h('div.bcl-player', a.preview ? h('div.bcu-note.bcu-note-info', t('This is a preview. Nothing is recorded.')) : null, bar, stage, foot, side) });
+      body: h('div.bcl-player', a.preview ? h('div.bcu-note.bcu-note-info', t('This is a preview. Nothing is recorded.')) : null, bar, stage, foot, side, B.fileList(a.course.id, a.files)) });
     draw();
   }
 })();

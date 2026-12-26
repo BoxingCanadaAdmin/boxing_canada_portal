@@ -2,7 +2,8 @@
 /**
  * How a course works. No database here: everything takes the course's map and the learner's state as arrays.
  *
- * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ], mt: [ keys of machine translations nobody checked yet ] }
+ * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ], mt: [ keys of machine translations nobody checked yet ], files: [...] }
+ * Files: { id, title, title_fr, about, about_fr, file, name, size (an upload) or link, the same four with _fr, same: one file serves both languages }
  * Items: { id, type: 'slide', file, file_fr, notes, notes_fr, same: one picture serves both languages,
  *          deck + n: the PowerPoint it came from and its place in it, texts: [ { en, fr } ] the words on it,
  *          auto: the French picture was drawn from those texts, fixed: has a chart or diagram whose words can't be changed }
@@ -22,6 +23,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class BCL_Course {
+
+	/** What can be attached to a course, and what the browser is told it is. Nothing here can run as part of the website. */
+	const ATTACH = array(
+		'pdf'  => 'application/pdf',
+		'doc'  => 'application/msword',
+		'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'xls'  => 'application/vnd.ms-excel',
+		'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		'ppt'  => 'application/vnd.ms-powerpoint',
+		'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+		'odt'  => 'application/vnd.oasis.opendocument.text',
+		'ods'  => 'application/vnd.oasis.opendocument.spreadsheet',
+		'odp'  => 'application/vnd.oasis.opendocument.presentation',
+		'rtf'  => 'application/rtf',
+		'txt'  => 'text/plain',
+		'csv'  => 'text/csv',
+		'jpg'  => 'image/jpeg',
+		'jpeg' => 'image/jpeg',
+		'png'  => 'image/png',
+		'gif'  => 'image/gif',
+		'webp' => 'image/webp',
+		'mp3'  => 'audio/mpeg',
+		'm4a'  => 'audio/mp4',
+		'wav'  => 'audio/wav',
+		'mp4'  => 'video/mp4',
+		'mov'  => 'video/quicktime',
+		'zip'  => 'application/zip',
+	);
 
 	const MAX_VISITS = 200;
 
@@ -55,6 +84,11 @@ class BCL_Course {
 	/** The PowerPoint a slide came from, kept with the course's pictures. */
 	public static function deck_name( $v ) {
 		return is_string( $v ) && preg_match( '/^[a-f0-9]{32}\.pptx$/', $v ) ? $v : '';
+	}
+
+	/** A file attached to a course: its name on disk. */
+	public static function attached_name( $v ) {
+		return is_string( $v ) && preg_match( '/^f[a-f0-9]{32}\.([a-z0-9]{2,4})$/', $v, $m ) && isset( self::ATTACH[ $m[1] ] ) ? $v : '';
 	}
 
 	/** Only YouTube and Vimeo, turned into their player's address. */
@@ -103,7 +137,33 @@ class BCL_Course {
 				$mt[] = $k;
 			}
 		}
-		return array( 'start' => $start, 'sets' => array_values( $sets ), 'mt' => array_values( array_unique( $mt ) ) );
+		$files = array();
+		foreach ( array_slice( self::rows( $map, 'files' ), 0, 100 ) as $f ) {
+			$f = self::clean_attached( $f );
+			if ( $f ) {
+				$files[ $f['id'] ] = $f;
+			}
+		}
+		return array( 'start' => $start, 'sets' => array_values( $sets ), 'mt' => array_values( array_unique( $mt ) ), 'files' => array_values( $files ) );
+	}
+
+	private static function clean_attached( $f ) {
+		$out = array( 'id' => self::id( self::get( $f, 'id' ) ), 'same' => (bool) self::get( $f, 'same', false ) );
+		foreach ( array( '', '_fr' ) as $l ) {
+			$file                 = self::attached_name( self::get( $f, 'file' . $l ) );
+			$out[ 'title' . $l ]  = self::text( self::get( $f, 'title' . $l ) );
+			$out[ 'about' . $l ]  = self::text( self::get( $f, 'about' . $l ), true );
+			$out[ 'file' . $l ]   = $file;
+			$out[ 'name' . $l ]   = $file ? self::text( self::get( $f, 'name' . $l ) ) : '';
+			$out[ 'size' . $l ]   = $file ? max( 0, (int) self::get( $f, 'size' . $l, 0 ) ) : 0;
+			$out[ 'link' . $l ]   = $file ? '' : esc_url_raw( self::text( self::get( $f, 'link' . $l ) ), array( 'http', 'https' ) );
+		}
+		return '' === $out['id'] ? null : $out;
+	}
+
+	/** The files attached to a course (a map from before version 0.3 has none). */
+	public static function files( $map ) {
+		return self::rows( $map, 'files' );
 	}
 
 	private static function clean_item( $i ) {
@@ -231,6 +291,11 @@ class BCL_Course {
 		$add = function ( $s, $text, $item = '' ) use ( &$out ) {
 			$out[] = array( 'set' => $s['id'], 'item' => $item, 'name' => $s['name'], 'text' => $text );
 		};
+		foreach ( self::files( $map ) as $f ) {
+			if ( '' === $f['title'] || '' === $f['file'] . $f['link'] ) {
+				$out[] = array( 'set' => 'files', 'item' => '', 'name' => $f['title'], 'text' => 'An attached file needs a title, and an upload or a link.' );
+			}
+		}
 		$to = array();
 		foreach ( $sets as $id => $s ) {
 			if ( ! $s['items'] ) {
@@ -324,6 +389,11 @@ class BCL_Course {
 		};
 		if ( $lacks( array( array( $settings['title'], $settings['title_fr'] ), array( $settings['about'], $settings['about_fr'] ) ) ) ) {
 			$add( null, '', 'The course’s name or description has no French.' );
+		}
+		foreach ( self::files( $map ) as $f ) {
+			if ( $lacks( array( array( $f['title'], $f['title_fr'] ), array( $f['about'], $f['about_fr'] ), array( 'x', $f['same'] ? 'x' : $f['file_fr'] . $f['link_fr'] ) ) ) ) {
+				$out[] = array( 'set' => 'files', 'item' => '', 'name' => $f['title'], 'text' => 'An attached file has no complete French version.' );
+			}
 		}
 		foreach ( self::sets( $map ) as $s ) {
 			foreach ( $s['items'] as $i ) {

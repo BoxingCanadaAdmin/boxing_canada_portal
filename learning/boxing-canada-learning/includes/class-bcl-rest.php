@@ -134,7 +134,7 @@ class BCL_REST {
 				}
 				unset( $set );
 			}
-			return array( 'session' => BCL_Live::summary( $s ), 'course' => self::names( $c ), 'host' => $host, 'map' => $map, 'state' => BCL_Live::state( $s, $c, $host ) );
+			return array( 'session' => BCL_Live::summary( $s ), 'course' => self::names( $c ), 'files' => $c->version ? self::files( $c, $c->version ) : array(), 'host' => $host, 'map' => $map, 'state' => BCL_Live::state( $s, $c, $host ) );
 		} );
 		self::route( 'GET', '/live/{s}/state', 'sees', function ( $req, $c, $s ) {
 			return BCL_Access::opens( $c ) ? BCL_Live::state( $s, $c, BCL_Access::instructs( $c ) ) : self::no();
@@ -202,6 +202,9 @@ class BCL_REST {
 		self::route( 'POST', '/manage/courses/{c}/deck', 'manages', function ( $req, $c ) {
 			return BCL_Files::deck( $c->id, (string) $req['id'], (int) $req['at'], $req->get_body(), ! empty( $req['last'] ) );
 		} );
+		self::route( 'POST', '/manage/courses/{c}/attach', 'manages', function ( $req, $c ) {
+			return BCL_Files::attach( $c->id, (string) $req['id'], (int) $req['at'], $req->get_body(), ! empty( $req['last'] ), (string) $req['name'] );
+		} );
 		self::route( 'POST', '/manage/translate', 'staff', function ( $req ) {
 			$texts = self::body( $req )['texts'] ?? array();
 			return BCL_Translate::many( is_array( $texts ) ? $texts : array() );
@@ -238,6 +241,17 @@ class BCL_REST {
 		return array( 'id' => $c->id, 'title' => $c->settings['title'], 'title_fr' => $c->settings['title_fr'], 'about' => $c->settings['about'], 'about_fr' => $c->settings['about_fr'], 'pass_mark' => (int) $c->settings['pass_mark'] );
 	}
 
+	/** The files attached to a course, for whoever may have them. */
+	private static function files( $c, $version ) {
+		return ( $version ? BCL_Access::reads( $c ) : BCL_Access::manages() && ! empty( $c->draft ) ) ? BCL_Course::files( BCL_DB::map( $c, $version ) ) : array();
+	}
+
+	/** Is the draft what learners already have? Ticking off a checked translation is not a change to them. */
+	private static function unchanged( $draft, $published ) {
+		$draft['mt'] = $published['mt'] = array();
+		return wp_json_encode( BCL_Course::clean( $draft ) ) === wp_json_encode( BCL_Course::clean( $published ) );
+	}
+
 	/** A course as shown in the list, with where the signed-in person stands. */
 	private static function card( $c, $sessions = null ) {
 		$uid  = get_current_user_id();
@@ -264,6 +278,7 @@ class BCL_REST {
 			'going'      => $on,
 			'tries_left' => $max ? max( 0, $max - count( $runs ) ) : null,
 			'live'       => array_reverse( $live ),
+			'files'      => $c->version ? self::files( $c, $c->version ) : array(),
 		);
 	}
 
@@ -302,7 +317,7 @@ class BCL_REST {
 				return $a;
 			}
 		}
-		$out = array( 'id' => (int) $a->id, 'preview' => 'preview' === $a->status, 'course' => self::names( $c ), 'view' => BCL_Course::view( $map, $a->state, $c->settings['show_notes'] ), 'done' => null );
+		$out = array( 'id' => (int) $a->id, 'preview' => 'preview' === $a->status, 'course' => self::names( $c ), 'files' => self::files( $c, 'preview' === $a->status ? 0 : $c->version ), 'view' => BCL_Course::view( $map, $a->state, $c->settings['show_notes'] ), 'done' => null );
 		if ( $a->finished_at ) {
 			$r           = BCL_Course::result( $map, $a->state, (int) $c->settings['pass_mark'] );
 			$out['done'] = $r + array( 'failed_quiz' => ! empty( $a->state['failed'] ), 'at' => BCL_DB::iso( $a->finished_at ), 'tries_left' => 'preview' === $a->status ? null : self::card( $c )['tries_left'] );
@@ -339,7 +354,7 @@ class BCL_REST {
 	private static function editable( $c ) {
 		$c       = BCL_DB::course( $c->id );
 		$draft   = BCL_DB::map( $c, 0 );
-		$changed = $c->version && wp_json_encode( $draft ) !== wp_json_encode( BCL_DB::map( $c, $c->version ) );
+		$changed = $c->version && ! self::unchanged( $draft, BCL_DB::map( $c, $c->version ) );
 		return array( 'id' => $c->id, 'status' => $c->status, 'rev' => $c->rev, 'version' => $c->version, 'changed' => $changed, 'settings' => $c->settings, 'map' => $draft, 'problems' => BCL_Course::problems( $draft ), 'french' => BCL_Course::french( $draft, $c->settings ), 'translator' => BCL_Translate::state(), 'sessions' => self::sessions( $c ), 'manages' => BCL_Access::manages() );
 	}
 
@@ -394,7 +409,7 @@ class BCL_REST {
 			return self::no( 'The French version has to be complete before the course can be published.', 409 );
 		}
 		$v = $c->version;
-		if ( ! $v || wp_json_encode( $draft ) !== wp_json_encode( BCL_DB::map( $c, $v ) ) ) {
+		if ( ! $v || ! self::unchanged( $draft, BCL_DB::map( $c, $v ) ) ) {
 			++$v;
 			$ok = $wpdb->insert( BCL_DB::t( 'versions' ), array( 'course_id' => $c->id, 'version' => $v, 'map' => wp_json_encode( $draft ), 'published_by' => get_current_user_id(), 'published_at' => BCL_DB::now() ) );
 			if ( ! $ok ) {

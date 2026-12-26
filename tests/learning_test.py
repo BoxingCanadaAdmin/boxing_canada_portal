@@ -109,6 +109,26 @@ with sync_playwright() as pw:
     a.goto(f'/learning/#/manage/{course}'); a.get_by_role('button', name='Publish', exact=True).click()
     a.get_by_text('The French version has to be complete before').wait_for()
 
+    # ---- attached files: an upload with its French, and a link for both languages
+    a.goto(f'/learning/#/manage/{course}/files'); a.get_by_role('button', name='Add a file or link').click()
+    big = os.path.join(SHOTS, 'Rule book été.pdf'); open(big, 'wb').write(b'%PDF-1.4\n' + os.urandom(2500000))
+    small = os.path.join(SHOTS, 'livre.docx'); open(small, 'wb').write(b'PK\x03\x04 x')
+    evil = os.path.join(SHOTS, 'x.php'); open(evil, 'w').write('<?php echo 1;')
+    up = lambda n: a.locator('main input[type=file]').nth(n)
+    up(0).set_input_files(evil); a.get_by_text('This kind of file can’t be attached').wait_for()
+    up(0).set_input_files(big); a.get_by_role('link', name='Rule book été.pdf').wait_for()
+    ok('the title comes from the file', a.get_by_label('Title').first.input_value(), 'Rule book été')
+    up(0).set_input_files(small); a.get_by_role('link', name='livre.docx').wait_for()
+    a.get_by_label('In French').nth(0).fill('Livre des règlements'); a.get_by_label('Description').first.fill('Read chapters 1 to 3.'); a.get_by_label('In French').nth(1).fill('Lisez les chapitres 1 à 3.')
+    a.get_by_role('button', name='Add a file or link').click()
+    a.get_by_label('Title').nth(1).fill('Boxing Canada website'); a.get_by_label('Link to the English file').fill('boxingcanada.org'); a.get_by_label('same file serves both').nth(1).check()
+    a.get_by_text('All changes saved').wait_for(); a.wait_for_timeout(900); shot(a, 'files')
+    fl = api(a, 'GET', f'/manage/courses/{course}')['ok']['map']['files']
+    ok('both kept', [(x['name'], x['name_fr'], x['link'], x['same']) for x in fl], [('Rule book été.pdf', 'livre.docx', '', False), ('', '', 'https://boxingcanada.org', True)])
+    r = a.request.get(f"/learning/?file={course}/{fl[0]['file']}")
+    ok('the upload comes back whole', [r.body() == open(big, 'rb').read(), r.headers['content-type'], r.headers['content-disposition'].split(';')[0]], [True, 'application/pdf', 'inline'])
+    ok('not before it is published', person('ann').request.get(f"/learning/?file={course}/{fl[0]['file']}").status, 404)
+
     # ---- the French version
     a.goto(f'/learning/#/manage/{course}/french'); a.get_by_text('so the course can’t be offered yet').wait_for(); shot(a, 'french-empty')
     with a.expect_download() as d: a.get_by_role('button', name='Download for a translator').click()
@@ -149,11 +169,16 @@ with sync_playwright() as pw:
     a.goto(f'/learning/#/manage/{course}'); a.get_by_role('button', name='Publish', exact=True).click()
     a.get_by_text('Published', exact=True).first.wait_for()
 
+    ann.reload(); ann.get_by_role('link', name='Rule book été').wait_for()
+    ok('learners have the files, signed-out people don’t', [ann.request.get(f"/learning/?file={course}/{fl[0]['file']}").status, out.request.get(f"/learning/?file={course}/{fl[0]['file']}").status], [200, 404])
+    af = person('ann', 'fr'); af.goto('/learning/'); af.get_by_role('link', name='Livre des règlements').wait_for()
+    ok('in French, the French file', [fl[0]['file_fr'] in af.get_by_role('link', name='Livre des règlements').get_attribute('href'), af.get_by_text('Lisez les chapitres').count()], [True, 1]); shot(af, 'files-learner')
     # ---- taking it: low score, review, then the choice
     ann.reload(); ann.get_by_role('link', name='Start').click()
     ann.locator('.bcl-slide').wait_for(); ann.wait_for_function("document.querySelector('.bcl-slide').naturalWidth>0"); shot(ann, 'player')
     ok('slides are handed out now', ann.request.get(f'/learning/?slide={course}/{file}').status, 200)
     ok('signed out gets no slide', out.request.get(f'/learning/?slide={course}/{file}').status, 404)
+    ok('the files are under the slides', ann.get_by_role('link', name='Rule book été').count(), 1)
     nxt = lambda p: p.locator('.bcl-foot button').last.click()
     nxt(ann); ann.get_by_text('2 of 3').wait_for(); nxt(ann); ann.locator('.bcl-quiz').wait_for()
     ok('the quiz holds Next', ann.locator('.bcl-foot button').last.is_disabled())
@@ -216,6 +241,7 @@ with sync_playwright() as pw:
     c2 = api(a, 'POST', '/manage/courses', {'title': 'Paid course'})['ok']['id']
     api(a, 'POST', f'/manage/courses/{c2}', {'rev': 1, 'map': {'start': 'x', 'sets': [{'id': 'x', 'name': 'X', 'items': [{'id': 'v', 'type': 'video', 'url': 'https://youtu.be/dQw4w9WgXcQ'}], 'next': {'type': 'finish'}}]}, 'settings': {'price_cents': 4500, 'title_fr': 'Cours payant'}})
     ok('published', api(a, 'POST', f'/manage/courses/{c2}/publish', {})['ok']['status'], 'published')
+    ok('nothing to publish after publishing', api(a, 'GET', f'/manage/courses/{c2}')['ok']['changed'], False)
     ok('no start before paying', api(ann, 'POST', f'/courses/{c2}/start', {}).get('status'), 402)
     uid = [x for x in api(a, 'GET', f'/manage/courses/{c2}/learners')['ok']][0]
     ok('listed as unpaid', uid['status'], 'unpaid')
@@ -227,7 +253,7 @@ with sync_playwright() as pw:
 
     # ---- French, and a phone
     f = person('admin', 'fr'); f.goto('/learning/'); f.get_by_role('heading', name='Mes cours').wait_for()
-    for path, text in [('#/manage', 'Gérer les cours'), (f'#/manage/{course}', 'Après cette série'), (f'#/manage/{course}/french', 'La version française est complète'), (f'#/manage/{course}/settings', 'Note de passage du cours'), (f'#/manage/{course}/learners', 'Nouveaux essais|Réussi'), (f'#/manage/{course}/live', 'Planifier une classe'), (f'#/preview/{course}', 'Ceci est un aperçu')]:
+    for path, text in [('#/manage', 'Gérer les cours'), (f'#/manage/{course}', 'Après cette série'), (f'#/manage/{course}/french', 'La version française est complète'), (f'#/manage/{course}/files', 'Le même fichier sert'), (f'#/manage/{course}/settings', 'Note de passage du cours'), (f'#/manage/{course}/learners', 'Nouveaux essais|Réussi'), (f'#/manage/{course}/live', 'Planifier une classe'), (f'#/preview/{course}', 'Ceci est un aperçu')]:
         f.goto('/learning/' + path); f.get_by_text(re.compile(text)).first.wait_for()
     f.goto(f'/learning/#/manage/{course}'); f.locator('.bcl-thumb.quiz').first.click(); f.get_by_text('Ajouter une question').wait_for(); shot(f, 'french')
     ph = person('ann', size={'width': 390, 'height': 800}); ph.goto(f'/learning/#/take/{course}'); ph.locator('.bcl-stage > *').wait_for(); ph.wait_for_timeout(500)

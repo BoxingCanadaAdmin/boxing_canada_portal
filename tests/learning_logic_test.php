@@ -80,8 +80,17 @@ ok( 'a circle without a way out is found', in_array( 'This path never reaches th
 $bad = $map; $bad['sets'][0]['next']['fail'] = 'gone';
 ok( 'a path to nowhere is found', array_column( BCL_Course::problems( $bad ), 'text' ), array( 'Choose where to go after this slide set.' ) );
 ok( 'no script in the map', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'name' => '<script>x</script>Hi', 'items' => array( array( 'id' => 'z', 'type' => 'slide', 'file' => '../../wp-config.php' ) ) ) ) ) )['sets'][0]['items'][0]['file'], '' );
-ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array() ) );
+ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array(), 'files' => array() ) );
 ok( '"less than" stays in a question', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'items' => array( array( 'id' => 'z', 'type' => 'video', 'title' => 'Under <3 points' ) ) ) ) ) )['sets'][0]['items'][0]['title'], 'Under <3 points' );
+
+/* attached files */
+$att = function ( $f ) use ( $map ) { return BCL_Course::clean( array( 'files' => array( array( 'id' => 'f1' ) + $f ) ) + $map ); };
+$pdf = 'f' . str_repeat( 'b', 32 ) . '.pdf';
+$bad = $att( array( 'title' => 'T', 'file' => '../../wp-config.php', 'file_fr' => 'f' . str_repeat( 'b', 32 ) . '.php', 'link_fr' => '' ) );
+ok( 'only known kinds of files', array( $bad['files'][0]['file'], $bad['files'][0]['file_fr'] ), array( '', '' ) );
+ok( 'a file needs a title and a place', array( array_column( BCL_Course::problems( $bad ), 'text' ), BCL_Course::problems( $att( array( 'title' => 'T', 'link' => 'https://example.org' ) ) ) ), array( array( 'An attached file needs a title, and an upload or a link.' ), array() ) );
+$lack = function ( $f ) use ( $att ) { return in_array( 'An attached file has no complete French version.', array_column( BCL_Course::french( $att( $f + array( 'title' => 'T', 'title_fr' => 'T' ) ), array( 'title' => 'T', 'title_fr' => 'T', 'about' => '', 'about_fr' => '' ) ), 'text' ), true ); };
+ok( 'a file needs its French', array( $lack( array( 'file' => $pdf ) ), $lack( array( 'file' => $pdf, 'link_fr' => 'https://example.org' ) ), $lack( array( 'file' => $pdf, 'same' => true ) ), $lack( array( 'file' => $pdf, 'same' => true, 'about' => 'D' ) ) ), array( true, false, false, true ) );
 
 /* the French version */
 $names = array( 'title' => 'T', 'title_fr' => 'T', 'about' => '', 'about_fr' => '', 'show_notes' => false );
