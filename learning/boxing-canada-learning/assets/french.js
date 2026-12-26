@@ -78,7 +78,23 @@
       });
       return out;
     }
-    function lacks(u) { return u.must && !u.fr.trim(); }
+    /** Only the English copied into the French field, waiting to be translated there. */
+    function isCopy(key, fr) { return !!fr && map.copied[key] === fr.trim(); }
+    function empty(u) { return !u.fr.trim() || isCopy(u.key, u.fr); }
+    function lacks(u) { return u.must && empty(u); }
+    function gapsOf(i) { return units().filter(function (u) { return u.item === i && !u.fr.trim(); }); }
+    /** Puts a quiz's English in its empty French fields. What was already translated stays. */
+    function copyQuiz(i) {
+      gapsOf(i).forEach(function (u) {
+        var en = u.en.trim();
+        u.put(en); note(u);
+        if (/\p{L}/u.test(en)) map.copied[u.key] = en;   // numbers are the same in French
+      });
+      x.changed();
+    }
+    function copyButton(i, then) {
+      return ro || !gapsOf(i).length ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { copyQuiz(i); then(); } }, t('Copy the English into the French'));
+    }
     function slides() {
       var out = [];
       map.sets.forEach(function (s) { s.items.forEach(function (i) { if (i.type === 'slide') out.push(i); }); });
@@ -97,11 +113,13 @@
       units().forEach(function (u) {
         var w = was[u.key], at = map.mt.indexOf(u.key);
         here[u.key] = true;
+        if (map.copied[u.key] && !isCopy(u.key, u.fr)) delete map.copied[u.key];
         if (w && w[1] !== u.fr && at >= 0) map.mt.splice(at, 1);
-        else if (w && w[0] !== u.en && u.fr && w[1] === u.fr && at < 0) map.mt.push(u.key);
+        else if (w && w[0] !== u.en && u.fr && !isCopy(u.key, u.fr) && w[1] === u.fr && at < 0) map.mt.push(u.key);
         note(u);
       });
       map.mt = map.mt.filter(function (k) { return here[k]; });
+      Object.keys(map.copied).forEach(function (k) { if (!here[k]) delete map.copied[k]; });
     }
     units().forEach(note);
 
@@ -126,7 +144,7 @@
 
     function translate() {
       var todo = {}, list;
-      units().forEach(function (u) { if (!u.fr.trim()) (todo[u.en] = todo[u.en] || []).push(u); });
+      units().forEach(function (u) { if (empty(u)) (todo[u.en] = todo[u.en] || []).push(u); });
       list = Object.keys(todo);
       var i = 0;
       function next() {
@@ -136,7 +154,7 @@
           r.done.forEach(function (fr, k) {
             todo[list[i + k]].forEach(function (u) {
               if (!fr.trim()) return;
-              u.put(fr.trim());
+              u.put(fr.trim()); delete map.copied[u.key];
               if (map.mt.indexOf(u.key) < 0) map.mt.push(u.key);
               note(u);
             });
@@ -176,7 +194,7 @@
       return i.type === 'slide' ? t('Slide {n}', { n: n }) : (i.type === 'quiz' ? t('Quiz') : t('Video')) + ' ' + n;
     }
     function download() {
-      B.csv('french-version.csv', [['Key (do not change)', 'Place', 'English', 'French']].concat(units().map(function (u) { return [u.key, place(u) + ' · ' + u.label, u.en, u.fr]; })));
+      B.csv('french-version.csv', [['Key (do not change)', 'Place', 'English', 'French']].concat(units().map(function (u) { return [u.key, place(u) + ' · ' + u.label, u.en, isCopy(u.key, u.fr) ? '' : u.fr]; })));
     }
     function load(file) {
       return file.arrayBuffer().then(function (b) {
@@ -192,6 +210,7 @@
           if (!same(plain(r[2]), u.en)) { old++; return; }
           var at = map.mt.indexOf(u.key);
           if (at >= 0) map.mt.splice(at, 1);
+          delete map.copied[u.key];
           if (fr !== u.fr) { u.put(fr); note(u); n++; }
         });
         if (!Object.keys(by).length || !/\|/.test(s)) throw new Error(t('This is not the spreadsheet downloaded from this page, saved as CSV.'));
@@ -234,7 +253,8 @@
       } });
       function mark() {
         box.classList.toggle('is-missing', lacks(u));
-        tag.replaceChildren(at() >= 0 ? h('span.bcl-pill.warn', t('To check')) : '', at() >= 0 && !ro ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', onclick: function () { map.mt.splice(at(), 1); x.changed(); mark(); count(); } }, t('It’s right')) : '');
+        if (isCopy(u.key, u.fr)) tag.replaceChildren(h('span.bcl-pill.warn', t('Still in English')), ro ? '' : h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', onclick: function () { delete map.copied[u.key]; x.changed(); mark(); count(); } }, t('It’s the same in French')));
+        else tag.replaceChildren(at() >= 0 ? h('span.bcl-pill.warn', t('To check')) : '', at() >= 0 && !ro ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', onclick: function () { map.mt.splice(at(), 1); x.changed(); mark(); count(); } }, t('It’s right')) : '');
       }
       mark();
       return h('div.bcl-fr', h('div', h('small', u.label + (u.must ? '' : ' (' + t('optional') + ')')), h('p', { lang: 'en' }, u.en)), h('div', box, tag));
@@ -257,7 +277,7 @@
     }
 
     function show() {
-      var y = window.scrollY, all = units(), list = slides(), auto = x.c.translator === 'on', gaps = all.filter(function (u) { return !u.fr.trim(); }).length;
+      var y = window.scrollY, all = units(), list = slides(), auto = x.c.translator === 'on', gaps = all.filter(empty).length;
       var pick = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: function () { var f = this.files[0]; this.value = ''; if (f) load(f).catch(B.oops); } });
       function wanted(u) { return !only || lacks(u) || map.mt.indexOf(u.key) >= 0; }
       count();
@@ -268,7 +288,7 @@
           var us = mine.filter(function (u) { return u.item === i; }), rows = us.filter(wanted);
           if (only && !rows.length && !(i.type === 'slide' && undrawn(i))) return null;
           if (i.type !== 'slide' && !rows.length) return null;
-          return h('div.bcl-fritem', h('h3', itemName(s, i)), i.type === 'slide' ? slideBox(i, rows) : rows.map(function (u) { return row(u); }));
+          return h('div.bcl-fritem', h('h3', itemName(s, i)), i.type === 'quiz' ? copyButton(i, show) : null, i.type === 'slide' ? slideBox(i, rows) : rows.map(function (u) { return row(u); }));
         }).concat(mine.filter(function (u) { return !u.item && wanted(u); }).map(function (u) { return row(u); })).filter(Boolean);
         if (only && !parts.length) return null;
         return h('section.bcu-card', h('h2', x.setName(s, n)),
@@ -287,6 +307,6 @@
       window.scrollTo(0, y);
     }
 
-    return { show: show, track: track };
+    return { show: show, track: track, copyButton: copyButton, isCopy: isCopy };
   };
 })();
