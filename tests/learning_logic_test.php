@@ -80,7 +80,7 @@ ok( 'a circle without a way out is found', in_array( 'This path never reaches th
 $bad = $map; $bad['sets'][0]['next']['fail'] = 'gone';
 ok( 'a path to nowhere is found', array_column( BCL_Course::problems( $bad ), 'text' ), array( 'Choose where to go after this slide set.' ) );
 ok( 'no script in the map', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'name' => '<script>x</script>Hi', 'items' => array( array( 'id' => 'z', 'type' => 'slide', 'file' => '../../wp-config.php' ) ) ) ) ) )['sets'][0]['items'][0]['file'], '' );
-ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array(), 'files' => array() ) );
+ok( 'junk is not a course', BCL_Course::clean( 'x' ), array( 'start' => '', 'sets' => array(), 'mt' => array(), 'files' => array(), 'copied' => array() ) );
 ok( '"less than" stays in a question', BCL_Course::clean( array( 'sets' => array( array( 'id' => 'a', 'items' => array( array( 'id' => 'z', 'type' => 'video', 'title' => 'Under <3 points' ) ) ) ) ) )['sets'][0]['items'][0]['title'], 'Under <3 points' );
 
 /* attached files */
@@ -106,6 +106,8 @@ ok( 'a number needs no French answer', $texts( $short( array( 'answers' => array
 ok( 'a word does', $texts( $short( array( 'answers' => array( 'five' ) ) ), $names ), array( 'A quiz has texts without French.' ) );
 $both = $short( array( 'answers' => array( 'five' ), 'answers_fr' => array( 'cinq' ) ) );
 ok( 'both languages are right', array( $texts( $both, $names ), BCL_Course::grade( $both['sets'][0]['items'][0], array( 'x' => 'Cinq' ) )['earned'], BCL_Course::grade( $both['sets'][0]['items'][0], array( 'x' => 'five' ) )['earned'] ), array( array(), 1, 1 ) );
+$copy = function ( $fr ) use ( $short ) { return BCL_Course::clean( array( 'copied' => array( 'q|x|answers' => 'five', 'q|x|text' => 'Old', '<b>' => 'x' ) ) + $short( array( 'answers' => array( 'five' ), 'answers_fr' => array( $fr ) ) ) ); };
+ok( 'copied English is not French, until it is changed', array( $texts( $copy( 'five' ), $names ), $texts( $copy( 'cinq' ), $names ) ), array( array( 'A quiz has texts without French.' ), array() ) );
 ok( 'French answers are not sent out', strpos( json_encode( BCL_Course::public_quiz( $both['sets'][0]['items'][0], false ) ), 'cinq' ), false );
 ok( 'YouTube link', BCL_Course::video_embed( 'https://youtu.be/dQw4w9WgXcQ?t=3' ), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0' );
 ok( 'unlisted Vimeo link', BCL_Course::video_embed( 'https://vimeo.com/123456/abcdef12' ), 'https://player.vimeo.com/video/123456?h=abcdef12' );

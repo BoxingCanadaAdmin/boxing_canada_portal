@@ -2,7 +2,8 @@
 /**
  * How a course works. No database here: everything takes the course's map and the learner's state as arrays.
  *
- * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ], mt: [ keys of machine translations nobody checked yet ], files: [...] }
+ * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ], mt: [ keys of machine translations nobody checked yet ], files: [...],
+ *          copied: { key: English put in a French field to be translated there; as long as it is unchanged, the French is missing } }
  * Files: { id, title, title_fr, about, about_fr, file, name, size (an upload) or link, the same four with _fr, same: one file serves both languages }
  * Items: { id, type: 'slide', file, file_fr, notes, notes_fr, same: one picture serves both languages,
  *          deck + n: the PowerPoint it came from and its place in it, texts: [ { en, fr } ] the words on it,
@@ -137,6 +138,12 @@ class BCL_Course {
 				$mt[] = $k;
 			}
 		}
+		$copied = array();
+		foreach ( array_slice( (array) self::get( $map, 'copied', array() ), 0, 10000, true ) as $k => $v ) {
+			if ( is_string( $k ) && preg_match( '/^[a-z0-9_|]{1,80}$/', $k ) && '' !== self::text( $v, true ) ) {
+				$copied[ $k ] = self::text( $v, true );
+			}
+		}
 		$files = array();
 		foreach ( array_slice( self::rows( $map, 'files' ), 0, 100 ) as $f ) {
 			$f = self::clean_attached( $f );
@@ -144,7 +151,7 @@ class BCL_Course {
 				$files[ $f['id'] ] = $f;
 			}
 		}
-		return array( 'start' => $start, 'sets' => array_values( $sets ), 'mt' => array_values( array_unique( $mt ) ), 'files' => array_values( $files ) );
+		return array( 'start' => $start, 'sets' => array_values( $sets ), 'mt' => array_values( array_unique( $mt ) ), 'files' => array_values( $files ), 'copied' => $copied );
 	}
 
 	private static function clean_attached( $f ) {
@@ -378,10 +385,11 @@ class BCL_Course {
 		$add = function ( $s, $item, $text ) use ( &$out ) {
 			$out[] = array( 'set' => $s ? $s['id'] : '', 'item' => $item, 'name' => $s ? $s['name'] : '', 'text' => $text );
 		};
-		// a list of [ English, French ]: true when an English text has no French beside it
-		$lacks = function ( $pairs ) {
+		$copied = (array) self::get( $map, 'copied', array() );
+		// a list of [ English, French, key ]: true when an English text has no French beside it, or only a copy of itself
+		$lacks = function ( $pairs ) use ( $copied ) {
 			foreach ( $pairs as $p ) {
-				if ( '' !== (string) $p[0] && '' === (string) $p[1] ) {
+				if ( '' !== (string) $p[0] && ( '' === (string) $p[1] || ( isset( $p[2], $copied[ $p[2] ] ) && $copied[ $p[2] ] === $p[1] ) ) ) {
 					return true;
 				}
 			}
@@ -406,15 +414,16 @@ class BCL_Course {
 					}
 					continue;
 				}
-				$pairs = array( array( $i['title'], $i['title_fr'] ) );
+				$pairs = array( array( $i['title'], $i['title_fr'], $i['id'] . '|title' ) );
 				foreach ( 'quiz' === $i['type'] ? $i['questions'] : array() as $q ) {
-					$pairs[] = array( $q['text'], $q['text_fr'] );
-					$pairs[] = array( $q['why'], $q['why_fr'] );
+					$k       = $i['id'] . '|' . $q['id'] . '|';
+					$pairs[] = array( $q['text'], $q['text_fr'], $k . 'text' );
+					$pairs[] = array( $q['why'], $q['why_fr'], $k . 'why' );
 					foreach ( $q['options'] ?? array() as $o ) {
-						$pairs[] = array( $o['text'], $o['text_fr'] );
+						$pairs[] = array( $o['text'], $o['text_fr'], $k . $o['id'] );
 					}
 					if ( 'short' === $q['kind'] && preg_match( '/\p{L}/u', implode( '', $q['answers'] ) ) ) {   // numbers are the same in French
-						$pairs[] = array( 'x', implode( '', $q['answers_fr'] ?? array() ) );
+						$pairs[] = array( 'x', implode( "\n", $q['answers_fr'] ?? array() ), $k . 'answers' );
 					}
 				}
 				if ( $lacks( $pairs ) ) {

@@ -248,7 +248,8 @@ class BCL_REST {
 
 	/** Is the draft what learners already have? Ticking off a checked translation is not a change to them. */
 	private static function unchanged( $draft, $published ) {
-		$draft['mt'] = $published['mt'] = array();
+		$draft['mt']     = $published['mt'] = array();
+		$draft['copied'] = $published['copied'] = array();
 		return wp_json_encode( BCL_Course::clean( $draft ) ) === wp_json_encode( BCL_Course::clean( $published ) );
 	}
 

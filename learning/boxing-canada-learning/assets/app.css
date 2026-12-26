@@ -124,7 +124,7 @@ textarea.bcu-field{resize:vertical}
 .bcl-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .bcl-new .bcu-note{flex:1 1 100%;margin:0}
 .bcl-fr{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;padding:9px 0;border-top:1px solid var(--bcu-line)}.bcl-fr p{margin:0;white-space:pre-line;overflow-wrap:anywhere}.bcl-fr .bcu-field{field-sizing:content;min-height:38px}
-.bcl-fr .is-missing{border-color:var(--bcu-warn);background:var(--bcu-warn-soft)}
+.bcu-field.is-missing{border-color:var(--bcu-warn);background:var(--bcu-warn-soft)}
 .bcl-fritem{margin-top:18px}.bcl-fritem h3{font-size:18px;margin-bottom:6px}
 .bcl-noslide{display:flex;align-items:center;justify-content:center;text-align:center;aspect-ratio:16/9;margin-bottom:10px;padding:16px;border:2px dashed var(--bcu-line);border-radius:var(--bcu-radius);color:var(--bcu-muted)}
 .is-busy section{opacity:.6;pointer-events:none}

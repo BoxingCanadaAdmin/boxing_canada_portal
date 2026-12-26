@@ -92,6 +92,21 @@ with sync_playwright() as pw:
     ok('no problems left', r2['problems'], [])
     a.reload(); a.locator('.bcl-flow svg').wait_for(); a.wait_for_timeout(500); shot(a, 'builder')
     a.locator('.bcl-thumb.quiz').first.click(); a.wait_for_timeout(300); shot(a, 'quiz-editor')
+    # the English copied into the empty French fields: marked, and not counted as French until changed or confirmed
+    a.get_by_role('button', name='Copy the English into the French').click()
+    fr = a.locator('.bcl-qedit').first.locator('textarea, input[type=text]')
+    ok('copied, without touching the French that was there', [a.locator('.bcl-edit').get_by_label('In French').first.input_value(), fr.nth(1).input_value(), a.locator('.bcl-edit .is-missing').count()], ['Check qa', 'Qui signale la fin du round?', 4])
+    a.locator('.bcl-edit .is-missing').nth(1).fill('Le chronométreur.'); shot(a, 'quiz-copied')
+    ok('translated: no longer marked', a.locator('.bcl-edit .is-missing').count(), 3)
+    a.get_by_text('All changes saved').wait_for(); a.wait_for_timeout(900); a.goto(f'/learning/#/manage/{course}/french')
+    a.get_by_text('Still in English').nth(2).wait_for(); a.reload(); a.get_by_text('Still in English').nth(2).wait_for()
+    ok('kept after reloading', a.get_by_text('Still in English').count(), 3)
+    a.get_by_role('button', name='It’s the same in French').first.click(); ok('confirmed as the same', a.get_by_text('Still in English').count(), 2)
+    a.get_by_role('button', name='Copy the English into the French').click(); ok('the other quiz too, from the French page', a.get_by_text('Still in English').count() > 4)
+    a.get_by_text('All changes saved').wait_for(); a.wait_for_timeout(900)
+    r = api(a, 'GET', f'/manage/courses/{course}')['ok']
+    ok('the website agrees it isn’t French yet', any('A quiz has texts' in x['text'] for x in r['french']))
+    a.goto(f'/learning/#/manage/{course}'); a.locator('.bcl-thumb.quiz').first.click()
     a.locator('.bcl-qedit input[type=text]').first.fill('The timekeeper (gong)')
     a.goto(f'/learning/#/manage/{course}/settings')   # leaving at once must still save
     a.get_by_text('Pass mark for the course').wait_for()
@@ -136,6 +151,7 @@ with sync_playwright() as pw:
     rows = list(csv.reader(open(d.value.path(), encoding='utf-8-sig', newline='')))
     t1 = next(r for r in rows if r[2] == 'Judging fundamentals' and r[0] != 'c|title'); t1[3] = 'Principes du jugement'
     name = next(r for r in rows if r[0] == 'c|title'); name[3] = 'Juger : l’essentiel'
+    ok('copied English goes to the translator as missing', next(r for r in rows if r[2] == 'Check qb')[3], '')
     gone = next(r for r in rows if r[2] == 'Check qa'); gone[2] = 'An older title'; gone[3] = 'Vieux titre'
     sheet = os.path.join(SHOTS, 'fr.csv')
     with open(sheet, 'w', encoding='cp1252', newline='', errors='replace') as fh: csv.writer(fh, delimiter=';').writerows([rows[0], t1, name, gone])   # as French Excel saves it
