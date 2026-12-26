@@ -19,6 +19,9 @@
 .bccf-item.bccf-on{background:#FFF5F6;box-shadow:inset 4px 0 0 var(--bccf-red)}
 .bccf-map{border:1px solid var(--bccf-line);border-radius:10px;min-height:300px;z-index:0}
 .bccf-card .bccf-name{display:block;font-size:16px;line-height:1.25}
+.bccf-cert{display:inline-block;margin:3px 0 2px;padding:1px 8px;border-radius:999px;background:#E3F3E9;color:#1B6B3A;font-size:12px;font-weight:700}
+.bccf-certchip{border-color:#1B6B3A;color:#1B6B3A;font-weight:600}
+.bccf-certchip[aria-pressed=true]{background:#1B6B3A;border-color:#1B6B3A}
 .bccf-where{font-size:13px;color:var(--bccf-muted)}
 .bccf-tags{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:6px 0 0;padding:0}
 .bccf-tags li{margin:0;padding:1px 8px;border-radius:999px;background:var(--bccf-soft);font-size:12px}

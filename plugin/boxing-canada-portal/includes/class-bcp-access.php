@@ -21,7 +21,7 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember', 'eventAdmin', 'adminLog' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember', 'eventAdmin', 'adminLog', 'clubAuditor' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
@@ -118,6 +118,7 @@ class BCP_Access {
 			'evalFor'   => array(),
 			'evalNccp'  => array(),
 			'clubNccp'  => array(),
+			'clubIds'   => array(),
 			'child'     => null,
 			'code'      => null,
 			'wp'        => get_current_user_id(),
@@ -133,6 +134,7 @@ class BCP_Access {
 			// person coaches and, for a club manager, the club's boxers and coaches.
 			$club = ! empty( $doc['clubManagerOf'] ) && ( self::has_role( $doc, 'coach' ) || self::has_role( $doc, 'official' ) ) ? $doc['clubManagerOf'] : null;
 			$c['club'] = $club;
+			$c['clubIds'] = self::is_admin( $c ) ? array() : BCP_Club_Audits::clubs_run_by( $doc );   // listed clubs whose audits they may read
 			BCP_Store::each(
 				's_users',
 				function ( $id, $u ) use ( &$c, $doc, $club ) {
@@ -186,7 +188,7 @@ class BCP_Access {
 	/** A key that changes whenever what this person may see changes. */
 	public static function scope_key( $c ) {
 		$doc = $c['doc'] ? $c['doc'] : array();
-		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null ) ) );
+		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], $c['clubIds'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null ) ) );
 	}
 
 	public static function guardian_code( $code ) {
@@ -571,7 +573,10 @@ class BCP_Access {
 
 			case 's_clubs':
 				// The club directory is public.
-				return $d;
+				return BCP_Club_Audits::read_club( $d, $c );
+
+			case 's_clubAudits':
+				return BCP_Club_Audits::read( $d, $c );
 
 			case 's_cards':
 				// Membership cards: administrators (PTSOs for their province) and the member, for their own active card.
@@ -720,6 +725,13 @@ class BCP_Access {
 		}
 		if ( ! $is_delete && strlen( wp_json_encode( $new ) ) > 2 * MB_IN_BYTES ) {
 			return $deny( 'That record is too large to save.' );
+		}
+
+		if ( 's_clubAudits' === $coll ) {
+			return BCP_Club_Audits::write( $doc_id, $old, $new, $c );
+		}
+		if ( 's_clubs' === $coll && ! $is_delete ) {
+			$new = BCP_Club_Audits::keep_certification( $old, $new );
 		}
 
 		// Boxing Canada administrators: everything except clinical records, which only medical staff and PTSOs record.
@@ -1111,7 +1123,7 @@ class BCP_Access {
 			if ( null !== $new && 'ptso' === $new['role'] && ( ! $old || 'ptso' !== $old['role'] || $old['province'] !== $new['province'] ) && ( isset( $new['province'] ) ? $new['province'] : '' ) !== $c['province'] ) {
 				return array( 'deny', null, 'You can only add administrators for your own province.' );
 			}
-			return array( 'ok', null === $new ? null : self::keep_event_admin( $old, $new, $c ), '' );
+			return array( 'ok', null === $new ? null : BCP_Club_Audits::keep_auditor( $old, self::keep_event_admin( $old, $new, $c ) ), '' );
 		}
 		if ( null === $old || null === $new ) {
 			return array( 'deny', null, 'Only administrators can add or remove registered participants.' );

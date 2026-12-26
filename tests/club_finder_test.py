@@ -79,7 +79,8 @@ with sync_playwright() as pw:
     c = club('club-c'); check(c and abs(c['lat'] - 43.6532) < 0.001 and c.get('geoPrecision') == 'city', 'Find their locations places the rest (by city when there’s no address)')
     check(club('club-b').get('lat') is None, 'other provinces’ clubs are left to their PTSO')
     ctx.close()
-    php('BCP_Store::put("s_clubs","club-b", array_merge(BCP_Store::get("s_clubs","club-b"), array("lat"=>45.5312,"lng"=>-73.518,"geoPrecision"=>"city")));')
+    php('BCP_Store::put("s_clubs","club-b", array_merge(BCP_Store::get("s_clubs","club-b"), array("lat"=>45.5312,"lng"=>-73.518,"geoPrecision"=>"city","certifiedOn"=>gmdate("Y-m-d"),"certifiedUntil"=>gmdate("Y-m-d",time()+30*86400))));')
+    php('BCP_Store::put("s_clubs","club-c", array_merge(BCP_Store::get("s_clubs","club-c"), array("certifiedOn"=>"2024-01-01","certifiedUntil"=>"2024-12-31")));')
     # ---- the Club Finder plugin on another website (here: the same test site) ----
     dest = os.path.join(SITE, 'plugins', 'boxing-canada-club-finder'); shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(os.path.join(REPO, 'club-finder', 'boxing-canada-club-finder'), dest)
@@ -92,6 +93,9 @@ with sync_playwright() as pw:
     st = p.inner_text('.bccf-status'); check(st.startswith('3 clubs'), 'the finder shows the portal’s clubs: ' + st)
     check(p.locator('.bccf .leaflet-marker-icon').count() == 3, 'all three on the map')
     check('Classes in English and French' in p.inner_text('.bccf') and 'test' not in p.inner_text('.bccf-list').lower().split(), 'the club’s notes show; who edited it doesn’t')
+    check(p.locator('.bccf-list .bccf-cert').count() == 1 and 'Boxing Canada Certified Club' in p.locator('.bccf-item', has_text='Rive-Sud').inner_text(), 'a certified club is marked, one whose certification has ended isn’t')
+    p.get_by_role('button', name='Certified clubs only').click(); p.wait_for_timeout(300); check(p.locator('.bccf-item').count() == 1, 'and visitors can show certified clubs only')
+    p.screenshot(path=os.path.join(HERE, 'screenshots', 'club_finder_certified.png')); p.get_by_role('button', name='Certified clubs only').click(); p.wait_for_timeout(300)
     p.fill('.bccf-q', 'K7L 1A1'); p.click('.bccf-bar button[type=submit]'); p.wait_for_timeout(1500)
     st = p.inner_text('.bccf-status'); first = p.locator('.bccf-item').first.inner_text()
     check(st.startswith('1 club near K7L 1A1') and 'Lakeshore Boxing Academy' in first and ' km' in first, 'a postal code search lists clubs nearby with distances: ' + st)
@@ -114,7 +118,7 @@ with sync_playwright() as pw:
     ctx.close()
     ctx, p, e = login(b, None, '/trouver-un-club/'); allerr += e
     p.wait_for_selector('.bccf-list .bccf-item', timeout=20000)
-    check(p.inner_text('.bccf-status').startswith('1 club') and 'Rive-Sud' in p.inner_text('.bccf-list') and p.get_by_role('button', name='Rechercher').count() == 1, 'province="QC" lang="fr" shows Québec clubs in French')
+    check(p.inner_text('.bccf-status').startswith('1 club') and 'Rive-Sud' in p.inner_text('.bccf-list') and p.get_by_role('button', name='Rechercher').count() == 1 and 'Club certifié de Boxe Canada' in p.inner_text('.bccf-list'), 'province="QC" lang="fr" shows Québec clubs in French')
     ctx.close()
     # the portal is down: the last copy is still shown
     php('delete_transient("bccf_clubs_".md5("http://localhost:8080|")); $s=get_option("bccf_settings"); $s["portal"]="http://localhost:9"; update_option("bccf_settings",$s);'

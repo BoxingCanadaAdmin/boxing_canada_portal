@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.9.0
+Stable tag: 0.10.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,14 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.10.0 =
+* Club Audits, a new section: club auditors fill in Boxing Canada's Club Audit Checklist online (19 items in five parts, each Compliant, Minor or Major Non-Compliance, with notes), on a phone, tablet or computer. Answers are saved as they go, then the audit is signed and submitted.
+* Boxing Canada names the club auditors and the provinces they audit in. Auditors can't audit a club they manage, are a contact for, or are registered with.
+* Boxing Canada reviews each submitted audit and confirms whether the club passed. A club that passed is a Boxing Canada Certified Club for 12 months from the audit date.
+* A submitted audit can be read and printed by its auditor, NSO Administrators, the PTSO Administrators of the club's province, and the club's manager and contacts.
+* Clubs: certified clubs are marked, with a "Certified clubs only" filter, and administrators can name a club's contacts. The public club list used by the Club Finder (1.1.0) says which clubs are certified.
+
 
 = 0.9.0 =
 * Calendar: when the website has the Boxing Canada Calendar plugin, the portal's Calendar tab, the public Events Calendar tab, calendar notifications and My Competitions open it. Its number is the events waiting for your approval. Without the plugin, the portal's own calendar stays.

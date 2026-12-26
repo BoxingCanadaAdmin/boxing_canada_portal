@@ -54,6 +54,11 @@ class BCP_Clubs {
 					$row[ $k ] = $c[ $k ];
 				}
 			}
+			// a Boxing Canada Certified Club: its latest audit passed and is still current
+			$row['certified'] = BCP_Club_Audits::is_certified( $c );
+			if ( $row['certified'] ) {
+				$row['certifiedUntil'] = $c['certifiedUntil'];
+			}
 			$row['lat'] = isset( $row['lat'] ) ? (float) $row['lat'] : null;
 			$row['lng'] = isset( $row['lng'] ) ? (float) $row['lng'] : null;
 			$out[]      = $row;

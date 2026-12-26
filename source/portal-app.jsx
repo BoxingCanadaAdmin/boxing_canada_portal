@@ -60,6 +60,8 @@ TAB_LABELS.ptso.DOCS = TAB_LABELS.nsoadmin.DOCS = 'Document Library';
 Object.values(ROLES).forEach(r => { r.tabs.splice(r.tabs.indexOf('DOCS'), 0, 'CALENDAR'); r.tabs.push('ORGS'); });
 Object.values(TAB_LABELS).forEach(t => { t.ORGS = 'Boxing Canada & PTSOs'; t.CLUBS = 'Clubs'; });
 Object.values(ROLES).forEach(r => { r.tabs.splice(r.tabs.indexOf('ORGS'), 0, 'CLUBS'); });
+Object.values(TAB_LABELS).forEach(t => { t.AUDITS = 'Club Audits'; }); // administrators always; others when they audit or run a club (tabsFor)
+['ptso', 'nsoadmin'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('ORGS'), 0, 'AUDITS'); });
 ROLES.boxer.tabs.splice(ROLES.boxer.tabs.indexOf('EVENTS') + 1, 0, 'COACHES');
 ROLES.coach.tabs.splice(ROLES.coach.tabs.indexOf('DASHBOARD') + 1, 0, 'BOXERS');
 TAB_LABELS.coach.BOXERS = 'My Boxers';
@@ -84,7 +86,7 @@ const TAB_GROUPS = [
   { key: 'G_OVERVIEW', label: 'Overview', tabs: ['DASHBOARD'] },
   { key: 'G_PEOPLE', label: 'Participants', tabs: ['USERS', 'APPROVALS', 'SCREENING'] },
   { key: 'G_COMPETITION', label: 'Competition', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'MEDICALS', 'CALENDAR'] },
-  { key: 'G_PROGRAMS', label: 'Programs', tabs: ['COACHPROG', 'OFFPROG', 'SSPROG', 'UPLOADS', 'EVALUATOR'] },
+  { key: 'G_PROGRAMS', label: 'Programs', tabs: ['COACHPROG', 'OFFPROG', 'SSPROG', 'UPLOADS', 'EVALUATOR', 'AUDITS'] },
   { key: 'G_RESOURCES', label: 'Resources', tabs: ['SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'CLUB'] }
 ];
 const GROUPED_ROLES = ['nsoadmin', 'ptso'];
@@ -331,6 +333,7 @@ function makeSeed() {
   out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
   out.offCourses = []; // officials courses (recorded by administrators)
   out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
+  out.clubAudits = []; // club audits (s_clubAudits: the auditor, NSO, the club's PTSO, and the club's manager and contacts)
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
   out.cards = []; // membership cards: issued by the server (s_cards), read-only here
   out.seasons = []; // membership by season from Trackie imports: { id: 'season-2026', year, members: { key: [type, province, gender] } } (s_seasons: NSO; a PTSO gets its own province's members only)
@@ -2895,7 +2898,7 @@ function UsersView({ part = 'members' }) {
       <p className="mb-2 text-xs text-muted">{list.length} registered participant{list.length === 1 ? '' : 's'} found{list.length > limit ? `, showing the first ${limit}` : ''}.</p>
       <Table head={['Participant', 'Participant #', 'Role', 'Province', 'Status', '']} isEmpty={!list.length} empty="No registered participants match.">
         {list.slice(0, limit).map(u => <tr key={u.id}>
-          <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
+          <Td className="font-semibold"><span aria-hidden="true">{ROLES[u.role].emoji}</span> {nameOf(data, u.id)} <NationalTeamBadge user={u} />{isNonMember(u) && <Badge tone="info" className="ml-1">{u.role === 'evaluator' ? 'Guest evaluator' : 'No membership'}</Badge>}{u.clubAuditor && <Badge tone="info" className="ml-1">Club auditor</Badge>}<div className="text-xs font-normal text-muted">{u.email}</div></Td>
           <Td>{u.membershipId}</Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td><Badge tone={u.status === 'approved' ? 'ok' : u.status === 'invited' ? 'info' : u.status === 'lapsed' ? 'neutral' : 'bad'}>{u.status === 'approved' ? 'Approved' : u.status === 'invited' ? 'Invited, not yet activated' : u.status === 'lapsed' ? 'Invitation lapsed' : 'Declined'}</Badge></Td>
           <Td className="text-right">{viewer.role === 'nsoadmin' && <Btn size="sm" variant="ghost" onClick={() => setEditUser(u.id)}>Edit account</Btn>}{viewer.role === 'nsoadmin' && canViewAs(u) && <Btn size="sm" variant="ghost" title={`Open the portal as ${fullName(u)} sees it, in a new tab`} onClick={() => window.open(viewAsUrl(u.id), '_blank')}>View as</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileId(u.id)}>Membership record</Btn><Btn size="sm" variant="ghost" onClick={() => setHistoryId(u.id)}>History</Btn><Btn size="sm" variant="ghost" onClick={() => setPrintId(u.id)}>Print</Btn>{WP && <Btn size="sm" variant="ghost" onClick={() => setCardId(u.id)}>Card</Btn>}{canActivateFor(viewer, u) && <Btn size="sm" variant="primary" onClick={() => setActivateId(u.id)}>Activate</Btn>}{hasRole(u, 'boxer') && u.status === 'approved' ? <Btn size="sm" variant="rope" onClick={() => setRecordId(u.id)}>Open Record Book</Btn> : u.status === 'declined' ? <Btn size="sm" onClick={() => setStatus(u, 'approved')}>Approve</Btn> : null}</Td></tr>)}
@@ -6670,7 +6673,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS')) base.splice(Math.min(1, base.length), 0, 'AUDITS'); return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -8652,9 +8655,9 @@ function ClubsView() {
   const { data, viewer, lang } = useApp();
   const admin = viewer.role === 'nsoadmin' || viewer.role === 'ptso';
   const [prov, setProv] = useState(viewer.role === 'nsoadmin' || viewer.role === 'public' || !viewer.province ? '' : viewer.province);
-  const [q, setQ] = useState(''); const [progs, setProgs] = useState([]); const [edit, setEdit] = useState(null);
+  const [q, setQ] = useState(''); const [progs, setProgs] = useState([]); const [cert, setCert] = useState(false); const [edit, setEdit] = useState(null);
   const clubs = (data.clubs || []).filter(c => !c.deleted);
-  const shown = clubs.filter(c => (!prov || c.province === prov) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
+  const shown = clubs.filter(c => (!prov || c.province === prov) && (!cert || clubCertified(c)) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
     .sort((a, b) => (a.province || '').localeCompare(b.province || '') || (a.city || '').localeCompare(b.city || '') || a.name.localeCompare(b.name));
   const count = c => clubs.filter(x => x.province === c).length;
   // clubs that members name on their records but that aren't in the list yet (to help fill it in)
@@ -8667,11 +8670,12 @@ function ClubsView() {
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All'}{c && count(c) ? <span className="ml-1 opacity-70">{count(c)}</span> : null}</button>)}</div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="field max-w-xs" type="search" placeholder="Search by name, city or coach" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs" />
+        <button type="button" aria-pressed={cert} onClick={() => setCert(x => !x)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', cert ? 'border-ok bg-ok text-white' : 'border-ok bg-surface text-ok hover:bg-oksoft')}><span aria-hidden="true">✓</span> <span>Certified clubs only</span></button>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Programs offered">{CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => setProgs(p => on ? p.filter(x => x !== k) : [...p, k])} className={cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk')}>{clubProgName(k, lang)}</button>; })}</div>
       </div>
       {!shown.length ? <p className="text-sm text-muted">{clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs registered participants name on their records (below).' : 'No clubs listed yet.'}</p> :
         <div className="grid gap-3 md:grid-cols-2">{shown.map(c => <article key={c.id} className="rounded-lg border border-line bg-surface p-4">
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-display text-xl font-bold leading-tight">{c.name}</h3><div className="text-sm text-muted">{[c.city, PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province].filter(Boolean).join(', ')}</div></div>
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-display text-xl font-bold leading-tight">{c.name}</h3><div className="text-sm text-muted">{[c.city, PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province].filter(Boolean).join(', ')}</div>{clubCertified(c) && <div className="mt-1"><CertifiedClubBadge club={c} /></div>}</div>
             {canEditClub(viewer, c) && <Btn size="sm" onClick={() => setEdit({ ...c })} aria-label={`Edit ${c.name}`}>Edit</Btn>}</div>
           {(c.programs || []).length > 0 && <ul className="mt-2 flex flex-wrap gap-1" aria-label="Programs">{c.programs.map(k => <li key={k}><Badge tone="info">{clubProgName(k, lang)}</Badge></li>)}</ul>}
           {c.otherPrograms && <p className="mt-1 text-sm">{c.otherPrograms}</p>}
@@ -8694,6 +8698,325 @@ function ClubsView() {
     {edit && <ClubEditor club={edit} onClose={() => setEdit(null)} />}
   </div>;
 }
+/* ---------- Club audits ----------
+   Boxing Canada's Club Audit Checklist, filled in online by club auditors (u.clubAuditor, named by NSO
+   Administrators). The server checks and locks a submitted audit (includes/class-bcp-club-audits.php has the same item
+   keys), then an NSO Administrator reviews it and decides whether the club passed. Who reads it: its auditor, Boxing
+   Canada, the PTSO of the club's province, and the club's manager and contacts. A club whose latest reviewed audit passed is a
+   Boxing Canada Certified Club for 12 months. Each item: [key, title, how to check it, what earns each rating]. */
+const CLUB_AUDIT_TOOL = [
+  { title: 'Club Profile & Registration Baseline', items: [
+    ['affiliation', 'PTSO Member Affiliation', 'Cross-reference the club’s registration status directly with the Provincial/Territorial Sport Organization (PTSO) active database.', { c: 'Club is registered for the season', major: 'Club is not registered for the season' }],
+    ['roster', 'Participant Roster Verification', 'Compare internal club participant lists with official PTSO registrations through Trackie. Spot-check individual registrants for registration status.', { c: '100% of checked participants are in Trackie', minor: 'Most checked participants are in Trackie', major: 'Less than 50% of checked participants are in Trackie' }],
+    ['signage', 'NSO and PTSO Affiliate Signage', 'Boxing Canada club poster and PTSO signage are posted in prominent location(s).', { c: 'NSO and PTSO affiliation is easily seen', minor: 'NSO and PTSO affiliation is present', major: 'NSO and PTSO affiliation is not present' }]
+  ] },
+  { title: 'Policy & Administrative Governance', items: [
+    ['conduct', 'Codes of Conduct', 'Verify distinct, physically or digitally signed agreements are on file for coaches, athletes, and officials for the active calendar year.', { c: '100% of checked participants have a Code of Conduct on file or on Trackie', minor: 'Most checked participants have a Code of Conduct on file or on Trackie', major: 'Less than 50% of checked participants have a Code of Conduct on file or on Trackie' }],
+    ['concussion', 'Concussion Policy', 'Verify that the province’s legally required policy, or PTSO required policy, or at minimum NSO suggested concussion guidance document, is visibly posted.', { c: 'Concussion Policy or Guidance is posted', minor: 'Concussion Policy or Guidance is available but not easily accessible', major: 'Concussion Policy or Guidance is not posted' }],
+    ['eap', 'Emergency Action Plan (EAP)', 'Verify that the EAP is physically printed and visibly posted on the gym floor next to main exits or phones. Must contain local emergency contacts, physical gym address, and floor plans.', { c: 'EAP is posted next to main exits or phone', minor: 'EAP is posted but far from main exits or phone', major: 'EAP is not posted' }]
+  ] },
+  { title: 'Coaching & Staff Registries', items: [
+    ['locker', '“The Locker” Database Verification', 'Verify coach/instructor NCCP statuses. Paper wall certificates alone are not acceptable proof.', { c: '100% of coaches and instructors are in the CAC database', minor: 'Most coaches and instructors are in the CAC database', major: 'Less than 50% of coaches and instructors are in the CAC database' }],
+    ['safesport', 'NCCP Safe Sport Training', 'Confirm all active coaches and instructors on the floor have completed Safe Sport training within their mandated cycles on their Locker transcript. Acceptable courses include: NCCP Safe Sport, Respect In Sport, CSSP Safe Sport 2025.', { c: '100% of coaches and instructors have a Safe Sport certification or evaluation', minor: 'Most coaches and instructors have a Safe Sport certification or evaluation', major: 'Less than 50% of coaches and instructors have a Safe Sport certification or evaluation' }],
+    ['headway', 'NCCP Making Head Way', 'Verify through transcript check that concussion-specific safety modules are complete for every “Competition” coach.', { c: '100% of coaches have a concussion-specific training completed', minor: 'Most coaches have a concussion-specific training completed', major: 'Less than 50% of coaches and instructors have a concussion-specific training completed' }],
+    ['firstaid', 'First Aid / CPR Certification', 'Physically or digitally inspect certifications for valid, unexpired dates issued by recognized providers.', { c: 'At least one coach or instructor has a First Aid / CPR certification during all gym hours', minor: 'At least one coach or instructor has a First Aid / CPR certification', major: 'No coaches or instructors have a First Aid / CPR certification' }],
+    ['screening', 'Screening & Background Checks', 'Ensure valid, clean Police Record Checks (PRC) / Vulnerable Sector Screens (VSS) are dated within the designated provincial policy timeline.', { c: '100% of coaches have a PRC and/or VSS', minor: 'Most coaches have a PRC and/or VSS', major: 'Less than 50% of coaches have a PRC and/or VSS' }]
+  ] },
+  { title: 'Participant Records (Sampling Audit)', items: [
+    ['waivers', 'Liability Waivers', 'Check randomly sampled member files (10% to 20%). Minor athletes (under 18) must have completed, unedited waivers with clear parent or guardian signatures.', { c: '100% of checked participants have a completed waiver', minor: 'Most checked participants have a completed waiver', major: 'More than 4 checked participants do not have a completed waiver' }],
+    ['medicals', 'Medical Logbooks', 'Verify the completion of mandatory annual physical checkups for competitive athletes.', { c: '100% of checked sparring/competitive participants have a completed annual medical', minor: 'Most checked sparring/competitive participants have a completed annual medical', major: 'More than 4 checked sparring/competitive participants do not have a completed annual medical' }],
+    ['incidents', 'On-Site Incident/Injury Tracking', 'Verify existence and use of incident/injury tracking log book.', { c: 'Log book is verified and in use', minor: 'Log book is verified but unable to confirm usage', major: 'Log book is not present' }]
+  ] },
+  { title: 'Physical Facility & Equipment Safety', items: [
+    ['exits', 'Emergency Exits & Signage', 'Inspect pathways to all fire exits. Exits must remain entirely clear of gear bags, weights, and heavy bags. Doors must not be padlocked or obstructed during operating hours.', { c: '100% of fire exits are clear and ready for use', minor: 'Most fire exits are clear and ready for use', major: 'Most fire exits are not clear and ready for use' }],
+    ['platform', 'Ring Platform Integrity', 'Verify structural stability: strong frame anchoring, level subflooring, robust structural posts, and appropriate canvas tension with clean, intact under-padding.', { c: 'Ring is structurally secure and has a uniform canvas', minor: 'Ring and canvas have minor structural or surface deficiencies', major: 'Ring and canvas are hazardous and should not be used' }],
+    ['ropes', 'Ring Ropes & Corner Pads', 'Check for tight, stable rope tension. Verify rope coverings are intact, and corner pads are securely sized and lashed to cover all metal turnbuckles.', { c: 'Ring is free from safety issues with the ropes and padding', minor: 'Ring has minor safety issues with the ropes and padding', major: 'Ring has serious safety issues with the ropes and padding' }],
+    ['gear', 'Gear & Equipment State', 'Verify sparring gloves have intact padding (no exposed knuckles or broken internal foam). Headgear must feature functional strap buckles and show no material decay.', { c: 'All participants are using sparring gloves in excellent condition', minor: 'Most participants are using sparring gloves in excellent condition', major: 'Less than 50% of participants are using safe gloves and headgear' }],
+    ['conditions', 'General Club Conditions', 'All publicly accessible areas, including entranceway, changerooms, washrooms, lobby, waiting/viewing areas, fitness areas, bag areas, and rings must be free from potential dangers or risks of injury.', { c: 'No safety concerns exist in the accessible parts of the club', minor: 'Minor safety concerns exist', major: 'An unacceptable risk of injury exists' }]
+  ] }
+];
+const CLUB_AUDIT_ITEMS = CLUB_AUDIT_TOOL.flatMap(s => s.items);
+const AUDIT_RATINGS = { c: ['ok', 'Compliant'], minor: ['warn', 'Minor Non-Compliance'], major: ['bad', 'Major Non-Compliance'] };
+const clubAuditCounts = a => { const n = { c: 0, minor: 0, major: 0 }; const ans = a.answers || {}; CLUB_AUDIT_ITEMS.forEach(([k]) => { const r = (ans[k] || {}).rating; if (n[r] !== undefined) n[r]++; }); return n; };
+const auditToReview = a => a.status === 'submitted' && !a.result;
+const clubAuditValidUntil = date => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y + 1, m - 1, d - 1)).toISOString().slice(0, 10); };
+const clubCertified = c => !!(c && c.certifiedUntil && c.certifiedUntil >= REF_DATE);
+const sameClubName = (a, b) => { const n = s => foldText(s).replace(/\s+/g, ' ').trim(); return !!n(a) && n(a) === n(b); };
+// the club's manager (Registered Participants › Club managers) or a contact named on its listing
+const runsClub = (u, c) => !!u && !!c && ((c.contactIds || []).includes(u.id) || (isClubManager(u) && u.province === c.province && sameClubName(u.clubManagerOf, c.name)));
+const auditorCovers = (u, prov) => !!(u && u.clubAuditor) && (!(u.clubAuditor.provinces || []).length || u.clubAuditor.provinces.includes(prov));
+const ownClub = (u, c) => runsClub(u, c) || (u.province === c.province && sameClubName(u.club, c.name));
+const canReadAudit = (d, v, a) => v.role === 'nsoadmin' || a.auditorId === v.id || (a.status === 'submitted' && ((v.role === 'ptso' && a.province === v.province) || runsClub(v, (d.clubs || []).find(c => c.id === a.clubId))));
+const auditorScope = u => { const p = (u.clubAuditor && u.clubAuditor.provinces) || []; return p.length ? p.map(k => (PROVINCE_INFO[k] || {}).name || k).join(', ') : 'All of Canada'; };
+const byAuditDate = (a, b) => String((b.auditDate || '') + (b.submittedAt || b.updatedAt || '')).localeCompare(String((a.auditDate || '') + (a.submittedAt || a.updatedAt || '')));
+let AUDIT_VIEWERS = new Set(); // people who aren't administrators but have the Club Audits section (set on every redraw of the app)
+const hasClubAudits = (d, v) => !!v && (!!v.clubAuditor || (d.clubs || []).some(c => runsClub(v, c)) || (d.clubAudits || []).some(a => a.auditorId === v.id));
+
+function CertifiedClubBadge({ club }) { return clubCertified(club) ? <span title={`Certified until ${fmtDate(club.certifiedUntil)}`}><Badge tone="ok"><span aria-hidden="true">✓</span><span>Boxing Canada Certified Club</span></Badge></span> : null; }
+function AuditResultBadge({ a }) {
+  if (a.status !== 'submitted') return <Badge tone="neutral">Draft</Badge>;
+  if (!a.result) return <Badge tone="info">Awaiting Boxing Canada’s review</Badge>;
+  return a.result === 'pass' ? <Badge tone="ok">Passed</Badge> : <Badge tone="bad">Did not pass</Badge>;
+}
+function clubAuditStatus(c, last) {
+  if (clubCertified(c)) { const days = daysBetween(REF_DATE, c.certifiedUntil); return days <= 60 ? ['due', 'warn', 'Certified, audit due soon'] : ['certified', 'ok', 'Certified']; }
+  if (!last) return ['never', 'neutral', 'Not audited yet'];
+  return last.result === 'pass' ? ['ended', 'bad', 'Certification ended'] : ['failed', 'bad', 'Did not pass'];
+}
+
+function ClubAuditsView() {
+  const { data, update, viewer, notify } = useApp();
+  const [openId, setOpenId] = useState(null);
+  const audits = (data.clubAudits || []).filter(a => canReadAudit(data, viewer, a));
+  const admin = isAdmin(viewer);
+  const open = openId && audits.find(a => a.id === openId);
+  const close = () => { setOpenId(null); window.scrollTo({ top: 0 }); };
+  const show = id => { setOpenId(id); window.scrollTo({ top: 0 }); };
+  if (open) return open.status === 'draft' && open.auditorId === viewer.id && viewer.clubAuditor ? <ClubAuditForm key={open.id} audit={open} onClose={close} /> : <ClubAuditReport audit={open} onClose={close} />;
+  const mine = audits.filter(a => a.auditorId === viewer.id).sort((a, b) => (a.status === 'submitted') - (b.status === 'submitted') || byAuditDate(a, b));
+  const runs = (data.clubs || []).filter(c => runsClub(viewer, c));
+  const start = club => {
+    const id = uid('audit') + Date.now().toString(36);
+    update(d => { d.clubAudits = d.clubAudits || []; d.clubAudits.push({ id, clubId: club.id, clubName: club.name, clubCity: club.city || '', province: club.province, auditorId: viewer.id, auditorName: fullName(viewer), createdAt: nowIso(), updatedAt: nowIso(), status: 'draft', auditDate: REF_DATE, answers: {}, summary: '' }); }, ['clubAudits']);
+    show(id);
+  };
+  const discard = a => { update(d => { d.clubAudits = d.clubAudits.filter(x => x.id !== a.id); }, ['clubAudits']); notify(`Draft audit of ${a.clubName} discarded.`, 'info'); };
+  return <div className="space-y-5">
+    {(viewer.clubAuditor || mine.length > 0) && <MyClubAudits mine={mine} onStart={start} onOpen={show} onDiscard={discard} />}
+    {viewer.role === 'nsoadmin' && audits.some(auditToReview) && <Section title="Audits to review" tabOrder={-2} sub="Submitted by club auditors and waiting for Boxing Canada. Open each one to confirm whether the club passed."><AuditTable club audits={audits.filter(auditToReview).sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))} onOpen={show} empty="" /></Section>}
+    {admin && <ClubCertificationSection audits={audits} onOpen={show} />}
+    {admin && <ClubAuditRecords audits={audits} onOpen={show} />}
+    {admin && <ClubAuditorsSection />}
+    {!admin && runs.map(c => { const list = audits.filter(a => a.clubId === c.id && a.status === 'submitted').sort(byAuditDate); return <Section key={c.id} id={'club-audits-' + c.id} tab={c.name} title={`Audits of ${c.name}`} sub="Audits are expected every year. Boxing Canada reviews each one, and a club that passes is a Boxing Canada Certified Club for 12 months from the audit date.">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">{clubCertified(c) ? <><CertifiedClubBadge club={c} /><span className="text-muted">Until {fmtDate(c.certifiedUntil)}</span></> : <Badge>Not certified now</Badge>}</div>
+      <AuditTable audits={list} onOpen={show} empty="No audits of your club yet." />
+    </Section>; })}
+  </div>;
+}
+function AuditTable({ audits, onOpen, empty, club }) {
+  return <Table head={[...(club ? ['Club'] : []), 'Audit date', 'Result', 'Non-compliances', 'Auditor', '']} isEmpty={!audits.length} empty={empty}>
+    {audits.map(a => { const n = clubAuditCounts(a); return <tr key={a.id}>
+      {club && <Td className="font-semibold">{a.clubName}<div className="text-xs font-normal text-muted">{[a.clubCity, a.province].filter(Boolean).join(', ')}</div></Td>}
+      <Td className="whitespace-nowrap">{a.auditDate ? fmtDate(a.auditDate) : '—'}</Td><Td><AuditResultBadge a={a} />{a.validUntil && <div className="mt-0.5 text-xs text-muted">Until {fmtDate(a.validUntil)}</div>}</Td>
+      <Td className="whitespace-nowrap text-xs">{n.major} major, {n.minor} minor</Td><Td>{a.auditorName}</Td>
+      <Td className="text-right"><Btn size="sm" onClick={() => onOpen(a.id)} aria-label={`Open the audit of ${a.clubName}, ${fmtDate(a.auditDate)}`}>Open</Btn></Td></tr>; })}
+  </Table>;
+}
+function MyClubAudits({ mine, onStart, onOpen, onDiscard }) {
+  const { data, viewer } = useApp();
+  const [q, setQ] = useState(''); const [ask, setAsk] = useState(null);
+  const scope = (data.clubs || []).filter(c => !c.deleted && auditorCovers(viewer, c.province));
+  const list = scope.filter(c => !q.trim() || pdName([c.name, c.city].join(' ')).includes(pdName(q))).sort((a, b) => a.name.localeCompare(b.name));
+  const drafts = mine.filter(a => a.status === 'draft'), done = mine.filter(a => a.status === 'submitted');
+  return <Section title="My club audits" tabOrder={-1} sub={viewer.clubAuditor ? <>You’re a Boxing Canada club auditor for: <b>{auditorScope(viewer)}</b></> : 'Audits you did as a club auditor.'}>
+    {drafts.length > 0 && <div className="mb-4"><h4 className="mb-2 font-display text-base font-bold">In progress</h4>
+      <ul className="divide-y divide-line rounded-md border border-line">{drafts.map(a => { const n = clubAuditCounts(a); return <li key={a.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
+        <span className="min-w-0 flex-1"><b>{a.clubName}</b><span className="block text-xs text-muted">{n.c + n.minor + n.major} of {CLUB_AUDIT_ITEMS.length} items rated, saved {fmtStamp(a.updatedAt)}</span>{(a.reopened || []).length > 0 && <span className="block text-xs text-warn">Reopened by Boxing Canada{a.reopened[a.reopened.length - 1].note ? <>: <span data-i18n-skip="">{a.reopened[a.reopened.length - 1].note}</span></> : ''}</span>}</span>
+        {ask === a.id ? <><span className="text-xs">Discard this draft?</span><Btn size="sm" variant="danger" onClick={() => { onDiscard(a); setAsk(null); }}>Discard</Btn><Btn size="sm" variant="ghost" onClick={() => setAsk(null)}>Keep</Btn></>
+          : <>{!(a.reopened || []).length && <Btn size="sm" variant="ghost" onClick={() => setAsk(a.id)}>Discard</Btn>}{viewer.clubAuditor && <Btn size="sm" variant="primary" onClick={() => onOpen(a.id)} aria-label={`Continue the audit of ${a.clubName}`}>Continue</Btn>}</>}
+      </li>; })}</ul></div>}
+    {viewer.clubAuditor && <div className="mb-4"><h4 className="mb-2 font-display text-base font-bold">Start an audit</h4>
+      {!scope.length ? <p className="text-sm text-muted">No clubs are listed in your provinces yet. The PTSO or Boxing Canada adds them in Clubs.</p> : <>
+        <input className="field mb-2 max-w-sm" type="search" placeholder="Search by club name or city" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs to audit" />
+        <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">{list.slice(0, 60).map(c => { const own = ownClub(viewer, c), has = drafts.some(a => a.clubId === c.id); return <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1"><b>{c.name}</b> <span className="text-muted">{[c.city, c.province].filter(Boolean).join(', ')}</span></span>
+          {clubCertified(c) && <span className="text-xs text-muted">Certified until {fmtDate(c.certifiedUntil)}</span>}
+          {own ? <span className="text-xs text-muted">Your own club: another auditor does this one</span> : has ? <span className="text-xs text-muted">In progress above</span> : <Btn size="sm" onClick={() => onStart(c)} aria-label={`Start an audit of ${c.name}`}>Start audit</Btn>}</li>; })}{!list.length && <li className="px-3 py-3 text-sm text-muted">No clubs match.</li>}</ul>
+        {list.length > 60 && <p className="mt-1 text-xs text-muted">Showing the first 60 of {list.length}. Search to find others.</p>}</>}
+    </div>}
+    <h4 className="mb-2 font-display text-base font-bold">Submitted</h4>
+    <AuditTable club audits={done} onOpen={onOpen} empty="You haven’t submitted an audit yet." />
+  </Section>;
+}
+/* Filling in an audit. Every change is saved as a draft; submitting locks it. */
+function ClubAuditForm({ audit, onClose }) {
+  const { update, viewer, notify } = useApp();
+  const [a, setA] = useState(() => ({ ...audit, answers: { ...(audit.answers || {}) } }));
+  const [sig, setSig] = useState({ name: '', agreed: false }); const [err, setErr] = useState(''); const [missing, setMissing] = useState([]);
+  const ref = useRef(a); ref.current = a;
+  const dirty = useRef(false), timer = useRef(null);
+  const store = rec => update(d => { const i = (d.clubAudits || []).findIndex(x => x.id === rec.id); if (i >= 0) d.clubAudits[i] = { ...d.clubAudits[i], ...rec }; }, ['clubAudits']);
+  const flush = () => { clearTimeout(timer.current); if (!dirty.current) return; dirty.current = false; store({ ...ref.current, updatedAt: nowIso() }); };
+  const flushRef = useRef(flush); flushRef.current = flush;
+  const change = fn => { setA(x => fn(x)); dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(() => flushRef.current(), 700); };
+  useEffect(() => { const h = () => flushRef.current(); window.addEventListener('pagehide', h); return () => { window.removeEventListener('pagehide', h); h(); }; }, []);
+  const answer = (k, patch) => { change(x => ({ ...x, answers: { ...x.answers, [k]: { rating: '', notes: '', ...(x.answers[k] || {}), ...patch } } })); if (patch.rating) setMissing(m => m.filter(y => y !== k)); };
+  const n = clubAuditCounts(a), done = n.c + n.minor + n.major, total = CLUB_AUDIT_ITEMS.length;
+  const submit = () => {
+    const miss = CLUB_AUDIT_ITEMS.filter(([k]) => !(a.answers[k] || {}).rating).map(([k]) => k); setMissing(miss);
+    if (miss.length) { setErr('Rate every item before you submit the audit.'); const el = document.getElementById('audit-' + miss[0]); if (el) el.scrollIntoView({ block: 'center' }); return; }
+    if (!a.auditDate || a.auditDate > REF_DATE) { setErr('Enter the date of the audit (today or earlier).'); return; }
+    if (!sig.name.trim() || !sig.agreed) { setErr('Sign the audit before you submit it.'); return; }
+    clearTimeout(timer.current); dirty.current = false;
+    const at = nowIso();
+    const rec = { ...a, status: 'submitted', submittedAt: at, updatedAt: at, signature: { name: sig.name.trim(), agreed: true, at }, counts: n, result: '', validUntil: '' };
+    store(rec);
+    notify(`Audit of ${a.clubName} submitted. Boxing Canada will review it.`);
+  };
+  return <div className="mx-auto max-w-4xl space-y-4">
+    <div className="flex flex-wrap items-center gap-2"><Btn size="sm" variant="ghost" onClick={onClose}>← Back to club audits</Btn><span className="ml-auto text-xs text-muted">Your answers are saved as you go.</span></div>
+    <Section title={`Club audit: ${a.clubName}`} sub={[a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', ')}>
+      <Field label="Date of audit" required className="max-w-[220px]"><input type="date" className="field" value={a.auditDate || ''} max={REF_DATE} onChange={e => { const v = e.target.value; change(x => ({ ...x, auditDate: v })); }} /></Field>
+      <div className="mt-3" role="progressbar" aria-label="Items rated" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><div className="mb-1 text-xs text-muted">{done} of {total} items rated</div><div className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full bg-ok" style={{ width: Math.round(done / total * 100) + '%' }} /></div></div>
+    </Section>
+    {CLUB_AUDIT_TOOL.map((s, si) => <section key={si} className="rounded-lg border border-line bg-surface" aria-labelledby={'audit-part-' + si}>
+      <h3 id={'audit-part-' + si} className="border-b border-line px-4 py-3 font-display text-lg font-bold">{si + 1}. <span>{s.title}</span></h3>
+      <div className="divide-y divide-line">{s.items.map(([k, title, how, obs]) => { const v = a.answers[k] || {}; return <fieldset key={k} id={'audit-' + k} className={cx('px-4 py-4', missing.includes(k) && 'bg-maplesoft')}>
+        <legend className="float-left w-full font-display text-base font-bold">{title}</legend>
+        <p className="clear-both pb-2 text-sm text-muted">{how}</p>
+        <div className="grid gap-2 sm:grid-cols-3">{Object.keys(AUDIT_RATINGS).filter(r => obs[r]).map(r => { const on = v.rating === r; return <label key={r} className={cx('flex min-h-[48px] cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm', on ? { c: 'border-ok bg-oksoft', minor: 'border-warn bg-warnsoft', major: 'border-maple bg-maplesoft' }[r] : 'border-line bg-surface hover:bg-sunk')}>
+          <input type="radio" name={'audit-' + a.id + '-' + k} className="mt-0.5 h-4 w-4 shrink-0" checked={on} onChange={() => answer(k, { rating: r })} />
+          <span><b className={{ c: 'text-ok', minor: 'text-warn', major: 'text-maple' }[r]}>{AUDIT_RATINGS[r][1]}</b><span className="block">{obs[r]}</span></span></label>; })}</div>
+        <Field label="Notes" className="mt-2" hint={v.rating === 'minor' || v.rating === 'major' ? 'Say what the club needs to fix. The club reads this.' : undefined}><textarea className="field" rows={2} value={v.notes || ''} onChange={e => answer(k, { notes: e.target.value })} aria-label={`Notes: ${title}`} /></Field>
+      </fieldset>; })}</div>
+    </section>)}
+    <Section title="Sign and submit">
+      <Field label="Overall comments (optional)"><textarea className="field" rows={3} value={a.summary || ''} onChange={e => { const v = e.target.value; change(x => ({ ...x, summary: v })); }} /></Field>
+      <div className="my-3 flex flex-wrap items-center gap-2 text-sm"><Badge tone="ok">{n.c} compliant</Badge><Badge tone="warn">{n.minor} minor</Badge><Badge tone="bad">{n.major} major</Badge></div>
+      <div className="grid gap-3 sm:grid-cols-2"><Field label="Auditor signature: type your full name" required><input className="field" value={sig.name} placeholder={fullName(viewer)} onChange={e => { const v = e.target.value; setSig(x => ({ ...x, name: v })); }} /></Field></div>
+      <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={sig.agreed} onChange={e => { const v = e.target.checked; setSig(x => ({ ...x, agreed: v })); }} /><span>I carried out this audit myself, the ratings are what I found, and my typed name is my signature.</span></label>
+      {err && <Banner tone="bad" className="mt-3" onClose={() => setErr('')}>{err}</Banner>}
+      <p className="mt-3 text-xs text-muted">After you submit, the audit can’t be changed. Boxing Canada reviews it and decides whether the club passed. The club’s manager and contacts, and its PTSO, can read it.</p>
+      <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={submit}>Submit audit</Btn><Btn onClick={onClose}>Finish later</Btn></div>
+    </Section>
+  </div>;
+}
+/* The record of an audit, to read or print. */
+function ClubAuditReport({ audit: a, onClose }) {
+  const { update, viewer, notify, lang } = useApp();
+  const [mode, setMode] = useState(''); const [note, setNote] = useState('');
+  const n = clubAuditCounts(a), ans = a.answers || {};
+  const fixes = CLUB_AUDIT_ITEMS.filter(([k]) => ['minor', 'major'].includes((ans[k] || {}).rating)).sort((x, y) => (ans[y[0]].rating === 'major') - (ans[x[0]].rating === 'major'));
+  const [redo, setRedo] = useState(false);
+  const decide = outcome => {
+    const text = note.trim(); if (outcome === 'fail' && !text) { notify('Say why the club did not pass. The club reads this.', 'warn'); return; }
+    update(d => {
+      const x = d.clubAudits.find(y => y.id === a.id);
+      Object.assign(x, { decision: { outcome, note: text, at: nowIso(), by: viewer.id, byName: fullName(viewer) }, result: outcome, validUntil: outcome === 'pass' ? clubAuditValidUntil(x.auditDate) : '' });
+      // on the website the server certifies the club; the standalone demo does it here
+      if (!WP) { const c = d.clubs.find(y => y.id === x.clubId); const last = d.clubAudits.filter(y => y.clubId === x.clubId && y.status === 'submitted' && y.result).sort(byAuditDate)[0]; if (c) { c.certifiedOn = last.result === 'pass' ? last.auditDate : ''; c.certifiedUntil = last.validUntil; } }
+    }, WP ? ['clubAudits'] : ['clubAudits', 'clubs']);
+    notify(outcome === 'pass' ? `${a.clubName} passed. It is certified until ${fmtDate(clubAuditValidUntil(a.auditDate))}.` : `${a.clubName} did not pass.`, outcome === 'pass' ? 'ok' : 'info'); setRedo(false); setNote('');
+  };
+  const reopen = () => { update(d => { const x = d.clubAudits.find(y => y.id === a.id); x.status = 'draft'; x.reopenNote = note.trim(); }, ['clubAudits']); notify(`Audit of ${a.clubName} reopened for ${a.auditorName}.`, 'info'); onClose(); };
+  const remove = () => { update(d => { d.clubAudits = d.clubAudits.filter(x => x.id !== a.id); }, ['clubAudits']); notify(`Audit of ${a.clubName} deleted.`, 'info'); onClose(); };
+  return <div className="mx-auto max-w-4xl space-y-4">
+    <div className="flex flex-wrap items-center gap-2"><Btn size="sm" variant="ghost" onClick={onClose}>← Back to club audits</Btn><span className="ml-auto" /><Btn size="sm" onClick={() => printHtmlDocument(clubAuditHtml(a, lang))}>Print or save as PDF</Btn>
+      {viewer.role === 'nsoadmin' && !mode && <>{a.status === 'submitted' && <Btn size="sm" onClick={() => setMode('reopen')}>Reopen for correction</Btn>}<Btn size="sm" variant="danger" onClick={() => setMode('delete')}>Delete audit</Btn></>}</div>
+    {mode === 'reopen' && <Banner tone="warn"><p>The auditor can change the audit and submit it again. Until then, it doesn’t count toward the club’s certification, and the club and PTSO can’t see it.</p><div className="mt-2 flex flex-wrap items-end gap-2"><Field label="What needs correcting" className="min-w-[240px] flex-1"><input className="field" value={note} onChange={e => setNote(e.target.value)} /></Field><Btn variant="primary" onClick={reopen}>Reopen</Btn><Btn onClick={() => setMode('')}>Cancel</Btn></div></Banner>}
+    {viewer.role === 'nsoadmin' && !mode && (auditToReview(a) || (redo && a.status === 'submitted')) && <Section title="Boxing Canada’s review" id="club-audit-review">
+      <p className="mb-2 text-sm">{n.major ? <><b className="text-maple">{n.major} major</b> <span>and {n.minor} minor non-compliances were found.</span></> : n.minor ? <span>No major and {n.minor} minor non-compliances were found.</span> : <span>Every item was compliant.</span>} <span>Passing certifies the club until {fmtDate(clubAuditValidUntil(a.auditDate))}.</span></p>
+      <Field label="Note to the club (needed if it did not pass)"><textarea className="field" rows={2} value={note} onChange={e => setNote(e.target.value)} /></Field>
+      <div className="mt-3 flex flex-wrap gap-2"><Btn variant="ok" onClick={() => decide('pass')}>Confirm: the club passed</Btn><Btn variant="danger" onClick={() => decide('fail')}>The club did not pass</Btn>{redo && <Btn variant="ghost" onClick={() => setRedo(false)}>Cancel</Btn>}</div>
+    </Section>}
+    {mode === 'delete' && <Banner tone="bad"><p>Delete this audit? This can’t be undone, and the club’s certification will follow its next most recent audit.</p><div className="mt-2 flex gap-2"><Btn variant="danger" onClick={remove}>Delete</Btn><Btn onClick={() => setMode('')}>Keep</Btn></div></Banner>}
+    <Section logo title={`Club audit: ${a.clubName}`} sub={[a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', ')}>
+      <div className="mb-3 flex flex-wrap items-center gap-2"><AuditResultBadge a={a} />{a.validUntil && <span className="text-sm">Certified until {fmtDate(a.validUntil)}</span>}</div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted">Date of audit</dt><dd>{a.auditDate ? fmtDate(a.auditDate) : '—'}</dd><dt className="text-muted">Auditor</dt><dd data-i18n-skip="">{a.auditorName}</dd>{a.signature && <><dt className="text-muted">Signed</dt><dd data-i18n-skip="">{a.signature.name}, {fmtStamp(a.signature.at)}</dd></>}</dl>
+      <div className="mt-3 flex flex-wrap gap-2"><Badge tone="ok">{n.c} compliant</Badge><Badge tone="warn">{n.minor} minor</Badge><Badge tone="bad">{n.major} major</Badge></div>
+      {a.decision && <div className="mt-3 rounded-md border border-line bg-sunk p-3 text-sm"><div className="flex flex-wrap items-center gap-2"><b>Boxing Canada’s review</b><AuditResultBadge a={a} /><span className="text-xs text-muted" data-i18n-skip="">{a.decision.byName}, {fmtStamp(a.decision.at)}</span>{viewer.role === 'nsoadmin' && !redo && <Btn size="xs" variant="ghost" onClick={() => { setNote(a.decision.note || ''); setRedo(true); }}>Change the decision</Btn>}</div>{a.decision.note && <p className="mt-1 whitespace-pre-wrap" data-i18n-skip="">{a.decision.note}</p>}</div>}
+      {a.summary && <div className="mt-3 text-sm"><b>Overall comments</b><p className="whitespace-pre-wrap" data-i18n-skip="">{a.summary}</p></div>}
+    </Section>
+    {a.status === 'submitted' && fixes.length > 0 && <Section title="What the club needs to fix"><ul className="divide-y divide-line text-sm">{fixes.map(([k, title, , obs]) => <li key={k} className="py-2 first:pt-0 last:pb-0"><div className="flex flex-wrap items-center gap-2"><b>{title}</b><Badge tone={AUDIT_RATINGS[ans[k].rating][0]}>{AUDIT_RATINGS[ans[k].rating][1]}</Badge></div><p>{obs[ans[k].rating]}</p>{ans[k].notes && <p className="whitespace-pre-wrap text-muted" data-i18n-skip="">{ans[k].notes}</p>}</li>)}</ul></Section>}
+    {CLUB_AUDIT_TOOL.map((s, si) => <section key={si} className="rounded-lg border border-line bg-surface"><h3 className="border-b border-line px-4 py-2.5 font-display text-lg font-bold">{si + 1}. <span>{s.title}</span></h3>
+      <ul className="divide-y divide-line px-4 text-sm">{s.items.map(([k, title, , obs]) => { const v = ans[k] || {}; const r = AUDIT_RATINGS[v.rating]; return <li key={k} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5"><div className="min-w-[14rem] flex-1"><b>{title}</b><p className="text-muted">{obs[v.rating] || ''}</p>{v.notes && <p className="whitespace-pre-wrap" data-i18n-skip="">{v.notes}</p>}</div>{r ? <Badge tone={r[0]}>{r[1]}</Badge> : <Badge>Not rated</Badge>}</li>; })}</ul></section>)}
+  </div>;
+}
+function clubAuditHtml(a, lang) {
+  const L = s => esc((isFr(lang) && frText(s)) || s); const n = clubAuditCounts(a), ans = a.answers || {};
+  const row = ([k, title, , obs]) => { const v = ans[k] || {}; return `<tr><td><b>${L(title)}</b></td><td>${v.rating ? L(obs[v.rating] || '') : ''}${v.notes ? `<div class="n">${esc(v.notes)}</div>` : ''}</td><td class="${v.rating || ''}">${v.rating ? L(AUDIT_RATINGS[v.rating][1]) : L('Not rated')}</td></tr>`; };
+  return `<!DOCTYPE html><html lang="${isFr(lang) ? 'fr' : 'en'}"><head><meta charset="utf-8"><title>${L('Club audit')} - ${esc(a.clubName)}</title><style>@page{size:letter;margin:.6in}body{font:10pt/1.35 Arial,sans-serif;color:#111}h1{font-size:17pt;margin:0}h2{font-size:12pt;margin:14pt 0 4pt;break-after:avoid}table{width:100%;border-collapse:collapse}td{border:1px solid #bbb;padding:4pt 6pt;vertical-align:top}td:first-child{width:28%}td:last-child{width:18%;font-weight:bold}tr{break-inside:avoid}.n{white-space:pre-wrap;margin-top:3pt;font-style:italic}.minor{color:#8a5a00}.major{color:#b00d26}.c{color:#1c6b3c}.r{font-size:13pt;font-weight:bold;margin:8pt 0 2pt}</style></head><body>
+<h1>${L('Boxing Canada Club Audit')}</h1><div>${esc([a.clubName, a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', '))}</div>
+<div class="r">${a.status === 'submitted' ? L(!a.result ? 'Awaiting Boxing Canada’s review' : a.result === 'pass' ? 'Passed' : 'Did not pass') : L('Draft')}</div>
+<div>${L('Date of audit')}: ${a.auditDate ? esc(fmtDateIn(a.auditDate, lang)) : '—'}${a.validUntil ? ` · ${L('Certified until')} ${esc(fmtDateIn(a.validUntil, lang))}` : ''}</div>
+<div>${L('Compliant')}: ${n.c} · ${L('Minor Non-Compliance')}: ${n.minor} · ${L('Major Non-Compliance')}: ${n.major}</div>
+${a.decision && a.decision.note ? `<h2>${L('Boxing Canada’s review')}</h2><div class="n">${esc(a.decision.note)}</div>` : ''}
+${a.summary ? `<h2>${L('Overall comments')}</h2><div class="n">${esc(a.summary)}</div>` : ''}
+${CLUB_AUDIT_TOOL.map((s, i) => `<h2>${i + 1}. ${L(s.title)}</h2><table>${s.items.map(row).join('')}</table>`).join('')}
+<p>${L('Auditor')}: ${esc(a.auditorName)}${a.signature ? `<br>${L('Signed')}: ${esc(a.signature.name)}, ${esc(fmtDateIn(a.signature.at, lang))}` : ''}</p></body></html>`;
+}
+/* Administrators: where each club stands. */
+function ClubCertificationSection({ audits, onOpen }) {
+  const { data, viewer } = useApp();
+  const [f, setF] = useState(''); const [q, setQ] = useState(''); const [prov, setProv] = useState('');
+  const last = useMemo(() => { const m = {}; audits.filter(a => a.status === 'submitted' && a.result).sort(byAuditDate).forEach(a => { if (!m[a.clubId]) m[a.clubId] = a; }); return m; }, [data.clubAudits, data.clubs, viewer.id]);
+  const waiting = new Set(audits.filter(auditToReview).map(a => a.clubId));
+  const rows = (data.clubs || []).filter(c => !c.deleted && (viewer.role === 'nsoadmin' ? !prov || c.province === prov : c.province === viewer.province)).map(c => ({ c, a: last[c.id], st: clubAuditStatus(c, last[c.id]) }));
+  const FILTERS = [['', 'All clubs', () => true], ['certified', 'Certified', r => clubCertified(r.c)], ['due', 'Audit due soon', r => r.st[0] === 'due'], ['not', 'Not certified', r => !clubCertified(r.c)]];
+  const shown = rows.filter(FILTERS.find(x => x[0] === f)[2]).filter(r => !q.trim() || pdName([r.c.name, r.c.city].join(' ')).includes(pdName(q))).sort((x, y) => (x.c.province || '').localeCompare(y.c.province || '') || x.c.name.localeCompare(y.c.name));
+  return <Section title="Club certification" sub="Clubs are expected to be audited every year. Boxing Canada reviews each audit. A club that passed is a Boxing Canada Certified Club for 12 months from the audit date, and shows that way in Clubs and the club finder.">
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Certification">{FILTERS.map(([k, l, fn]) => <button key={k} type="button" aria-pressed={f === k} onClick={() => setF(k)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', f === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}><span>{l}</span> <span className="opacity-70">{rows.filter(fn).length}</span></button>)}</div>
+      <input className="field max-w-xs" type="search" placeholder="Search by club name or city" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs" />
+      {viewer.role === 'nsoadmin' && <select className="field" style={{ width: "auto" }} value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select>}
+    </div>
+    <Table head={['Club', 'Status', 'Certified until', 'Latest audit', '']} isEmpty={!shown.length} empty={rows.length ? 'No clubs match.' : 'No clubs are listed yet. Add them in Clubs so they can be audited.'}>
+      {shown.map(({ c, a, st }) => <tr key={c.id}><Td className="font-semibold">{c.name}<div className="text-xs font-normal text-muted">{[c.city, c.province].filter(Boolean).join(', ')}</div></Td><Td><Badge tone={st[1]}>{st[2]}</Badge>{waiting.has(c.id) && <div className="mt-0.5"><Badge tone="info">Audit awaiting review</Badge></div>}</Td><Td className="whitespace-nowrap">{c.certifiedUntil ? fmtDate(c.certifiedUntil) : '—'}</Td><Td className="whitespace-nowrap">{a ? fmtDate(a.auditDate) : '—'}</Td><Td className="text-right">{a && <Btn size="sm" onClick={() => onOpen(a.id)} aria-label={`Open the latest audit of ${c.name}`}>Open</Btn>}</Td></tr>)}
+    </Table>
+  </Section>;
+}
+function ClubAuditRecords({ audits, onOpen }) {
+  const { viewer } = useApp();
+  const [q, setQ] = useState(''); const [limit, setLimit] = useState(50);
+  const list = audits.filter(a => a.status === 'submitted' || viewer.role === 'nsoadmin').filter(a => !q.trim() || pdName([a.clubName, a.clubCity, a.auditorName].join(' ')).includes(pdName(q))).sort(byAuditDate);
+  return <Section title="Audit records" sub={viewer.role === 'nsoadmin' ? 'Every club audit, including the drafts auditors are working on.' : `Every audit submitted for a club in ${(PROVINCE_INFO[viewer.province] || {}).name || 'your province'}.`}>
+    <input className="field mb-3 max-w-xs" type="search" placeholder="Search by club, city or auditor" value={q} onChange={e => setQ(e.target.value)} aria-label="Search audits" />
+    <AuditTable club audits={list.slice(0, limit)} onOpen={onOpen} empty="No audits yet." />
+    {list.length > limit && <div className="mt-2 text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
+  </Section>;
+}
+/* Who the club auditors are. Boxing Canada names them; PTSO Administrators see those who cover their province. */
+function ClubAuditorsSection() {
+  const { data, update, viewer, notify } = useApp();
+  const nso = viewer.role === 'nsoadmin';
+  const [edit, setEdit] = useState(null); const [removing, setRemoving] = useState(null);
+  const list = data.users.filter(u => u.clubAuditor && (nso || auditorCovers(u, viewer.province))).sort((a, b) => (a.lastName || '').localeCompare(b.lastName || ''));
+  const save = (u, provinces) => {
+    const isNew = !u.clubAuditor;
+    update(d => { const x = d.users.find(y => y.id === u.id); x.clubAuditor = { since: nowIso(), by: viewer.id, ...(x.clubAuditor || {}), provinces }; if (isNew) notifyUsers(d, u.id, 'You’re now a Boxing Canada club auditor. Open Club Audits to start an audit.', 'AUDITS'); }, ['users', 'notifications']);
+    notify(isNew ? `${fullName(u)} is now a club auditor.` : `${fullName(u)}’s provinces are saved.`); setEdit(null);
+  };
+  const remove = u => { update(d => { delete d.users.find(y => y.id === u.id).clubAuditor; }, ['users']); notify(`${fullName(u)} is no longer a club auditor. The audits they submitted are kept.`, 'info'); setRemoving(null); };
+  return <Section title="Club auditors" sub={nso ? 'The registered participants who can fill in club audits, and the provinces they audit in. They can’t audit a club they manage, are a contact for, or are registered with.' : 'The club auditors who cover your province. Boxing Canada names them.'} actions={nso ? <Btn variant="primary" onClick={() => setEdit({})}>Add a club auditor</Btn> : null}>
+    <Table head={['Auditor', 'Audits in', 'Audits submitted', 'Since', '']} isEmpty={!list.length} empty="No club auditors yet.">
+      {list.map(u => <tr key={u.id}><Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{[u.membershipId, u.province, u.club].filter(Boolean).join(', ')}</div>{u.status !== 'approved' && <div className="text-xs font-normal text-warn">Hasn’t activated their account yet</div>}</Td><Td>{auditorScope(u)}</Td><Td className="tabular-nums">{(data.clubAudits || []).filter(a => a.auditorId === u.id && a.status === 'submitted').length}</Td><Td className="whitespace-nowrap">{fmtDate(String(u.clubAuditor.since || '').slice(0, 10))}</Td>
+        <Td className="text-right">{nso && (removing === u.id ? <><Btn size="sm" variant="danger" onClick={() => remove(u)}>Remove</Btn> <Btn size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Btn></> : <><Btn size="sm" onClick={() => setEdit({ user: u })} aria-label={`Change provinces: ${fullName(u)}`}>Change provinces</Btn> <Btn size="sm" variant="ghost" onClick={() => setRemoving(u.id)} aria-label={`Remove club auditor: ${fullName(u)}`}>Remove</Btn></>)}</Td></tr>)}
+    </Table>
+    {edit && <ClubAuditorModal user={edit.user} onSave={save} onClose={() => setEdit(null)} />}
+  </Section>;
+}
+function ClubAuditorModal({ user, onSave, onClose }) {
+  const { data } = useApp();
+  const [u, setU] = useState(user || null); const [q, setQ] = useState('');
+  const first = x => (x && x.clubAuditor ? (x.clubAuditor.provinces || []) : x && PROVINCE_INFO[x.province] ? [x.province] : []);
+  const [all, setAll] = useState(!!(user && !first(user).length)); const [provs, setProvs] = useState(first(user));
+  const term = foldText(q.trim());
+  const pool = term.length < 2 ? [] : data.users.filter(x => !x.clubAuditor && ['approved', 'invited', 'lapsed'].includes(x.status) && foldText(`${fullName(x)} ${x.membershipId} ${x.email} ${x.club || ''}`).includes(term)).slice(0, 30);
+  return <Modal size="md" title={user ? `Club auditor: ${fullName(user)}` : 'Add a club auditor'} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!u || (!all && !provs.length)} onClick={() => onSave(u, all ? [] : provs)}>{user ? 'Save' : 'Add club auditor'}</Btn></>}>
+    {!u ? <><Field label="Registered participant"><input className="field" autoFocus placeholder="Search name, ID, email or club" value={q} onChange={e => setQ(e.target.value)} /></Field>
+      {pool.length > 0 && <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm">{pool.map(x => <li key={x.id} className="flex items-center gap-2 px-3 py-2"><span className="min-w-0 flex-1"><b>{fullName(x)}</b><span className="block text-xs text-muted">{[x.membershipId, (ROLES[x.role] || {}).label, x.province, x.club].filter(Boolean).join(', ')}</span></span><Btn size="sm" onClick={() => { setU(x); setProvs(first(x)); }} aria-label={`Select ${fullName(x)}`}>Select</Btn></li>)}</ul>}
+      {term.length >= 2 && !pool.length && <p className="mt-2 text-sm text-muted">No registered participants match.</p>}</> : <>
+      <p className="mb-3 text-sm"><b>{fullName(u)}</b> <span className="text-muted">{[u.membershipId, u.province, u.club].filter(Boolean).join(', ')}</span>{!user && <> <button type="button" className="text-xs text-rope underline" onClick={() => setU(null)}>change</button></>}</p>
+      <fieldset><legend className="mb-2 text-sm font-semibold">Where they audit clubs</legend>
+        <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={all} onChange={e => setAll(e.target.checked)} />All of Canada</label>
+        {!all && <div className="grid gap-1.5 sm:grid-cols-2">{PROVINCE_CODES.map(k => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={provs.includes(k)} onChange={e => { const on = e.target.checked; setProvs(p => on ? [...p, k] : p.filter(x => x !== k)); }} />{PROVINCE_INFO[k].name}</label>)}</div>}
+      </fieldset></>}
+  </Modal>;
+}
+/* In the club editor: the people who speak for the club. They can read its audits. */
+function ClubContactsField({ club, ids, onChange }) {
+  const { data } = useApp(); const [q, setQ] = useState('');
+  const term = foldText(q.trim());
+  const pool = term.length < 2 ? [] : data.users.filter(u => !ids.includes(u.id) && ['approved', 'invited', 'lapsed'].includes(u.status) && (!club.province || u.province === club.province) && foldText(`${fullName(u)} ${u.membershipId} ${u.email} ${u.club || ''}`).includes(term)).slice(0, 12);
+  const managers = data.users.filter(u => isClubManager(u) && u.province === club.province && sameClubName(u.clubManagerOf, club.name) && !ids.includes(u.id));
+  return <fieldset className="mt-4"><legend className="text-sm font-semibold">Club contacts in the portal</legend>
+    <p className="mb-2 text-xs text-muted">Registered participants who speak for the club. They, and the club’s manager, can read the club’s audits. Their names aren’t shown on the listing.</p>
+    {(ids.length > 0 || managers.length > 0) && <ul className="mb-2 divide-y divide-line rounded-md border border-line text-sm">{managers.map(u => <li key={u.id} className="flex items-center gap-2 px-3 py-1.5"><span className="flex-1">{fullName(u)}</span><Badge tone="info">Club manager</Badge></li>)}{ids.map(id => { const u = getUser(data, id); return <li key={id} className="flex items-center gap-2 px-3 py-1.5"><span className="flex-1">{u ? fullName(u) : 'Former participant'}</span><Btn size="xs" variant="ghost" onClick={() => onChange(ids.filter(x => x !== id))} aria-label={`Remove contact ${u ? fullName(u) : ''}`}>Remove</Btn></li>; })}</ul>}
+    <input className="field max-w-sm" placeholder="Search name, ID, email or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Add a club contact" />
+    {pool.length > 0 && <ul className="mt-1 divide-y divide-line rounded-md border border-line text-sm">{pool.map(u => <li key={u.id} className="flex items-center gap-2 px-3 py-1.5"><span className="min-w-0 flex-1"><b>{fullName(u)}</b> <span className="text-xs text-muted">{[u.membershipId, u.club].filter(Boolean).join(', ')}</span></span><Btn size="xs" onClick={() => { onChange([...ids, u.id]); setQ(''); }} aria-label={`Add contact ${fullName(u)}`}>Add</Btn></li>)}</ul>}
+  </fieldset>;
+}
+
 /* OpenStreetMap (Leaflet, bundled with the plugin) for placing a club on the map. */
 const loadLeaflet = () => { if (window.L && window.L.map) return Promise.resolve(window.L); const base = (cardAssets() || {}).leaflet; if (!base) return Promise.reject(new Error('The map isn’t available here.'));
   if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + 'leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
@@ -8734,7 +9057,7 @@ function ClubEditor({ club, onClose }) {
     if (c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim())) { setErr('That email address doesn’t look right.'); return; }
     const dup = (data.clubs || []).find(x => !x.deleted && x.id !== c.id && x.province === c.province && clubKey(x.name) === clubKey(name));
     if (dup) { setErr(`${dup.name} is already listed in ${PROVINCE_INFO[c.province].name}.`); return; }
-    const at = nowIso(); const rec = { ...c, name, city: c.city.trim(), email: c.email.trim(), website: c.website.trim(), updatedAt: at, updatedBy: viewer.id };
+    const at = nowIso(); const rec = { ...c, name, city: (c.city || '').trim(), email: (c.email || '').trim(), website: (c.website || '').trim(), updatedAt: at, updatedBy: viewer.id };
     update(d => { d.clubs = d.clubs || []; if (rec.id) { const i = d.clubs.findIndex(x => x.id === rec.id); if (i >= 0) d.clubs[i] = rec; } else { rec.id = uid('club'); rec.createdAt = at; rec.createdBy = viewer.id; d.clubs.push(rec); } });
     notify(club.id ? `${name} saved.` : `${name} added.`); onClose();
   };
@@ -8757,6 +9080,7 @@ function ClubEditor({ club, onClose }) {
     <fieldset className="mt-4"><legend className="text-sm font-semibold">Programs offered</legend>
       <div className="mt-2 grid gap-1.5 sm:grid-cols-3">{CLUB_PROGRAMS.map(([k]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={(c.programs || []).includes(k)} onChange={e => set('programs', e.target.checked ? [...(c.programs || []), k] : (c.programs || []).filter(x => x !== k))} />{clubProgName(k, lang)}</label>)}</div>
     </fieldset>
+    <ClubContactsField club={c} ids={c.contactIds || []} onChange={v => set('contactIds', v)} />
     {WP && <fieldset className="mt-4"><legend className="text-sm font-semibold">Map location</legend>
       <p className="mb-2 text-xs text-muted">Shown on the club finder of Boxing Canada and PTSO websites. Find it from the address, or click the map to place the pin.</p>
       <div className="mb-2 flex flex-wrap items-center gap-2"><Btn size="sm" disabled={geo.busy} onClick={findOnMap}>{geo.busy ? 'Looking…' : 'Find on the map'}</Btn>{c.lat != null && c.lat !== '' ? <span className="text-xs text-muted tabular-nums">{Number(c.lat).toFixed(5)}, {Number(c.lng).toFixed(5)}</span> : <span className="text-xs text-warn">Not on the map yet</span>}{c.lat != null && c.lat !== '' && <Btn size="sm" variant="ghost" onClick={() => setC(x => ({ ...x, lat: null, lng: null }))}>Clear</Btn>}</div>
@@ -9165,6 +9489,7 @@ function migrateData(d) {
   (d.users || []).forEach(u => { if (u.role === 'super' + 'admin') u.role = 'nsoadmin'; });
   if (!Array.isArray(d.cards)) d.cards = [];
   if (!Array.isArray(d.screening)) d.screening = [];
+  if (!Array.isArray(d.clubAudits)) d.clubAudits = [];
   return d;
 }
 // The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
@@ -9425,6 +9750,229 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"Club Audits": "Audits de club",
+"Club audits": "Audits de club",
+"Club audit": "Audit de club",
+"Club auditor": "Auditeur de club",
+"Club auditors": "Auditeurs de club",
+"Boxing Canada Certified Club": "Club certifié de Boxe Canada",
+"Certified clubs only": "Clubs certifiés seulement",
+"Certified": "Certifié",
+"Certified until": "Certifié jusqu’au",
+"Until": "Jusqu’au",
+"Not certified now": "Non certifié actuellement",
+"Not certified": "Non certifié",
+"Compliant": "Conforme",
+"Minor Non-Compliance": "Non-conformité mineure",
+"Major Non-Compliance": "Non-conformité majeure",
+"compliant": "conforme(s)",
+"minor": "mineure(s)",
+"major": "majeure(s)",
+"major,": "majeure(s),",
+"Not rated": "Non évalué",
+"Passed": "Réussi",
+"Did not pass": "Non réussi",
+"Awaiting Boxing Canada’s review": "En attente de l’examen de Boxe Canada",
+"Certified, audit due soon": "Certifié, audit à venir bientôt",
+"Certification ended": "Certification terminée",
+"Not audited yet": "Pas encore audité",
+"Audit awaiting review": "Audit en attente d’examen",
+"My club audits": "Mes audits de club",
+"You’re a Boxing Canada club auditor for:": "Vous êtes auditeur de club de Boxe Canada pour :",
+"Audits you did as a club auditor.": "Audits que vous avez faits comme auditeur de club.",
+"items rated": "éléments évalués",
+"items rated, saved": "éléments évalués, enregistré le",
+"of": "sur",
+"Reopened by Boxing Canada": "Rouvert par Boxe Canada",
+"Discard this draft?": "Supprimer ce brouillon?",
+"Discard": "Supprimer",
+"Keep": "Conserver",
+"Start an audit": "Commencer un audit",
+"Start audit": "Commencer l’audit",
+"Submitted": "Soumis",
+"No clubs are listed in your provinces yet. The PTSO or Boxing Canada adds them in Clubs.": "Aucun club n’est encore inscrit dans vos provinces. L’OPTS ou Boxe Canada les ajoute dans Clubs.",
+"Search by club name or city": "Rechercher par nom de club ou ville",
+"Search clubs to audit": "Rechercher des clubs à auditer",
+"Search clubs": "Rechercher des clubs",
+"Your own club: another auditor does this one": "Votre propre club : un autre auditeur s’en charge",
+"In progress above": "En cours ci-dessus",
+"No clubs match.": "Aucun club ne correspond.",
+"You haven’t submitted an audit yet.": "Vous n’avez pas encore soumis d’audit.",
+"Audit date": "Date de l’audit",
+"Non-compliances": "Non-conformités",
+"Auditor": "Auditeur",
+"Open": "Ouvrir",
+"Latest audit": "Dernier audit",
+"Audits to review": "Audits à examiner",
+"Submitted by club auditors and waiting for Boxing Canada. Open each one to confirm whether the club passed.": "Soumis par les auditeurs de club et en attente de Boxe Canada. Ouvrez chacun pour confirmer si le club a réussi.",
+"Audits are expected every year. Boxing Canada reviews each one, and a club that passes is a Boxing Canada Certified Club for 12 months from the audit date.": "Un audit est attendu chaque année. Boxe Canada examine chacun d’eux, et un club qui réussit est un club certifié de Boxe Canada pendant 12 mois à compter de la date de l’audit.",
+"No audits of your club yet.": "Aucun audit de votre club pour l’instant.",
+"← Back to club audits": "← Retour aux audits de club",
+"Your answers are saved as you go.": "Vos réponses sont enregistrées au fur et à mesure.",
+"Date of audit": "Date de l’audit",
+"Items rated": "Éléments évalués",
+"Notes": "Notes",
+"Say what the club needs to fix. The club reads this.": "Indiquez ce que le club doit corriger. Le club lit ceci.",
+"Sign and submit": "Signer et soumettre",
+"Overall comments (optional)": "Commentaires généraux (facultatif)",
+"Overall comments": "Commentaires généraux",
+"Auditor signature: type your full name": "Signature de l’auditeur : tapez votre nom complet",
+"I carried out this audit myself, the ratings are what I found, and my typed name is my signature.": "J’ai effectué cet audit moi-même, les évaluations correspondent à ce que j’ai constaté, et mon nom tapé constitue ma signature.",
+"Rate every item before you submit the audit.": "Évaluez chaque élément avant de soumettre l’audit.",
+"Enter the date of the audit (today or earlier).": "Entrez la date de l’audit (aujourd’hui ou avant).",
+"Sign the audit before you submit it.": "Signez l’audit avant de le soumettre.",
+"After you submit, the audit can’t be changed. Boxing Canada reviews it and decides whether the club passed. The club’s manager and contacts, and its PTSO, can read it.": "Une fois soumis, l’audit ne peut plus être modifié. Boxe Canada l’examine et décide si le club a réussi. Le gestionnaire et les personnes-ressources du club, ainsi que son OPTS, peuvent le lire.",
+"Submit audit": "Soumettre l’audit",
+"Finish later": "Terminer plus tard",
+"Print or save as PDF": "Imprimer ou enregistrer en PDF",
+"Reopen for correction": "Rouvrir pour correction",
+"Delete audit": "Supprimer l’audit",
+"The auditor can change the audit and submit it again. Until then, it doesn’t count toward the club’s certification, and the club and PTSO can’t see it.": "L’auditeur peut modifier l’audit et le soumettre de nouveau. D’ici là, il ne compte pas pour la certification du club, et le club et l’OPTS ne peuvent pas le voir.",
+"What needs correcting": "Ce qui doit être corrigé",
+"Reopen": "Rouvrir",
+"Delete this audit? This can’t be undone, and the club’s certification will follow its next most recent audit.": "Supprimer cet audit? Cette action est irréversible, et la certification du club suivra l’audit précédent le plus récent.",
+"Signed": "Signé",
+"What the club needs to fix": "Ce que le club doit corriger",
+"Boxing Canada’s review": "Examen de Boxe Canada",
+"and": "et",
+"minor non-compliances were found.": "non-conformité(s) mineure(s) relevée(s).",
+"No major and": "Aucune non-conformité majeure et",
+"Every item was compliant.": "Tous les éléments étaient conformes.",
+"Passing certifies the club until": "La réussite certifie le club jusqu’au",
+"Note to the club (needed if it did not pass)": "Note au club (requise s’il n’a pas réussi)",
+"Confirm: the club passed": "Confirmer : le club a réussi",
+"The club did not pass": "Le club n’a pas réussi",
+"Change the decision": "Modifier la décision",
+"Say why the club did not pass. The club reads this.": "Indiquez pourquoi le club n’a pas réussi. Le club lit ceci.",
+"Boxing Canada Club Audit": "Audit de club de Boxe Canada",
+"Club certification": "Certification des clubs",
+"Certification": "Certification",
+"Clubs are expected to be audited every year. Boxing Canada reviews each audit. A club that passed is a Boxing Canada Certified Club for 12 months from the audit date, and shows that way in Clubs and the club finder.": "Les clubs doivent être audités chaque année. Boxe Canada examine chaque audit. Un club qui a réussi est un club certifié de Boxe Canada pendant 12 mois à compter de la date de l’audit, et il est indiqué ainsi dans Clubs et dans l’outil de recherche de clubs.",
+"All clubs": "Tous les clubs",
+"Audit due soon": "Audit à venir bientôt",
+"No clubs are listed yet. Add them in Clubs so they can be audited.": "Aucun club n’est encore inscrit. Ajoutez-les dans Clubs pour qu’ils puissent être audités.",
+"Audit records": "Dossiers d’audit",
+"Every club audit, including the drafts auditors are working on.": "Tous les audits de club, y compris les brouillons en cours.",
+"Search by club, city or auditor": "Rechercher par club, ville ou auditeur",
+"Search audits": "Rechercher des audits",
+"No audits yet.": "Aucun audit pour l’instant.",
+"The registered participants who can fill in club audits, and the provinces they audit in. They can’t audit a club they manage, are a contact for, or are registered with.": "Les participants inscrits qui peuvent remplir des audits de club, et les provinces où ils auditent. Ils ne peuvent pas auditer un club qu’ils gèrent, dont ils sont la personne-ressource ou auquel ils sont inscrits.",
+"The club auditors who cover your province. Boxing Canada names them.": "Les auditeurs de club qui couvrent votre province. Boxe Canada les nomme.",
+"Add a club auditor": "Ajouter un auditeur de club",
+"Add club auditor": "Ajouter l’auditeur",
+"Audits in": "Audite dans",
+"Audits submitted": "Audits soumis",
+"Since": "Depuis",
+"No club auditors yet.": "Aucun auditeur de club pour l’instant.",
+"Hasn’t activated their account yet": "N’a pas encore activé son compte",
+"Change provinces": "Modifier les provinces",
+"Where they audit clubs": "Où cette personne audite des clubs",
+"Registered participant": "Participant inscrit",
+"Search name, ID, email or club": "Rechercher nom, numéro, courriel ou club",
+"No registered participants match.": "Aucun participant inscrit ne correspond.",
+"Club contacts in the portal": "Personnes-ressources du club dans le portail",
+"Registered participants who speak for the club. They, and the club’s manager, can read the club’s audits. Their names aren’t shown on the listing.": "Participants inscrits qui représentent le club. Eux et le gestionnaire du club peuvent lire les audits du club. Leurs noms ne figurent pas dans la fiche du club.",
+"Add a club contact": "Ajouter une personne-ressource du club",
+"Club Profile & Registration Baseline": "Profil du club et inscription",
+"Policy & Administrative Governance": "Politiques et gouvernance administrative",
+"Coaching & Staff Registries": "Registres des entraîneurs et du personnel",
+"Participant Records (Sampling Audit)": "Dossiers des participants (audit par échantillonnage)",
+"Physical Facility & Equipment Safety": "Sécurité des installations et de l’équipement",
+"PTSO Member Affiliation": "Affiliation à l’OPTS",
+"Cross-reference the club’s registration status directly with the Provincial/Territorial Sport Organization (PTSO) active database.": "Vérifier le statut d’inscription du club directement dans la base de données active de l’organisme provincial ou territorial de sport (OPTS).",
+"Club is registered for the season": "Le club est inscrit pour la saison",
+"Club is not registered for the season": "Le club n’est pas inscrit pour la saison",
+"Participant Roster Verification": "Vérification de la liste des participants",
+"Compare internal club participant lists with official PTSO registrations through Trackie. Spot-check individual registrants for registration status.": "Comparer les listes internes de participants du club avec les inscriptions officielles de l’OPTS dans Trackie. Vérifier au hasard le statut d’inscription de certaines personnes.",
+"100% of checked participants are in Trackie": "100 % des participants vérifiés sont dans Trackie",
+"Most checked participants are in Trackie": "La plupart des participants vérifiés sont dans Trackie",
+"Less than 50% of checked participants are in Trackie": "Moins de 50 % des participants vérifiés sont dans Trackie",
+"NSO and PTSO Affiliate Signage": "Affichage de l’affiliation à l’ONS et à l’OPTS",
+"Boxing Canada club poster and PTSO signage are posted in prominent location(s).": "L’affiche de club de Boxe Canada et l’affichage de l’OPTS sont placés bien en vue.",
+"NSO and PTSO affiliation is easily seen": "L’affiliation à l’ONS et à l’OPTS est facile à voir",
+"NSO and PTSO affiliation is present": "L’affiliation à l’ONS et à l’OPTS est affichée",
+"NSO and PTSO affiliation is not present": "L’affiliation à l’ONS et à l’OPTS n’est pas affichée",
+"Codes of Conduct": "Codes de conduite",
+"Verify distinct, physically or digitally signed agreements are on file for coaches, athletes, and officials for the active calendar year.": "Vérifier que des ententes distinctes, signées à la main ou numériquement, sont au dossier pour les entraîneurs, les athlètes et les officiels pour l’année civile en cours.",
+"100% of checked participants have a Code of Conduct on file or on Trackie": "100 % des participants vérifiés ont un code de conduite au dossier ou dans Trackie",
+"Most checked participants have a Code of Conduct on file or on Trackie": "La plupart des participants vérifiés ont un code de conduite au dossier ou dans Trackie",
+"Less than 50% of checked participants have a Code of Conduct on file or on Trackie": "Moins de 50 % des participants vérifiés ont un code de conduite au dossier ou dans Trackie",
+"Concussion Policy": "Politique sur les commotions cérébrales",
+"Verify that the province’s legally required policy, or PTSO required policy, or at minimum NSO suggested concussion guidance document, is visibly posted.": "Vérifier que la politique exigée par la loi de la province, celle exigée par l’OPTS ou, au minimum, le document d’orientation sur les commotions suggéré par l’ONS est affiché bien en vue.",
+"Concussion Policy or Guidance is posted": "La politique ou le document d’orientation sur les commotions est affiché",
+"Concussion Policy or Guidance is available but not easily accessible": "La politique ou le document d’orientation sur les commotions est disponible, mais difficile d’accès",
+"Concussion Policy or Guidance is not posted": "La politique ou le document d’orientation sur les commotions n’est pas affiché",
+"Emergency Action Plan (EAP)": "Plan d’action d’urgence (PAU)",
+"Verify that the EAP is physically printed and visibly posted on the gym floor next to main exits or phones. Must contain local emergency contacts, physical gym address, and floor plans.": "Vérifier que le PAU est imprimé et affiché bien en vue dans le gymnase, près des sorties principales ou des téléphones. Il doit contenir les contacts d’urgence locaux, l’adresse du gymnase et les plans d’étage.",
+"EAP is posted next to main exits or phone": "Le PAU est affiché près des sorties principales ou du téléphone",
+"EAP is posted but far from main exits or phone": "Le PAU est affiché, mais loin des sorties principales ou du téléphone",
+"EAP is not posted": "Le PAU n’est pas affiché",
+"“The Locker” Database Verification": "Vérification dans « Le Casier »",
+"Verify coach/instructor NCCP statuses. Paper wall certificates alone are not acceptable proof.": "Vérifier le statut PNCE des entraîneurs et des instructeurs. Les certificats papier affichés au mur ne suffisent pas comme preuve.",
+"100% of coaches and instructors are in the CAC database": "100 % des entraîneurs et instructeurs sont dans la base de données de l’ACE",
+"Most coaches and instructors are in the CAC database": "La plupart des entraîneurs et instructeurs sont dans la base de données de l’ACE",
+"Less than 50% of coaches and instructors are in the CAC database": "Moins de 50 % des entraîneurs et instructeurs sont dans la base de données de l’ACE",
+"NCCP Safe Sport Training": "Formation du PNCE sur la sécurité dans le sport",
+"Confirm all active coaches and instructors on the floor have completed Safe Sport training within their mandated cycles on their Locker transcript. Acceptable courses include: NCCP Safe Sport, Respect In Sport, CSSP Safe Sport 2025.": "Confirmer, dans leur relevé du Casier, que tous les entraîneurs et instructeurs actifs ont suivi une formation sur la sécurité dans le sport selon le cycle exigé. Formations acceptées : Sécurité dans le sport du PNCE, Respect et sport, CSSP Safe Sport 2025.",
+"100% of coaches and instructors have a Safe Sport certification or evaluation": "100 % des entraîneurs et instructeurs ont une certification ou une évaluation en sécurité dans le sport",
+"Most coaches and instructors have a Safe Sport certification or evaluation": "La plupart des entraîneurs et instructeurs ont une certification ou une évaluation en sécurité dans le sport",
+"Less than 50% of coaches and instructors have a Safe Sport certification or evaluation": "Moins de 50 % des entraîneurs et instructeurs ont une certification ou une évaluation en sécurité dans le sport",
+"NCCP Making Head Way": "Prendre une tête d’avance du PNCE",
+"Verify through transcript check that concussion-specific safety modules are complete for every “Competition” coach.": "Vérifier dans le relevé que les modules sur les commotions cérébrales sont terminés pour chaque entraîneur « Compétition ».",
+"100% of coaches have a concussion-specific training completed": "100 % des entraîneurs ont terminé une formation sur les commotions",
+"Most coaches have a concussion-specific training completed": "La plupart des entraîneurs ont terminé une formation sur les commotions",
+"Less than 50% of coaches and instructors have a concussion-specific training completed": "Moins de 50 % des entraîneurs et instructeurs ont terminé une formation sur les commotions",
+"First Aid / CPR Certification": "Certification en premiers soins / RCR",
+"Physically or digitally inspect certifications for valid, unexpired dates issued by recognized providers.": "Vérifier, sur papier ou en ligne, que les certifications sont valides, non expirées et délivrées par des fournisseurs reconnus.",
+"At least one coach or instructor has a First Aid / CPR certification during all gym hours": "Au moins un entraîneur ou instructeur certifié en premiers soins / RCR est présent pendant toutes les heures d’ouverture",
+"At least one coach or instructor has a First Aid / CPR certification": "Au moins un entraîneur ou instructeur est certifié en premiers soins / RCR",
+"No coaches or instructors have a First Aid / CPR certification": "Aucun entraîneur ou instructeur n’est certifié en premiers soins / RCR",
+"Screening & Background Checks": "Filtrage et vérification des antécédents",
+"Ensure valid, clean Police Record Checks (PRC) / Vulnerable Sector Screens (VSS) are dated within the designated provincial policy timeline.": "S’assurer que les vérifications de casier judiciaire (VCJ) / vérifications du secteur vulnérable (VSV) sont valides, sans mention, et datées dans le délai prévu par la politique provinciale.",
+"100% of coaches have a PRC and/or VSS": "100 % des entraîneurs ont une VCJ et/ou une VSV",
+"Most coaches have a PRC and/or VSS": "La plupart des entraîneurs ont une VCJ et/ou une VSV",
+"Less than 50% of coaches have a PRC and/or VSS": "Moins de 50 % des entraîneurs ont une VCJ et/ou une VSV",
+"Liability Waivers": "Décharges de responsabilité",
+"Check randomly sampled member files (10% to 20%). Minor athletes (under 18) must have completed, unedited waivers with clear parent or guardian signatures.": "Vérifier des dossiers choisis au hasard (10 % à 20 %). Les athlètes mineurs (moins de 18 ans) doivent avoir une décharge remplie et non modifiée, avec la signature lisible d’un parent ou tuteur.",
+"100% of checked participants have a completed waiver": "100 % des participants vérifiés ont une décharge remplie",
+"Most checked participants have a completed waiver": "La plupart des participants vérifiés ont une décharge remplie",
+"More than 4 checked participants do not have a completed waiver": "Plus de 4 participants vérifiés n’ont pas de décharge remplie",
+"Medical Logbooks": "Carnets médicaux",
+"Verify the completion of mandatory annual physical checkups for competitive athletes.": "Vérifier que les examens physiques annuels obligatoires des athlètes de compétition ont été faits.",
+"100% of checked sparring/competitive participants have a completed annual medical": "100 % des participants vérifiés (sparring/compétition) ont un examen médical annuel terminé",
+"Most checked sparring/competitive participants have a completed annual medical": "La plupart des participants vérifiés (sparring/compétition) ont un examen médical annuel terminé",
+"More than 4 checked sparring/competitive participants do not have a completed annual medical": "Plus de 4 participants vérifiés (sparring/compétition) n’ont pas d’examen médical annuel terminé",
+"On-Site Incident/Injury Tracking": "Suivi des incidents et blessures sur place",
+"Verify existence and use of incident/injury tracking log book.": "Vérifier l’existence et l’utilisation d’un registre des incidents et blessures.",
+"Log book is verified and in use": "Le registre est vérifié et utilisé",
+"Log book is verified but unable to confirm usage": "Le registre est vérifié, mais son utilisation ne peut être confirmée",
+"Log book is not present": "Il n’y a pas de registre",
+"Emergency Exits & Signage": "Sorties de secours et signalisation",
+"Inspect pathways to all fire exits. Exits must remain entirely clear of gear bags, weights, and heavy bags. Doors must not be padlocked or obstructed during operating hours.": "Inspecter les voies d’accès à toutes les sorties de secours. Elles doivent rester entièrement libres de sacs d’équipement, de poids et de sacs de frappe. Les portes ne doivent être ni cadenassées ni obstruées pendant les heures d’ouverture.",
+"100% of fire exits are clear and ready for use": "100 % des sorties de secours sont dégagées et prêtes à l’emploi",
+"Most fire exits are clear and ready for use": "La plupart des sorties de secours sont dégagées et prêtes à l’emploi",
+"Most fire exits are not clear and ready for use": "La plupart des sorties de secours ne sont pas dégagées ni prêtes à l’emploi",
+"Ring Platform Integrity": "Intégrité de la plateforme du ring",
+"Verify structural stability: strong frame anchoring, level subflooring, robust structural posts, and appropriate canvas tension with clean, intact under-padding.": "Vérifier la stabilité de la structure : ancrage solide du cadre, sous-plancher de niveau, poteaux robustes et tension adéquate de la toile, avec un coussinage propre et intact.",
+"Ring is structurally secure and has a uniform canvas": "Le ring est solide et sa toile est uniforme",
+"Ring and canvas have minor structural or surface deficiencies": "Le ring et la toile présentent des défauts mineurs de structure ou de surface",
+"Ring and canvas are hazardous and should not be used": "Le ring et la toile sont dangereux et ne devraient pas être utilisés",
+"Ring Ropes & Corner Pads": "Câbles du ring et coussins de coin",
+"Check for tight, stable rope tension. Verify rope coverings are intact, and corner pads are securely sized and lashed to cover all metal turnbuckles.": "Vérifier que les câbles sont tendus et stables, que leurs gaines sont intactes et que les coussins de coin, de la bonne taille et bien attachés, couvrent tous les tendeurs métalliques.",
+"Ring is free from safety issues with the ropes and padding": "Les câbles et coussins du ring ne présentent aucun problème de sécurité",
+"Ring has minor safety issues with the ropes and padding": "Les câbles et coussins du ring présentent des problèmes de sécurité mineurs",
+"Ring has serious safety issues with the ropes and padding": "Les câbles et coussins du ring présentent de graves problèmes de sécurité",
+"Gear & Equipment State": "État de l’équipement",
+"Verify sparring gloves have intact padding (no exposed knuckles or broken internal foam). Headgear must feature functional strap buckles and show no material decay.": "Vérifier que le rembourrage des gants de sparring est intact (aucune jointure exposée ni mousse brisée). Les casques doivent avoir des attaches fonctionnelles et ne montrer aucune détérioration.",
+"All participants are using sparring gloves in excellent condition": "Tous les participants utilisent des gants de sparring en excellent état",
+"Most participants are using sparring gloves in excellent condition": "La plupart des participants utilisent des gants de sparring en excellent état",
+"Less than 50% of participants are using safe gloves and headgear": "Moins de 50 % des participants utilisent des gants et des casques sécuritaires",
+"General Club Conditions": "État général du club",
+"All publicly accessible areas, including entranceway, changerooms, washrooms, lobby, waiting/viewing areas, fitness areas, bag areas, and rings must be free from potential dangers or risks of injury.": "Toutes les zones accessibles au public, y compris l’entrée, les vestiaires, les toilettes, le hall, les aires d’attente et d’observation, les aires d’entraînement, les aires de sacs et les rings, doivent être exemptes de dangers ou de risques de blessure.",
+"No safety concerns exist in the accessible parts of the club": "Aucun problème de sécurité dans les zones accessibles du club",
+"Minor safety concerns exist": "Il existe des problèmes de sécurité mineurs",
+"An unacceptable risk of injury exists": "Il existe un risque de blessure inacceptable",
+"You’re now a Boxing Canada club auditor. Open Club Audits to start an audit.": "Vous êtes maintenant auditeur de club de Boxe Canada. Ouvrez Audits de club pour commencer un audit.",
 "View as": "Voir en tant que",
 "Viewing only: nothing you do here is saved.": "Consultation seulement : rien de ce que vous faites ici n’est enregistré.",
 "Changes are on: what you do here is saved to their record.": "Les modifications sont activées : ce que vous faites ici est enregistré dans son dossier.",
@@ -10078,7 +10626,7 @@ const FR_DICT = {
 "Sanctioned event": "Événement sanctionné",
 "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -10691,8 +11239,9 @@ function ClubManagerView() {
   const endNow = (b, c) => { if (why.trim().length < 5) { setErr('Enter a reason. It’s kept in the boxer’s coach relationship history.'); return; } update(d => clubEndNow(d, viewer, b.id, c.id, why.trim())); notify(`${fullName(c)} is no longer ${b.firstName}’s coach.`, 'info'); setEnding(null); setWhy(''); setErr(''); };
   const proposeEnd = (b, c) => { update(d => crCreate(d, { boxerId: b.id, coachId: c.id, type: 'end', by: viewer.id, note: '', viaClub: true, clubName: club })); notify(`Proposal to end sent. ${b.firstName} and ${c.firstName} both need to accept.`); };
   const coachPool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
+  const listing = (data.clubs || []).find(c => runsClub(viewer, c) && sameClubName(c.name, club));
   return <div className="space-y-4">
-    <Section logo title={club} sub={`Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.`}>
+    <Section logo title={club} actions={listing ? <>{<CertifiedClubBadge club={listing} />}{!tabHidden(viewer, 'AUDITS') && <Btn size="sm" onClick={() => go('AUDITS')}>Club audits</Btn>}</> : null} sub={`Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.`}>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{tiles.map(([l, v, k]) => <button key={l} type="button" onClick={() => setSub(k)} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft"><div className="font-display text-2xl font-extrabold tabular-nums">{v}</div><div className="text-sm font-semibold leading-tight">{l}</div></button>)}</div>
       {flagged > 0 && <Banner tone="bad" className="mt-3">{flagged} boxer{flagged === 1 ? ' has' : 's have'} an open SCAT6 flag needing a practitioner.</Banner>}
     </Section>
@@ -10785,7 +11334,7 @@ function AdminClubManagersSection() {
   return <Section title="Club managers" sub="Coaches or officials who manage a club. A registered participant can manage only one club.">
     {err && <Banner tone="bad" className="mb-2" onClose={() => setErr('')}>{err}</Banner>}
     <Table head={['Club', 'Manager', 'Role', 'Since', '']} isEmpty={!managers.length} empty="No club managers yet.">
-      {managers.map(u => <tr key={u.id}><Td className="font-semibold">{u.clubManagerOf}</Td><Td>{fullName(u)}<div className="text-xs text-muted">{u.province}, {u.membershipId}</div></Td><Td>{ROLES[u.role].label}</Td><Td className="text-xs">{u.clubManagerSince ? fmtDate(u.clubManagerSince.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" variant="ghost" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); notifyUsers(d, x.id, `You’re no longer club manager for ${x.clubManagerOf}.`, 'DASHBOARD'); x.clubManagerOf = null; }); notify('Club manager removed.', 'info'); }}>Remove</Btn></Td></tr>)}
+      {managers.map(u => <tr key={u.id}><Td className="font-semibold">{u.clubManagerOf}{(() => { const c = (data.clubs || []).find(x => x.province === u.province && sameClubName(x.name, u.clubManagerOf)); return clubCertified(c) ? <div className="mt-0.5"><CertifiedClubBadge club={c} /></div> : null; })()}</Td><Td>{fullName(u)}<div className="text-xs text-muted">{u.province}, {u.membershipId}</div></Td><Td>{ROLES[u.role].label}</Td><Td className="text-xs">{u.clubManagerSince ? fmtDate(u.clubManagerSince.slice(0, 10)) : '—'}</Td><Td className="text-right"><Btn size="xs" variant="ghost" onClick={() => { update(d => { const x = d.users.find(y => y.id === u.id); notifyUsers(d, x.id, `You’re no longer club manager for ${x.clubManagerOf}.`, 'DASHBOARD'); x.clubManagerOf = null; }); notify('Club manager removed.', 'info'); }}>Remove</Btn></Td></tr>)}
     </Table>
     <div className="mt-3 rounded-md border border-line p-3">
       <h4 className="mb-2 font-display text-base font-bold">Assign a club manager</h4>
@@ -12538,6 +13087,7 @@ function App() {
   };
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
   SCREENING_USERS = new Set((data.screening || []).map(x => x.userId));
+  AUDIT_VIEWERS = new Set(viewer && !isAdmin(viewer) && hasClubAudits(data, viewer) ? [viewer.id] : []);
   const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : (tabGroupsFor(viewer, tabsFor(viewer))[0] || { tabs: [] }).tabs[0])) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
@@ -12589,7 +13139,7 @@ function App() {
   const ctx = { data, update, viewer, notify, go, nav, clearNav, openActivation, openGuardian, restoreData };
   const approvedUsers = data.users.filter(u => u.status === 'approved');
   const paidFor = kind => (data.evalRequests || []).filter(r => r.status === 'paid' && (data.programs || []).some(p => p.id === r.programId && p.kind === kind)).length + (kind === 'coach' ? (data.evalIntake || []).filter(i => ['unmatched', 'review'].includes(i.status)).length : 0);
-  const tabCount = t => t === 'SCREENING' ? (viewer.role === 'nsoadmin' ? (data.screening || []).reduce((n, x) => { const u = getUser(data, x.userId); return n + (u ? screenSummary(data, x, u).pending.length : 0); }, 0) : screenTodoCount(data, viewer)) : t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
+  const tabCount = t => t === 'AUDITS' ? (data.clubAudits || []).filter(a => (a.auditorId === viewer.id && a.status === 'draft') || (viewer.role === 'nsoadmin' && auditToReview(a))).length : t === 'SCREENING' ? (viewer.role === 'nsoadmin' ? (data.screening || []).reduce((n, x) => { const u = getUser(data, x.userId); return n + (u ? screenSummary(data, x, u).pending.length : 0); }, 0) : screenTodoCount(data, viewer)) : t === 'COACHPROG' && viewer.role === 'nsoadmin' ? paidFor('coach') : t === 'UPLOADS' && viewer.role === 'nsoadmin' ? (nccpReminder(data).overdue ? 1 : 0) + (data.importReview || []).filter(x => x.kind === 'cssp' && x.state === 'open').length : t === 'OFFPROG' && viewer.role === 'nsoadmin' ? paidFor('official') : t === 'EVALUATOR' ? (data.evalRequests || []).filter(r => r.assignedEvaluatorId === viewer.id && (r.status === 'assigned' || (r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'submitted')))).length : t === 'EVALS' ? (data.evalRequests || []).filter(r => r.requesterId === viewer.id && r.status === 'in_progress' && (r.tasks || []).some(x => taskState(x) === 'needs_work')).length : tabCountBase(t);
   const openPending = (data.openRequests || []).filter(r => r.status === 'pending' && (() => { const b = getUser(data, r.boxerId); return b && canDecideOpen(viewer, b); })()).length;
   const relUrgent = (data.coachRequests || []).filter(r => r.status === 'pending_admin' && (() => { const b = getUser(data, r.boxerId); return b && (viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && b.province === viewer.province)); })()).length;
   const relCoach = viewer.role === 'coach' ? (data.coachRequests || []).filter(r => r.coachId === viewer.id && (r.status === 'pending_coach' || (r.status === 'pending_both' && !r.accepts.coach))).length : 0;
@@ -12621,6 +13171,7 @@ function App() {
   if (tab === 'CALENDAR') main = CAL_APP ? <p><a className="font-semibold text-rope underline" href={CAL_APP.url}>Open the calendar</a></p> : <CalendarView />;
   if (tab === 'ORGS') main = <OrgDirectoryView />;
   if (tab === 'CLUBS') main = <ClubsView />;
+  if (tab === 'AUDITS') main = <ClubAuditsView />;
   if (tab === 'COACHES') main = <MyCoachesView />;
   if (tab === 'BOXERS') main = <CoachBoxersView />;
   if (tab === 'CLUB') main = <ClubManagerView />;
