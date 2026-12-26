@@ -18,9 +18,9 @@ def check(ok, msg):
     if not ok: fails.append(msg)
 try:
     h = hidden()
-    check('EVALUATOR' not in h['coachevaluator'] and len(h['coachevaluator']) == 7 and 'AUDITS' not in h['clubauditor'] and len(h['clubauditor']) == 7, 'each new row starts with only its own section')
+    check('EVALUATOR' not in h['coachevaluator'] and len(h['coachevaluator']) == 8 and 'AUDITS' not in h['clubauditor'] and len(h['clubauditor']) == 8, 'each new row starts with only its own section')
     php('update_option("bcp_tab_access", array("coach"=>array("EVALUATOR"),"boxer"=>array("DOCS"),"opt_in"=>1), false);'); h = hidden()
-    check('EVALUATOR' in h['coachevaluator'] and 'AUDITS' not in h['clubauditor'] and h['boxer'] == ['DOCS'], 'an existing grid that hides a section from a type isn’t opened up by the update')
+    check('EVALUATOR' in h['coachevaluator'] and 'AUDITS' not in h['clubauditor'] and h['boxer'] == ['DOCS', 'JUDGING'], 'an existing grid that hides a section from a type isn’t opened up by the update')
     with sync_playwright() as pw:
         b = pw.chromium.launch()
         def seen(email, view=None):
@@ -32,7 +32,7 @@ try:
             if view: open_section(p, view); p.wait_for_timeout(500); txt = p.locator('main').inner_text()
             ctx.close(); print(email, t); return t, txt
         everything = {r: [] for r in hidden()}
-        base = {**everything, 'official': ['EVALUATOR', 'DOCS', 'AUDITS', 'OFFPROG', 'CLUBS'], 'boxer': ['DOCS', 'CLUBS', 'AUDITS']}
+        base = {**{r: ['JUDGING'] for r in everything}, 'official': ['EVALUATOR', 'DOCS', 'AUDITS', 'OFFPROG', 'CLUBS'], 'boxer': ['DOCS', 'CLUBS', 'AUDITS']}
         show({'coachevaluator': ['EVALUATOR', 'COACHPROG', 'DOCS'], 'clubauditor': ['AUDITS', 'CLUBS']}, base)
         t, _ = seen(OFF)
         check(not any(x in t for x in ('Documents', 'Clubs', 'Club Audits', 'Coach Programs', 'My Evaluation Assignments')), 'an official with no other type gets only the Official row')

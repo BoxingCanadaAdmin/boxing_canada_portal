@@ -817,20 +817,20 @@ class BCP_REST {
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'My Evaluation Assignments',
-		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
+		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'JUDGING' => 'Judging practice', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
 		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'CLUBS' => 'Clubs', 'AUDITS' => 'Club Audits', 'ORGS' => 'Boxing Canada & PTSOs',
 	);
 	/** The sections each role can have (the same lists as the portal's own code). */
 	const ROLE_TABS = array(
-		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'COACHPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'coachevaluator' => array( 'EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
-		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
+		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'COACHPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING' ),
+		'coachevaluator' => array( 'EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING' ),
+		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING' ),
 	);
 
 	/**
@@ -840,15 +840,18 @@ class BCP_REST {
 	const OPT_IN_TABS  = array(
 		1 => array( 'official' => array( 'OFFPROG' ), 'medical' => array( 'OFFPROG' ) ),
 		3 => array( 'coach' => array( 'COACHPROG' ) ),
+		// Officials and NSO Administrators always had it
+		4 => array( 'boxer' => array( 'JUDGING' ), 'coach' => array( 'JUDGING' ), 'medical' => array( 'JUDGING' ), 'ptso' => array( 'JUDGING' ), 'evaluator' => array( 'JUDGING' ), 'coachevaluator' => array( 'JUDGING' ), 'clubauditor' => array( 'JUDGING' ) ),
 	);
-	const OPT_IN_ROUND = 3;
+	const OPT_IN_ROUND = 4;
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section (the extra types may give none). */
 	public static function clean_tab_access( $in ) {
 		$out = array();
 		foreach ( self::ROLE_TABS as $role => $tabs ) {
 			$hide = array_values( array_intersect( $tabs, isset( $in[ $role ] ) && is_array( $in[ $role ] ) ? array_map( 'strval', $in[ $role ] ) : array() ) );
-			if ( count( $hide ) >= count( $tabs ) && ! in_array( $role, self::EXTRA_TYPES, true ) ) {
+			// (Judging practice is a page of another plugin: it doesn't count as the section to land on)
+			if ( count( array_diff( $hide, array( 'JUDGING' ) ) ) >= count( array_diff( $tabs, array( 'JUDGING' ) ) ) && ! in_array( $role, self::EXTRA_TYPES, true ) ) {
 				$hide = array_values( array_diff( $hide, array( 'ORGS' ) ) );
 			}
 			$out[ $role ] = $hide;
@@ -886,6 +889,41 @@ class BCP_REST {
 			}
 		}
 		return self::clean_tab_access( $v );
+	}
+
+	/** Does any of this person's types of access have Judging practice (the Competitions plugin's page) ticked? */
+	private static function grid_gives_judging( $doc ) {
+		$types = BCP_Access::roles_of( $doc );
+		if ( ! empty( $doc['evaluatorPrograms'] ) ) {
+			$types[] = 'coachevaluator';
+		}
+		if ( ! empty( $doc['clubAuditor'] ) ) {
+			$types[] = 'clubauditor';
+		}
+		$hidden = self::hidden_tabs();
+		foreach ( $types as $t ) {
+			if ( isset( $hidden[ $t ] ) && ! in_array( 'JUDGING', $hidden[ $t ], true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether Judging practice is in this person's menu: the grid decides. Someone who is neither an official nor an NSO
+	 * Administrator also keeps what Competitions gave them by name, such as a judge level ($own).
+	 */
+	public static function shows_judging( $doc, $own ) {
+		return self::grid_gives_judging( $doc ) || ( $own && ! array_intersect( array( 'official', 'nsoadmin' ), BCP_Access::roles_of( $doc ) ) );
+	}
+
+	/** Filter btm_remote_can_practise: the page itself follows the grid too. Staff who run it are never locked out. */
+	public static function can_practise( $ok, $wp_id = 0 ) {
+		$doc = BCP_Accounts::portal_user_for_wp( $wp_id );
+		if ( ! is_array( $doc ) || 'approved' !== $doc['status'] ) {
+			return $ok;
+		}
+		return self::shows_judging( $doc, $ok ) || ( $ok && ( user_can( $wp_id, 'btm_nso' ) || user_can( $wp_id, 'manage_options' ) ) );
 	}
 
 	public static function save_tab_access( $hidden_by_role ) {

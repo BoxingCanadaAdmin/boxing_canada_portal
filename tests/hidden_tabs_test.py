@@ -80,7 +80,7 @@ try:
         ctx.close()
         php('$v=BCP_REST::hidden_tabs(); $v["coach"]=array("DOCS"); $v["official"]=array(); $v["coachevaluator"]=array(); $v["opt_in"]=2; update_option("bcp_tab_access",$v,false);')
         h = json.loads(php('echo json_encode(BCP_REST::hidden_tabs());'))
-        check(set(h['coach']) == {'DOCS', 'COACHPROG'} and h['official'] == [] and h['coachevaluator'] == [], 'a grid saved in 0.12.0 keeps its choices, with Coach Programs off for coaches')
+        check(set(h['coach']) == {'DOCS', 'COACHPROG', 'JUDGING'} and h['official'] == [] and h['coachevaluator'] == ['JUDGING'], 'a grid saved in 0.12.0 keeps its choices, with later sections off')
         allh = json.loads(php('echo json_encode(BCP_REST::save_tab_access(array("medical"=>BCP_REST::ROLE_TABS["medical"])));'))
         check(allh['medical'] and 'ORGS' not in allh['medical'], 'a type of access can’t be left with nothing at all')
         check(not allerrs, 'no page errors ' + '; '.join(allerrs[:2]))
