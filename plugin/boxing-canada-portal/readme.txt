@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.13.0
+Stable tag: 0.14.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.14.0 =
+* Works with the new Boxing Canada Feedback plugin: a notification can open a feedback form, and emails to coaches after an evaluation or a course can carry the link to it.
 
 = 0.13.0 =
 * Sections by type of access: Judging practice has its own column, for every type. It starts ticked for Officials and NSO Administrators, who already had it, and unticked for everyone else. The page itself follows the boxes too.

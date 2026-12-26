@@ -11,3 +11,7 @@ rm -rf "$DEST" && cp -R "$REPO/plugin/boxing-canada-portal" "$DEST"
 # Boxing Canada Learning, a plugin of its own
 rm -rf "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-learning"
 cp -R "$REPO/learning/boxing-canada-learning" "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-learning"
+
+# Boxing Canada Feedback, a plugin of its own
+rm -rf "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-feedback"
+cp -R "$REPO/feedback/boxing-canada-feedback" "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-feedback"

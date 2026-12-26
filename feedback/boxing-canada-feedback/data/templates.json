@@ -1,0 +1,2950 @@
+[
+	{
+		"key": "event",
+		"settings": {
+			"title": "Competition feedback",
+			"title_fr": "Votre avis sur la compétition",
+			"about": "Thank you for being part of this competition. Tell us what went well and what we should change. Skip any question that does not apply to you.\n\nThe results are shared with the Boxing Canada committees that plan our events, and a summary may be made public.",
+			"about_fr": "Merci d’avoir pris part à cette compétition. Dites-nous ce qui a bien fonctionné et ce que nous devrions changer. Passez les questions qui ne vous concernent pas.\n\nLes résultats sont transmis aux comités de Boxe Canada qui planifient nos événements, et un résumé pourrait être rendu public.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "events",
+			"auto": [
+				"competition"
+			],
+			"by_email": false,
+			"by_portal": true
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "about",
+					"title": "About you",
+					"title_fr": "À votre sujet",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "one",
+							"text": "In what capacity did you take part?",
+							"text_fr": "À quel titre avez-vous participé?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Athlete",
+									"text_fr": "Athlète"
+								},
+								{
+									"id": "a2",
+									"text": "Coach",
+									"text_fr": "Entraîneur ou entraîneuse"
+								},
+								{
+									"id": "a3",
+									"text": "Official",
+									"text_fr": "Officiel ou officielle"
+								},
+								{
+									"id": "a4",
+									"text": "Spectator",
+									"text_fr": "Spectateur ou spectatrice"
+								},
+								{
+									"id": "a5",
+									"text": "Staff or volunteer",
+									"text_fr": "Personnel ou bénévole"
+								}
+							],
+							"required": true,
+							"other": true
+						},
+						{
+							"id": "q2",
+							"kind": "one",
+							"text": "What is your age group?",
+							"text_fr": "Quel est votre groupe d’âge?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "10 or under",
+									"text_fr": "10 ans ou moins"
+								},
+								{
+									"id": "a2",
+									"text": "11 to 14",
+									"text_fr": "11 à 14 ans"
+								},
+								{
+									"id": "a3",
+									"text": "15 to 16",
+									"text_fr": "15 à 16 ans"
+								},
+								{
+									"id": "a4",
+									"text": "17 to 18",
+									"text_fr": "17 à 18 ans"
+								},
+								{
+									"id": "a5",
+									"text": "19 to 22",
+									"text_fr": "19 à 22 ans"
+								},
+								{
+									"id": "a6",
+									"text": "23 to 40",
+									"text_fr": "23 à 40 ans"
+								},
+								{
+									"id": "a7",
+									"text": "41 to 60",
+									"text_fr": "41 à 60 ans"
+								},
+								{
+									"id": "a8",
+									"text": "61 or over",
+									"text_fr": "61 ans ou plus"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q3",
+							"kind": "one",
+							"text": "Are you the parent or guardian of an athlete who competed?",
+							"text_fr": "Êtes-vous le parent ou le tuteur d’un ou d’une athlète qui a participé?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Yes",
+									"text_fr": "Oui"
+								},
+								{
+									"id": "a2",
+									"text": "No",
+									"text_fr": "Non"
+								}
+							],
+							"required": false,
+							"other": false
+						}
+					]
+				},
+				{
+					"id": "event",
+					"title": "The competition",
+					"title_fr": "La compétition",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q4",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you with the competition?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard de la compétition?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "How satisfied were you with the organization and the schedule?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard de l’organisation et de l’horaire?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "organization",
+							"required": false
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How satisfied were you with the communication before and during the competition?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des communications avant et pendant la compétition?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "communication",
+							"required": false
+						},
+						{
+							"id": "q7",
+							"kind": "scale",
+							"text": "How satisfied were you with the venue?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard du site?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "venue",
+							"required": false
+						},
+						{
+							"id": "q8",
+							"kind": "para",
+							"text": "What would you like to tell us about the venue?",
+							"text_fr": "Que voulez-vous nous dire au sujet du site?"
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How satisfied were you with the medal ceremonies?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des cérémonies de remise des médailles?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "",
+							"required": false
+						},
+						{
+							"id": "q10",
+							"kind": "para",
+							"text": "What would you like to tell us about the medal ceremonies?",
+							"text_fr": "Que voulez-vous nous dire au sujet des cérémonies de remise des médailles?"
+						},
+						{
+							"id": "q11",
+							"kind": "scale",
+							"text": "How safe and respected did you feel?",
+							"text_fr": "À quel point vous êtes-vous senti en sécurité et respecté?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Completely",
+							"high_fr": "Entièrement",
+							"measure": "safety",
+							"required": false
+						},
+						{
+							"id": "q12",
+							"kind": "para",
+							"text": "What would you change about the format or structure of the competition?",
+							"text_fr": "Que changeriez-vous au format ou à la structure de la compétition?"
+						}
+					]
+				},
+				{
+					"id": "reg",
+					"title": "Registration and travel",
+					"title_fr": "Inscription et déplacement",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q13",
+							"kind": "one",
+							"text": "How did you register?",
+							"text_fr": "Comment vous êtes-vous inscrit?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Online",
+									"text_fr": "En ligne"
+								},
+								{
+									"id": "a2",
+									"text": "In person",
+									"text_fr": "En personne"
+								},
+								{
+									"id": "a3",
+									"text": "My province, territory or club did it",
+									"text_fr": "Ma province, mon territoire ou mon club s’en est chargé"
+								},
+								{
+									"id": "a4",
+									"text": "I did not need to register",
+									"text_fr": "Je n’avais pas à m’inscrire"
+								},
+								{
+									"id": "a5",
+									"text": "I’m not sure",
+									"text_fr": "Je ne suis pas certain"
+								}
+							],
+							"required": false,
+							"other": true
+						},
+						{
+							"id": "q14",
+							"kind": "scale",
+							"text": "How satisfied were you with registration?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard de l’inscription?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "ease",
+							"required": false
+						},
+						{
+							"id": "q15",
+							"kind": "one",
+							"text": "What would be the best way for you to pay for registration?",
+							"text_fr": "Quelle serait pour vous la meilleure façon de payer l’inscription?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Credit or debit card online",
+									"text_fr": "Carte de crédit ou de débit en ligne"
+								},
+								{
+									"id": "a2",
+									"text": "Interac e-Transfer",
+									"text_fr": "Virement Interac"
+								},
+								{
+									"id": "a3",
+									"text": "Card in person",
+									"text_fr": "Carte en personne"
+								},
+								{
+									"id": "a4",
+									"text": "Cash in person",
+									"text_fr": "Argent comptant en personne"
+								}
+							],
+							"required": false,
+							"other": true
+						},
+						{
+							"id": "q16",
+							"kind": "one",
+							"text": "How far did you travel to get here, and how?",
+							"text_fr": "Quelle distance avez-vous parcourue, et comment?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Less than 20 km",
+									"text_fr": "Moins de 20 km"
+								},
+								{
+									"id": "a2",
+									"text": "20 to 100 km",
+									"text_fr": "De 20 à 100 km"
+								},
+								{
+									"id": "a3",
+									"text": "More than 100 km, by road",
+									"text_fr": "Plus de 100 km, par la route"
+								},
+								{
+									"id": "a4",
+									"text": "More than 100 km, by plane",
+									"text_fr": "Plus de 100 km, en avion"
+								}
+							],
+							"required": false,
+							"other": true
+						},
+						{
+							"id": "q17",
+							"kind": "one",
+							"text": "Did you stay in a hotel recommended by the organizers?",
+							"text_fr": "Avez-vous séjourné dans un hôtel recommandé par les organisateurs?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Yes",
+									"text_fr": "Oui"
+								},
+								{
+									"id": "a2",
+									"text": "No",
+									"text_fr": "Non"
+								},
+								{
+									"id": "a3",
+									"text": "I’m not sure",
+									"text_fr": "Je ne suis pas certain"
+								},
+								{
+									"id": "a4",
+									"text": "I did not need a place to stay",
+									"text_fr": "Je n’avais pas besoin d’hébergement"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q18",
+							"kind": "many",
+							"text": "What decided where you stayed?",
+							"text_fr": "Qu’est-ce qui a déterminé le choix de votre hébergement?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Price",
+									"text_fr": "Le prix"
+								},
+								{
+									"id": "a2",
+									"text": "Distance to the venue",
+									"text_fr": "La distance du site"
+								},
+								{
+									"id": "a3",
+									"text": "Staying with my team",
+									"text_fr": "Rester avec mon équipe"
+								},
+								{
+									"id": "a4",
+									"text": "I did not know about the recommended hotel",
+									"text_fr": "Je ne connaissais pas l’hôtel recommandé"
+								}
+							],
+							"other": true
+						}
+					]
+				},
+				{
+					"id": "spec",
+					"title": "The spectator experience",
+					"title_fr": "L’expérience des spectateurs",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q19",
+							"kind": "scale",
+							"text": "How satisfied were you with the seating?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des places assises?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "",
+							"required": false
+						},
+						{
+							"id": "q20",
+							"kind": "scale",
+							"text": "What did you think of the ticket price?",
+							"text_fr": "Que pensez-vous du prix des billets?",
+							"min": 1,
+							"max": 5,
+							"low": "Too low",
+							"low_fr": "Trop bas",
+							"high": "Too high",
+							"high_fr": "Trop élevé",
+							"measure": "",
+							"required": false
+						},
+						{
+							"id": "q21",
+							"kind": "grid",
+							"text": "How much would each of these add to the experience?",
+							"text_fr": "Dans quelle mesure chacun de ces éléments améliorerait-il l’expérience?",
+							"rows": [
+								{
+									"id": "r1",
+									"text": "Food vendors",
+									"text_fr": "Vendeurs de nourriture"
+								},
+								{
+									"id": "r2",
+									"text": "Live video on screens",
+									"text_fr": "Vidéo en direct sur écran"
+								},
+								{
+									"id": "r3",
+									"text": "Scores after each round",
+									"text_fr": "Pointage après chaque round"
+								},
+								{
+									"id": "r4",
+									"text": "More music or a DJ",
+									"text_fr": "Plus de musique ou un DJ"
+								},
+								{
+									"id": "r5",
+									"text": "Activities for children",
+									"text_fr": "Activités pour les enfants"
+								},
+								{
+									"id": "r6",
+									"text": "Merchandise",
+									"text_fr": "Articles promotionnels"
+								}
+							],
+							"options": [
+								{
+									"id": "a1",
+									"text": "No value",
+									"text_fr": "Aucune valeur"
+								},
+								{
+									"id": "a2",
+									"text": "Some value",
+									"text_fr": "Une certaine valeur"
+								},
+								{
+									"id": "a3",
+									"text": "A lot of value",
+									"text_fr": "Beaucoup de valeur"
+								},
+								{
+									"id": "a4",
+									"text": "Must have",
+									"text_fr": "Indispensable"
+								}
+							]
+						},
+						{
+							"id": "q22",
+							"kind": "one",
+							"text": "What would you pay to watch a livestream of the whole competition?",
+							"text_fr": "Combien paieriez-vous pour regarder la compétition en webdiffusion?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "I would not watch it",
+									"text_fr": "Je ne la regarderais pas"
+								},
+								{
+									"id": "a2",
+									"text": "Only if it is free",
+									"text_fr": "Seulement si c’est gratuit"
+								},
+								{
+									"id": "a3",
+									"text": "Less than a ticket at the door",
+									"text_fr": "Moins qu’un billet à la porte"
+								},
+								{
+									"id": "a4",
+									"text": "The same as a ticket at the door",
+									"text_fr": "Autant qu’un billet à la porte"
+								},
+								{
+									"id": "a5",
+									"text": "More than a ticket at the door",
+									"text_fr": "Plus qu’un billet à la porte"
+								}
+							],
+							"required": false,
+							"other": false
+						}
+					]
+				},
+				{
+					"id": "end",
+					"title": "To finish",
+					"title_fr": "Pour terminer",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q23",
+							"kind": "para",
+							"text": "Did someone give you outstanding service? Tell us about it.",
+							"text_fr": "Quelqu’un vous a-t-il offert un service exceptionnel? Parlez-nous-en."
+						},
+						{
+							"id": "q24",
+							"kind": "scale",
+							"text": "How likely are you to recommend our competitions to others?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous nos compétitions à d’autres personnes?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						},
+						{
+							"id": "q25",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q26",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "tour",
+		"settings": {
+			"title": "Team trip feedback",
+			"title_fr": "Votre avis sur le voyage de l’équipe",
+			"about": "Tell the high performance staff how this trip went for you, so that the next team travels, trains and competes better.",
+			"about_fr": "Dites au personnel de haute performance comment ce voyage s’est passé pour vous, afin que la prochaine équipe voyage, s’entraîne et compétitionne dans de meilleures conditions.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "tours"
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "trip",
+					"title": "The trip",
+					"title_fr": "Le voyage",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "one",
+							"text": "What was your role on the trip?",
+							"text_fr": "Quel était votre rôle pendant le voyage?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Athlete",
+									"text_fr": "Athlète"
+								},
+								{
+									"id": "a2",
+									"text": "Coach",
+									"text_fr": "Entraîneur ou entraîneuse"
+								},
+								{
+									"id": "a3",
+									"text": "Support staff",
+									"text_fr": "Personnel de soutien"
+								},
+								{
+									"id": "a4",
+									"text": "Official",
+									"text_fr": "Officiel ou officielle"
+								}
+							],
+							"required": false,
+							"other": true,
+							"help": "On a small team, leave this empty if you would rather not say.",
+							"help_fr": "Dans une petite équipe, laissez cette question vide si vous préférez ne pas répondre."
+						},
+						{
+							"id": "q2",
+							"kind": "scale",
+							"text": "Overall, what effect did this trip have on your performance?",
+							"text_fr": "Dans l’ensemble, quel effet ce voyage a-t-il eu sur votre performance?",
+							"min": 1,
+							"max": 5,
+							"low": "Strong negative effect",
+							"low_fr": "Effet très négatif",
+							"high": "Strong positive effect",
+							"high_fr": "Effet très positif",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "para",
+							"text": "Tell us more about the trip as a whole.",
+							"text_fr": "Dites-nous-en plus sur l’ensemble du voyage."
+						},
+						{
+							"id": "q4",
+							"kind": "scale",
+							"text": "How was the travel to get there?",
+							"text_fr": "Comment s’est passé le trajet à l’aller?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q5",
+							"kind": "para",
+							"text": "What would you like to tell us about the travel there?",
+							"text_fr": "Que voulez-vous nous dire au sujet de l’aller?"
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How was the accommodation?",
+							"text_fr": "Comment était l’hébergement?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "venue",
+							"required": true
+						},
+						{
+							"id": "q7",
+							"kind": "para",
+							"text": "What would you like to tell us about the accommodation?",
+							"text_fr": "Que voulez-vous nous dire au sujet de l’hébergement?"
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How was the food?",
+							"text_fr": "Comment était la nourriture?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q9",
+							"kind": "para",
+							"text": "What would you like to tell us about the food?",
+							"text_fr": "Que voulez-vous nous dire au sujet de la nourriture?"
+						},
+						{
+							"id": "q10",
+							"kind": "scale",
+							"text": "How was the travel home?",
+							"text_fr": "Comment s’est passé le retour?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q11",
+							"kind": "para",
+							"text": "What would you like to tell us about the travel home?",
+							"text_fr": "Que voulez-vous nous dire au sujet du retour?"
+						}
+					]
+				},
+				{
+					"id": "train",
+					"title": "Training and recovery",
+					"title_fr": "Entraînement et récupération",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q12",
+							"kind": "scale",
+							"text": "How were the training activities?",
+							"text_fr": "Comment étaient les activités d’entraînement?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "content",
+							"required": true
+						},
+						{
+							"id": "q13",
+							"kind": "para",
+							"text": "What would you like to tell us about training?",
+							"text_fr": "Que voulez-vous nous dire au sujet de l’entraînement?"
+						},
+						{
+							"id": "q14",
+							"kind": "scale",
+							"text": "How were the recovery activities?",
+							"text_fr": "Comment étaient les activités de récupération?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q15",
+							"kind": "para",
+							"text": "What would you like to tell us about recovery?",
+							"text_fr": "Que voulez-vous nous dire au sujet de la récupération?"
+						},
+						{
+							"id": "q16",
+							"kind": "scale",
+							"text": "How much time did you have for yourself?",
+							"text_fr": "De combien de temps libre disposiez-vous?",
+							"min": 1,
+							"max": 5,
+							"low": "No time",
+							"low_fr": "Aucun temps",
+							"high": "Plenty of time",
+							"high_fr": "Beaucoup de temps",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q17",
+							"kind": "para",
+							"text": "What would you like to tell us about your free time?",
+							"text_fr": "Que voulez-vous nous dire au sujet de votre temps libre?"
+						}
+					]
+				},
+				{
+					"id": "people",
+					"title": "The people",
+					"title_fr": "Les personnes",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q18",
+							"kind": "scale",
+							"text": "How was the support from the coaches?",
+							"text_fr": "Comment était le soutien des entraîneurs?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "people",
+							"required": true
+						},
+						{
+							"id": "q19",
+							"kind": "para",
+							"text": "What would you like to tell us about the coaches’ support?",
+							"text_fr": "Que voulez-vous nous dire au sujet du soutien des entraîneurs?"
+						},
+						{
+							"id": "q20",
+							"kind": "scale",
+							"text": "How was the support from the other staff?",
+							"text_fr": "Comment était le soutien des autres membres du personnel?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "",
+							"required": true
+						},
+						{
+							"id": "q21",
+							"kind": "para",
+							"text": "What would you like to tell us about the other staff’s support?",
+							"text_fr": "Que voulez-vous nous dire au sujet du soutien des autres membres du personnel?"
+						},
+						{
+							"id": "q22",
+							"kind": "scale",
+							"text": "How was the support from Boxing Canada?",
+							"text_fr": "Comment était le soutien de Boxe Canada?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "support",
+							"required": true
+						},
+						{
+							"id": "q23",
+							"kind": "para",
+							"text": "What would you like to tell us about Boxing Canada’s support?",
+							"text_fr": "Que voulez-vous nous dire au sujet du soutien de Boxe Canada?"
+						},
+						{
+							"id": "q24",
+							"kind": "scale",
+							"text": "How safe and respected did you feel?",
+							"text_fr": "À quel point vous êtes-vous senti en sécurité et respecté?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Completely",
+							"high_fr": "Entièrement",
+							"measure": "safety",
+							"required": false
+						}
+					]
+				},
+				{
+					"id": "next",
+					"title": "For the next trip",
+					"title_fr": "Pour le prochain voyage",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q25",
+							"kind": "para",
+							"text": "What is one thing we should do more often?",
+							"text_fr": "Quelle est la chose que nous devrions faire plus souvent?"
+						},
+						{
+							"id": "q26",
+							"kind": "para",
+							"text": "What is one thing we should never do again?",
+							"text_fr": "Quelle est la chose que nous ne devrions plus jamais faire?"
+						},
+						{
+							"id": "q27",
+							"kind": "para",
+							"text": "Is there anything else the high performance staff should know?",
+							"text_fr": "Y a-t-il autre chose que le personnel de haute performance devrait savoir?"
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "camp",
+		"settings": {
+			"title": "Training camp feedback",
+			"title_fr": "Votre avis sur le camp d’entraînement",
+			"about": "Tell us how the camp went for you. It takes about five minutes.",
+			"about_fr": "Dites-nous comment le camp s’est passé pour vous. Cela prend environ cinq minutes.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "camps"
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "camp",
+					"title": "The camp",
+					"title_fr": "Le camp",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "one",
+							"text": "In what capacity did you take part?",
+							"text_fr": "À quel titre avez-vous participé?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Athlete",
+									"text_fr": "Athlète"
+								},
+								{
+									"id": "a2",
+									"text": "Coach",
+									"text_fr": "Entraîneur ou entraîneuse"
+								},
+								{
+									"id": "a3",
+									"text": "Parent or guardian",
+									"text_fr": "Parent ou tuteur"
+								},
+								{
+									"id": "a4",
+									"text": "Support staff",
+									"text_fr": "Personnel de soutien"
+								}
+							],
+							"required": false,
+							"other": true
+						},
+						{
+							"id": "q2",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you with the camp?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard du camp?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "scale",
+							"text": "How useful was the training for your development?",
+							"text_fr": "À quel point l’entraînement a-t-il été utile à votre développement?",
+							"min": 1,
+							"max": 5,
+							"low": "Not useful",
+							"low_fr": "Pas utile",
+							"high": "Very useful",
+							"high_fr": "Très utile",
+							"measure": "content",
+							"required": false
+						},
+						{
+							"id": "q4",
+							"kind": "one",
+							"text": "How was the training load?",
+							"text_fr": "Comment était la charge d’entraînement?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Far too light",
+									"text_fr": "Beaucoup trop légère"
+								},
+								{
+									"id": "a2",
+									"text": "A little too light",
+									"text_fr": "Un peu trop légère"
+								},
+								{
+									"id": "a3",
+									"text": "Just right",
+									"text_fr": "Juste bien"
+								},
+								{
+									"id": "a4",
+									"text": "A little too heavy",
+									"text_fr": "Un peu trop lourde"
+								},
+								{
+									"id": "a5",
+									"text": "Far too heavy",
+									"text_fr": "Beaucoup trop lourde"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q5",
+							"kind": "grid",
+							"text": "How would you rate each part of the camp?",
+							"text_fr": "Comment évaluez-vous chaque aspect du camp?",
+							"rows": [
+								{
+									"id": "r1",
+									"text": "Technical and tactical sessions",
+									"text_fr": "Séances techniques et tactiques"
+								},
+								{
+									"id": "r2",
+									"text": "Sparring",
+									"text_fr": "Sparring"
+								},
+								{
+									"id": "r3",
+									"text": "Strength and conditioning",
+									"text_fr": "Préparation physique"
+								},
+								{
+									"id": "r4",
+									"text": "Recovery",
+									"text_fr": "Récupération"
+								},
+								{
+									"id": "r5",
+									"text": "Food",
+									"text_fr": "Nourriture"
+								},
+								{
+									"id": "r6",
+									"text": "Accommodation",
+									"text_fr": "Hébergement"
+								}
+							],
+							"options": [
+								{
+									"id": "a1",
+									"text": "Poor",
+									"text_fr": "Mauvais"
+								},
+								{
+									"id": "a2",
+									"text": "Fair",
+									"text_fr": "Passable"
+								},
+								{
+									"id": "a3",
+									"text": "Good",
+									"text_fr": "Bon"
+								},
+								{
+									"id": "a4",
+									"text": "Very good",
+									"text_fr": "Très bon"
+								},
+								{
+									"id": "a5",
+									"text": "Does not apply",
+									"text_fr": "Sans objet"
+								}
+							]
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How was the support from the coaches and staff?",
+							"text_fr": "Comment était le soutien des entraîneurs et du personnel?",
+							"min": 1,
+							"max": 5,
+							"low": "Very bad",
+							"low_fr": "Très mauvais",
+							"high": "Very good",
+							"high_fr": "Très bon",
+							"measure": "people",
+							"required": false
+						},
+						{
+							"id": "q7",
+							"kind": "scale",
+							"text": "How satisfied were you with the information you received before the camp?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard de l’information reçue avant le camp?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "communication",
+							"required": false
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How satisfied were you with the facility?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des installations?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "venue",
+							"required": false
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How safe and respected did you feel?",
+							"text_fr": "À quel point vous êtes-vous senti en sécurité et respecté?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Completely",
+							"high_fr": "Entièrement",
+							"measure": "safety",
+							"required": false
+						}
+					]
+				},
+				{
+					"id": "next",
+					"title": "For the next camp",
+					"title_fr": "Pour le prochain camp",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q10",
+							"kind": "para",
+							"text": "What was the most useful part of the camp?",
+							"text_fr": "Quel a été l’aspect le plus utile du camp?"
+						},
+						{
+							"id": "q11",
+							"kind": "para",
+							"text": "What should we change for the next camp?",
+							"text_fr": "Que devrions-nous changer pour le prochain camp?"
+						},
+						{
+							"id": "q12",
+							"kind": "scale",
+							"text": "How likely are you to recommend this camp to others?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous ce camp à d’autres personnes?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						},
+						{
+							"id": "q13",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q14",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "coach-evaluation",
+		"settings": {
+			"title": "Coach evaluation feedback",
+			"title_fr": "Votre avis sur votre évaluation d’entraîneur",
+			"about": "Congratulations, and thank you for the work you put into your evaluation. Tell us how it went, so that we can make it better for the next coach.",
+			"about_fr": "Félicitations, et merci pour le travail accompli en vue de votre évaluation. Dites-nous comment cela s’est passé, afin que nous puissions l’améliorer pour les prochains entraîneurs.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "coaching",
+			"auto": [
+				"coach_evaluation"
+			]
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "course",
+					"title": "Your evaluation",
+					"title_fr": "Votre évaluation",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "drop",
+							"text": "Which evaluation was it?",
+							"text_fr": "De quelle évaluation s’agissait-il?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Instruction – Beginner",
+									"text_fr": "Instruction – Débutants"
+								},
+								{
+									"id": "a2",
+									"text": "Competition – Introduction",
+									"text_fr": "Compétition – Introduction"
+								},
+								{
+									"id": "a3",
+									"text": "Competition – Development",
+									"text_fr": "Compétition – Développement"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q2",
+							"kind": "drop",
+							"text": "In which province or territory did it take place?",
+							"text_fr": "Dans quelle province ou quel territoire a-t-elle eu lieu?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Alberta",
+									"text_fr": "Alberta"
+								},
+								{
+									"id": "a2",
+									"text": "British Columbia",
+									"text_fr": "Colombie-Britannique"
+								},
+								{
+									"id": "a3",
+									"text": "Manitoba",
+									"text_fr": "Manitoba"
+								},
+								{
+									"id": "a4",
+									"text": "New Brunswick",
+									"text_fr": "Nouveau-Brunswick"
+								},
+								{
+									"id": "a5",
+									"text": "Newfoundland and Labrador",
+									"text_fr": "Terre-Neuve-et-Labrador"
+								},
+								{
+									"id": "a6",
+									"text": "Northwest Territories",
+									"text_fr": "Territoires du Nord-Ouest"
+								},
+								{
+									"id": "a7",
+									"text": "Nova Scotia",
+									"text_fr": "Nouvelle-Écosse"
+								},
+								{
+									"id": "a8",
+									"text": "Nunavut",
+									"text_fr": "Nunavut"
+								},
+								{
+									"id": "a9",
+									"text": "Ontario",
+									"text_fr": "Ontario"
+								},
+								{
+									"id": "a10",
+									"text": "Prince Edward Island",
+									"text_fr": "Île-du-Prince-Édouard"
+								},
+								{
+									"id": "a11",
+									"text": "Quebec",
+									"text_fr": "Québec"
+								},
+								{
+									"id": "a12",
+									"text": "Saskatchewan",
+									"text_fr": "Saskatchewan"
+								},
+								{
+									"id": "a13",
+									"text": "Yukon",
+									"text_fr": "Yukon"
+								},
+								{
+									"id": "a14",
+									"text": "Online or remote",
+									"text_fr": "En ligne ou à distance"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "date",
+							"text": "What was the last day?",
+							"text_fr": "Quel a été le dernier jour?",
+							"with_year": true
+						},
+						{
+							"id": "q4",
+							"kind": "short",
+							"text": "Who was your evaluator?",
+							"text_fr": "Qui était la personne qui vous a évalué?"
+						}
+					]
+				},
+				{
+					"id": "rate",
+					"title": "How it went",
+					"title_fr": "Comment cela s’est passé",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you with the evaluation?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard de l’évaluation?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How was the communication from your evaluator?",
+							"text_fr": "Comment étaient les communications de la personne qui vous a évalué?",
+							"min": 1,
+							"max": 5,
+							"low": "Poor",
+							"low_fr": "Mauvais",
+							"high": "Excellent",
+							"high_fr": "Excellent",
+							"measure": "communication",
+							"required": true
+						},
+						{
+							"id": "q7",
+							"kind": "scale",
+							"text": "How constructive was the feedback you received?",
+							"text_fr": "À quel point les commentaires que vous avez reçus étaient-ils constructifs?",
+							"min": 1,
+							"max": 5,
+							"low": "Not constructive",
+							"low_fr": "Pas constructifs",
+							"high": "Very constructive",
+							"high_fr": "Très constructifs",
+							"measure": "people",
+							"required": true
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How relevant and valuable was the evaluation to you?",
+							"text_fr": "À quel point l’évaluation vous a-t-elle été utile?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Very much",
+							"high_fr": "Énormément",
+							"measure": "value",
+							"required": true
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How easy was the process, from registration to certification?",
+							"text_fr": "À quel point le processus était-il facile, de l’inscription à la certification?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficile",
+							"high": "Very easy",
+							"high_fr": "Très facile",
+							"measure": "ease",
+							"required": true
+						},
+						{
+							"id": "q10",
+							"kind": "para",
+							"text": "What would you like to add about these ratings?",
+							"text_fr": "Que voulez-vous ajouter au sujet de ces évaluations?"
+						},
+						{
+							"id": "q11",
+							"kind": "scale",
+							"text": "How clear were the instructions about what to prepare?",
+							"text_fr": "À quel point les consignes sur ce qu’il fallait préparer étaient-elles claires?",
+							"min": 1,
+							"max": 5,
+							"low": "Not clear",
+							"low_fr": "Pas claires",
+							"high": "Very clear",
+							"high_fr": "Très claires",
+							"measure": "",
+							"required": false
+						}
+					]
+				},
+				{
+					"id": "better",
+					"title": "How we can do better",
+					"title_fr": "Comment nous améliorer",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q12",
+							"kind": "para",
+							"text": "What would make the evaluation better?",
+							"text_fr": "Qu’est-ce qui améliorerait l’évaluation?"
+						},
+						{
+							"id": "q13",
+							"kind": "para",
+							"text": "What would make the certification process better?",
+							"text_fr": "Qu’est-ce qui améliorerait le processus de certification?"
+						},
+						{
+							"id": "q14",
+							"kind": "para",
+							"text": "What challenges or barriers did you face?",
+							"text_fr": "Quels défis ou obstacles avez-vous rencontrés?"
+						},
+						{
+							"id": "q15",
+							"kind": "para",
+							"text": "What do you recommend to Boxing Canada?",
+							"text_fr": "Que recommandez-vous à Boxe Canada?"
+						},
+						{
+							"id": "q16",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q17",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "coach-course",
+		"settings": {
+			"title": "Coaching course feedback",
+			"title_fr": "Votre avis sur le cours d’entraîneur",
+			"about": "Thank you for taking a coaching course. Tell us how it went, so that we can make it better for the next coach.",
+			"about_fr": "Merci d’avoir suivi un cours d’entraîneur. Dites-nous comment cela s’est passé, afin que nous puissions l’améliorer pour les prochains entraîneurs.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "coaching",
+			"auto": [
+				"coach_course"
+			]
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "course",
+					"title": "Your course",
+					"title_fr": "Votre cours",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "drop",
+							"text": "Which course was it?",
+							"text_fr": "De quel cours s’agissait-il?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Instruction – Beginner",
+									"text_fr": "Instruction – Débutants"
+								},
+								{
+									"id": "a2",
+									"text": "Competition – Introduction",
+									"text_fr": "Compétition – Introduction"
+								},
+								{
+									"id": "a3",
+									"text": "Competition – Development",
+									"text_fr": "Compétition – Développement"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q2",
+							"kind": "drop",
+							"text": "In which province or territory did it take place?",
+							"text_fr": "Dans quelle province ou quel territoire a-t-il eu lieu?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Alberta",
+									"text_fr": "Alberta"
+								},
+								{
+									"id": "a2",
+									"text": "British Columbia",
+									"text_fr": "Colombie-Britannique"
+								},
+								{
+									"id": "a3",
+									"text": "Manitoba",
+									"text_fr": "Manitoba"
+								},
+								{
+									"id": "a4",
+									"text": "New Brunswick",
+									"text_fr": "Nouveau-Brunswick"
+								},
+								{
+									"id": "a5",
+									"text": "Newfoundland and Labrador",
+									"text_fr": "Terre-Neuve-et-Labrador"
+								},
+								{
+									"id": "a6",
+									"text": "Northwest Territories",
+									"text_fr": "Territoires du Nord-Ouest"
+								},
+								{
+									"id": "a7",
+									"text": "Nova Scotia",
+									"text_fr": "Nouvelle-Écosse"
+								},
+								{
+									"id": "a8",
+									"text": "Nunavut",
+									"text_fr": "Nunavut"
+								},
+								{
+									"id": "a9",
+									"text": "Ontario",
+									"text_fr": "Ontario"
+								},
+								{
+									"id": "a10",
+									"text": "Prince Edward Island",
+									"text_fr": "Île-du-Prince-Édouard"
+								},
+								{
+									"id": "a11",
+									"text": "Quebec",
+									"text_fr": "Québec"
+								},
+								{
+									"id": "a12",
+									"text": "Saskatchewan",
+									"text_fr": "Saskatchewan"
+								},
+								{
+									"id": "a13",
+									"text": "Yukon",
+									"text_fr": "Yukon"
+								},
+								{
+									"id": "a14",
+									"text": "Online or remote",
+									"text_fr": "En ligne ou à distance"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "date",
+							"text": "What was the last day?",
+							"text_fr": "Quel a été le dernier jour?",
+							"with_year": true
+						},
+						{
+							"id": "q4",
+							"kind": "short",
+							"text": "Who was your facilitator?",
+							"text_fr": "Qui était la personne qui a animé le cours?"
+						}
+					]
+				},
+				{
+					"id": "rate",
+					"title": "How it went",
+					"title_fr": "Comment cela s’est passé",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you with the course?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard de ce cours?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How was the communication from your facilitator?",
+							"text_fr": "Comment étaient les communications de la personne qui a animé le cours?",
+							"min": 1,
+							"max": 5,
+							"low": "Poor",
+							"low_fr": "Mauvais",
+							"high": "Excellent",
+							"high_fr": "Excellent",
+							"measure": "communication",
+							"required": true
+						},
+						{
+							"id": "q7",
+							"kind": "scale",
+							"text": "How constructive was the feedback you received?",
+							"text_fr": "À quel point les commentaires que vous avez reçus étaient-ils constructifs?",
+							"min": 1,
+							"max": 5,
+							"low": "Not constructive",
+							"low_fr": "Pas constructifs",
+							"high": "Very constructive",
+							"high_fr": "Très constructifs",
+							"measure": "people",
+							"required": true
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How relevant and valuable was the course to you?",
+							"text_fr": "À quel point le cours vous a-t-il été utile?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Very much",
+							"high_fr": "Énormément",
+							"measure": "value",
+							"required": true
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How easy was the process, from registration to certification?",
+							"text_fr": "À quel point le processus était-il facile, de l’inscription à la certification?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficile",
+							"high": "Very easy",
+							"high_fr": "Très facile",
+							"measure": "ease",
+							"required": true
+						},
+						{
+							"id": "q10",
+							"kind": "para",
+							"text": "What would you like to add about these ratings?",
+							"text_fr": "Que voulez-vous ajouter au sujet de ces évaluations?"
+						},
+						{
+							"id": "q11",
+							"kind": "scale",
+							"text": "How ready do you feel to use what you learned?",
+							"text_fr": "À quel point vous sentez-vous prêt à utiliser ce que vous avez appris?",
+							"min": 1,
+							"max": 5,
+							"low": "Not ready",
+							"low_fr": "Pas prêt",
+							"high": "Completely ready",
+							"high_fr": "Tout à fait prêt",
+							"measure": "content",
+							"required": false
+						}
+					]
+				},
+				{
+					"id": "better",
+					"title": "How we can do better",
+					"title_fr": "Comment nous améliorer",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q12",
+							"kind": "para",
+							"text": "What would make the content of the course better?",
+							"text_fr": "Qu’est-ce qui améliorerait le contenu du cours?"
+						},
+						{
+							"id": "q13",
+							"kind": "para",
+							"text": "What would make the certification process better?",
+							"text_fr": "Qu’est-ce qui améliorerait le processus de certification?"
+						},
+						{
+							"id": "q14",
+							"kind": "para",
+							"text": "What challenges or barriers did you face?",
+							"text_fr": "Quels défis ou obstacles avez-vous rencontrés?"
+						},
+						{
+							"id": "q15",
+							"kind": "para",
+							"text": "What do you recommend to Boxing Canada?",
+							"text_fr": "Que recommandez-vous à Boxe Canada?"
+						},
+						{
+							"id": "q16",
+							"kind": "scale",
+							"text": "How likely are you to recommend this course to another coach?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous ce cours à un autre entraîneur?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						},
+						{
+							"id": "q17",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q18",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "official-course",
+		"settings": {
+			"title": "Officials course feedback",
+			"title_fr": "Votre avis sur le cours d’officiels",
+			"about": "Thank you for taking an officials course. Tell us how it went, so that we can make it better for the next official.",
+			"about_fr": "Merci d’avoir suivi un cours d’officiels. Dites-nous comment cela s’est passé, afin que nous puissions l’améliorer pour les prochains officiels.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "officials",
+			"auto": [
+				"official_course"
+			]
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "course",
+					"title": "Your course",
+					"title_fr": "Votre cours",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "drop",
+							"text": "Which course was it?",
+							"text_fr": "De quel cours s’agissait-il?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Judge, Level 1",
+									"text_fr": "Juge, niveau 1"
+								},
+								{
+									"id": "a2",
+									"text": "Referee and Judge, Level 2",
+									"text_fr": "Arbitre et juge, niveau 2"
+								},
+								{
+									"id": "a3",
+									"text": "Referee and Judge, Level 3",
+									"text_fr": "Arbitre et juge, niveau 3"
+								},
+								{
+									"id": "a4",
+									"text": "Referee and Judge, Level 4",
+									"text_fr": "Arbitre et juge, niveau 4"
+								},
+								{
+									"id": "a5",
+									"text": "Supervisor",
+									"text_fr": "Superviseur"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q2",
+							"kind": "drop",
+							"text": "In which province or territory did it take place?",
+							"text_fr": "Dans quelle province ou quel territoire a-t-il eu lieu?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Alberta",
+									"text_fr": "Alberta"
+								},
+								{
+									"id": "a2",
+									"text": "British Columbia",
+									"text_fr": "Colombie-Britannique"
+								},
+								{
+									"id": "a3",
+									"text": "Manitoba",
+									"text_fr": "Manitoba"
+								},
+								{
+									"id": "a4",
+									"text": "New Brunswick",
+									"text_fr": "Nouveau-Brunswick"
+								},
+								{
+									"id": "a5",
+									"text": "Newfoundland and Labrador",
+									"text_fr": "Terre-Neuve-et-Labrador"
+								},
+								{
+									"id": "a6",
+									"text": "Northwest Territories",
+									"text_fr": "Territoires du Nord-Ouest"
+								},
+								{
+									"id": "a7",
+									"text": "Nova Scotia",
+									"text_fr": "Nouvelle-Écosse"
+								},
+								{
+									"id": "a8",
+									"text": "Nunavut",
+									"text_fr": "Nunavut"
+								},
+								{
+									"id": "a9",
+									"text": "Ontario",
+									"text_fr": "Ontario"
+								},
+								{
+									"id": "a10",
+									"text": "Prince Edward Island",
+									"text_fr": "Île-du-Prince-Édouard"
+								},
+								{
+									"id": "a11",
+									"text": "Quebec",
+									"text_fr": "Québec"
+								},
+								{
+									"id": "a12",
+									"text": "Saskatchewan",
+									"text_fr": "Saskatchewan"
+								},
+								{
+									"id": "a13",
+									"text": "Yukon",
+									"text_fr": "Yukon"
+								},
+								{
+									"id": "a14",
+									"text": "Online or remote",
+									"text_fr": "En ligne ou à distance"
+								}
+							],
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "date",
+							"text": "What was the last day?",
+							"text_fr": "Quel a été le dernier jour?",
+							"with_year": true
+						},
+						{
+							"id": "q4",
+							"kind": "short",
+							"text": "Who was your facilitator?",
+							"text_fr": "Qui était la personne qui a animé le cours?"
+						}
+					]
+				},
+				{
+					"id": "rate",
+					"title": "How it went",
+					"title_fr": "Comment cela s’est passé",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you with the course?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard de ce cours?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How was the communication from your facilitator?",
+							"text_fr": "Comment étaient les communications de la personne qui a animé le cours?",
+							"min": 1,
+							"max": 5,
+							"low": "Poor",
+							"low_fr": "Mauvais",
+							"high": "Excellent",
+							"high_fr": "Excellent",
+							"measure": "communication",
+							"required": true
+						},
+						{
+							"id": "q7",
+							"kind": "scale",
+							"text": "How constructive was the feedback you received?",
+							"text_fr": "À quel point les commentaires que vous avez reçus étaient-ils constructifs?",
+							"min": 1,
+							"max": 5,
+							"low": "Not constructive",
+							"low_fr": "Pas constructifs",
+							"high": "Very constructive",
+							"high_fr": "Très constructifs",
+							"measure": "people",
+							"required": true
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How relevant and valuable was the course to you?",
+							"text_fr": "À quel point le cours vous a-t-il été utile?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Very much",
+							"high_fr": "Énormément",
+							"measure": "value",
+							"required": true
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How easy was the process, from registration to certification?",
+							"text_fr": "À quel point le processus était-il facile, de l’inscription à la certification?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficile",
+							"high": "Very easy",
+							"high_fr": "Très facile",
+							"measure": "ease",
+							"required": true
+						},
+						{
+							"id": "q10",
+							"kind": "para",
+							"text": "What would you like to add about these ratings?",
+							"text_fr": "Que voulez-vous ajouter au sujet de ces évaluations?"
+						},
+						{
+							"id": "q11",
+							"kind": "scale",
+							"text": "How ready do you feel to work at a competition?",
+							"text_fr": "À quel point vous sentez-vous prêt à officier lors d’une compétition?",
+							"min": 1,
+							"max": 5,
+							"low": "Not ready",
+							"low_fr": "Pas prêt",
+							"high": "Completely ready",
+							"high_fr": "Tout à fait prêt",
+							"measure": "content",
+							"required": false
+						}
+					]
+				},
+				{
+					"id": "better",
+					"title": "How we can do better",
+					"title_fr": "Comment nous améliorer",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q12",
+							"kind": "para",
+							"text": "What would make the content of the course better?",
+							"text_fr": "Qu’est-ce qui améliorerait le contenu du cours?"
+						},
+						{
+							"id": "q13",
+							"kind": "para",
+							"text": "What would make the certification process better?",
+							"text_fr": "Qu’est-ce qui améliorerait le processus de certification?"
+						},
+						{
+							"id": "q14",
+							"kind": "para",
+							"text": "What challenges or barriers did you face?",
+							"text_fr": "Quels défis ou obstacles avez-vous rencontrés?"
+						},
+						{
+							"id": "q15",
+							"kind": "para",
+							"text": "What do you recommend to Boxing Canada?",
+							"text_fr": "Que recommandez-vous à Boxe Canada?"
+						},
+						{
+							"id": "q16",
+							"kind": "scale",
+							"text": "How likely are you to recommend this course to another official?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous ce cours à un autre officiel?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						},
+						{
+							"id": "q17",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q18",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "learning",
+		"settings": {
+			"title": "Online course feedback",
+			"title_fr": "Votre avis sur le cours en ligne",
+			"about": "You finished an online course. Tell us what you think of it. It takes about two minutes.",
+			"about_fr": "Vous avez terminé un cours en ligne. Dites-nous ce que vous en pensez. Cela prend environ deux minutes.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "learning",
+			"auto": [
+				"learning_course"
+			],
+			"wait": 1
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "course",
+					"title": "",
+					"title_fr": "",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "rating",
+							"text": "How would you rate this course?",
+							"text_fr": "Quelle note donnez-vous à ce cours?",
+							"max": 5,
+							"icon": "star",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q2",
+							"kind": "scale",
+							"text": "How useful was the content?",
+							"text_fr": "À quel point le contenu était-il utile?",
+							"min": 1,
+							"max": 5,
+							"low": "Not useful",
+							"low_fr": "Pas utile",
+							"high": "Very useful",
+							"high_fr": "Très utile",
+							"measure": "content",
+							"required": false
+						},
+						{
+							"id": "q3",
+							"kind": "scale",
+							"text": "How clear were the slides, videos and quizzes?",
+							"text_fr": "À quel point les diapositives, les vidéos et les questionnaires étaient-ils clairs?",
+							"min": 1,
+							"max": 5,
+							"low": "Not clear",
+							"low_fr": "Pas clairs",
+							"high": "Very clear",
+							"high_fr": "Très clairs",
+							"measure": "communication",
+							"required": false
+						},
+						{
+							"id": "q4",
+							"kind": "scale",
+							"text": "How easy was the course to use on your computer or phone?",
+							"text_fr": "À quel point le cours était-il facile à utiliser sur votre ordinateur ou votre téléphone?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficile",
+							"high": "Very easy",
+							"high_fr": "Très facile",
+							"measure": "ease",
+							"required": false
+						},
+						{
+							"id": "q5",
+							"kind": "one",
+							"text": "How was the length?",
+							"text_fr": "Comment était la durée?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Too short",
+									"text_fr": "Trop courte"
+								},
+								{
+									"id": "a2",
+									"text": "Just right",
+									"text_fr": "Juste bien"
+								},
+								{
+									"id": "a3",
+									"text": "Too long",
+									"text_fr": "Trop longue"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q6",
+							"kind": "one",
+							"text": "What did you use?",
+							"text_fr": "Qu’avez-vous utilisé?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Computer",
+									"text_fr": "Un ordinateur"
+								},
+								{
+									"id": "a2",
+									"text": "Phone",
+									"text_fr": "Un téléphone"
+								},
+								{
+									"id": "a3",
+									"text": "Tablet",
+									"text_fr": "Une tablette"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q7",
+							"kind": "many",
+							"text": "Did something not work well?",
+							"text_fr": "Quelque chose a-t-il mal fonctionné?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Video or sound",
+									"text_fr": "La vidéo ou le son"
+								},
+								{
+									"id": "a2",
+									"text": "Slides were hard to read",
+									"text_fr": "Les diapositives étaient difficiles à lire"
+								},
+								{
+									"id": "a3",
+									"text": "A quiz question was unclear",
+									"text_fr": "Une question du questionnaire n’était pas claire"
+								},
+								{
+									"id": "a4",
+									"text": "The French or English text",
+									"text_fr": "Le texte français ou anglais"
+								},
+								{
+									"id": "a5",
+									"text": "The page was slow or stopped",
+									"text_fr": "La page était lente ou s’est arrêtée"
+								}
+							],
+							"other": true
+						},
+						{
+							"id": "q8",
+							"kind": "para",
+							"text": "What should we change or add?",
+							"text_fr": "Que devrions-nous changer ou ajouter?"
+						},
+						{
+							"id": "q9",
+							"kind": "scale",
+							"text": "How likely are you to recommend this course to others?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous ce cours à d’autres personnes?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "portal",
+		"settings": {
+			"title": "Member Portal feedback",
+			"title_fr": "Votre avis sur le Portail des membres",
+			"about": "Tell us how the Member Portal works for you, and what would make it better.",
+			"about_fr": "Dites-nous comment le Portail des membres fonctionne pour vous et ce qui l’améliorerait.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "portal",
+			"once": false
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "portal",
+					"title": "",
+					"title_fr": "",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "many",
+							"text": "How do you take part in boxing?",
+							"text_fr": "Comment participez-vous à la boxe?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Athlete",
+									"text_fr": "Athlète"
+								},
+								{
+									"id": "a2",
+									"text": "Coach",
+									"text_fr": "Entraîneur ou entraîneuse"
+								},
+								{
+									"id": "a3",
+									"text": "Official",
+									"text_fr": "Officiel ou officielle"
+								},
+								{
+									"id": "a4",
+									"text": "Club",
+									"text_fr": "Club"
+								},
+								{
+									"id": "a5",
+									"text": "Parent or guardian",
+									"text_fr": "Parent ou tuteur"
+								},
+								{
+									"id": "a6",
+									"text": "Provincial or territorial organization",
+									"text_fr": "Organisme provincial ou territorial"
+								}
+							],
+							"other": true
+						},
+						{
+							"id": "q2",
+							"kind": "scale",
+							"text": "Overall, how satisfied are you with the Member Portal?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à l’égard du Portail des membres?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "scale",
+							"text": "How easy is it to find what you need?",
+							"text_fr": "À quel point est-il facile de trouver ce dont vous avez besoin?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficile",
+							"high": "Very easy",
+							"high_fr": "Très facile",
+							"measure": "ease",
+							"required": false
+						},
+						{
+							"id": "q4",
+							"kind": "many",
+							"text": "What do you use the portal for?",
+							"text_fr": "À quoi vous sert le portail?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "My registration and card",
+									"text_fr": "Mon inscription et ma carte"
+								},
+								{
+									"id": "a2",
+									"text": "Coaching courses and evaluations",
+									"text_fr": "Les cours et les évaluations d’entraîneur"
+								},
+								{
+									"id": "a3",
+									"text": "Officials courses and assignments",
+									"text_fr": "Les cours et les affectations d’officiels"
+								},
+								{
+									"id": "a4",
+									"text": "Competitions",
+									"text_fr": "Les compétitions"
+								},
+								{
+									"id": "a5",
+									"text": "Online courses",
+									"text_fr": "Les cours en ligne"
+								},
+								{
+									"id": "a6",
+									"text": "Managing my club",
+									"text_fr": "La gestion de mon club"
+								},
+								{
+									"id": "a7",
+									"text": "Messages and documents",
+									"text_fr": "Les messages et les documents"
+								}
+							],
+							"other": true
+						},
+						{
+							"id": "q5",
+							"kind": "one",
+							"text": "Did you manage to do what you came for?",
+							"text_fr": "Avez-vous réussi à faire ce que vous vouliez?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Yes",
+									"text_fr": "Oui"
+								},
+								{
+									"id": "a2",
+									"text": "Partly",
+									"text_fr": "En partie"
+								},
+								{
+									"id": "a3",
+									"text": "No",
+									"text_fr": "Non"
+								}
+							],
+							"required": false,
+							"other": false
+						},
+						{
+							"id": "q6",
+							"kind": "para",
+							"text": "What was difficult, or did not work?",
+							"text_fr": "Qu’est-ce qui était difficile ou n’a pas fonctionné?",
+							"help": "Name the page and the button if you can.",
+							"help_fr": "Indiquez la page et le bouton si vous le pouvez."
+						},
+						{
+							"id": "q7",
+							"kind": "para",
+							"text": "What should we add or improve?",
+							"text_fr": "Que devrions-nous ajouter ou améliorer?"
+						},
+						{
+							"id": "q8",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q9",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "governance",
+		"settings": {
+			"title": "Governance feedback",
+			"title_fr": "Votre avis sur la gouvernance",
+			"about": "For the members, directors and committee members of Boxing Canada. Tell us how our meetings and decisions work for you.",
+			"about_fr": "À l’intention des membres, des administrateurs et des membres des comités de Boxe Canada. Dites-nous ce que vous pensez de nos réunions et de nos décisions.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "governance"
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "gov",
+					"title": "",
+					"title_fr": "",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "many",
+							"text": "In what capacity are you answering?",
+							"text_fr": "À quel titre répondez-vous?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Provincial or territorial member organization",
+									"text_fr": "Organisme membre provincial ou territorial"
+								},
+								{
+									"id": "a2",
+									"text": "Board of Directors",
+									"text_fr": "Conseil d’administration"
+								},
+								{
+									"id": "a3",
+									"text": "Committee member",
+									"text_fr": "Membre d’un comité"
+								},
+								{
+									"id": "a4",
+									"text": "Athletes’ representative",
+									"text_fr": "Représentant ou représentante des athlètes"
+								}
+							],
+							"other": true
+						},
+						{
+							"id": "q2",
+							"kind": "one",
+							"text": "What is your feedback about?",
+							"text_fr": "Sur quoi porte votre avis?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "A general meeting of members",
+									"text_fr": "Une assemblée des membres"
+								},
+								{
+									"id": "a2",
+									"text": "A Board meeting",
+									"text_fr": "Une réunion du conseil d’administration"
+								},
+								{
+									"id": "a3",
+									"text": "A committee meeting",
+									"text_fr": "Une réunion d’un comité"
+								},
+								{
+									"id": "a4",
+									"text": "Governance in general",
+									"text_fr": "La gouvernance en général"
+								}
+							],
+							"required": true,
+							"other": true
+						},
+						{
+							"id": "q3",
+							"kind": "scale",
+							"text": "Overall, how satisfied are you with how this works?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction à cet égard?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q4",
+							"kind": "grid",
+							"text": "How much do you agree?",
+							"text_fr": "Dans quelle mesure êtes-vous d’accord?",
+							"rows": [
+								{
+									"id": "r1",
+									"text": "I receive documents early enough to prepare",
+									"text_fr": "Je reçois les documents assez tôt pour me préparer"
+								},
+								{
+									"id": "r2",
+									"text": "Meetings stay on topic and on time",
+									"text_fr": "Les réunions respectent l’ordre du jour et l’horaire"
+								},
+								{
+									"id": "r3",
+									"text": "I can give my opinion and it is heard",
+									"text_fr": "Je peux donner mon opinion et elle est entendue"
+								},
+								{
+									"id": "r4",
+									"text": "Decisions and their reasons are clear",
+									"text_fr": "Les décisions et leurs raisons sont claires"
+								},
+								{
+									"id": "r5",
+									"text": "Decisions are followed by action",
+									"text_fr": "Les décisions sont suivies d’actions"
+								}
+							],
+							"options": [
+								{
+									"id": "a1",
+									"text": "Strongly disagree",
+									"text_fr": "Tout à fait en désaccord"
+								},
+								{
+									"id": "a2",
+									"text": "Disagree",
+									"text_fr": "En désaccord"
+								},
+								{
+									"id": "a3",
+									"text": "Neutral",
+									"text_fr": "Neutre"
+								},
+								{
+									"id": "a4",
+									"text": "Agree",
+									"text_fr": "D’accord"
+								},
+								{
+									"id": "a5",
+									"text": "Strongly agree",
+									"text_fr": "Tout à fait d’accord"
+								},
+								{
+									"id": "a6",
+									"text": "I don’t know",
+									"text_fr": "Je ne sais pas"
+								}
+							]
+						},
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "How satisfied are you with the communication from Boxing Canada?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des communications de Boxe Canada?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "communication",
+							"required": false
+						},
+						{
+							"id": "q6",
+							"kind": "scale",
+							"text": "How easy are the online tools for documents, meetings and votes to use?",
+							"text_fr": "À quel point les outils en ligne pour les documents, les réunions et les votes sont-ils faciles à utiliser?",
+							"min": 1,
+							"max": 5,
+							"low": "Very difficult",
+							"low_fr": "Très difficiles",
+							"high": "Very easy",
+							"high_fr": "Très faciles",
+							"measure": "ease",
+							"required": false
+						},
+						{
+							"id": "q7",
+							"kind": "para",
+							"text": "What should we keep doing?",
+							"text_fr": "Que devrions-nous continuer de faire?"
+						},
+						{
+							"id": "q8",
+							"kind": "para",
+							"text": "What should we change?",
+							"text_fr": "Que devrions-nous changer?"
+						},
+						{
+							"id": "q9",
+							"kind": "para",
+							"text": "Which topics should get more attention?",
+							"text_fr": "Quels sujets devraient recevoir plus d’attention?"
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"key": "program",
+		"settings": {
+			"title": "Program feedback",
+			"title_fr": "Votre avis sur notre programme",
+			"about": "Tell us how this Boxing Canada program or activity went for you.",
+			"about_fr": "Dites-nous comment ce programme ou cette activité de Boxe Canada s’est passé pour vous.",
+			"thanks": "Thank you for taking the time. Your answers help us make the next one better.",
+			"thanks_fr": "Merci d’avoir pris le temps de répondre. Vos réponses nous aident à faire encore mieux la prochaine fois.",
+			"program": "other"
+		},
+		"map": {
+			"sections": [
+				{
+					"id": "prog",
+					"title": "",
+					"title_fr": "",
+					"about": "",
+					"about_fr": "",
+					"next": "",
+					"items": [
+						{
+							"id": "q1",
+							"kind": "one",
+							"text": "In what capacity did you take part?",
+							"text_fr": "À quel titre avez-vous participé?",
+							"options": [
+								{
+									"id": "a1",
+									"text": "Athlete",
+									"text_fr": "Athlète"
+								},
+								{
+									"id": "a2",
+									"text": "Coach",
+									"text_fr": "Entraîneur ou entraîneuse"
+								},
+								{
+									"id": "a3",
+									"text": "Official",
+									"text_fr": "Officiel ou officielle"
+								},
+								{
+									"id": "a4",
+									"text": "Spectator",
+									"text_fr": "Spectateur ou spectatrice"
+								},
+								{
+									"id": "a5",
+									"text": "Staff or volunteer",
+									"text_fr": "Personnel ou bénévole"
+								},
+								{
+									"id": "a6",
+									"text": "Parent or guardian",
+									"text_fr": "Parent ou tuteur"
+								}
+							],
+							"required": false,
+							"other": true
+						},
+						{
+							"id": "q2",
+							"kind": "scale",
+							"text": "Overall, how satisfied were you?",
+							"text_fr": "Dans l’ensemble, quel est votre degré de satisfaction?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "overall",
+							"required": true
+						},
+						{
+							"id": "q3",
+							"kind": "scale",
+							"text": "How valuable was it to you?",
+							"text_fr": "À quel point cela vous a-t-il été utile?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all",
+							"low_fr": "Pas du tout",
+							"high": "Very much",
+							"high_fr": "Énormément",
+							"measure": "value",
+							"required": false
+						},
+						{
+							"id": "q4",
+							"kind": "scale",
+							"text": "How well was it organized?",
+							"text_fr": "À quel point était-ce bien organisé?",
+							"min": 1,
+							"max": 5,
+							"low": "Very badly",
+							"low_fr": "Très mal",
+							"high": "Very well",
+							"high_fr": "Très bien",
+							"measure": "organization",
+							"required": false
+						},
+						{
+							"id": "q5",
+							"kind": "scale",
+							"text": "How satisfied were you with the people who ran it?",
+							"text_fr": "Quel est votre degré de satisfaction à l’égard des personnes responsables?",
+							"min": 1,
+							"max": 5,
+							"low": "Not satisfied",
+							"low_fr": "Insatisfait",
+							"high": "Very satisfied",
+							"high_fr": "Très satisfait",
+							"measure": "people",
+							"required": false
+						},
+						{
+							"id": "q6",
+							"kind": "para",
+							"text": "What went well?",
+							"text_fr": "Qu’est-ce qui a bien fonctionné?"
+						},
+						{
+							"id": "q7",
+							"kind": "para",
+							"text": "What should we change?",
+							"text_fr": "Que devrions-nous changer?"
+						},
+						{
+							"id": "q8",
+							"kind": "scale",
+							"text": "How likely are you to recommend it to others?",
+							"text_fr": "Dans quelle mesure recommanderiez-vous cette activité à d’autres personnes?",
+							"min": 1,
+							"max": 5,
+							"low": "Not at all likely",
+							"low_fr": "Pas du tout probable",
+							"high": "Very likely",
+							"high_fr": "Très probable",
+							"measure": "recommend",
+							"required": false
+						},
+						{
+							"id": "q9",
+							"kind": "para",
+							"text": "Is there anything else you would like to tell us?",
+							"text_fr": "Y a-t-il autre chose que vous aimeriez nous dire?"
+						},
+						{
+							"id": "q10",
+							"kind": "short",
+							"text": "If you would like us to follow up, write your email address here.",
+							"text_fr": "Si vous voulez que nous communiquions avec vous, écrivez votre adresse courriel ici.",
+							"check": {
+								"type": "email",
+								"a": "",
+								"b": "",
+								"msg": "",
+								"msg_fr": ""
+							},
+							"help": "Optional. Your answers are then no longer anonymous.",
+							"help_fr": "Facultatif. Vos réponses ne seront alors plus anonymes."
+						}
+					]
+				}
+			]
+		}
+	}
+]

@@ -131,6 +131,7 @@
       if (a.preview) acts.push(h('a.bcu-btn.bcu-btn-primary', { href: '#/manage/' + a.course.id }, t('Back to editing')));
       else {
         if (!d.passed && d.tries_left !== 0) acts.push(B.btn(t('Start again'), 'bcu-btn-primary', function () { B.reload(); }));
+        if (d.feedback) acts.push(h('a.bcu-btn' + (d.passed ? '.bcu-btn-primary' : ''), { href: d.feedback }, t('Give feedback on this course')));
         acts.push(h('a.bcu-btn', { href: '#/' }, t('My courses')));
       }
       return h('div.bcl-done', h('div.bcl-verdict' + (d.passed ? '.ok' : '.bad'), d.passed ? (d.score === null ? t('Completed') : t('Passed')) : t('Not passed')),

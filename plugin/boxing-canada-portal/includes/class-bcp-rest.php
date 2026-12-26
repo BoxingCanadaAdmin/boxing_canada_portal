@@ -228,6 +228,8 @@ class BCP_REST {
 			}
 			if ( 's_outbox' === $coll && null === $old && null !== $data ) {
 				$data = BCP_Coach_Eval::prepare_mail( self::prepare_outbox( $data ) );
+				// other plugins may add to an email, such as Feedback's link in the congratulations; $ops: all that is saved with it
+				$data = is_array( $data ) ? apply_filters( 'bcp_outbox_mail', $data, $ops ) : $data;
 			}
 			BCP_Store::put( $coll, $id, $data, BCP_View_As::writer() );
 			BCP_View_As::saved( $coll, $id );

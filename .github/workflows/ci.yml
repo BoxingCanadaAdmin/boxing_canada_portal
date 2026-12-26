@@ -17,9 +17,11 @@ jobs:
           php-version: '8.1'
           tools: none
       - name: Check PHP syntax
-        run: find plugin club-finder calendar learning -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find plugin club-finder calendar learning feedback -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Rules of the Learning courses
         run: php tests/learning_logic_test.php
+      - name: Rules and numbers of the Feedback forms
+        run: php tests/feedback_logic_test.php
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
