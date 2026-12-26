@@ -281,18 +281,24 @@
   /* ---- the whole import ---- */
 
   var PIECE = 1048576;
-  /** Keeps the PowerPoint with the course. Without it the course still works, only French slides can't be drawn from it. */
-  function keepDeck(course, bytes) {
+  /** Sends a file in pieces, because websites limit the size of one upload. Resolves its name on the website. */
+  B.sendFile = function (path, file, progress) {
     function piece(id, at, tries) {
-      var last = at + PIECE >= bytes.byteLength;
-      return B.api('POST', '/manage/courses/' + course + '/deck?id=' + id + '&at=' + at + (last ? '&last=1' : ''), new Blob([bytes.slice(at, at + PIECE)])).then(function (r) {
+      var last = at + PIECE >= file.size;
+      return B.api('POST', path + '&id=' + id + '&at=' + at + (last ? '&last=1' : ''), file.slice(at, at + PIECE)).then(function (r) {
+        if (progress) progress(Math.min(at + PIECE, file.size), file.size);
         return last ? r.file : piece(r.id, at + PIECE, 3);
       }, function (e) {
         if (tries > 1 && !e.status) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return piece(id, at, tries - 1); });
         throw e;
       });
     }
-    return piece('', 0, 3).catch(function (e) { B.oops(e); return ''; });
+    return piece('', 0, 3);
+  };
+
+  /** Keeps the PowerPoint with the course. Without it the course still works, only French slides can't be drawn from it. */
+  function keepDeck(course, bytes) {
+    return B.sendFile('/manage/courses/' + course + '/deck?keep=1', new Blob([bytes])).catch(function (e) { B.oops(e); return ''; });
   }
 
   /** Draws slides in French and uploads the pictures. each(slide, file) for every one. slides: items of one deck. */

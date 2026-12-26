@@ -43,6 +43,10 @@
       }
       unit('c|title', set, 'title', t('Name of the course'));
       unit('c|about', set, 'about', t('Description'), { long: true });
+      map.files.forEach(function (f, n) {
+        unit(f.id + '|title', f, 'title', t('File {n}', { n: n + 1 }) + ' · ' + t('Title'));
+        unit(f.id + '|about', f, 'about', t('File {n}', { n: n + 1 }) + ' · ' + t('Description'), { long: true });
+      });
       map.sets.forEach(function (s) {
         s.items.forEach(function (i) {
           var at = { set: s, item: i };
@@ -80,6 +84,8 @@
       map.sets.forEach(function (s) { s.items.forEach(function (i) { if (i.type === 'slide') out.push(i); }); });
       return out;
     }
+    /** Attached files that only exist in English. */
+    function noFile() { return map.files.filter(function (f) { return !f.same && !f.file_fr && !f.link_fr; }).length; }
     function undrawn(i) { return !i.file_fr && !i.same; }
     function ready(i) { return undrawn(i) && i.deck && (i.texts || []).length && i.texts.every(function (w) { return w.fr.trim(); }); }
 
@@ -209,11 +215,11 @@
 
     var status = h('div'), drawAll = h('span');
     function count() {
-      var all = units(), must = all.filter(function (u) { return u.must; }), left = must.filter(lacks).length, sl = slides(), no = sl.filter(undrawn).length, mt = all.filter(function (u) { return map.mt.indexOf(u.key) >= 0; }).length;
-      var total = must.length + sl.length, done = total - left - no;
+      var all = units(), must = all.filter(function (u) { return u.must; }), left = must.filter(lacks).length, sl = slides(), no = sl.filter(undrawn).length, nf = noFile(), mt = all.filter(function (u) { return map.mt.indexOf(u.key) >= 0; }).length;
+      var total = must.length + sl.length + map.files.length, done = total - left - no - nf;
       status.replaceChildren(h('div.bcl-bar', h('i', { style: 'width:' + (total ? Math.round(100 * done / total) : 0) + '%' })),
-        h('p', left || no ? h('b', t('The French version is not complete, so the course can’t be offered yet.')) : h('b', t('The French version is complete.')), ' ',
-          t('Texts in French: {a} of {b}.', { a: must.length - left, b: must.length }), ' ', sl.length ? t('French slides: {a} of {b}.', { a: sl.length - no, b: sl.length }) : ''),
+        h('p', left || no || nf ? h('b', t('The French version is not complete, so the course can’t be offered yet.')) : h('b', t('The French version is complete.')), ' ',
+          t('Texts in French: {a} of {b}.', { a: must.length - left, b: must.length }), ' ', sl.length ? t('French slides: {a} of {b}.', { a: sl.length - no, b: sl.length }) : '', ' ', map.files.length ? t('French files: {a} of {b}.', { a: map.files.length - nf, b: map.files.length }) : '', ' ', nf ? h('a', { href: '#/manage/' + x.c.id + '/files' }, t('Add the French files')) : ''),
         mt ? h('p', h('span.bcl-pill.warn', t('To check: {n}', { n: mt })), ' ', t('These were translated automatically, or their English changed afterwards. Someone who knows boxing in French should read them.')) : '');
       var can = sl.filter(ready);
       drawAll.replaceChildren(can.length && !ro ? B.btn(t('Draw the French slides ({n})', { n: can.length }), 'bcu-btn-primary', function () { return work(function () { return draw(slides().filter(ready)); }); }) : '');

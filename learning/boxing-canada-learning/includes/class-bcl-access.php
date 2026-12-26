@@ -89,6 +89,11 @@ class BCL_Access {
 		return self::enrolment( $course->id, $uid );
 	}
 
+	/** May the signed-in person have the files attached to the course? Also before starting it, unless it has to be paid for. */
+	public static function reads( $course ) {
+		return self::opens( $course ) || ( 0 === (int) $course->settings['price_cents'] && self::sees( $course ) && ! self::enrolment( $course->id, get_current_user_id() ) );
+	}
+
 	/** May the signed-in person open the course's slides? */
 	public static function opens( $course ) {
 		if ( self::instructs( $course ) ) {

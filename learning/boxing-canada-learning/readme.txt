@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.2.1
+Stable tag: 0.3.0
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -27,6 +27,10 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.3.0 =
+* Files attached to a course: any number of uploads or links, each with a title, description and file in English and French.
+* Ticking off a checked translation no longer counts as a change to publish.
 
 = 0.2.1 =
 * Previous and Next beside the slide being edited, always in reach, and the page stays still when another slide is opened.

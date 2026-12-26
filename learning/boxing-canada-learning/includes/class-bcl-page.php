@@ -74,6 +74,9 @@ class BCL_Page {
 		if ( ! self::here() ) {
 			return;
 		}
+		if ( isset( $_GET['file'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			BCL_Files::serve_attached( sanitize_text_field( wp_unslash( $_GET['file'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
 		if ( isset( $_GET['slide'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			BCL_Files::serve( sanitize_text_field( wp_unslash( $_GET['slide'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		}

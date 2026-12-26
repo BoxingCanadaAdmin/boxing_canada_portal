@@ -44,6 +44,21 @@
 
   B.id = function () { return 'x' + Math.random().toString(36).slice(2, 11); };
   B.slideUrl = function (course, file) { return C.page + (C.page.indexOf('?') < 0 ? '?' : '&') + 'slide=' + course + '/' + file; };
+  /** The files attached to a course, as learners see them. */
+  B.fileList = function (course, files) {
+    if (!files || !files.length) return null;
+    return h('div.bcl-files', h('h3', t('Course files')), h('ul', files.map(function (f) {
+      var l = fr && !f.same && (f.file_fr || f.link_fr) ? '_fr' : '', about = B.tx(f, 'about');
+      var to = f['file' + l] ? B.fileUrl(course, f['file' + l]) : f['link' + l];
+      return h('li', h('a', { href: to, target: '_blank', rel: 'noopener' }, B.tx(f, 'title')), ' ', h('small', B.fileInfo(f, l)), about ? h('p', about) : null);
+    })));
+  };
+  B.fileUrl = function (course, file) { return C.page + (C.page.indexOf('?') < 0 ? '?' : '&') + 'file=' + course + '/' + file; };
+  /** "PDF · 1.2 MB", or the website a link goes to. */
+  B.fileInfo = function (f, l) {
+    if (f['file' + l]) return f['file' + l].split('.').pop().toUpperCase() + ' · ' + (f['size' + l] < 1e6 ? Math.max(1, Math.round(f['size' + l] / 1e3)) + (fr ? ' Ko' : ' KB') : (f['size' + l] / 1e6).toLocaleString(fr ? 'fr-CA' : 'en-CA', { maximumFractionDigits: 1 }) + (fr ? ' Mo' : ' MB'));
+    try { return new URL(f['link' + l]).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  };
   B.slideFile = function (s) { return fr ? s.file_fr || s.file : s.file || s.file_fr; };
 
   /* ---- server ---- */
