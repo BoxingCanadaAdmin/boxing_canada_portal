@@ -71,6 +71,7 @@ Object.keys(ROLES).forEach(k => { const t = ROLES[k].tabs; if (!t.includes('SAFE
 TAB_LABELS.boxer.COACHES = 'My Coaches';
 ['coach', 'official'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'EVALS'); });
 ['nsoadmin', 'ptso'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'COACHPROG', 'OFFPROG'); });
+['official', 'medical'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'OFFPROG'); }); // view only, and hidden until it's ticked in WordPress (Sections by type of access)
 {
     const t = ROLES.nsoadmin.tabs;
     t.splice(t.indexOf('OFFPROG') + 1, 0, 'SSPROG', 'UPLOADS', 'SCREENING');
@@ -82,7 +83,7 @@ Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin
 let SCREENING_USERS = new Set(); // members with a screening record (set from the data on every redraw of the app)
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
-TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = 'Officials Programs';
+TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = TAB_LABELS.official.OFFPROG = TAB_LABELS.medical.OFFPROG = 'Officials Programs';
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 /* Administrators' main tabs come in groups (Dec 2026): each group is one main tab, and the sections in it show as a
@@ -10880,6 +10881,22 @@ function NonMemberOfficial({ course }) {
             React.createElement(Btn, { variant: "ghost", onClick: () => { setOpen(false); setErr(''); } }, "Cancel")));
 }
 const lvNames = (prog, ids) => ids.map(id => lvName((prog.levels || []).find(l => l.id === id))).join(' and ');
+/* Officials Programs for Officials and Medical Officials: their own qualifications and the pathway, view only.
+   The courses, evaluation requests and evaluators stay with administrators (EvalAdminView). */
+function OfficialsProgramsView() {
+    const { data, viewer } = useApp();
+    const prog = offProgram(data);
+    if (!prog)
+        return React.createElement(Banner, { tone: "warn" }, "No certification program is set up yet.");
+    const q = offQualsOf(data, viewer), held = prog.levels.filter(l => q[l.id]);
+    return React.createElement("div", { className: "space-y-4" },
+        (hasRole(viewer, 'official') || held.length > 0) && React.createElement(Section, { title: "My officiating qualifications", sub: "Recorded by Boxing Canada or your PTSO when you complete an officials course." },
+            React.createElement(Table, { head: ['Qualification', 'Date'], isEmpty: !held.length, empty: "No officiating qualifications recorded yet." }, held.map(l => React.createElement("tr", { key: l.id },
+                React.createElement(Td, { className: "font-semibold" }, lvName(l)),
+                React.createElement(Td, { className: "whitespace-nowrap" }, q[l.id].at ? fmtDate(q[l.id].at) : '—'))))),
+        React.createElement(Section, { title: "Officials pathway", sub: "Levels, names, requirements and evaluation tasks set by Boxing Canada." },
+            React.createElement(ProgramReadOnly, { prog: prog })));
+}
 function EvalAdminView({ kind = 'coach' }) {
     const { data, update, notify, viewer, nav } = useApp();
     const [review, setReview] = useState(null);
@@ -16889,6 +16906,21 @@ const FR_DICT = {
     "My Evaluation Assignments": "Mes évaluations assignées",
     "Coach Programs": "Programmes des entraîneurs",
     "Officials Programs": "Programmes des officiels",
+    "Officials pathway": "Parcours des officiels",
+    "My officiating qualifications": "Mes qualifications d’officiel",
+    "Recorded by Boxing Canada or your PTSO when you complete an officials course.": "Consignées par Boxe Canada ou votre OPTS lorsque vous réussissez un cours d’officiel.",
+    "No officiating qualifications recorded yet.": "Aucune qualification d’officiel consignée pour l’instant.",
+    "Levels, names, requirements and evaluation tasks set by Boxing Canada.": "Niveaux, noms, exigences et tâches d’évaluation établis par Boxe Canada.",
+    "No certification program is set up yet.": "Aucun programme de certification n’est encore établi.",
+    "Qualification": "Qualification",
+    "Level": "Niveau",
+    "Evaluation fee": "Frais d’évaluation",
+    "Requirements": "Exigences",
+    "Evaluation tasks": "Tâches d’évaluation",
+    "Evaluation requests open": "Demandes d’évaluation ouvertes",
+    "Evaluation requests not open yet": "Demandes d’évaluation pas encore ouvertes",
+    "None set": "Aucune",
+    "Online test": "Test en ligne",
     "Pre-bout and Post-bout Medical Checks": "Examens médicaux avant et après combat",
     "BOXING CANADA": "BOXE CANADA",
     "Boxing Canada": "Boxe Canada",
@@ -21726,7 +21758,7 @@ function App() {
     if (tab === 'COACHPROG')
         main = React.createElement(EvalAdminView, { kind: "coach" });
     if (tab === 'OFFPROG')
-        main = React.createElement(EvalAdminView, { kind: "official" });
+        main = isAdmin(viewer) ? React.createElement(EvalAdminView, { kind: "official" }) : React.createElement(OfficialsProgramsView, null);
     if (tab === 'SSPROG' && viewer.role === 'nsoadmin')
         main = React.createElement(SafeSportProgramsView, null);
     if (tab === 'UPLOADS' && viewer.role === 'nsoadmin')

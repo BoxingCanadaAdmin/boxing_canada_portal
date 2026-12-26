@@ -822,12 +822,15 @@ class BCP_REST {
 	const ROLE_TABS = array(
 		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'medical'  => array( 'EVENTS', 'DASHBOARD', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
+		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
+		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 	);
+
+	/** Sections added to a role later that stay hidden until someone ticks them in the grid. */
+	const OPT_IN_TABS = array( 'official' => array( 'OFFPROG' ), 'medical' => array( 'OFFPROG' ) );
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section. */
 	public static function clean_tab_access( $in ) {
@@ -852,12 +855,17 @@ class BCP_REST {
 				$v[ $role ] = 'nsoadmin' === $role ? array() : ( is_array( $old ) ? $old : array() );
 			}
 		}
+		if ( empty( $v['opt_in'] ) ) { // the grid hasn't been saved since these sections were offered
+			foreach ( self::OPT_IN_TABS as $role => $tabs ) {
+				$v[ $role ] = array_merge( isset( $v[ $role ] ) ? (array) $v[ $role ] : array(), $tabs );
+			}
+		}
 		return self::clean_tab_access( $v );
 	}
 
 	public static function save_tab_access( $hidden_by_role ) {
 		$v = self::clean_tab_access( $hidden_by_role );
-		update_option( 'bcp_tab_access', $v, false );
+		update_option( 'bcp_tab_access', $v + array( 'opt_in' => 1 ), false );
 		return $v;
 	}
 }

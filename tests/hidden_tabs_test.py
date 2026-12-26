@@ -1,7 +1,7 @@
 """Sections by type of access: a grid in the WordPress settings decides which sections each type of member sees."""
 import json, os, subprocess, sys
 from playwright.sync_api import sync_playwright
-from navhelp import all_sections
+from navhelp import all_sections, open_section
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); update_option("bcp_hidden_tabs", array("EVENTS","SANCTIONS","SAFESPORT","DOCS"), false); require_once ABSPATH."wp-admin/includes/user.php"; $u=get_user_by("login","grid.admin"); if($u) wp_delete_user($u->ID); wp_insert_user(array("user_login"=>"grid.admin","user_email"=>"grid.admin@example.ca","user_pass"=>"GridAdmin123!","role"=>"administrator")); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();')
@@ -44,6 +44,9 @@ try:
         check(not box('coach', 'EVENTS').is_checked() and box('coach', 'CALENDAR').is_checked() and box('nsoadmin', 'EVENTS').is_checked(), 'it starts from what was hidden before (hidden from everyone except NSO Administrators)')
         check(box('boxer', 'USERS').count() == 0 and box('ptso', 'USERS').count() == 1, 'a section a type of member never has shows a dash, not a box')
         p.screenshot(path='/tmp/grid.png', full_page=False, clip=None) if False else g.screenshot(path='/tmp/grid.png')
+        check(box('official', 'OFFPROG').count() == 1 and box('medical', 'OFFPROG').count() == 1 and not box('official', 'OFFPROG').is_checked() and not box('medical', 'OFFPROG').is_checked(), 'Officials Programs is offered to Officials and Medical Officials, off until ticked')
+        check(box('boxer', 'OFFPROG').count() == 0 and box('coach', 'OFFPROG').count() == 0, 'and not to boxers or coaches')
+        box('official', 'OFFPROG').check(); box('medical', 'OFFPROG').check()
         box('coach', 'SAFESPORT').check(); box('coach', 'CALENDAR').uncheck(); box('nsoadmin', 'SSPROG').uncheck()
         p.get_by_role('button', name='Save sections').click(); p.wait_for_timeout(1500)
         check('Sections saved' in p.inner_text('body') and box('coach', 'SAFESPORT').is_checked() and not box('coach', 'CALENDAR').is_checked(), 'changes are saved and shown again')
@@ -51,6 +54,18 @@ try:
         ctx, p, e = open_as(b, 'marc.belanger@example.ca'); t = tabs(p); print('coach', t)
         check('Safe Sport' in t and not any(x.startswith('Calendar') for x in t) and 'My Competitions' not in t, 'the coach now sees Safe Sport, no Calendar, and still no My Competitions')
         ctx.close()
+        for login, who in (('grace.okafor@example.ca', 'official'), ('elena.rostova@example.ca', 'medical')):
+            ctx, p, e = open_as(b, login); allerrs += e; t = tabs(p); print(who, t)
+            check('Officials Programs' in t, f'the {who} now has Officials Programs')
+            open_section(p, 'Officials Programs'); p.wait_for_timeout(600)
+            seen = ''
+            for st in p.locator('main [role="tab"]').all() or [None]:
+                if st: st.click(); p.wait_for_timeout(300)
+                seen += p.locator('main').inner_text()
+            p.screenshot(path=f'/tmp/offprog-{who}.png')
+            check('Officials pathway' in seen and 'Level 1' in seen and 'My officiating qualifications' in seen if who == 'official' else 'Officials pathway' in seen, f'the {who} sees the pathway')
+            check(not any(x in seen for x in ('New course', 'Assign evaluator', 'Add evaluator', 'All official evaluations')), f'the {who} has none of the administrator tools')
+            ctx.close()
         ctx, p, e = open_as(b, 'liam.tremblay@example.ca'); t = tabs(p); print('boxer', t)
         check(any(x.startswith('Calendar') for x in t) and 'Safe Sport' not in t, 'each type of access is separate: the boxer keeps the Calendar and still has no Safe Sport')
         ctx.close()
