@@ -823,7 +823,7 @@ class BCP_REST {
 	/** The sections each role can have (the same lists as the portal's own code). */
 	const ROLE_TABS = array(
 		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
-		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
+		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'COACHPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
@@ -833,8 +833,15 @@ class BCP_REST {
 		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
 	);
 
-	/** Sections added to a role later that stay hidden until someone ticks them in the grid. */
-	const OPT_IN_TABS = array( 'official' => array( 'OFFPROG' ), 'medical' => array( 'OFFPROG' ) );
+	/**
+	 * Sections added to a role later stay hidden until someone ticks them in the grid: round => role => sections.
+	 * A saved grid keeps the round it was saved in (opt_in). Add the next round here for the next section; round 2 is the extra types.
+	 */
+	const OPT_IN_TABS  = array(
+		1 => array( 'official' => array( 'OFFPROG' ), 'medical' => array( 'OFFPROG' ) ),
+		3 => array( 'coach' => array( 'COACHPROG' ) ),
+	);
+	const OPT_IN_ROUND = 3;
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section (the extra types may give none). */
 	public static function clean_tab_access( $in ) {
@@ -859,12 +866,16 @@ class BCP_REST {
 				$v[ $role ] = 'nsoadmin' === $role ? array() : ( is_array( $old ) ? $old : array() );
 			}
 		}
-		if ( empty( $v['opt_in'] ) ) { // the grid hasn't been saved since these sections were offered
-			foreach ( self::OPT_IN_TABS as $role => $tabs ) {
+		$saved_in = isset( $v['opt_in'] ) ? (int) $v['opt_in'] : 0;
+		foreach ( self::OPT_IN_TABS as $round => $by_role ) {
+			if ( $saved_in >= $round ) {
+				continue;
+			}
+			foreach ( $by_role as $role => $tabs ) { // the grid hasn't been saved since these sections were offered
 				$v[ $role ] = array_merge( isset( $v[ $role ] ) ? (array) $v[ $role ] : array(), $tabs );
 			}
 		}
-		if ( empty( $v['opt_in'] ) || $v['opt_in'] < 2 ) { // not saved since the extra types were offered: they change nothing yet
+		if ( $saved_in < 2 ) { // not saved since the extra types were offered: they change nothing yet
 			foreach ( array( 'coachevaluator' => 'EVALUATOR', 'clubauditor' => 'AUDITS' ) as $type => $own ) {
 				$v[ $type ] = array_diff( self::ROLE_TABS[ $type ], array( $own ) );
 				foreach ( self::ROLE_TABS as $role => $tabs ) {
@@ -879,7 +890,7 @@ class BCP_REST {
 
 	public static function save_tab_access( $hidden_by_role ) {
 		$v = self::clean_tab_access( $hidden_by_role );
-		update_option( 'bcp_tab_access', $v + array( 'opt_in' => 2 ), false );
+		update_option( 'bcp_tab_access', $v + array( 'opt_in' => self::OPT_IN_ROUND ), false );
 		return $v;
 	}
 }
