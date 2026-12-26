@@ -322,6 +322,8 @@ class BCL_REST {
 		if ( $a->finished_at ) {
 			$r           = BCL_Course::result( $map, $a->state, (int) $c->settings['pass_mark'] );
 			$out['done'] = $r + array( 'failed_quiz' => ! empty( $a->state['failed'] ), 'at' => BCL_DB::iso( $a->finished_at ), 'tries_left' => 'preview' === $a->status ? null : self::card( $c )['tries_left'] );
+			// the Feedback plugin gives the person's own link to a form about this course
+			$out['done']['feedback'] = 'preview' === $a->status ? '' : (string) apply_filters( 'bcl_feedback_url', '', $c, get_current_user_id() );
 		}
 		return $out;
 	}

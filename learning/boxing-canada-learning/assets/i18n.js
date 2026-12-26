@@ -387,5 +387,6 @@ window.BCL_FR = {
   "{n} people have answered.": "{n} personnes ont répondu.",
   "{n} questions have no answer. Hand in anyway?": "{n} questions sont sans réponse. Remettre quand même?",
   "{n} right": "{n} bonnes réponses",
+  "Give feedback on this course": "Donner mon avis sur ce cours",
   "{n} tries left.": "Il reste {n} essais."
 };

@@ -1,0 +1,60 @@
+# Publishes the Boxing Canada Feedback plugin (feedback/boxing-canada-feedback), the feedback forms.
+# When its version changes on main, this creates release feedback-vX.Y.Z with boxing-canada-feedback.zip attached.
+# These releases are never marked "latest", so they don't affect the portal's own releases and updates.
+name: Feedback release
+
+on:
+  push:
+    branches: [main]
+    paths: ['feedback/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: feedback-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release
+        id: rel
+        run: |
+          F=feedback/boxing-canada-feedback/boxing-canada-feedback.php
+          V=$(grep -m1 -E '^\s*\*\s*Version:' $F | sed -E 's/.*Version:\s*//')
+          CONST=$(grep -m1 "define( 'BCFB_VERSION'" $F | sed -E "s/.*'BCFB_VERSION', '([^']+)'.*/\1/")
+          if [ "$V" != "$CONST" ]; then echo "::error::Feedback header says $V but BCFB_VERSION says $CONST."; exit 1; fi
+          TAG="feedback-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: nothing to publish."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.rel.outputs.skip != 'true'
+        with:
+          php-version: '8.1'
+          tools: none
+
+      - name: Check PHP syntax
+        if: steps.rel.outputs.skip != 'true'
+        run: find feedback -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Build the zip
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          mkdir -p dist && cd feedback
+          zip -qr ../dist/boxing-canada-feedback.zip boxing-canada-feedback -x "*.DS_Store"
+
+      - name: Publish the release
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          TAG="${{ steps.rel.outputs.tag }}"
+          gh release create "$TAG" dist/boxing-canada-feedback.zip --target "$GITHUB_SHA" --title "Boxing Canada Feedback ${TAG#feedback-}" --notes "Feedback forms in English and French, with graphs to publish. First install: Plugins › Add New › Upload Plugin. After that it updates by itself." --latest=false

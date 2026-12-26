@@ -31,8 +31,8 @@ concurrency:
 
 jobs:
   build:
-    # Club Finder (club-finder-v…) and Calendar (calendar-v…) releases have their own workflows.
-    if: ${{ !startsWith(github.event.release.tag_name || inputs.tag || '', 'club-finder-') && !startsWith(github.event.release.tag_name || inputs.tag || '', 'calendar-') }}
+    # Club Finder (club-finder-v…), Calendar (calendar-v…), Learning and Feedback releases have their own workflows.
+    if: ${{ !startsWith(github.event.release.tag_name || inputs.tag || '', 'club-finder-') && !startsWith(github.event.release.tag_name || inputs.tag || '', 'calendar-') && !startsWith(github.event.release.tag_name || inputs.tag || '', 'learning-') && !startsWith(github.event.release.tag_name || inputs.tag || '', 'feedback-') }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

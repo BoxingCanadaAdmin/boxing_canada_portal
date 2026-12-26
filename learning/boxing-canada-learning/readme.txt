@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.5.0
+Stable tag: 0.6.0
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -22,11 +22,15 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 
 * `bcl_payment_url` (filter): give the checkout page for an unpaid enrolment.
 * `BCL_Learners::paid( $course_id, $user_id, $cents, $reference )`: call when the payment has arrived.
+* `bcl_feedback_url` (filter: '', course, user id): a button to a feedback form on the last page of a course.
 * `bcl_enrolled`, `bcl_course_finished` (actions).
 
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.6.0 =
+* With the Boxing Canada Feedback plugin, the last page of a course has a button to give feedback about it.
 
 = 0.5.0 =
 * A quiz can show its answers in a random order.

@@ -11066,7 +11066,10 @@ function NotificationBell() {
                 React.createElement("span", { className: "font-display text-base font-bold" }, "Notifications"),
                 unread.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => { mark(unread.map(n => n.id)); setOpen(false); } }, "Mark all read")),
             React.createElement("ul", { className: "max-h-80 divide-y divide-line overflow-y-auto" }, mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return React.createElement("li", { key: n.id },
-                React.createElement("button", { type: "button", onClick: () => { mark([n.id]); setOpen(false); {
+                React.createElement("button", { type: "button", onClick: () => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) {
+                        location.href = n.url;
+                        return;
+                    } {
                         const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab;
                         if (tg && tabsFor(viewer).includes(tg))
                             go(tg, n.nav || {});

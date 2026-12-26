@@ -402,6 +402,20 @@ class BCP_Ring_Events {
 		);
 	}
 
+	/** The approved users who take part in an event (boxers, coaches, officials, medical staff), for other plugins. */
+	public static function people( $tid ) {
+		$e   = self::available() && class_exists( 'BTM_Participant' ) ? BTM_Participant::event( (int) $tid ) : null;
+		$out = array();
+		if ( $e ) {
+			BCP_Store::each( 's_users', function ( $id, $u ) use ( $e, &$out ) {
+				if ( is_array( $u ) && ! empty( $u['id'] ) && 'approved' === ( isset( $u['status'] ) ? $u['status'] : '' ) && self::relation( $e, self::identity( $u, 0, BCP_Access::has_role( $u, 'coach' ) ? self::coached_by( $u['id'] ) : array() ) ) ) {
+					$out[] = $u;
+				}
+			} );
+		}
+		return $out;
+	}
+
 	/** coach id => ids of the boxers who chose them in the portal. */
 	private static $coached = null;
 	private static function coached_by( $coach_id ) {
