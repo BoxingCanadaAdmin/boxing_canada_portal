@@ -68,7 +68,7 @@ class BCCAL_Ics {
 				exit;
 			}
 			$e = $e->get_data();
-			self::send( array( $e ), sanitize_title( $e['title'] ) . '.ics', '', $fr );
+			self::send( array( $e ), sanitize_title( BCCAL_Store::text( $e, 'title', $fr ) ) . '.ics', '', $fr );
 		}
 		$own = '' !== self::arg( 'u' );
 		if ( $own ) {
@@ -159,7 +159,7 @@ class BCCAL_Ics {
 		}
 		foreach ( $list as $e ) {
 			$t     = BCCAL_Store::TYPES[ $e['type'] ];
-			$title = $fr && $e['titleFr'] ? $e['titleFr'] : $e['title'];
+			$title = BCCAL_Store::text( $e, 'title', $fr );
 			if ( 'cancelled' === $e['status'] ) {
 				$title = ( $fr ? 'ANNULÉ : ' : 'CANCELLED: ' ) . $title;
 			} elseif ( 'postponed' === $e['status'] ) {
@@ -167,11 +167,13 @@ class BCCAL_Ics {
 			} elseif ( 'published' !== $e['state'] && 'members' !== $e['state'] ) {
 				$title = ( $fr ? '(À confirmer) ' : '(Not confirmed) ' ) . $title;
 			}
+			$host_name = BCCAL_Store::text( $e, 'host', $fr );
+			$place     = BCCAL_Store::text( $e, 'location', $fr );
 			$url  = BCCAL_Page::url( array( 'event' => $e['id'] ) );
-			$desc = implode( "\n", array_filter( array( $t[ $fr ? 'oneFr' : 'one' ] . ( $e['host'] ? ', ' . $e['host'] : '' ), $fr && $e['descriptionFr'] ? $e['descriptionFr'] : $e['description'], $e['link'], $url ) ) );
+			$desc = implode( "\n", array_filter( array( $t[ $fr ? 'oneFr' : 'one' ] . ( $host_name ? ', ' . $host_name : '' ), BCCAL_Store::text( $e, 'description', $fr ), BCCAL_Store::text( $e, 'link', $fr ), $url ) ) );
 			$tail = array( 'SUMMARY:' . self::esc( $title ), 'DESCRIPTION:' . self::esc( $desc ), 'CATEGORIES:' . self::esc( $t[ $fr ? 'fr' : 'en' ] ), 'URL:' . $url );
-			if ( $e['location'] ) {
-				$tail[] = 'LOCATION:' . self::esc( $e['location'] );
+			if ( $place ) {
+				$tail[] = 'LOCATION:' . self::esc( $place );
 			}
 			$tail[] = 'STATUS:' . ( 'cancelled' === $e['status'] ? 'CANCELLED' : ( 'published' === $e['state'] || 'members' === $e['state'] ? 'CONFIRMED' : 'TENTATIVE' ) );
 			$blocks = self::blocks( $e );

@@ -40,7 +40,14 @@ class BCCAL_Store {
 	);
 
 	/** Extra details a course can have. */
-	const DETAILS = array( 'level', 'instructor', 'capacity', 'cost', 'registerBy' );
+	const DETAILS = array( 'level', 'levelFr', 'instructor', 'capacity', 'capacityFr', 'cost', 'costFr', 'registerBy' );
+
+	/** A field in the reader's language; the other language where only that one is filled in. French is kept as <field>Fr. */
+	public static function text( $e, $k, $fr ) {
+		$en_text = isset( $e[ $k ] ) ? (string) $e[ $k ] : '';
+		$fr_text = isset( $e[ $k . 'Fr' ] ) ? (string) $e[ $k . 'Fr' ] : '';
+		return $fr ? ( '' !== $fr_text ? $fr_text : $en_text ) : ( '' !== $en_text ? $en_text : $fr_text );
+	}
 
 	const PORTAL_TYPES = array( 'PTSO Meeting' => 'meeting', 'Coaching Course' => 'coaching', 'Officiating Course' => 'officials', 'Medical Course' => 'medical', 'Training Camp' => 'camp', 'Open Sparring' => 'sparring' );
 

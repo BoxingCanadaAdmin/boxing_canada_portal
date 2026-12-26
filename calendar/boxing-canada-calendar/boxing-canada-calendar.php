@@ -3,7 +3,7 @@
  * Plugin Name:       Boxing Canada Calendar
  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Description:       One calendar for Boxing Canada and every PTSO: boxing shows, tournaments, coaching courses, officials courses and committee meetings. Competitions and committee meetings come live from the Boxing Canada Tournaments and Boxing Canada Committees plugins; courses and other events are added here. Works with the Boxing Canada Portal's sign-in. Shortcode: [boxing_canada_calendar].
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCCAL_VERSION', '1.0.0' );
+define( 'BCCAL_VERSION', '1.1.0' );
 define( 'BCCAL_DB_VERSION', '1' );
 define( 'BCCAL_FILE', __FILE__ );
 define( 'BCCAL_DIR', plugin_dir_path( __FILE__ ) );
