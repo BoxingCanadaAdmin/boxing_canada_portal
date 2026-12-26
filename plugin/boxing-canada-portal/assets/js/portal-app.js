@@ -82,8 +82,7 @@ TAB_LABELS.boxer.COACHES = 'My Coaches';
 Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin' ? 'Screening' : 'My Screening'; });
 let SCREENING_USERS = new Set(); // members with a screening record (set from the data on every redraw of the app)
 TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
-TAB_LABELS.nsoadmin.COACHPROG = TAB_LABELS.ptso.COACHPROG = 'Coach Programs';
-TAB_LABELS.nsoadmin.OFFPROG = TAB_LABELS.ptso.OFFPROG = TAB_LABELS.official.OFFPROG = TAB_LABELS.medical.OFFPROG = 'Officials Programs';
+Object.values(TAB_LABELS).forEach(t => { t.COACHPROG = 'Coach Programs'; t.OFFPROG = 'Officials Programs'; });
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
 /* Administrators' main tabs come in groups (Dec 2026): each group is one main tab, and the sections in it show as a
@@ -108,7 +107,14 @@ const tabGroupsFor = (v, tabs) => {
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
 /* Who sees which section is set in WordPress (Boxing Canada > Settings > Sections by type of access): WP.hiddenTabs = { role: [sections hidden for it] }. */
 const hiddenTabs = role => (WP && WP.hiddenTabs && Array.isArray(WP.hiddenTabs[role]) ? WP.hiddenTabs[role] : []);
-const tabHidden = (v, t) => !!v && hiddenTabs(v.role).includes(t);
+/* User types Boxing Canada gives someone on top of their registration, whatever that is (the same lists as BCP_REST::ROLE_TABS).
+   Someone with several types gets every section that any of them allows. */
+const EXTRA_TYPES = {
+    coachevaluator: { has: u => (u.evaluatorPrograms || []).length > 0, tabs: ['EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS'] },
+    clubauditor: { has: u => !!u.clubAuditor, tabs: ['AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS'] }
+};
+const typeGives = (v, t) => Object.entries(EXTRA_TYPES).some(([k, x]) => x.has(v) && x.tabs.includes(t) && WP && WP.hiddenTabs && !hiddenTabs(k).includes(t));
+const tabHidden = (v, t) => !!v && hiddenTabs(v.role).includes(t) && !typeGives(v, t);
 // Medical practitioner examinations: recorded and signed by Medical Officials (and PTSO Administrators). NSO Administrators can view but not change them.
 const canClinical = u => u && (u.role === 'medical' || u.role === 'ptso');
 const ID_PREFIX = { boxer: 'BC-2026-', coach: 'BC-COA-', official: 'BC-OFF-', medical: 'BC-MED-', ptso: 'BC-PTSO-', nsoadmin: 'BC-NSO-' };
@@ -10881,7 +10887,16 @@ function NonMemberOfficial({ course }) {
             React.createElement(Btn, { variant: "ghost", onClick: () => { setOpen(false); setErr(''); } }, "Cancel")));
 }
 const lvNames = (prog, ids) => ids.map(id => lvName((prog.levels || []).find(l => l.id === id))).join(' and ');
-/* Officials Programs for Officials and Medical Officials: their own qualifications and the pathway, view only.
+/* Coach Programs for Coach Evaluators and Club Auditors: the pathway, view only. */
+function CoachProgramsView() {
+    const { data } = useApp();
+    const progs = (data.programs || []).filter(p => p.kind === 'coach');
+    if (!progs.length)
+        return React.createElement(Banner, { tone: "warn" }, "No certification program is set up yet.");
+    return React.createElement(Section, { title: "Coaching pathway", sub: "Levels, names, requirements and evaluation tasks set by Boxing Canada." },
+        React.createElement("div", { className: "space-y-4" }, progs.map(p => React.createElement(ProgramReadOnly, { key: p.id, prog: p }))));
+}
+/* Officials Programs for everyone but administrators: their own qualifications and the pathway, view only.
    The courses, evaluation requests and evaluators stay with administrators (EvalAdminView). */
 function OfficialsProgramsView() {
     const { data, viewer } = useApp();
@@ -11065,7 +11080,8 @@ const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v,
     const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length;
     base.splice(at, 0, 'EVALUATOR');
 } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS'))
-    base.splice(Math.min(1, base.length), 0, 'AUDITS'); return base; };
+    base.splice(Math.min(1, base.length), 0, 'AUDITS'); ['COACHPROG', 'OFFPROG'].forEach(t => { if (!base.includes(t) && typeGives(v, t))
+    base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, t); }); return base; };
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
    Canada). Two Locker reports are imported: "Multi-Sport -
@@ -16907,6 +16923,7 @@ const FR_DICT = {
     "Coach Programs": "Programmes des entraîneurs",
     "Officials Programs": "Programmes des officiels",
     "Officials pathway": "Parcours des officiels",
+    "Coaching pathway": "Parcours des entraîneurs",
     "My officiating qualifications": "Mes qualifications d’officiel",
     "Recorded by Boxing Canada or your PTSO when you complete an officials course.": "Consignées par Boxe Canada ou votre OPTS lorsque vous réussissez un cours d’officiel.",
     "No officiating qualifications recorded yet.": "Aucune qualification d’officiel consignée pour l’instant.",
@@ -21756,7 +21773,7 @@ function App() {
     if (tab === 'EVALS')
         main = React.createElement(MyEvaluationsView, null);
     if (tab === 'COACHPROG')
-        main = React.createElement(EvalAdminView, { kind: "coach" });
+        main = isAdmin(viewer) ? React.createElement(EvalAdminView, { kind: "coach" }) : React.createElement(CoachProgramsView, null);
     if (tab === 'OFFPROG')
         main = isAdmin(viewer) ? React.createElement(EvalAdminView, { kind: "official" }) : React.createElement(OfficialsProgramsView, null);
     if (tab === 'SSPROG' && viewer.role === 'nsoadmin')

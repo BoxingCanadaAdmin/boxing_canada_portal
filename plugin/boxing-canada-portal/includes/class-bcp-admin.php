@@ -341,6 +341,7 @@ class BCP_Admin {
 
 			<h2 id="bcp-sections">Sections by type of access</h2>
 			<p>Tick a box to show that section of the portal to that type of registered participant; untick it to hide it. A dash means that type of registered participant never has that section. People see the change the next time they open the portal.</p>
+			<p>Coach Evaluators and Club Auditors are user types given on top of a person’s registration, whatever that registration is in Trackie. Someone with several types sees every section that any of their types allows, so to hide a section from them, untick it for all of their types.</p>
 			<?php
 			$bcp_hidden = BCP_REST::hidden_tabs();
 			$bcp_grid   = '<style>.bcp-grid{border-collapse:collapse;background:#fff}.bcp-grid th,.bcp-grid td{border:1px solid #c3c4c7;padding:6px 8px;text-align:center}.bcp-grid th.bcp-role{text-align:left;white-space:nowrap}.bcp-grid thead th{vertical-align:bottom;height:170px;padding:6px 2px}.bcp-grid thead th span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-weight:600}.bcp-grid td.bcp-na{color:#a7aaad;background:#f6f7f7}.bcp-grid tbody tr:hover td,.bcp-grid tbody tr:hover th{background:#f0f6fc}</style>'
@@ -360,7 +361,7 @@ class BCP_Admin {
 				}
 				$bcp_grid .= '</tr>';
 			}
-			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, My Evaluation Assignments only for evaluators, and Club Audits only for administrators, club auditors, and the managers and contacts of audited clubs. For Officials and Medical Officials, Officials Programs is view only: their own qualifications and the officials pathway. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
+			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, My Evaluation Assignments only for evaluators, and Club Audits only for administrators, club auditors, and the managers and contacts of audited clubs. Coach Programs and Officials Programs are view only for everyone but administrators: the pathway, and a person’s own officiating qualifications. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
 			$form( 'sections', $bcp_grid, 'Save sections' );
 			?>
 

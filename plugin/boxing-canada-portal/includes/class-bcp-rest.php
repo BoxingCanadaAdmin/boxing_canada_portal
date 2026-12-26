@@ -811,7 +811,9 @@ class BCP_REST {
 	 * Who sees which section of the portal (WordPress > Boxing Canada > Settings > Sections by type of access).
 	 * Stored as the sections hidden for each role; anything not listed is shown.
 	 * ------------------------------------------------------------------ */
-	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator', 'evaluator' => 'Guest Evaluator (not a member)' );
+	const ROLE_LABELS = array( 'boxer' => 'Boxer', 'coach' => 'Coach', 'official' => 'Official', 'medical' => 'Medical Official', 'ptso' => 'PTSO Administrator', 'nsoadmin' => 'NSO Administrator', 'evaluator' => 'Guest Evaluator (not a member)', 'coachevaluator' => 'Coach Evaluator', 'clubauditor' => 'Club Auditor' );
+	/** User types given on top of a registration, whatever it is. People get every section any of their types allows. */
+	const EXTRA_TYPES = array( 'coachevaluator', 'clubauditor' );
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'My Evaluation Assignments',
@@ -827,17 +829,19 @@ class BCP_REST {
 		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
 		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS' ),
+		'coachevaluator' => array( 'EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
+		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS' ),
 	);
 
 	/** Sections added to a role later that stay hidden until someone ticks them in the grid. */
 	const OPT_IN_TABS = array( 'official' => array( 'OFFPROG' ), 'medical' => array( 'OFFPROG' ) );
 
-	/** Clean a role => hidden sections list. Every role keeps at least one section. */
+	/** Clean a role => hidden sections list. Every role keeps at least one section (the extra types may give none). */
 	public static function clean_tab_access( $in ) {
 		$out = array();
 		foreach ( self::ROLE_TABS as $role => $tabs ) {
 			$hide = array_values( array_intersect( $tabs, isset( $in[ $role ] ) && is_array( $in[ $role ] ) ? array_map( 'strval', $in[ $role ] ) : array() ) );
-			if ( count( $hide ) >= count( $tabs ) ) {
+			if ( count( $hide ) >= count( $tabs ) && ! in_array( $role, self::EXTRA_TYPES, true ) ) {
 				$hide = array_values( array_diff( $hide, array( 'ORGS' ) ) );
 			}
 			$out[ $role ] = $hide;
@@ -860,12 +864,22 @@ class BCP_REST {
 				$v[ $role ] = array_merge( isset( $v[ $role ] ) ? (array) $v[ $role ] : array(), $tabs );
 			}
 		}
+		if ( empty( $v['opt_in'] ) || $v['opt_in'] < 2 ) { // not saved since the extra types were offered: they change nothing yet
+			foreach ( array( 'coachevaluator' => 'EVALUATOR', 'clubauditor' => 'AUDITS' ) as $type => $own ) {
+				$v[ $type ] = array_diff( self::ROLE_TABS[ $type ], array( $own ) );
+				foreach ( self::ROLE_TABS as $role => $tabs ) {
+					if ( $role !== $type && in_array( $own, $tabs, true ) && in_array( $own, isset( $v[ $role ] ) ? (array) $v[ $role ] : array(), true ) ) {
+						$v[ $type ] = self::ROLE_TABS[ $type ];
+					}
+				}
+			}
+		}
 		return self::clean_tab_access( $v );
 	}
 
 	public static function save_tab_access( $hidden_by_role ) {
 		$v = self::clean_tab_access( $hidden_by_role );
-		update_option( 'bcp_tab_access', $v + array( 'opt_in' => 1 ), false );
+		update_option( 'bcp_tab_access', $v + array( 'opt_in' => 2 ), false );
 		return $v;
 	}
 }
