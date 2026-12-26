@@ -8,6 +8,9 @@ SHOTS = os.path.join(HERE, 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); delete_option("bcp_hidden_tabs"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
     ' foreach(array(array("club-a","Lakeshore Boxing Academy","ON","Kingston"),array("club-b","Club de boxe Rive-Sud","QC","Longueuil"),array("club-m","Bytown Boxing Club","ON","Ottawa"),array("club-r","Riverside Boxing Club","ON","Toronto")) as $x) BCP_Store::put("s_clubs",$x[0],array("id"=>$x[0],"name"=>$x[1],"province"=>$x[2],"city"=>$x[3],"programs"=>array("adults"),"lat"=>45.1,"lng"=>-75.5));')
+# a made-up signature, drawn here
+php('$im=imagecreatetruecolor(500,140); imagesavealpha($im,true); imagefill($im,0,0,imagecolorallocatealpha($im,0,0,0,127)); $k=imagecolorallocate($im,17,22,30); imagesetthickness($im,5); for($x=10;$x<480;$x+=6) imageline($im,$x,(int)(70+45*sin($x/23)),$x+6,(int)(70+45*sin(($x+6)/23)),$k); ob_start(); imagepng($im); $p=base64_encode(ob_get_clean());'
+    ' BCP_Store::put("s_signatures","ed",array("id"=>"ed","image"=>"data:image/png;base64,".$p,"name"=>"Alex Fictional","titleEn"=>"Executive Director & CEO","titleFr"=>"Directeur général et chef de la direction","uploadedBy"=>"u-n1"));')
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -31,6 +34,7 @@ def write(ctx, p, coll, i, data):
 def sees(ctx, p, coll='s_clubAudits'):
     d = ctx.request.get(BASE + '/wp-json/bcp/v1/sync?since=0&scope=all', headers={'X-WP-Nonce': p.evaluate('BCP_WP.nonce')}).json()
     return {x['id']: x['data'] for x in d['docs'] if x['c'] == coll}
+def cert(ctx, p, club): return ctx.request.get(BASE + '/wp-json/bcp/v1/clubs/certificate?club=' + club, headers={'X-WP-Nonce': p.evaluate('BCP_WP.nonce')})
 def has_tab(p): return p.locator('nav[aria-label="Sections"]').get_by_role('button', name=re.compile('^Club Audits')).count() > 0
 ITEMS = json.loads(php('echo wp_json_encode(BCP_Club_Audits::ITEMS);'))
 FULL = {k: {'rating': 'c', 'notes': ''} for k in ITEMS}
@@ -94,6 +98,8 @@ with sync_playwright() as pw:
     p.get_by_role('button', name='Continue the audit of Lakeshore Boxing Academy').click(); p.wait_for_timeout(300)
     for k in ITEMS:
         if k not in ('affiliation', 'exits'): p.locator('#audit-' + k).get_by_text('Compliant', exact=True).click()
+    p.get_by_role('button', name='Submit audit').click(); p.wait_for_timeout(200); check('Enter the name of the club’s owner/operator' in p.inner_text('main'), 'the club’s owner/operator is needed, for its certificate')
+    p.get_by_label(re.compile('^Club owner/operator')).fill('Renée O’Connor-Lévesque')
     p.get_by_role('button', name='Submit audit').click(); check('Sign the audit' in p.inner_text('main'), 'it must be signed')
     p.get_by_label(re.compile('^Auditor signature')).fill('Priya Shah'); p.get_by_label(re.compile('^I carried out')).check(); p.get_by_role('button', name='Submit audit').click(); p.wait_for_timeout(1500)
     a = rec('s_clubAudits', aid)
@@ -102,12 +108,15 @@ with sync_playwright() as pw:
     check(write(ctx, p, 's_clubAudits', aid, {**a, 'answers': {**a['answers'], 'exits': {'rating': 'c', 'notes': ''}}})['status'] == 'denied', 'a submitted audit can’t be changed')
     check(write(ctx, p, 's_clubAudits', aid, {**a, 'decision': {'outcome': 'pass', 'note': ''}, 'result': 'pass'})['status'] == 'denied', 'the auditor can’t confirm their own audit')
     check(write(ctx, p, 's_clubAudits', aid, None)['status'] == 'denied', 'or delete it')
-    r = write(ctx, p, 's_clubAudits', 'x4', {'id': 'x4', 'clubId': 'club-m', 'status': 'submitted', 'auditDate': today(3), 'answers': FULL, 'signature': SIG}); check(r['status'] == 'denied', 'a future audit date is refused')
+    r = write(ctx, p, 's_clubAudits', 'x4', {'id': 'x4', 'clubId': 'club-m', 'status': 'submitted', 'auditDate': today(3), 'ownerOperator': 'X Y', 'answers': FULL, 'signature': SIG}); check(r['status'] == 'denied', 'a future audit date is refused')
+    check(write(ctx, p, 's_clubAudits', 'x5', {'id': 'x5', 'clubId': 'club-m', 'status': 'submitted', 'auditDate': today(), 'answers': FULL, 'signature': SIG})['status'] == 'denied', 'so is one without the owner/operator')
+    check(cert(ctx, p, 'club-a').status == 403, 'an auditor can’t get the club’s certificate')
     ctx.close()
     # ---- Boxing Canada reviews ----
     ctx, p = login(b, 'PTSO'); check(aid in sees(ctx, p), 'the club’s PTSO can read it')
     check(write(ctx, p, 's_clubAudits', aid, {**a, 'decision': {'outcome': 'pass', 'note': ''}})['status'] == 'denied', 'a PTSO can’t confirm a pass'); ctx.close()
     ctx, p = login(b, 'NSO'); open_section(p, 'Club Audits'); p.wait_for_timeout(300)
+    check(cert(ctx, p, 'club-a').status == 409 and p.get_by_role('button', name=re.compile('^Download the certificate')).count() == 0, 'there’s no certificate before the pass is confirmed')
     check('Audits to review' in p.inner_text('main') and 'Audit awaiting review' in p.inner_text('main'), 'Boxing Canada sees an audit to review')
     p.locator('section', has=p.get_by_role('heading', name='Audits to review')).get_by_role('button', name=re.compile('^Open the audit')).click(); p.wait_for_timeout(300)
     p.screenshot(path=SHOTS + '/club-audit-review.png', full_page=True)
@@ -117,6 +126,7 @@ with sync_playwright() as pw:
     want = (d.replace(year=d.year + 1) if (d.month, d.day) != (2, 29) else datetime.date(d.year + 1, 3, 1)) - datetime.timedelta(days=1)
     check(a['result'] == 'pass' and a['validUntil'] == want.isoformat() == club.get('certifiedUntil') and club.get('certifiedOn') == a['auditDate'], 'confirming it certifies the club for 12 months')
     check(club.get('contactIds') == ['u-b1'] and club['city'] == 'Kingston', 'and keeps the rest of the listing')
+    check(club.get('ownerOperator') == 'Renée O’Connor-Lévesque', 'the owner/operator goes on the club')
     p.wait_for_timeout(5500); p.get_by_role('button', name='← Back to club audits').click(); p.wait_for_timeout(300); p.screenshot(path=SHOTS + '/club-audits-nso.png', full_page=True)
     open_section(p, 'Clubs', exact=True); p.wait_for_timeout(300)
     art = p.locator('article', has_text='Lakeshore Boxing Academy'); check('Boxing Canada Certified Club' in art.inner_text(), 'the club list marks it')
@@ -127,8 +137,16 @@ with sync_playwright() as pw:
     for who, ok in [('CONTACT', True), ('AUDITOR', True), ('MANAGER', False), ('OTHER', False)]:
         c2, p2 = login(b, who); s = sees(c2, p2); check((aid in s) == ok, ('it can be read by: ' if ok else 'it can’t be read by: ') + who)
         cl = sees(c2, p2, 's_clubs')['club-a']; check(cl.get('contactIds') == (['u-b1'] if who == 'CONTACT' else None) and cl.get('certifiedUntil'), '  who the contact is stays private, the certification doesn’t')
+        check(bool(cl.get('ownerOperator')) == (who == 'CONTACT'), '  the owner/operator’s name is for the club')
+        check(cert(c2, p2, 'club-a').status == (200 if who == 'CONTACT' else 403), '  and so is the certificate')
         if who == 'CONTACT':
             open_section(p2, 'Club Audits'); p2.wait_for_timeout(300); check('Audits of Lakeshore Boxing Academy' in p2.inner_text('main'), 'the contact opens the club’s audits')
+            with p2.expect_download(timeout=60000) as dl: p2.get_by_role('button', name='Download the certificate of Lakeshore Boxing Academy').click()
+            pdf = SHOTS + '/club-certificate.pdf'; dl.value.save_as(pdf)
+            check(dl.value.suggested_filename == 'boxing-canada-certified-club-lakeshore-boxing-academy-%s.pdf' % a['auditDate'][:4] and open(pdf, 'rb').read(5) == b'%PDF-', 'the contact downloads the club’s certificate')
+            k = cert(c2, p2, 'club-a').json(); check(k['club'] == 'Lakeshore Boxing Academy' and k['owner'] == 'Renée O’Connor-Lévesque' and k['certifiedUntil'] == a['validUntil'] and k['signature']['name'] == 'Alex Fictional' and 'uploadedBy' not in k['signature'], 'it names the club and its owner/operator, signed by the Executive Director')
+            subprocess.run(['pdftoppm', '-png', '-r', '110', '-singlefile', pdf, SHOTS + '/club-certificate'], check=True)
+            p2.screenshot(path=SHOTS + '/club-certificate-button.png')
             p2.get_by_role('button', name=re.compile('^Open the audit')).click(); p2.wait_for_timeout(300); check('Bags near the back door.' in p2.inner_text('main') and p2.get_by_role('button', name='Reopen for correction').count() == 0, 'and reads what to fix')
             p2.get_by_role('button', name='FR', exact=True).click(); p2.wait_for_timeout(500); ft = p2.inner_text('main'); check('Sorties de secours et signalisation' in ft and 'Non-conformité mineure' in ft and 'Bags near the back door.' in ft, 'in French too, with the notes as written')
             p2.screenshot(path=SHOTS + '/club-audit-fr.png', full_page=True)
@@ -145,11 +163,15 @@ with sync_playwright() as pw:
     pub = {c['id']: c for c in json.loads(php('$r=BCP_Clubs::list_clubs(new WP_REST_Request("GET","/bcp/v1/clubs")); echo wp_json_encode($r->get_data()["clubs"]);'))}
     check(pub['club-a']['certified'] is False and 'certifiedUntil' not in pub['club-a'], 'a certification that has ended isn’t public')
     php('BCP_Club_Audits::refresh_certification("club-a");')
+    ctx, p = login(b, 'PTSO'); check(cert(ctx, p, 'club-a').status == 200 and cert(ctx, p, 'club-b').status == 403, 'a PTSO gets certificates for its own province’s clubs only'); ctx.close()
+    ctx = b.new_context(); check(ctx.request.get(BASE + '/wp-json/bcp/v1/clubs/certificate?club=club-a').status == 403, 'and the public gets none'); ctx.close()
+    check('ownerOperator' not in pub['club-a'], 'the owner/operator isn’t in the public list')
     # ---- a second audit: waiting changes nothing, failing ends it, reopening and deleting put it back ----
-    ctx, p = login(b, 'AUDITOR'); r = write(ctx, p, 's_clubAudits', 'a2', {'id': 'a2', 'clubId': 'club-a', 'status': 'submitted', 'auditDate': today(), 'answers': {**FULL, 'ropes': {'rating': 'major', 'notes': 'x'}}, 'signature': SIG})
+    ctx, p = login(b, 'AUDITOR'); r = write(ctx, p, 's_clubAudits', 'a2', {'id': 'a2', 'clubId': 'club-a', 'status': 'submitted', 'auditDate': today(), 'ownerOperator': 'X Y', 'answers': {**FULL, 'ropes': {'rating': 'major', 'notes': 'x'}}, 'signature': SIG})
     check(r['status'] == 'ok' and rec('s_clubs', 'club-a').get('certifiedUntil'), 'an audit waiting for review doesn’t change the certification'); ctx.close()
     ctx, p = login(b, 'NSO'); a2 = rec('s_clubAudits', 'a2')
     write(ctx, p, 's_clubAudits', 'a2', {**a2, 'decision': {'outcome': 'fail', 'note': 'Ropes'}}); check(not rec('s_clubs', 'club-a').get('certifiedUntil'), 'a newer audit that did not pass ends it')
+    check(cert(ctx, p, 'club-a').status == 409, 'and its certificate')
     write(ctx, p, 's_clubAudits', 'a2', {**rec('s_clubAudits', 'a2'), 'status': 'draft', 'reopenNote': 'Check the ropes'}); x = rec('s_clubAudits', 'a2')
     check(x['status'] == 'draft' and 'decision' not in x and x['reopened'][0]['note'] == 'Check the ropes' and rec('s_clubs', 'club-a').get('certifiedUntil'), 'Boxing Canada can reopen an audit, and the earlier one counts again')
     write(ctx, p, 's_clubAudits', aid, None); check(not rec('s_clubs', 'club-a').get('certifiedUntil'), 'deleting the audit removes the certification it gave')

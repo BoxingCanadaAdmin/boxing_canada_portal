@@ -6333,9 +6333,21 @@ async function certFonts() {
     await Promise.all(['800 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '500 20px Barlow', '600 20px Barlow', '400 40px "BCP Script"'].map(f => document.fonts.load(f, 'AÉéßñ')));
   } catch (e) {}
 }
+/* The words that differ between the certificates drawn on this one template. */
+const CERT_OFFICIAL = {
+  program: ['OFFICIALS PROGRAM', 'PROGRAMME DES OFFICIELS'], kicker: 'CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION',
+  lines: ['has successfully completed the officials course and is qualified as', 'a complété avec succès le cours d’officiel et est qualifié(e) comme'], seal: ['OFFICIAL', 'OFFICIEL'],
+  details: c => [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']]
+};
+const CERT_CLUB = {
+  besideSeal: true, // the details keep clear of the gold seal
+  program: ['CLUB CERTIFICATION', 'CERTIFICATION DES CLUBS'], kicker: 'CERTIFIED CLUB  ·  CLUB CERTIFIÉ',
+  lines: ['The club has passed its Boxing Canada audit and is recognized as a', 'Le club a réussi son audit de Boxe Canada et est reconnu comme'], seal: ['CERTIFIED', 'CERTIFIÉ'],
+  details: c => [['AUDIT DATE  ·  DATE DE L’AUDIT', [c.dateEn, c.dateFr].join('  ·  ')], ['VALID UNTIL  ·  VALIDE JUSQU’AU', [c.untilEn, c.untilFr].join('  ·  ')]]
+};
 /* A modern certificate: a dark side panel with the logo and a red and gold sash, the text set left on a fine
-   guilloché background, the official's name in script, the levels as red badges, and a gold seal. */
-function certificateCanvas(c, logo) {
+   guilloché background, the official's (or club's) name in script, the levels as red badges, and a gold seal. */
+function certificateCanvas(c, logo, T = CERT_OFFICIAL) {
   const D = CERT.dpi, W = CERT.wIn * D, H = CERT.hIn * D, u = D / 72;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
@@ -6369,15 +6381,15 @@ function certificateCanvas(c, logo) {
   if (logo) { g.save(); g.beginPath(); g.arc(mx, my, mr - 2 * u, 0, Math.PI * 2); g.clip(); const side = mr * 1.3, lw = logo.width >= logo.height ? side : side * logo.width / logo.height, lh = logo.width >= logo.height ? side * logo.height / logo.width : side; g.drawImage(logo, mx - lw / 2, my - lh / 2, lw, lh); g.restore(); }
   spaced('BOXING CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 36 * u, 3 * u, 'center');
   spaced('BOXE CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 57 * u, 3 * u, 'center');
-  spaced('OFFICIALS PROGRAM', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
-  spaced('PROGRAMME DES OFFICIELS', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
+  spaced(T.program[0], `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
+  spaced(T.program[1], `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
   const yr = (c.date || new Date().toISOString()).slice(0, 4);
   g.font = `800 ${46 * u}px ${COND}`; g.textAlign = 'center'; g.lineWidth = 1.2 * u; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.strokeText(yr, mx, H - 0.6 * D);
   // content
   const X = PW + 0.62 * D, R = W - 0.62 * D, CW = R - X;
   const twoRows = c.levelsFr && c.levelsFr.join() !== c.levels.join(); // French level names get their own row: tighten the spacing
   let y = (twoRows ? 0.85 : 1.0) * D;
-  spaced('CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION', `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
+  spaced(T.kicker, `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
   y += 56 * u;
   // English and French at the same size
   { const tf = fit('Certificate / Certificat', `800 ${50 * u}px ${COND}`, CW); g.font = tf; g.textAlign = 'left'; g.fillStyle = INK; g.fillText('Certificate', X, y);
@@ -6389,9 +6401,14 @@ function certificateCanvas(c, logo) {
   y += 16 * u;
   g.fillStyle = gold(X, y, X + CW * 0.8, y); g.fillRect(X, y, CW * 0.8, 2 * u);
   g.beginPath(); g.arc(X + CW * 0.8 + 6 * u, y + 1 * u, 3 * u, 0, Math.PI * 2); g.fill();
+  if (c.owner) { // a club's certificate also names its owner/operator
+    y += 20 * u; spaced('OWNER/OPERATOR  ·  PROPRIÉTAIRE-EXPLOITANT(E)', `700 ${8.5 * u}px ${COND}`, '#A8862E', X, y, 1.6 * u);
+    y += 21 * u; g.font = fit(c.owner, `600 ${18 * u}px ${SANS}`, CW); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(c.owner, X, y);
+    y -= 3 * u;
+  }
   y += (twoRows ? 30 : 34) * u;
-  g.font = `500 ${11.5 * u}px ${SANS}`; g.fillStyle = INK2; g.fillText('has successfully completed the officials course and is qualified as', X, y);
-  y += 16 * u; g.fillStyle = INK2; g.fillText('a complété avec succès le cours d’officiel et est qualifié(e) comme', X, y);
+  g.font = `500 ${11.5 * u}px ${SANS}`; g.fillStyle = INK2; g.fillText(T.lines[0], X, y);
+  y += 16 * u; g.fillStyle = INK2; g.fillText(T.lines[1], X, y);
   y += 28 * u;
   // level badges
   const bh = 34 * u;
@@ -6413,8 +6430,8 @@ function certificateCanvas(c, logo) {
   if (frRow) { y += bh + 10 * u; badgeRow(frRow, true); }
   y += bh + (frRow ? 30 : 44) * u;
   // details
-  const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
-  const colW = CW * 0.5;
+  const cols = T.details(c).filter(x => x[1]);
+  const colW = (T.besideSeal ? CW - 1.6 * D : CW) * 0.5;
   cols.forEach(([k, v], i) => { const cx2 = X + (i % 2) * colW, ry = y + Math.floor(i / 2) * 42 * u; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, ry, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 18 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, ry + 18 * u); });
   // signatures
   // signature block, everything centred on the signature line
@@ -6438,7 +6455,7 @@ function certificateCanvas(c, logo) {
   const ring = '★ BOXING CANADA ★ BOXE CANADA ', rr2 = sr * 0.715; g.font = `700 ${8.6 * u}px ${COND}`; g.fillStyle = '#5A4210'; g.textAlign = 'center';
   const total = [...ring].reduce((t, ch) => t + g.measureText(ch).width + 1.2 * u, 0); let ang = -Math.PI / 2 - (total / rr2) / 2;
   [...ring + ring.slice(0, 0)].forEach(ch => { const w = g.measureText(ch).width + 1.2 * u; ang += w / 2 / rr2; g.save(); g.translate(sx + Math.cos(ang) * rr2, syc + Math.sin(ang) * rr2); g.rotate(ang + Math.PI / 2); g.fillText(ch, 0, 3 * u); g.restore(); ang += w / 2 / rr2; });
-  g.font = `800 ${10 * u}px ${COND}`; g.fillStyle = '#4A360C'; g.fillText('OFFICIAL', sx, syc - 4 * u); g.fillText('OFFICIEL', sx, syc + 9 * u);
+  g.font = `800 ${10 * u}px ${COND}`; g.fillStyle = '#4A360C'; g.fillText(T.seal[0], sx, syc - 4 * u); g.fillText(T.seal[1], sx, syc + 9 * u);
   g.font = `800 ${9 * u}px ${COND}`; g.fillText(yr, sx, syc + 22 * u);
   g.restore();
   return cv;
@@ -6480,6 +6497,16 @@ async function officialsCertificatesPdf(data, course, officials) { // officials:
   const sig = signatureOf(data), sigImage = sig ? await certImage(sig.image) : null;
   const canvases = officials.map(o => certificateCanvas({ ...certFor(data, course, o.u, o.levels), sigImage }, logo));
   return jpegPagesPdfBlob(canvases, CERT.wIn, CERT.hIn);
+}
+/* The certified club certificate: names the club and its owner/operator, while its certification is current. */
+async function clubCertificatePdf(k) { // { club, owner, certifiedOn, certifiedUntil, signature }
+  await certFonts();
+  const logo = await certImage(await cardLogoDataUrl());
+  const sig = k.signature || {}, sigImage = sig.image ? await certImage(sig.image) : null;
+  const cv = certificateCanvas({ name: k.club, owner: k.owner, date: k.certifiedOn, levels: ['Boxing Canada Certified Club'], levelsFr: ['Club certifié de Boxe Canada'],
+    dateEn: certDate(k.certifiedOn, 'en'), dateFr: certDate(k.certifiedOn, 'fr'), untilEn: certDate(k.certifiedUntil, 'en'), untilFr: certDate(k.certifiedUntil, 'fr'),
+    sigName: sig.name || '', sigTitleEn: sig.titleEn || '', sigTitleFr: sig.titleFr || '', sigImage }, logo, CERT_CLUB);
+  return jpegPagesPdfBlob([cv], CERT.wIn, CERT.hIn);
 }
 function OfficialsCoursesSection() {
   const { data, update, viewer } = useApp();
@@ -8753,6 +8780,22 @@ let AUDIT_VIEWERS = new Set(); // people who aren't administrators but have the 
 const hasClubAudits = (d, v) => !!v && (!!v.clubAuditor || (d.clubs || []).some(c => runsClub(v, c)) || (d.clubAudits || []).some(a => a.auditorId === v.id));
 
 function CertifiedClubBadge({ club }) { return clubCertified(club) ? <span title={`Certified until ${fmtDate(club.certifiedUntil)}`}><Badge tone="ok"><span aria-hidden="true">✓</span><span>Boxing Canada Certified Club</span></Badge></span> : null; }
+/* For the club's manager and contacts, its PTSO and Boxing Canada. The server checks who is asking and that the club is certified. */
+const canGetClubCertificate = (viewer, c) => clubCertified(c) && (canEditClub(viewer, c) || runsClub(viewer, c));
+function ClubCertificateButton({ club, variant }) {
+  const { data, viewer, notify } = useApp(); const [busy, setBusy] = useState(false);
+  if (!canGetClubCertificate(viewer, club)) return null;
+  const get = async () => {
+    setBusy(true);
+    try {
+      const k = WP ? await wpApi('clubs/certificate?club=' + encodeURIComponent(club.id)) : { club: club.name, owner: club.ownerOperator || '', certifiedOn: club.certifiedOn, certifiedUntil: club.certifiedUntil, signature: signatureOf(data) };
+      if (!k.owner) notify(canEditClub(viewer, club) ? 'The certificate names the club’s owner/operator. Add the name in Clubs (Edit), then download it again.' : 'The certificate names the club’s owner/operator, and none is on file. Ask your PTSO or Boxing Canada to add the name.', 'warn');
+      else downloadBlob(await clubCertificatePdf(k), `boxing-canada-certified-club-${foldText(k.club).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'certificate'}-${k.certifiedOn.slice(0, 4)}.pdf`);
+    } catch (e) { notify(e.message || 'The certificate couldn’t be made. Try again.', 'bad'); }
+    setBusy(false);
+  };
+  return <Btn size="sm" variant={variant} disabled={busy} onClick={get} aria-label={`Download the certificate of ${club.name}`}>{busy ? 'Making certificate…' : 'Download certificate'}</Btn>;
+}
 function AuditResultBadge({ a }) {
   if (a.status !== 'submitted') return <Badge tone="neutral">Draft</Badge>;
   if (!a.result) return <Badge tone="info">Awaiting Boxing Canada’s review</Badge>;
@@ -8788,7 +8831,7 @@ function ClubAuditsView() {
     {admin && <ClubAuditRecords audits={audits} onOpen={show} />}
     {admin && <ClubAuditorsSection />}
     {!admin && runs.map(c => { const list = audits.filter(a => a.clubId === c.id && a.status === 'submitted').sort(byAuditDate); return <Section key={c.id} id={'club-audits-' + c.id} tab={c.name} title={`Audits of ${c.name}`} sub="Audits are expected every year. Boxing Canada reviews each one, and a club that passes is a Boxing Canada Certified Club for 12 months from the audit date.">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">{clubCertified(c) ? <><CertifiedClubBadge club={c} /><span className="text-muted">Until {fmtDate(c.certifiedUntil)}</span></> : <Badge>Not certified now</Badge>}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">{clubCertified(c) ? <><CertifiedClubBadge club={c} /><span className="text-muted">Until {fmtDate(c.certifiedUntil)}</span><ClubCertificateButton club={c} variant="primary" /></> : <Badge>Not certified now</Badge>}</div>
       <AuditTable audits={list} onOpen={show} empty="No audits of your club yet." />
     </Section>; })}
   </div>;
@@ -8846,6 +8889,7 @@ function ClubAuditForm({ audit, onClose }) {
     const miss = CLUB_AUDIT_ITEMS.filter(([k]) => !(a.answers[k] || {}).rating).map(([k]) => k); setMissing(miss);
     if (miss.length) { setErr('Rate every item before you submit the audit.'); const el = document.getElementById('audit-' + miss[0]); if (el) el.scrollIntoView({ block: 'center' }); return; }
     if (!a.auditDate || a.auditDate > REF_DATE) { setErr('Enter the date of the audit (today or earlier).'); return; }
+    if (!(a.ownerOperator || '').trim()) { setErr('Enter the name of the club’s owner/operator.'); const el = document.getElementById('audit-owner'); if (el) el.scrollIntoView({ block: 'center' }); return; }
     if (!sig.name.trim() || !sig.agreed) { setErr('Sign the audit before you submit it.'); return; }
     clearTimeout(timer.current); dirty.current = false;
     const at = nowIso();
@@ -8856,7 +8900,8 @@ function ClubAuditForm({ audit, onClose }) {
   return <div className="mx-auto max-w-4xl space-y-4">
     <div className="flex flex-wrap items-center gap-2"><Btn size="sm" variant="ghost" onClick={onClose}>← Back to club audits</Btn><span className="ml-auto text-xs text-muted">Your answers are saved as you go.</span></div>
     <Section title={`Club audit: ${a.clubName}`} sub={[a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', ')}>
-      <Field label="Date of audit" required className="max-w-[220px]"><input type="date" className="field" value={a.auditDate || ''} max={REF_DATE} onChange={e => { const v = e.target.value; change(x => ({ ...x, auditDate: v })); }} /></Field>
+      <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)]"><Field label="Date of audit" required><input type="date" className="field" value={a.auditDate || ''} max={REF_DATE} onChange={e => { const v = e.target.value; change(x => ({ ...x, auditDate: v })); }} /></Field>
+        <Field label="Club owner/operator" required hint="First and last name, as it should appear on the club’s certificate."><input id="audit-owner" className="field" maxLength={120} value={a.ownerOperator || ''} onChange={e => { const v = e.target.value; change(x => ({ ...x, ownerOperator: v })); }} /></Field></div>
       <div className="mt-3" role="progressbar" aria-label="Items rated" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><div className="mb-1 text-xs text-muted">{done} of {total} items rated</div><div className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full bg-ok" style={{ width: Math.round(done / total * 100) + '%' }} /></div></div>
     </Section>
     {CLUB_AUDIT_TOOL.map((s, si) => <section key={si} className="rounded-lg border border-line bg-surface" aria-labelledby={'audit-part-' + si}>
@@ -8894,7 +8939,7 @@ function ClubAuditReport({ audit: a, onClose }) {
       const x = d.clubAudits.find(y => y.id === a.id);
       Object.assign(x, { decision: { outcome, note: text, at: nowIso(), by: viewer.id, byName: fullName(viewer) }, result: outcome, validUntil: outcome === 'pass' ? clubAuditValidUntil(x.auditDate) : '' });
       // on the website the server certifies the club; the standalone demo does it here
-      if (!WP) { const c = d.clubs.find(y => y.id === x.clubId); const last = d.clubAudits.filter(y => y.clubId === x.clubId && y.status === 'submitted' && y.result).sort(byAuditDate)[0]; if (c) { c.certifiedOn = last.result === 'pass' ? last.auditDate : ''; c.certifiedUntil = last.validUntil; } }
+      if (!WP) { const c = d.clubs.find(y => y.id === x.clubId); const last = d.clubAudits.filter(y => y.clubId === x.clubId && y.status === 'submitted' && y.result).sort(byAuditDate)[0]; if (c && outcome === 'pass' && x.ownerOperator) c.ownerOperator = x.ownerOperator; if (c) { c.certifiedOn = last.result === 'pass' ? last.auditDate : ''; c.certifiedUntil = last.validUntil; } }
     }, WP ? ['clubAudits'] : ['clubAudits', 'clubs']);
     notify(outcome === 'pass' ? `${a.clubName} passed. It is certified until ${fmtDate(clubAuditValidUntil(a.auditDate))}.` : `${a.clubName} did not pass.`, outcome === 'pass' ? 'ok' : 'info'); setRedo(false); setNote('');
   };
@@ -8912,7 +8957,7 @@ function ClubAuditReport({ audit: a, onClose }) {
     {mode === 'delete' && <Banner tone="bad"><p>Delete this audit? This can’t be undone, and the club’s certification will follow its next most recent audit.</p><div className="mt-2 flex gap-2"><Btn variant="danger" onClick={remove}>Delete</Btn><Btn onClick={() => setMode('')}>Keep</Btn></div></Banner>}
     <Section logo title={`Club audit: ${a.clubName}`} sub={[a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', ')}>
       <div className="mb-3 flex flex-wrap items-center gap-2"><AuditResultBadge a={a} />{a.validUntil && <span className="text-sm">Certified until {fmtDate(a.validUntil)}</span>}</div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted">Date of audit</dt><dd>{a.auditDate ? fmtDate(a.auditDate) : '—'}</dd><dt className="text-muted">Auditor</dt><dd data-i18n-skip="">{a.auditorName}</dd>{a.signature && <><dt className="text-muted">Signed</dt><dd data-i18n-skip="">{a.signature.name}, {fmtStamp(a.signature.at)}</dd></>}</dl>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted">Date of audit</dt><dd>{a.auditDate ? fmtDate(a.auditDate) : '—'}</dd>{a.ownerOperator && <><dt className="text-muted">Club owner/operator</dt><dd data-i18n-skip="">{a.ownerOperator}</dd></>}<dt className="text-muted">Auditor</dt><dd data-i18n-skip="">{a.auditorName}</dd>{a.signature && <><dt className="text-muted">Signed</dt><dd data-i18n-skip="">{a.signature.name}, {fmtStamp(a.signature.at)}</dd></>}</dl>
       <div className="mt-3 flex flex-wrap gap-2"><Badge tone="ok">{n.c} compliant</Badge><Badge tone="warn">{n.minor} minor</Badge><Badge tone="bad">{n.major} major</Badge></div>
       {a.decision && <div className="mt-3 rounded-md border border-line bg-sunk p-3 text-sm"><div className="flex flex-wrap items-center gap-2"><b>Boxing Canada’s review</b><AuditResultBadge a={a} /><span className="text-xs text-muted" data-i18n-skip="">{a.decision.byName}, {fmtStamp(a.decision.at)}</span>{viewer.role === 'nsoadmin' && !redo && <Btn size="xs" variant="ghost" onClick={() => { setNote(a.decision.note || ''); setRedo(true); }}>Change the decision</Btn>}</div>{a.decision.note && <p className="mt-1 whitespace-pre-wrap" data-i18n-skip="">{a.decision.note}</p>}</div>}
       {a.summary && <div className="mt-3 text-sm"><b>Overall comments</b><p className="whitespace-pre-wrap" data-i18n-skip="">{a.summary}</p></div>}
@@ -8929,6 +8974,7 @@ function clubAuditHtml(a, lang) {
 <h1>${L('Boxing Canada Club Audit')}</h1><div>${esc([a.clubName, a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', '))}</div>
 <div class="r">${a.status === 'submitted' ? L(!a.result ? 'Awaiting Boxing Canada’s review' : a.result === 'pass' ? 'Passed' : 'Did not pass') : L('Draft')}</div>
 <div>${L('Date of audit')}: ${a.auditDate ? esc(fmtDateIn(a.auditDate, lang)) : '—'}${a.validUntil ? ` · ${L('Certified until')} ${esc(fmtDateIn(a.validUntil, lang))}` : ''}</div>
+${a.ownerOperator ? `<div>${L('Club owner/operator')}: ${esc(a.ownerOperator)}</div>` : ''}
 <div>${L('Compliant')}: ${n.c} · ${L('Minor Non-Compliance')}: ${n.minor} · ${L('Major Non-Compliance')}: ${n.major}</div>
 ${a.decision && a.decision.note ? `<h2>${L('Boxing Canada’s review')}</h2><div class="n">${esc(a.decision.note)}</div>` : ''}
 ${a.summary ? `<h2>${L('Overall comments')}</h2><div class="n">${esc(a.summary)}</div>` : ''}
@@ -8951,7 +8997,7 @@ function ClubCertificationSection({ audits, onOpen }) {
       {viewer.role === 'nsoadmin' && <select className="field" style={{ width: "auto" }} value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select>}
     </div>
     <Table head={['Club', 'Status', 'Certified until', 'Latest audit', '']} isEmpty={!shown.length} empty={rows.length ? 'No clubs match.' : 'No clubs are listed yet. Add them in Clubs so they can be audited.'}>
-      {shown.map(({ c, a, st }) => <tr key={c.id}><Td className="font-semibold">{c.name}<div className="text-xs font-normal text-muted">{[c.city, c.province].filter(Boolean).join(', ')}</div></Td><Td><Badge tone={st[1]}>{st[2]}</Badge>{waiting.has(c.id) && <div className="mt-0.5"><Badge tone="info">Audit awaiting review</Badge></div>}</Td><Td className="whitespace-nowrap">{c.certifiedUntil ? fmtDate(c.certifiedUntil) : '—'}</Td><Td className="whitespace-nowrap">{a ? fmtDate(a.auditDate) : '—'}</Td><Td className="text-right">{a && <Btn size="sm" onClick={() => onOpen(a.id)} aria-label={`Open the latest audit of ${c.name}`}>Open</Btn>}</Td></tr>)}
+      {shown.map(({ c, a, st }) => <tr key={c.id}><Td className="font-semibold">{c.name}<div className="text-xs font-normal text-muted">{[c.city, c.province].filter(Boolean).join(', ')}</div></Td><Td><Badge tone={st[1]}>{st[2]}</Badge>{waiting.has(c.id) && <div className="mt-0.5"><Badge tone="info">Audit awaiting review</Badge></div>}</Td><Td className="whitespace-nowrap">{c.certifiedUntil ? fmtDate(c.certifiedUntil) : '—'}</Td><Td className="whitespace-nowrap">{a ? fmtDate(a.auditDate) : '—'}</Td><Td><div className="flex flex-wrap justify-end gap-1.5"><ClubCertificateButton club={c} />{a && <Btn size="sm" onClick={() => onOpen(a.id)} aria-label={`Open the latest audit of ${c.name}`}>Open</Btn>}</div></Td></tr>)}
     </Table>
   </Section>;
 }
@@ -9072,6 +9118,7 @@ function ClubEditor({ club, onClose }) {
       <Field label="City or town"><input className="field" value={c.city} onChange={e => set('city', e.target.value)} /></Field>
       <Field label="Street address"><input className="field" value={c.address} onChange={e => set('address', e.target.value)} /></Field>
       <Field label="Postal code"><input className="field" value={c.postal} onChange={e => set('postal', e.target.value.toUpperCase())} /></Field>
+      <Field label="Owner/operator" hint="Named on the club’s certificate. Not shown on the listing."><input className="field" maxLength={120} value={c.ownerOperator || ''} onChange={e => set('ownerOperator', e.target.value)} /></Field>
       <Field label="Head coach"><input className="field" value={c.headCoach} onChange={e => set('headCoach', e.target.value)} /></Field>
       <Field label="Phone"><input className="field" type="tel" value={c.phone} onChange={e => set('phone', e.target.value)} /></Field>
       <Field label="Email"><input className="field" type="email" value={c.email} onChange={e => set('email', e.target.value)} /></Field>
@@ -9825,6 +9872,17 @@ const FR_DICT = {
 "Submit audit": "Soumettre l’audit",
 "Finish later": "Terminer plus tard",
 "Print or save as PDF": "Imprimer ou enregistrer en PDF",
+"Download certificate": "Télécharger le certificat",
+"Making certificate…": "Création du certificat…",
+"Club owner/operator": "Propriétaire-exploitant(e) du club",
+"Owner/operator": "Propriétaire-exploitant(e)",
+"First and last name, as it should appear on the club’s certificate.": "Prénom et nom, tels qu’ils doivent figurer sur le certificat du club.",
+"Named on the club’s certificate. Not shown on the listing.": "Figure sur le certificat du club. N’est pas affiché dans la fiche.",
+"Enter the name of the club’s owner/operator.": "Entrez le nom du ou de la propriétaire-exploitant(e) du club.",
+"The certificate names the club’s owner/operator. Add the name in Clubs (Edit), then download it again.": "Le certificat nomme le ou la propriétaire-exploitant(e) du club. Ajoutez le nom dans Clubs (Modifier), puis téléchargez-le de nouveau.",
+"The certificate names the club’s owner/operator, and none is on file. Ask your PTSO or Boxing Canada to add the name.": "Le certificat nomme le ou la propriétaire-exploitant(e) du club, et aucun nom n’est au dossier. Demandez à votre OPTS ou à Boxe Canada de l’ajouter.",
+"The certificate couldn’t be made. Try again.": "Le certificat n’a pas pu être créé. Réessayez.",
+"Only a club that is certified now has a certificate.": "Seul un club actuellement certifié a un certificat.",
 "Reopen for correction": "Rouvrir pour correction",
 "Delete audit": "Supprimer l’audit",
 "The auditor can change the audit and submit it again. Until then, it doesn’t count toward the club’s certification, and the club and PTSO can’t see it.": "L’auditeur peut modifier l’audit et le soumettre de nouveau. D’ici là, il ne compte pas pour la certification du club, et le club et l’OPTS ne peuvent pas le voir.",
@@ -10626,7 +10684,7 @@ const FR_DICT = {
 "Sanctioned event": "Événement sanctionné",
 "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -11241,7 +11299,7 @@ function ClubManagerView() {
   const coachPool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
   const listing = (data.clubs || []).find(c => runsClub(viewer, c) && sameClubName(c.name, club));
   return <div className="space-y-4">
-    <Section logo title={club} actions={listing ? <>{<CertifiedClubBadge club={listing} />}{!tabHidden(viewer, 'AUDITS') && <Btn size="sm" onClick={() => go('AUDITS')}>Club audits</Btn>}</> : null} sub={`Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.`}>
+    <Section logo title={club} actions={listing ? <><CertifiedClubBadge club={listing} /><ClubCertificateButton club={listing} />{!tabHidden(viewer, 'AUDITS') && <Btn size="sm" onClick={() => go('AUDITS')}>Club audits</Btn>}</> : null} sub={`Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.`}>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{tiles.map(([l, v, k]) => <button key={l} type="button" onClick={() => setSub(k)} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft"><div className="font-display text-2xl font-extrabold tabular-nums">{v}</div><div className="text-sm font-semibold leading-tight">{l}</div></button>)}</div>
       {flagged > 0 && <Banner tone="bad" className="mt-3">{flagged} boxer{flagged === 1 ? ' has' : 's have'} an open SCAT6 flag needing a practitioner.</Banner>}
     </Section>
