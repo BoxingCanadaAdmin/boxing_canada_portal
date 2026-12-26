@@ -70,7 +70,7 @@ Object.keys(ROLES).forEach(k => { const t = ROLES[k].tabs; if (!t.includes('SAFE
 TAB_LABELS.boxer.COACHES = 'My Coaches';
 ['coach', 'official'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'EVALS'); });
 ['nsoadmin', 'ptso'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'COACHPROG', 'OFFPROG'); });
-['official', 'medical'].forEach(k => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, 'OFFPROG'); }); // view only, and hidden until it's ticked in WordPress (Sections by type of access)
+[['official', 'OFFPROG'], ['medical', 'OFFPROG'], ['coach', 'COACHPROG']].forEach(([k, s]) => { const t = ROLES[k].tabs; t.splice(t.indexOf('CALENDAR'), 0, s); }); // view only, and hidden until it's ticked in WordPress (Sections by type of access)
 { const t = ROLES.nsoadmin.tabs; t.splice(t.indexOf('OFFPROG') + 1, 0, 'SSPROG', 'UPLOADS', 'SCREENING'); TAB_LABELS.nsoadmin.SSPROG = 'Safe Sport Programs'; TAB_LABELS.nsoadmin.UPLOADS = 'NSO Uploads'; }
 /* Screening Policy: NSO Administrators always have the Screening tab; anyone Boxing Canada adds to screening gets My Screening. */
 Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin' ? 'Screening' : 'My Screening'; });
@@ -6626,7 +6626,7 @@ function NonMemberOfficial({ course }) {
   </div>;
 }
 const lvNames = (prog, ids) => ids.map(id => lvName((prog.levels || []).find(l => l.id === id))).join(' and ');
-/* Coach Programs for Coach Evaluators and Club Auditors: the pathway, view only. */
+/* Coach Programs for everyone but administrators: the pathway, view only. */
 function CoachProgramsView() {
   const { data } = useApp();
   const progs = (data.programs || []).filter(p => p.kind === 'coach');

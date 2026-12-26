@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.12.0
+Stable tag: 0.12.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.12.1 =
+* Sections by type of access: Coach Programs can now be shown to coaches, view only (the coaching pathway: levels, requirements and evaluation tasks). It stays hidden for them until you tick it.
 
 = 0.12.0 =
 * Sections by type of access: Coach Evaluator and Club Auditor are now user types with their own rows. They apply on top of a person's registration, whatever it is in Trackie, and someone with several types sees every section that any of their types allows.
