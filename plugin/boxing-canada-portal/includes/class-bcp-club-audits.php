@@ -29,6 +29,12 @@ class BCP_Club_Audits {
 
 	public static function init() {
 		add_action( 'bcp_after_write', array( __CLASS__, 'after_write' ), 10, 5 );
+		add_action(
+			'rest_api_init',
+			function () {
+				register_rest_route( 'bcp/v1', '/clubs/certificate', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'certificate' ), 'permission_callback' => '__return_true' ) );
+			}
+		);
 	}
 
 	/* ------------------------------------------------------------------ Who */
@@ -90,8 +96,11 @@ class BCP_Club_Audits {
 		return isset( $d['clubId'] ) && in_array( (string) $d['clubId'], $c['clubIds'], true ) ? $d : null;
 	}
 
-	/** A club as this person may see it: who its contacts are is for administrators and the contact. */
+	/** A club as this person may see it: who its contacts are is for administrators and the contact, its owner/operator for administrators and the club. */
 	public static function read_club( $club, $c ) {
+		if ( isset( $club['ownerOperator'] ) && ! BCP_Access::is_admin( $c ) && ! ( isset( $club['id'] ) && in_array( (string) $club['id'], $c['clubIds'], true ) ) ) {
+			unset( $club['ownerOperator'] );
+		}
 		if ( isset( $club['contactIds'] ) && ! BCP_Access::is_admin( $c ) ) {
 			$club['contactIds'] = array_values( array_intersect( (array) $club['contactIds'], array( (string) $c['id'] ) ) );
 			if ( ! $club['contactIds'] ) {
@@ -216,6 +225,7 @@ class BCP_Club_Audits {
 		$out['status']      = 'draft';
 		$out['auditDate']   = isset( $new['auditDate'] ) && is_string( $new['auditDate'] ) && preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/', $new['auditDate'], $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ? $new['auditDate'] : '';
 		$out['summary']     = self::text( isset( $new['summary'] ) ? $new['summary'] : '', 4000 );
+		$out['ownerOperator'] = trim( sanitize_text_field( self::text( isset( $new['ownerOperator'] ) ? $new['ownerOperator'] : '', 120 ) ) );
 		$answers            = array();
 		$in                 = isset( $new['answers'] ) && is_array( $new['answers'] ) ? $new['answers'] : array();
 		foreach ( self::ITEMS as $k ) {
@@ -245,6 +255,9 @@ class BCP_Club_Audits {
 		if ( '' === $out['auditDate'] || $out['auditDate'] > current_time( 'Y-m-d' ) ) {
 			return $deny( 'Enter the date of the audit (today or earlier).' );
 		}
+		if ( '' === $out['ownerOperator'] ) {
+			return $deny( 'Enter the name of the club’s owner/operator.' );
+		}
 		$sig = isset( $new['signature'] ) && is_array( $new['signature'] ) ? $new['signature'] : array();
 		$by  = self::text( isset( $sig['name'] ) ? $sig['name'] : '', 120 );
 		if ( '' === trim( $by ) || empty( $sig['agreed'] ) ) {
@@ -264,6 +277,41 @@ class BCP_Club_Audits {
 		return gmdate( 'Y-m-d', strtotime( $date . 'T12:00:00Z +' . self::VALID_MONTHS . ' months -1 day' ) );
 	}
 
+	/* ------------------------------------------------------------------ The certificate */
+
+	/**
+	 * GET /clubs/certificate?club=ID: what goes on a certified club's certificate (the browser draws it), for the
+	 * club's manager and contacts, the PTSO Administrators of its province and NSO Administrators. It carries the
+	 * Executive Director's signature, so it is only given out while the club is certified.
+	 */
+	public static function certificate( WP_REST_Request $req ) {
+		$c    = BCP_Access::context();
+		$club = BCP_Store::get( 's_clubs', BCP_Store::safe_id( (string) $req->get_param( 'club' ) ) );
+		$ok   = $c && $c['id'] && $club && empty( $club['deleted'] ) && (
+			'nsoadmin' === $c['role']
+			|| ( 'ptso' === $c['role'] && $c['province'] && isset( $club['province'] ) && $club['province'] === $c['province'] )
+			|| in_array( (string) $club['id'], $c['clubIds'], true )
+		);
+		if ( ! $ok ) {
+			return new WP_Error( 'bcp_forbidden', 'Only the club, its PTSO and Boxing Canada can get its certificate.', array( 'status' => 403 ) );
+		}
+		if ( ! self::is_certified( $club ) ) {
+			return new WP_Error( 'bcp_not_certified', 'Only a club that is certified now has a certificate.', array( 'status' => 409 ) );
+		}
+		$sig = BCP_Store::get( 's_signatures', 'ed' );
+		$res = new WP_REST_Response(
+			array(
+				'club'           => $club['name'],
+				'owner'          => isset( $club['ownerOperator'] ) ? trim( (string) $club['ownerOperator'] ) : '',
+				'certifiedOn'    => $club['certifiedOn'],
+				'certifiedUntil' => $club['certifiedUntil'],
+				'signature'      => is_array( $sig ) && ! empty( $sig['image'] ) ? array_intersect_key( $sig, array_flip( array( 'image', 'name', 'titleEn', 'titleFr' ) ) ) : null,
+			)
+		);
+		$res->header( 'Cache-Control', 'no-store, private' );
+		return $res;
+	}
+
 	/* ------------------------------------------------------------------ After a change */
 
 	public static function after_write( $coll, $id, $old, $new, $c ) {
@@ -276,12 +324,21 @@ class BCP_Club_Audits {
 		if ( ! $d || ( ! $was && ! $is ) ) {
 			return;
 		}
+		// a confirmed pass puts the owner/operator the auditor recorded on the club, for its certificate
+		if ( $is && 'pass' === $new['result'] && ( empty( $old['result'] ) || 'pass' !== $old['result'] ) && ! empty( $new['ownerOperator'] ) ) {
+			$sid  = BCP_Store::safe_id( $d['clubId'] );
+			$club = BCP_Store::get( 's_clubs', $sid );
+			if ( $club && ( ! isset( $club['ownerOperator'] ) || $club['ownerOperator'] !== $new['ownerOperator'] ) ) {
+				$club['ownerOperator'] = $new['ownerOperator'];
+				BCP_Store::put( 's_clubs', $sid, $club );
+			}
+		}
 		self::refresh_certification( $d['clubId'] );
 		if ( $is && ! $was ) {
 			self::tell_people( $d, 'Club audit submitted: ' . $d['clubName'] . ' (' . $d['province'] . '). Boxing Canada will review it.' );
 			BCP_REST::notify( 'role:nsoadmin', 'Club audit to review: ' . $d['clubName'] . ' (' . $d['province'] . ').', 'AUDITS' );
 		} elseif ( $is && ! empty( $new['result'] ) && ( empty( $old['result'] ) || $old['result'] !== $new['result'] ) ) {
-			$text = 'pass' === $new['result'] ? 'Boxing Canada confirmed the audit of ' . $d['clubName'] . '. It is a Boxing Canada Certified Club until ' . $new['validUntil'] . '.' : 'Boxing Canada reviewed the audit of ' . $d['clubName'] . '. The club did not pass.';
+			$text = 'pass' === $new['result'] ? 'Boxing Canada confirmed the audit of ' . $d['clubName'] . '. It is a Boxing Canada Certified Club until ' . $new['validUntil'] . '. Its certificate is in Club Audits.' : 'Boxing Canada reviewed the audit of ' . $d['clubName'] . '. The club did not pass.';
 			self::tell_people( $d, $text );
 			BCP_REST::notify( $d['auditorId'], $text, 'AUDITS' );
 		} elseif ( $was && $new && ! $is ) {

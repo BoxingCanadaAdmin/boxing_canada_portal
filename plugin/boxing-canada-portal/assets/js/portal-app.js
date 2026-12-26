@@ -10319,9 +10319,21 @@ async function certFonts() {
     }
     catch (e) { }
 }
+/* The words that differ between the certificates drawn on this one template. */
+const CERT_OFFICIAL = {
+    program: ['OFFICIALS PROGRAM', 'PROGRAMME DES OFFICIELS'], kicker: 'CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION',
+    lines: ['has successfully completed the officials course and is qualified as', 'a complété avec succès le cours d’officiel et est qualifié(e) comme'], seal: ['OFFICIAL', 'OFFICIEL'],
+    details: c => [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']]
+};
+const CERT_CLUB = {
+    besideSeal: true, // the details keep clear of the gold seal
+    program: ['CLUB CERTIFICATION', 'CERTIFICATION DES CLUBS'], kicker: 'CERTIFIED CLUB  ·  CLUB CERTIFIÉ',
+    lines: ['The club has passed its Boxing Canada audit and is recognized as a', 'Le club a réussi son audit de Boxe Canada et est reconnu comme'], seal: ['CERTIFIED', 'CERTIFIÉ'],
+    details: c => [['AUDIT DATE  ·  DATE DE L’AUDIT', [c.dateEn, c.dateFr].join('  ·  ')], ['VALID UNTIL  ·  VALIDE JUSQU’AU', [c.untilEn, c.untilFr].join('  ·  ')]]
+};
 /* A modern certificate: a dark side panel with the logo and a red and gold sash, the text set left on a fine
-   guilloché background, the official's name in script, the levels as red badges, and a gold seal. */
-function certificateCanvas(c, logo) {
+   guilloché background, the official's (or club's) name in script, the levels as red badges, and a gold seal. */
+function certificateCanvas(c, logo, T = CERT_OFFICIAL) {
     const D = CERT.dpi, W = CERT.wIn * D, H = CERT.hIn * D, u = D / 72;
     const cv = document.createElement('canvas');
     cv.width = W;
@@ -10407,8 +10419,8 @@ function certificateCanvas(c, logo) {
     }
     spaced('BOXING CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 36 * u, 3 * u, 'center');
     spaced('BOXE CANADA', `700 ${15 * u}px ${COND}`, '#fff', mx, my + mr + 57 * u, 3 * u, 'center');
-    spaced('OFFICIALS PROGRAM', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
-    spaced('PROGRAMME DES OFFICIELS', `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
+    spaced(T.program[0], `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D, 2.6 * u, 'center');
+    spaced(T.program[1], `600 ${10 * u}px ${COND}`, '#E8D18A', mx, H - 1.62 * D + 15 * u, 2.6 * u, 'center');
     const yr = (c.date || new Date().toISOString()).slice(0, 4);
     g.font = `800 ${46 * u}px ${COND}`;
     g.textAlign = 'center';
@@ -10419,7 +10431,7 @@ function certificateCanvas(c, logo) {
     const X = PW + 0.62 * D, R = W - 0.62 * D, CW = R - X;
     const twoRows = c.levelsFr && c.levelsFr.join() !== c.levels.join(); // French level names get their own row: tighten the spacing
     let y = (twoRows ? 0.85 : 1.0) * D;
-    spaced('CERTIFICATE OF QUALIFICATION  ·  CERTIFICAT DE QUALIFICATION', `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
+    spaced(T.kicker, `700 ${10.5 * u}px ${COND}`, '#A8862E', X, y, 2.4 * u);
     y += 56 * u;
     // English and French at the same size
     {
@@ -10446,13 +10458,23 @@ function certificateCanvas(c, logo) {
     g.beginPath();
     g.arc(X + CW * 0.8 + 6 * u, y + 1 * u, 3 * u, 0, Math.PI * 2);
     g.fill();
+    if (c.owner) { // a club's certificate also names its owner/operator
+        y += 20 * u;
+        spaced('OWNER/OPERATOR  ·  PROPRIÉTAIRE-EXPLOITANT(E)', `700 ${8.5 * u}px ${COND}`, '#A8862E', X, y, 1.6 * u);
+        y += 21 * u;
+        g.font = fit(c.owner, `600 ${18 * u}px ${SANS}`, CW);
+        g.fillStyle = INK;
+        g.textAlign = 'left';
+        g.fillText(c.owner, X, y);
+        y -= 3 * u;
+    }
     y += (twoRows ? 30 : 34) * u;
     g.font = `500 ${11.5 * u}px ${SANS}`;
     g.fillStyle = INK2;
-    g.fillText('has successfully completed the officials course and is qualified as', X, y);
+    g.fillText(T.lines[0], X, y);
     y += 16 * u;
     g.fillStyle = INK2;
-    g.fillText('a complété avec succès le cours d’officiel et est qualifié(e) comme', X, y);
+    g.fillText(T.lines[1], X, y);
     y += 28 * u;
     // level badges
     const bh = 34 * u;
@@ -10492,8 +10514,8 @@ function certificateCanvas(c, logo) {
     }
     y += bh + (frRow ? 30 : 44) * u;
     // details
-    const cols = [['COURSE DATE  ·  DATE DU COURS', [c.dateEn, c.dateFr].filter(Boolean).join('  ·  ')], ['COURSE  ·  COURS', c.course || ''], ['COURSE INSTRUCTOR  ·  INSTRUCTEUR', c.instructor || ''], ['LOCATION  ·  LIEU', c.location || '']].filter(x => x[1]);
-    const colW = CW * 0.5;
+    const cols = T.details(c).filter(x => x[1]);
+    const colW = (T.besideSeal ? CW - 1.6 * D : CW) * 0.5;
     cols.forEach(([k, v], i) => { const cx2 = X + (i % 2) * colW, ry = y + Math.floor(i / 2) * 42 * u; spaced(k, `700 ${8.5 * u}px ${COND}`, '#A8862E', cx2, ry, 1.6 * u); g.font = fit(v, `600 ${12.5 * u}px ${SANS}`, colW - 18 * u); g.fillStyle = INK; g.textAlign = 'left'; g.fillText(v, cx2, ry + 18 * u); });
     // signatures
     // signature block, everything centred on the signature line
@@ -10557,8 +10579,8 @@ function certificateCanvas(c, logo) {
     [...ring + ring.slice(0, 0)].forEach(ch => { const w = g.measureText(ch).width + 1.2 * u; ang += w / 2 / rr2; g.save(); g.translate(sx + Math.cos(ang) * rr2, syc + Math.sin(ang) * rr2); g.rotate(ang + Math.PI / 2); g.fillText(ch, 0, 3 * u); g.restore(); ang += w / 2 / rr2; });
     g.font = `800 ${10 * u}px ${COND}`;
     g.fillStyle = '#4A360C';
-    g.fillText('OFFICIAL', sx, syc - 4 * u);
-    g.fillText('OFFICIEL', sx, syc + 9 * u);
+    g.fillText(T.seal[0], sx, syc - 4 * u);
+    g.fillText(T.seal[1], sx, syc + 9 * u);
     g.font = `800 ${9 * u}px ${COND}`;
     g.fillText(yr, sx, syc + 22 * u);
     g.restore();
@@ -10604,6 +10626,16 @@ async function officialsCertificatesPdf(data, course, officials) {
     const sig = signatureOf(data), sigImage = sig ? await certImage(sig.image) : null;
     const canvases = officials.map(o => certificateCanvas({ ...certFor(data, course, o.u, o.levels), sigImage }, logo));
     return jpegPagesPdfBlob(canvases, CERT.wIn, CERT.hIn);
+}
+/* The certified club certificate: names the club and its owner/operator, while its certification is current. */
+async function clubCertificatePdf(k) {
+    await certFonts();
+    const logo = await certImage(await cardLogoDataUrl());
+    const sig = k.signature || {}, sigImage = sig.image ? await certImage(sig.image) : null;
+    const cv = certificateCanvas({ name: k.club, owner: k.owner, date: k.certifiedOn, levels: ['Boxing Canada Certified Club'], levelsFr: ['Club certifié de Boxe Canada'],
+        dateEn: certDate(k.certifiedOn, 'en'), dateFr: certDate(k.certifiedOn, 'fr'), untilEn: certDate(k.certifiedUntil, 'en'), untilFr: certDate(k.certifiedUntil, 'fr'),
+        sigName: sig.name || '', sigTitleEn: sig.titleEn || '', sigTitleFr: sig.titleFr || '', sigImage }, logo, CERT_CLUB);
+    return jpegPagesPdfBlob([cv], CERT.wIn, CERT.hIn);
 }
 function OfficialsCoursesSection() {
     const { data, update, viewer } = useApp();
@@ -14562,6 +14594,29 @@ function CertifiedClubBadge({ club }) { return clubCertified(club) ? React.creat
     React.createElement(Badge, { tone: "ok" },
         React.createElement("span", { "aria-hidden": "true" }, "\u2713"),
         React.createElement("span", null, "Boxing Canada Certified Club"))) : null; }
+/* For the club's manager and contacts, its PTSO and Boxing Canada. The server checks who is asking and that the club is certified. */
+const canGetClubCertificate = (viewer, c) => clubCertified(c) && (canEditClub(viewer, c) || runsClub(viewer, c));
+function ClubCertificateButton({ club, variant }) {
+    const { data, viewer, notify } = useApp();
+    const [busy, setBusy] = useState(false);
+    if (!canGetClubCertificate(viewer, club))
+        return null;
+    const get = async () => {
+        setBusy(true);
+        try {
+            const k = WP ? await wpApi('clubs/certificate?club=' + encodeURIComponent(club.id)) : { club: club.name, owner: club.ownerOperator || '', certifiedOn: club.certifiedOn, certifiedUntil: club.certifiedUntil, signature: signatureOf(data) };
+            if (!k.owner)
+                notify(canEditClub(viewer, club) ? 'The certificate names the club’s owner/operator. Add the name in Clubs (Edit), then download it again.' : 'The certificate names the club’s owner/operator, and none is on file. Ask your PTSO or Boxing Canada to add the name.', 'warn');
+            else
+                downloadBlob(await clubCertificatePdf(k), `boxing-canada-certified-club-${foldText(k.club).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'certificate'}-${k.certifiedOn.slice(0, 4)}.pdf`);
+        }
+        catch (e) {
+            notify(e.message || 'The certificate couldn’t be made. Try again.', 'bad');
+        }
+        setBusy(false);
+    };
+    return React.createElement(Btn, { size: "sm", variant: variant, disabled: busy, onClick: get, "aria-label": `Download the certificate of ${club.name}` }, busy ? 'Making certificate…' : 'Download certificate');
+}
 function AuditResultBadge({ a }) {
     if (a.status !== 'submitted')
         return React.createElement(Badge, { tone: "neutral" }, "Draft");
@@ -14610,7 +14665,8 @@ function ClubAuditsView() {
                     React.createElement(CertifiedClubBadge, { club: c }),
                     React.createElement("span", { className: "text-muted" },
                         "Until ",
-                        fmtDate(c.certifiedUntil))) : React.createElement(Badge, null, "Not certified now")),
+                        fmtDate(c.certifiedUntil)),
+                    React.createElement(ClubCertificateButton, { club: c, variant: "primary" })) : React.createElement(Badge, null, "Not certified now")),
                 React.createElement(AuditTable, { audits: list, onOpen: show, empty: "No audits of your club yet." }));
         }));
 }
@@ -14733,6 +14789,13 @@ function ClubAuditForm({ audit, onClose }) {
             setErr('Enter the date of the audit (today or earlier).');
             return;
         }
+        if (!(a.ownerOperator || '').trim()) {
+            setErr('Enter the name of the club’s owner/operator.');
+            const el = document.getElementById('audit-owner');
+            if (el)
+                el.scrollIntoView({ block: 'center' });
+            return;
+        }
         if (!sig.name.trim() || !sig.agreed) {
             setErr('Sign the audit before you submit it.');
             return;
@@ -14749,8 +14812,11 @@ function ClubAuditForm({ audit, onClose }) {
             React.createElement(Btn, { size: "sm", variant: "ghost", onClick: onClose }, "\u2190 Back to club audits"),
             React.createElement("span", { className: "ml-auto text-xs text-muted" }, "Your answers are saved as you go.")),
         React.createElement(Section, { title: `Club audit: ${a.clubName}`, sub: [a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', ') },
-            React.createElement(Field, { label: "Date of audit", required: true, className: "max-w-[220px]" },
-                React.createElement("input", { type: "date", className: "field", value: a.auditDate || '', max: REF_DATE, onChange: e => { const v = e.target.value; change(x => ({ ...x, auditDate: v })); } })),
+            React.createElement("div", { className: "grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)]" },
+                React.createElement(Field, { label: "Date of audit", required: true },
+                    React.createElement("input", { type: "date", className: "field", value: a.auditDate || '', max: REF_DATE, onChange: e => { const v = e.target.value; change(x => ({ ...x, auditDate: v })); } })),
+                React.createElement(Field, { label: "Club owner/operator", required: true, hint: "First and last name, as it should appear on the club\u2019s certificate." },
+                    React.createElement("input", { id: "audit-owner", className: "field", maxLength: 120, value: a.ownerOperator || '', onChange: e => { const v = e.target.value; change(x => ({ ...x, ownerOperator: v })); } }))),
             React.createElement("div", { className: "mt-3", role: "progressbar", "aria-label": "Items rated", "aria-valuemin": 0, "aria-valuemax": total, "aria-valuenow": done },
                 React.createElement("div", { className: "mb-1 text-xs text-muted" },
                     done,
@@ -14826,6 +14892,8 @@ function ClubAuditReport({ audit: a, onClose }) {
             if (!WP) {
                 const c = d.clubs.find(y => y.id === x.clubId);
                 const last = d.clubAudits.filter(y => y.clubId === x.clubId && y.status === 'submitted' && y.result).sort(byAuditDate)[0];
+                if (c && outcome === 'pass' && x.ownerOperator)
+                    c.ownerOperator = x.ownerOperator;
                 if (c) {
                     c.certifiedOn = last.result === 'pass' ? last.auditDate : '';
                     c.certifiedUntil = last.validUntil;
@@ -14892,6 +14960,9 @@ function ClubAuditReport({ audit: a, onClose }) {
             React.createElement("dl", { className: "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" },
                 React.createElement("dt", { className: "text-muted" }, "Date of audit"),
                 React.createElement("dd", null, a.auditDate ? fmtDate(a.auditDate) : '—'),
+                a.ownerOperator && React.createElement(React.Fragment, null,
+                    React.createElement("dt", { className: "text-muted" }, "Club owner/operator"),
+                    React.createElement("dd", { "data-i18n-skip": "" }, a.ownerOperator)),
                 React.createElement("dt", { className: "text-muted" }, "Auditor"),
                 React.createElement("dd", { "data-i18n-skip": "" }, a.auditorName),
                 a.signature && React.createElement(React.Fragment, null,
@@ -14950,6 +15021,7 @@ function clubAuditHtml(a, lang) {
 <h1>${L('Boxing Canada Club Audit')}</h1><div>${esc([a.clubName, a.clubCity, (PROVINCE_INFO[a.province] || {}).name].filter(Boolean).join(', '))}</div>
 <div class="r">${a.status === 'submitted' ? L(!a.result ? 'Awaiting Boxing Canada’s review' : a.result === 'pass' ? 'Passed' : 'Did not pass') : L('Draft')}</div>
 <div>${L('Date of audit')}: ${a.auditDate ? esc(fmtDateIn(a.auditDate, lang)) : '—'}${a.validUntil ? ` · ${L('Certified until')} ${esc(fmtDateIn(a.validUntil, lang))}` : ''}</div>
+${a.ownerOperator ? `<div>${L('Club owner/operator')}: ${esc(a.ownerOperator)}</div>` : ''}
 <div>${L('Compliant')}: ${n.c} · ${L('Minor Non-Compliance')}: ${n.minor} · ${L('Major Non-Compliance')}: ${n.major}</div>
 ${a.decision && a.decision.note ? `<h2>${L('Boxing Canada’s review')}</h2><div class="n">${esc(a.decision.note)}</div>` : ''}
 ${a.summary ? `<h2>${L('Overall comments')}</h2><div class="n">${esc(a.summary)}</div>` : ''}
@@ -14988,7 +15060,10 @@ function ClubCertificationSection({ audits, onOpen }) {
                     React.createElement(Badge, { tone: "info" }, "Audit awaiting review"))),
             React.createElement(Td, { className: "whitespace-nowrap" }, c.certifiedUntil ? fmtDate(c.certifiedUntil) : '—'),
             React.createElement(Td, { className: "whitespace-nowrap" }, a ? fmtDate(a.auditDate) : '—'),
-            React.createElement(Td, { className: "text-right" }, a && React.createElement(Btn, { size: "sm", onClick: () => onOpen(a.id), "aria-label": `Open the latest audit of ${c.name}` }, "Open"))))));
+            React.createElement(Td, null,
+                React.createElement("div", { className: "flex flex-wrap justify-end gap-1.5" },
+                    React.createElement(ClubCertificateButton, { club: c }),
+                    a && React.createElement(Btn, { size: "sm", onClick: () => onOpen(a.id), "aria-label": `Open the latest audit of ${c.name}` }, "Open")))))));
 }
 function ClubAuditRecords({ audits, onOpen }) {
     const { viewer } = useApp();
@@ -15254,6 +15329,8 @@ function ClubEditor({ club, onClose }) {
                 React.createElement("input", { className: "field", value: c.address, onChange: e => set('address', e.target.value) })),
             React.createElement(Field, { label: "Postal code" },
                 React.createElement("input", { className: "field", value: c.postal, onChange: e => set('postal', e.target.value.toUpperCase()) })),
+            React.createElement(Field, { label: "Owner/operator", hint: "Named on the club\u2019s certificate. Not shown on the listing." },
+                React.createElement("input", { className: "field", maxLength: 120, value: c.ownerOperator || '', onChange: e => set('ownerOperator', e.target.value) })),
             React.createElement(Field, { label: "Head coach" },
                 React.createElement("input", { className: "field", value: c.headCoach, onChange: e => set('headCoach', e.target.value) })),
             React.createElement(Field, { label: "Phone" },
@@ -16452,6 +16529,17 @@ const FR_DICT = {
     "Submit audit": "Soumettre l’audit",
     "Finish later": "Terminer plus tard",
     "Print or save as PDF": "Imprimer ou enregistrer en PDF",
+    "Download certificate": "Télécharger le certificat",
+    "Making certificate…": "Création du certificat…",
+    "Club owner/operator": "Propriétaire-exploitant(e) du club",
+    "Owner/operator": "Propriétaire-exploitant(e)",
+    "First and last name, as it should appear on the club’s certificate.": "Prénom et nom, tels qu’ils doivent figurer sur le certificat du club.",
+    "Named on the club’s certificate. Not shown on the listing.": "Figure sur le certificat du club. N’est pas affiché dans la fiche.",
+    "Enter the name of the club’s owner/operator.": "Entrez le nom du ou de la propriétaire-exploitant(e) du club.",
+    "The certificate names the club’s owner/operator. Add the name in Clubs (Edit), then download it again.": "Le certificat nomme le ou la propriétaire-exploitant(e) du club. Ajoutez le nom dans Clubs (Modifier), puis téléchargez-le de nouveau.",
+    "The certificate names the club’s owner/operator, and none is on file. Ask your PTSO or Boxing Canada to add the name.": "Le certificat nomme le ou la propriétaire-exploitant(e) du club, et aucun nom n’est au dossier. Demandez à votre OPTS ou à Boxe Canada de l’ajouter.",
+    "The certificate couldn’t be made. Try again.": "Le certificat n’a pas pu être créé. Réessayez.",
+    "Only a club that is certified now has a certificate.": "Seul un club actuellement certifié a un certificat.",
     "Reopen for correction": "Rouvrir pour correction",
     "Delete audit": "Supprimer l’audit",
     "The auditor can change the audit and submit it again. Until then, it doesn’t count toward the club’s certification, and the club and PTSO can’t see it.": "L’auditeur peut modifier l’audit et le soumettre de nouveau. D’ici là, il ne compte pas pour la certification du club, et le club et l’OPTS ne peuvent pas le voir.",
@@ -17253,7 +17341,7 @@ const FR_DICT = {
     "Sanctioned event": "Événement sanctionné",
     "Pending approval": "En attente d’approbation"
 };
-const FR_PATTERNS = [[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
@@ -18432,6 +18520,7 @@ function ClubManagerView() {
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: club, actions: listing ? React.createElement(React.Fragment, null,
                 React.createElement(CertifiedClubBadge, { club: listing }),
+                React.createElement(ClubCertificateButton, { club: listing }),
                 !tabHidden(viewer, 'AUDITS') && React.createElement(Btn, { size: "sm", onClick: () => go('AUDITS') }, "Club audits")) : null, sub: `Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.` },
             React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-4" }, tiles.map(([l, v, k]) => React.createElement("button", { key: l, type: "button", onClick: () => setSub(k), className: "rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft" },
                 React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, v),
