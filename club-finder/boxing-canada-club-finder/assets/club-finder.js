@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   var T = {
-    en: { search: 'Postal code, city or club name', go: 'Search', near: 'Use my location', within: 'Within', any: 'Any distance', programs: 'Programs', clear: 'Clear', results: function (n) { return n === 1 ? '1 club' : n + ' clubs'; }, near_label: function (l) { return 'near ' + l; }, none: 'No clubs match. Try a larger distance or fewer programs.', notFound: 'That place wasn’t found. Showing clubs whose name or city matches instead.', locating: 'Finding your location…', noGeo: 'Your location isn’t available. Search by postal code or city instead.', km: 'km', phone: 'Phone', email: 'Email', web: 'Website', coach: 'Head coach', directions: 'Directions', onMap: 'Show on map', unmapped: function (n) { return n === 1 ? '1 club without a map location isn’t included.' : n + ' clubs without a map location aren’t included.'; }, notOnMap: 'Not on the map yet', you: 'Your search', empty: 'No clubs are listed yet.', stale: '' },
-    fr: { search: 'Code postal, ville ou nom du club', go: 'Rechercher', near: 'Utiliser ma position', within: 'Dans un rayon de', any: 'Toute distance', programs: 'Programmes', clear: 'Effacer', results: function (n) { return n === 1 ? '1 club' : n + ' clubs'; }, near_label: function (l) { return 'près de ' + l; }, none: 'Aucun club ne correspond. Essayez une plus grande distance ou moins de programmes.', notFound: 'Ce lieu est introuvable. Voici plutôt les clubs dont le nom ou la ville correspond.', locating: 'Recherche de votre position…', noGeo: 'Votre position n’est pas disponible. Cherchez plutôt par code postal ou ville.', km: 'km', phone: 'Téléphone', email: 'Courriel', web: 'Site Web', coach: 'Entraîneur-chef', directions: 'Itinéraire', onMap: 'Voir sur la carte', unmapped: function (n) { return n === 1 ? '1 club sans emplacement sur la carte n’est pas inclus.' : n + ' clubs sans emplacement sur la carte ne sont pas inclus.'; }, notOnMap: 'Pas encore sur la carte', you: 'Votre recherche', empty: 'Aucun club n’est encore inscrit.' }
+    en: { search: 'Postal code, city or club name', go: 'Search', near: 'Use my location', within: 'Within', any: 'Any distance', programs: 'Programs', clear: 'Clear', results: function (n) { return n === 1 ? '1 club' : n + ' clubs'; }, near_label: function (l) { return 'near ' + l; }, none: 'No clubs match. Try a larger distance or fewer programs.', notFound: 'That place wasn’t found. Showing clubs whose name or city matches instead.', locating: 'Finding your location…', noGeo: 'Your location isn’t available. Search by postal code or city instead.', km: 'km', phone: 'Phone', email: 'Email', web: 'Website', coach: 'Head coach', directions: 'Directions', onMap: 'Show on map', unmapped: function (n) { return n === 1 ? '1 club without a map location isn’t included.' : n + ' clubs without a map location aren’t included.'; }, notOnMap: 'Not on the map yet', you: 'Your search', empty: 'No clubs are listed yet.', cert: 'Boxing Canada Certified Club', certOnly: 'Certified clubs only', stale: '' },
+    fr: { search: 'Code postal, ville ou nom du club', go: 'Rechercher', near: 'Utiliser ma position', within: 'Dans un rayon de', any: 'Toute distance', programs: 'Programmes', clear: 'Effacer', results: function (n) { return n === 1 ? '1 club' : n + ' clubs'; }, near_label: function (l) { return 'près de ' + l; }, none: 'Aucun club ne correspond. Essayez une plus grande distance ou moins de programmes.', notFound: 'Ce lieu est introuvable. Voici plutôt les clubs dont le nom ou la ville correspond.', locating: 'Recherche de votre position…', noGeo: 'Votre position n’est pas disponible. Cherchez plutôt par code postal ou ville.', km: 'km', phone: 'Téléphone', email: 'Courriel', web: 'Site Web', coach: 'Entraîneur-chef', directions: 'Itinéraire', onMap: 'Voir sur la carte', unmapped: function (n) { return n === 1 ? '1 club sans emplacement sur la carte n’est pas inclus.' : n + ' clubs sans emplacement sur la carte ne sont pas inclus.'; }, notOnMap: 'Pas encore sur la carte', you: 'Votre recherche', empty: 'Aucun club n’est encore inscrit.', cert: 'Club certifié de Boxe Canada', certOnly: 'Clubs certifiés seulement' }
   };
   var PROV = { AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories', NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Québec', SK: 'Saskatchewan', YT: 'Yukon' };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -14,9 +14,10 @@
   function start(root) {
     var cfg; try { cfg = JSON.parse(root.querySelector('.bccf-data').textContent); } catch (e) { return; }
     var t = T[cfg.lang] || T.en, L = window.L;
-    var clubs = (cfg.clubs || []).map(function (c, i) { c._i = i; c._has = typeof c.lat === 'number' && typeof c.lng === 'number' && !isNaN(c.lat); return c; });
+    var now = new Date(), today = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);   // the list can be a kept copy: a certification that has ended since isn't shown
+    var clubs = (cfg.clubs || []).map(function (c, i) { c._i = i; c._cert = !!c.certified && (!c.certifiedUntil || c.certifiedUntil >= today); c._has = typeof c.lat === 'number' && typeof c.lng === 'number' && !isNaN(c.lat); return c; });
     var progName = function (k) { var p = (cfg.programs || []).filter(function (x) { return x.key === k; })[0]; return p ? (p[cfg.lang] || p.en) : k; };
-    var state = { origin: null, radius: 50, progs: [], text: '', active: null };
+    var state = { origin: null, radius: 50, progs: [], cert: false, text: '', active: null };
     var uid = root.id;
 
     root.innerHTML = '';
@@ -27,6 +28,7 @@
       '<label class="bccf-within">' + esc(t.within) + ' <select class="bccf-r">' + [10, 25, 50, 100, 250].map(function (k) { return '<option value="' + k + '"' + (k === 50 ? ' selected' : '') + '>' + k + ' ' + t.km + '</option>'; }).join('') + '<option value="0">' + esc(t.any) + '</option></select></label>';
     root.appendChild(form);
     var chips = el('div', { class: 'bccf-progs', role: 'group', 'aria-label': t.programs });
+    if (clubs.some(function (c) { return c._cert; })) chips.appendChild(el('button', { type: 'button', class: 'bccf-chip bccf-certchip', 'aria-pressed': 'false', 'data-cert': '1' }, '✓ ' + esc(t.certOnly)));
     var used = {}; clubs.forEach(function (c) { (c.programs || []).forEach(function (k) { used[k] = 1; }); });
     (cfg.programs || []).filter(function (p) { return used[p.key]; }).forEach(function (p) { var b = el('button', { type: 'button', class: 'bccf-chip', 'aria-pressed': 'false', 'data-k': p.key }, esc(p[cfg.lang] || p.en)); chips.appendChild(b); });
     if (chips.children.length) root.appendChild(chips);
@@ -48,7 +50,7 @@
     function card(c, short) {
       var where = [c.address, c.city, c.province, c.postal].filter(Boolean).join(', ');
       var web = c.website ? (/^https?:/i.test(c.website) ? c.website : 'https://' + c.website) : '';
-      var h = '<div class="bccf-card"><strong class="bccf-name">' + esc(c.name) + '</strong>' +
+      var h = '<div class="bccf-card"><strong class="bccf-name">' + esc(c.name) + '</strong>' + (c._cert ? '<span class="bccf-cert">✓ ' + esc(t.cert) + '</span>' : '') +
         '<div class="bccf-where">' + esc(where || [c.city, PROV[c.province] || c.province].filter(Boolean).join(', ')) + (c._d != null ? ' · <b>' + (c._d < 10 ? c._d.toFixed(1) : Math.round(c._d)) + ' ' + t.km + '</b>' : '') + '</div>';
       if ((c.programs || []).length) h += '<ul class="bccf-tags">' + c.programs.map(function (k) { return '<li>' + esc(progName(k)) + '</li>'; }).join('') + '</ul>';
       if (c.otherPrograms) h += '<p class="bccf-other">' + esc(c.otherPrograms) + '</p>';
@@ -64,7 +66,7 @@
     }
 
     function pop(c) {
-      var h = '<div class="bccf-pop"><strong>' + esc(c.name) + '</strong><div class="bccf-where">' + esc([c.address, c.city, c.province].filter(Boolean).join(', ')) + (c._d != null ? ' · <b>' + (c._d < 10 ? c._d.toFixed(1) : Math.round(c._d)) + ' ' + t.km + '</b>' : '') + '</div>';
+      var h = '<div class="bccf-pop"><strong>' + esc(c.name) + '</strong>' + (c._cert ? '<span class="bccf-cert">✓ ' + esc(t.cert) + '</span>' : '') + '<div class="bccf-where">' + esc([c.address, c.city, c.province].filter(Boolean).join(', ')) + (c._d != null ? ' · <b>' + (c._d < 10 ? c._d.toFixed(1) : Math.round(c._d)) + ' ' + t.km + '</b>' : '') + '</div>';
       if (c.phone) h += '<div><a href="tel:' + esc(String(c.phone).replace(/[^0-9+]/g, '')) + '">' + esc(c.phone) + '</a></div>';
       return h + '<a class="bccf-dir" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + c.lat + ',' + c.lng + '">' + esc(t.directions) + ' ↗</a></div>';
     }
@@ -77,7 +79,7 @@
     }
 
     function render(note) {
-      var shown = clubs.filter(function (c) { return state.progs.every(function (k) { return (c.programs || []).indexOf(k) >= 0; }); });
+      var shown = clubs.filter(function (c) { return (!state.cert || c._cert) && state.progs.every(function (k) { return (c.programs || []).indexOf(k) >= 0; }); });
       var unmapped = 0;
       if (state.origin) {
         shown = shown.filter(function (c) { if (!c._has) { unmapped++; return false; } c._d = dist(state.origin, c); return !state.radius || c._d <= state.radius; }).sort(function (a, b) { return a._d - b._d; });
@@ -118,7 +120,7 @@
     var near = form.querySelector('.bccf-near');
     if (near) near.addEventListener('click', function () { status.textContent = t.locating; navigator.geolocation.getCurrentPosition(function (p) { state.origin = { lat: p.coords.latitude, lng: p.coords.longitude, label: t.you.toLowerCase() }; state.text = ''; render(); }, function () { status.textContent = t.noGeo; }, { timeout: 10000, maximumAge: 600000 }); });
     form.querySelector('.bccf-r').addEventListener('change', function (e) { state.radius = +e.target.value; render(); });
-    chips.addEventListener('click', function (e) { var b = e.target.closest('.bccf-chip'); if (!b) return; var k = b.getAttribute('data-k'), on = state.progs.indexOf(k) < 0; state.progs = on ? state.progs.concat(k) : state.progs.filter(function (x) { return x !== k; }); b.setAttribute('aria-pressed', on ? 'true' : 'false'); render(); });
+    chips.addEventListener('click', function (e) { var b = e.target.closest('.bccf-chip'); if (!b) return; if (b.getAttribute('data-cert')) { state.cert = !state.cert; b.setAttribute('aria-pressed', state.cert ? 'true' : 'false'); render(); return; } var k = b.getAttribute('data-k'), on = state.progs.indexOf(k) < 0; state.progs = on ? state.progs.concat(k) : state.progs.filter(function (x) { return x !== k; }); b.setAttribute('aria-pressed', on ? 'true' : 'false'); render(); });
     render();
     root.bccf = { state: state, render: render };
   }

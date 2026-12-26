@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 
 A map and search of boxing clubs for PTSO and Boxing Canada websites, live from the club list on the Boxing Canada National Portal.
@@ -18,6 +18,9 @@ Shortcode options: `province="ON"`, `height="600"`, `lang="fr"`.
 Maps: OpenStreetMap tiles and the Nominatim address search, used within their usage policies (cached, one address lookup a second). Leaflet 1.9.4 (BSD-2-Clause) is included.
 
 == Changelog ==
+
+= 1.1.0 =
+* Boxing Canada Certified Clubs (clubs whose club audit passed, from the portal) are marked in the list and on the map, with a "Certified clubs only" filter. Needs Boxing Canada Portal 0.10.0 or later on the portal's website.
 
 = 1.0.0 =
 * First release: map, search by place or current location, distance, program filters, English and French.

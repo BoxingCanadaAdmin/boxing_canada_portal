@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     t = main_tabs(p); print('PTSO', t)
     check(t == ['Provincial Overview', 'Participants', 'Competition', 'Programs', 'Resources'], 'a PTSO Administrator has the same five main tabs')
     check(group_row(p)[:2] == ['PTSO Sanction Approvals', 'International Travel Passes'] or 'PTSO Sanction Approvals' in group_row(p), 'and still opens on Sanction Approvals, inside Competition')
-    main(p, 'Programs'); check(group_row(p) == ['Coach Programs', 'Officials Programs'], 'PTSO Programs holds Coach and Officials Programs only')
+    main(p, 'Programs'); check(group_row(p) == ['Coach Programs', 'Officials Programs', 'Club Audits'], 'PTSO Programs holds Coach Programs, Officials Programs and Club Audits only')
     ctx.close()
     ctx, p, e = open_as(b, 'marc.belanger@example.ca'); allerrs += e
     t = main_tabs(p); print('coach', t)

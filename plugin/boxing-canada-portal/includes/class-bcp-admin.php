@@ -360,7 +360,7 @@ class BCP_Admin {
 				}
 				$bcp_grid .= '</tr>';
 			}
-			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, and My Evaluation Assignments only for evaluators. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
+			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, My Evaluation Assignments only for evaluators, and Club Audits only for administrators, club auditors, and the managers and contacts of audited clubs. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
 			$form( 'sections', $bcp_grid, 'Save sections' );
 			?>
 
