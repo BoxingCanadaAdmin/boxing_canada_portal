@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -27,6 +27,10 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.4.1 =
+* EN → FR button between every English quiz field and its French field.
+* The button that copies a whole quiz always shows; it was missing on a new quiz until it was opened again.
 
 = 0.4.0 =
 * Copy a quiz's English into its empty French fields, to translate it in place. Copied English doesn't count as French until it is changed or confirmed.

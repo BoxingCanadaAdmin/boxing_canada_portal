@@ -112,7 +112,11 @@
       function mark() { i.classList.toggle('is-missing', french.isCopy(key, i.value)); }
       i.addEventListener('input', mark); mark();
     }
-    function pair(en, french, o, k, opt) { return h('div.bcl-pair', field(en, o, k, opt), field(french, o, k + '_fr', opt)); }
+    /** With opt.key there is a button between the two that copies the English into the French. */
+    function pair(en, fr, o, k, opt) {
+      var a = field(en, o, k, opt), b = field(fr, o, k + '_fr', opt), copy = opt && opt.key ? french.copyOne(opt.key, function () { return o[k] || ''; }, b.querySelector('.bcu-field')) : null;
+      return h('div.bcl-pair' + (copy ? '.has-copy' : ''), a, copy, b);
+    }
     function check(label, o, k, hint, then) {
       return h('label.bcl-check', h('input', { type: 'checkbox', checked: !!o[k], disabled: ro, onchange: function () { o[k] = this.checked; changed(); if (then) then(); } }), h('span', label, hint ? h('small', hint) : null));
     }
@@ -355,6 +359,8 @@
     }
 
     function marked(key, tag, attrs) { var i = h(tag, attrs); if (key) copyMark(i, key); return i; }
+    function answers(q, key, two) { return h('div.bcl-pair' + (ro ? '' : '.has-copy'), two[0], french.copyOne(key, function () { return q.answers.join('\n'); }, two[1].querySelector('.bcu-field')), two[1]); }
+    function option(key, o, box) { return [french.copyOne(key, function () { return o.text; }, box), box]; }
     function quizEditor(x) {
       var box = h('div');
       function draw() {
@@ -370,11 +376,11 @@
               ro ? null : [n ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', 'aria-label': t('Move earlier'), onclick: function () { x.questions.splice(n, 1); x.questions.splice(n - 1, 0, q); changed(); draw(); } }, '↑') : null,
                 h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', 'aria-label': t('Delete'), onclick: function () { x.questions.splice(n, 1); changed(); draw(); } }, '✕')]),
               pair(t('Question'), t('In French'), q, 'text', { long: 2, key: key(q, 'text') }),
-              q.kind === 'short' ? h('div.bcl-pair', ['answers', 'answers_fr'].map(function (k, i) { return h('label.bcl-field', h('span', i ? t('In French') : t('Accepted answers, one per line')), marked(i && key(q, 'answers'), 'textarea.bcu-field', { rows: 3, disabled: ro, value: (q[k] || []).join('\n'), oninput: function () { q[k] = B.lines(this.value); changed(); } }), h('small', i ? t('An answer in either language is accepted.') : t('Capitals, accents and end punctuation don’t matter.'))); }))
+              q.kind === 'short' ? answers(q, key(q, 'answers'), ['answers', 'answers_fr'].map(function (k, i) { return h('label.bcl-field', h('span', i ? t('In French') : t('Accepted answers, one per line')), marked(i && key(q, 'answers'), 'textarea.bcu-field', { rows: 3, disabled: ro, value: (q[k] || []).join('\n'), oninput: function () { q[k] = B.lines(this.value); changed(); } }), h('small', i ? t('An answer in either language is accepted.') : t('Capitals, accents and end punctuation don’t matter.'))); }))
                 : h('div', q.options.map(function (o, m) {
                   return h('div.bcl-row.bcl-opt', h('input', { type: q.kind === 'one' ? 'radio' : 'checkbox', name: 'ok-' + q.id, checked: o.ok, disabled: ro, 'aria-label': t('Correct answer'), title: t('Correct answer'), onchange: function () { if (q.kind === 'one') q.options.forEach(function (z) { z.ok = false; }); o.ok = this.checked; changed(); } }),
                     h('input.bcu-field', { type: 'text', value: o.text, disabled: ro, placeholder: t('Answer {n}', { n: m + 1 }), 'aria-label': t('Answer {n}', { n: m + 1 }), oninput: function () { o.text = this.value; changed(); } }),
-                    marked(key(q, o.id), 'input.bcu-field', { type: 'text', value: o.text_fr, disabled: ro, placeholder: t('In French'), 'aria-label': t('In French'), oninput: function () { o.text_fr = this.value; changed(); } }),
+                    option(key(q, o.id), o, marked(key(q, o.id), 'input.bcu-field', { type: 'text', value: o.text_fr, disabled: ro, placeholder: t('In French'), 'aria-label': t('In French'), oninput: function () { o.text_fr = this.value; changed(); } })),
                     q.options.length > 2 && !ro ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', 'aria-label': t('Remove'), onclick: function () { q.options.splice(m, 1); changed(); draw(); } }, '✕') : null);
                 }), h('p.bcl-hint', q.kind === 'one' ? t('Mark the correct answer.') : t('Mark every correct answer.')), ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { q.options.push({ id: B.id(), text: '', text_fr: '', ok: false }); changed(); draw(); } }, t('Add an answer'))),
               pair(t('Explanation shown afterwards (optional)'), t('In French'), q, 'why', { long: 1, key: key(q, 'why') }));
