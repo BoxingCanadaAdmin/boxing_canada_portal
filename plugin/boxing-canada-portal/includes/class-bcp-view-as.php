@@ -27,6 +27,8 @@ class BCP_View_As {
 
 	public static function init() {
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'gate' ), 5, 3 );
+		add_filter( 'btm_remote_view_as', array( __CLASS__, 'judging' ) );
+		add_filter( 'btm_remote_can_practise', array( 'BCP_REST', 'can_practise' ), 10, 2 );
 	}
 
 	public static function enabled() {
@@ -118,6 +120,30 @@ class BCP_View_As {
 			wp_set_current_user( $was );
 		}
 		return $out;
+	}
+
+	/**
+	 * Filter btm_remote_view_as: Judging practice (the Competitions plugin) opened from a "View as" page shows that
+	 * person's practice, view only. Null when it isn't; a view that isn't allowed shows nobody's.
+	 *
+	 * @return array|null id, wp (their website account, 0 if none), name, may (have they Judging practice?)
+	 */
+	public static function judging( $none = null ) {
+		// phpcs:ignore WordPress.Security.NonceVerification -- only chooses what to show; checked in resolve()
+		$person = isset( $_SERVER['HTTP_X_BCP_VIEW_AS'] ) ? wp_unslash( $_SERVER['HTTP_X_BCP_VIEW_AS'] ) : ( isset( $_GET['view_as'] ) ? wp_unslash( $_GET['view_as'] ) : '' );
+		if ( '' === $person ) {
+			return $none;
+		}
+		$v = is_string( $person ) ? self::resolve( $person, false, '' ) : null;
+		if ( ! is_array( $v ) ) {
+			return array( 'id' => '', 'wp' => 0, 'name' => '', 'may' => false );
+		}
+		return array(
+			'id'   => $v['doc']['id'],
+			'wp'   => $v['wp'],
+			'name' => trim( $v['doc']['firstName'] . ' ' . $v['doc']['lastName'] ),
+			'may'  => BCP_REST::shows_judging( $v['doc'], $v['wp'] && BTM_Remote::can_practise( $v['wp'] ) ),
+		);
 	}
 
 	/* ------------------------------------------------------------------ Its requests */

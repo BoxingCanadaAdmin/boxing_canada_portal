@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.12.1
+Stable tag: 0.13.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.13.0 =
+* Sections by type of access: Judging practice has its own column, for every type. It starts ticked for Officials and NSO Administrators, who already had it, and unticked for everyone else. The page itself follows the boxes too.
+* View as: Judging practice shows for someone who hasn't activated their account yet, and opens as that person, view only (needs Competitions 1.340.0).
 
 = 0.12.1 =
 * Sections by type of access: Coach Programs can now be shown to coaches, view only (the coaching pathway: levels, requirements and evaluation tasks). It stays hidden for them until you tick it.
