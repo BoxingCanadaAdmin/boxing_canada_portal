@@ -42,6 +42,9 @@ class BCL_Live {
 		if ( 'link' === $video && ! $url ) {
 			return new WP_Error( 'url', 'Paste the video meeting’s link (it starts with https://).', array( 'status' => 400 ) );
 		}
+		if ( '' !== trim( (string) ( $d['title'] ?? '' ) ) && '' === trim( (string) ( $d['title_fr'] ?? '' ) ) ) {
+			return new WP_Error( 'french', 'Give the title in French too.', array( 'status' => 400 ) );
+		}
 		$row = array(
 			'title'     => mb_substr( sanitize_text_field( $d['title'] ?? '' ), 0, 190 ),
 			'title_fr'  => mb_substr( sanitize_text_field( $d['title_fr'] ?? '' ), 0, 190 ),

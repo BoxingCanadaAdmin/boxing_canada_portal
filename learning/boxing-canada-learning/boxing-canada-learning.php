@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Learning
  * Description:       Online courses for coaches, judges and officials: PowerPoint or Google Slides, quizzes between slides, branching between slide sets, pass or fail, and live classes with video beside the slides.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,13 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCL_VERSION', '0.1.0' );
+define( 'BCL_VERSION', '0.2.0' );
 define( 'BCL_DB_VERSION', '1' );
 define( 'BCL_FILE', __FILE__ );
 define( 'BCL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCL_URL', plugin_dir_url( __FILE__ ) );
 
-foreach ( array( 'db', 'course', 'access', 'files', 'learners', 'live', 'rest', 'page', 'admin', 'updater' ) as $bcl_part ) {
+foreach ( array( 'db', 'course', 'access', 'files', 'translate', 'learners', 'live', 'rest', 'page', 'admin', 'updater' ) as $bcl_part ) {
 	require_once BCL_DIR . 'includes/class-bcl-' . $bcl_part . '.php';
 }
 

@@ -175,10 +175,11 @@ class BCL_REST {
 		self::route( 'POST', '/manage/courses', 'staff', function ( $req ) {
 			global $wpdb;
 			$title = mb_substr( sanitize_text_field( self::body( $req )['title'] ?? '' ), 0, 190 );
+			$fr    = mb_substr( sanitize_text_field( self::body( $req )['title_fr'] ?? '' ), 0, 190 );
 			if ( '' === $title ) {
 				return self::no( 'Give the course a name.', 400 );
 			}
-			$wpdb->insert( BCL_DB::t( 'courses' ), array( 'settings' => wp_json_encode( array_merge( BCL_DB::DEFAULTS, array( 'title' => $title ) ) ), 'draft' => wp_json_encode( array( 'start' => '', 'sets' => array() ) ), 'created_by' => get_current_user_id(), 'created_at' => BCL_DB::now(), 'updated_at' => BCL_DB::now() ) );
+			$wpdb->insert( BCL_DB::t( 'courses' ), array( 'settings' => wp_json_encode( array_merge( BCL_DB::DEFAULTS, array( 'title' => $title, 'title_fr' => $fr ) ) ), 'draft' => wp_json_encode( array( 'start' => '', 'sets' => array() ) ), 'created_by' => get_current_user_id(), 'created_at' => BCL_DB::now(), 'updated_at' => BCL_DB::now() ) );
 			return array( 'id' => (int) $wpdb->insert_id );
 		} );
 		self::route( 'GET', '/manage/courses/{c}', 'teaches', function ( $req, $c ) {
@@ -197,6 +198,13 @@ class BCL_REST {
 			$files = $req->get_file_params();
 			$name  = BCL_Files::keep( $c->id, $files['file'] ?? null );
 			return is_wp_error( $name ) ? $name : array( 'file' => $name );
+		} );
+		self::route( 'POST', '/manage/courses/{c}/deck', 'manages', function ( $req, $c ) {
+			return BCL_Files::deck( $c->id, (string) $req['id'], (int) $req['at'], $req->get_body(), ! empty( $req['last'] ) );
+		} );
+		self::route( 'POST', '/manage/translate', 'staff', function ( $req ) {
+			$texts = self::body( $req )['texts'] ?? array();
+			return BCL_Translate::many( is_array( $texts ) ? $texts : array() );
 		} );
 		self::route( 'GET', '/manage/google', 'staff', function ( $req ) {
 			return BCL_Files::google( (string) $req['url'], (string) $req['as'] );
@@ -332,7 +340,7 @@ class BCL_REST {
 		$c       = BCL_DB::course( $c->id );
 		$draft   = BCL_DB::map( $c, 0 );
 		$changed = $c->version && wp_json_encode( $draft ) !== wp_json_encode( BCL_DB::map( $c, $c->version ) );
-		return array( 'id' => $c->id, 'status' => $c->status, 'rev' => $c->rev, 'version' => $c->version, 'changed' => $changed, 'settings' => $c->settings, 'map' => $draft, 'problems' => BCL_Course::problems( $draft ), 'sessions' => self::sessions( $c ), 'manages' => BCL_Access::manages() );
+		return array( 'id' => $c->id, 'status' => $c->status, 'rev' => $c->rev, 'version' => $c->version, 'changed' => $changed, 'settings' => $c->settings, 'map' => $draft, 'problems' => BCL_Course::problems( $draft ), 'french' => BCL_Course::french( $draft, $c->settings ), 'translator' => BCL_Translate::state(), 'sessions' => self::sessions( $c ), 'manages' => BCL_Access::manages() );
 	}
 
 	private static function save_course( $c, $d ) {
@@ -381,6 +389,9 @@ class BCL_REST {
 		$p     = BCL_Course::problems( $draft );
 		if ( $p ) {
 			return self::no( $p[0]['text'], 409 );
+		}
+		if ( BCL_Course::french( $draft, $c->settings ) ) {
+			return self::no( 'The French version has to be complete before the course can be published.', 409 );
 		}
 		$v = $c->version;
 		if ( ! $v || wp_json_encode( $draft ) !== wp_json_encode( BCL_DB::map( $c, $v ) ) ) {

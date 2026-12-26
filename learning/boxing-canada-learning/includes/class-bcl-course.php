@@ -2,11 +2,13 @@
 /**
  * How a course works. No database here: everything takes the course's map and the learner's state as arrays.
  *
- * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ] }
- * Items: { id, type: 'slide', file, file_fr, notes, notes_fr }
- *        { id, type: 'video', url, title, title_fr }
+ * Map:   { start: setId, sets: [ { id, name, name_fr, items: [...], next: {...} } ], mt: [ keys of machine translations nobody checked yet ] }
+ * Items: { id, type: 'slide', file, file_fr, notes, notes_fr, same: one picture serves both languages,
+ *          deck + n: the PowerPoint it came from and its place in it, texts: [ { en, fr } ] the words on it,
+ *          auto: the French picture was drawn from those texts, fixed: has a chart or diagram whose words can't be changed }
+ *        { id, type: 'video', url, url_fr, title, title_fr }
  *        { id, type: 'quiz', title, title_fr, pass, tries, must, counts, questions: [ ... ] }
- * Questions: { id, kind: one|many|short, text, text_fr, points, why, why_fr, options: [ { id, text, text_fr, ok } ], answers: [ ... ] }
+ * Questions: { id, kind: one|many|short, text, text_fr, points, why, why_fr, options: [ { id, text, text_fr, ok } ], answers: [ ... ], answers_fr }
  * Next (what happens after the last item of a set):
  *        { type: 'finish' } | { type: 'set', to } | { type: 'choice', prompt, prompt_fr, options: [ { id, label, label_fr, to } ] }
  *        { type: 'score', min, pass, fail }    a destination is a set's id or 'finish'
@@ -31,8 +33,10 @@ class BCL_Course {
 	}
 
 	private static function text( $v, $long = false ) {
-		$v = is_scalar( $v ) ? (string) $v : '';
-		return $long ? mb_substr( sanitize_textarea_field( $v ), 0, 10000 ) : mb_substr( sanitize_text_field( $v ), 0, 500 );
+		// Kept as typed ("< 3 points" too): the browser only ever shows these as text, never as HTML
+		$v = is_scalar( $v ) ? wp_check_invalid_utf8( (string) $v ) : '';
+		$v = preg_replace( $long ? '/[\x00-\x08\x0B-\x1F\x7F]/' : '/[\x00-\x1F\x7F]+/', $long ? '' : ' ', $v );
+		return trim( mb_substr( $v, 0, $long ? 10000 : 500 ) );
 	}
 
 	private static function get( $a, $k, $d = '' ) {
@@ -46,6 +50,11 @@ class BCL_Course {
 
 	public static function file_name( $v ) {
 		return is_string( $v ) && preg_match( '/^[a-f0-9]{32}\.(jpg|png)$/', $v ) ? $v : '';
+	}
+
+	/** The PowerPoint a slide came from, kept with the course's pictures. */
+	public static function deck_name( $v ) {
+		return is_string( $v ) && preg_match( '/^[a-f0-9]{32}\.pptx$/', $v ) ? $v : '';
 	}
 
 	/** Only YouTube and Vimeo, turned into their player's address. */
@@ -88,7 +97,13 @@ class BCL_Course {
 		if ( ! isset( $sets[ $start ] ) ) {
 			$start = $sets ? (string) array_keys( $sets )[0] : '';
 		}
-		return array( 'start' => $start, 'sets' => array_values( $sets ) );
+		$mt = array();
+		foreach ( array_slice( (array) self::get( $map, 'mt', array() ), 0, 10000 ) as $k ) {
+			if ( is_string( $k ) && preg_match( '/^[a-z0-9_|]{1,80}$/', $k ) ) {
+				$mt[] = $k;
+			}
+		}
+		return array( 'start' => $start, 'sets' => array_values( $sets ), 'mt' => array_values( array_unique( $mt ) ) );
 	}
 
 	private static function clean_item( $i ) {
@@ -98,6 +113,13 @@ class BCL_Course {
 			return null;
 		}
 		if ( 'slide' === $type ) {
+			$texts = array();
+			foreach ( array_slice( self::rows( $i, 'texts' ), 0, 300 ) as $x ) {
+				$x = array( 'en' => self::text( self::get( $x, 'en' ), true ), 'fr' => self::text( self::get( $x, 'fr' ), true ) );
+				if ( '' !== $x['en'] ) {
+					$texts[] = $x;
+				}
+			}
 			return array(
 				'id'       => $id,
 				'type'     => 'slide',
@@ -105,11 +127,19 @@ class BCL_Course {
 				'file_fr'  => self::file_name( self::get( $i, 'file_fr' ) ),
 				'notes'    => self::text( self::get( $i, 'notes' ), true ),
 				'notes_fr' => self::text( self::get( $i, 'notes_fr' ), true ),
+				'same'     => (bool) self::get( $i, 'same', false ),
+				'auto'     => (bool) self::get( $i, 'auto', false ),
+				'fixed'    => (bool) self::get( $i, 'fixed', false ),
+				'deck'     => self::deck_name( self::get( $i, 'deck' ) ),
+				'n'        => max( 0, (int) self::get( $i, 'n', 0 ) ),
+				'texts'    => $texts,
 			);
 		}
 		$out = array( 'id' => $id, 'type' => $type, 'title' => self::text( self::get( $i, 'title' ) ), 'title_fr' => self::text( self::get( $i, 'title_fr' ) ) );
 		if ( 'video' === $type ) {
-			$out['url'] = esc_url_raw( self::text( self::get( $i, 'url' ) ), array( 'http', 'https' ) );
+			foreach ( array( 'url', 'url_fr' ) as $k ) {
+				$out[ $k ] = esc_url_raw( self::text( self::get( $i, $k ) ), array( 'http', 'https' ) );
+			}
 			return $out;
 		}
 		if ( 'quiz' !== $type ) {
@@ -136,8 +166,10 @@ class BCL_Course {
 				'points'  => max( 1, min( 100, (int) self::get( $q, 'points', 1 ) ) ),
 			);
 			if ( 'short' === $kind ) {
-				$answers       = self::get( $q, 'answers', array() );
-				$cq['answers'] = array_values( array_filter( array_map( array( __CLASS__, 'text' ), is_array( $answers ) ? array_slice( $answers, 0, 30 ) : array() ), 'strlen' ) );
+				foreach ( array( 'answers', 'answers_fr' ) as $k ) {
+					$answers  = self::get( $q, $k, array() );
+					$cq[ $k ] = array_values( array_filter( array_map( array( __CLASS__, 'text' ), is_array( $answers ) ? array_slice( $answers, 0, 30 ) : array() ), 'strlen' ) );
+				}
 			} else {
 				$cq['options'] = array();
 				$one           = false;
@@ -208,7 +240,7 @@ class BCL_Course {
 			foreach ( $s['items'] as $i ) {
 				if ( 'slide' === $i['type'] && '' === $i['file'] ) {
 					$add( $s, 'A slide has no picture.', $i['id'] );
-				} elseif ( 'video' === $i['type'] && ! self::video_embed( $i['url'] ) ) {
+				} elseif ( 'video' === $i['type'] && ( ! self::video_embed( $i['url'] ) || ( '' !== ( $i['url_fr'] ?? '' ) && ! self::video_embed( $i['url_fr'] ) ) ) ) {
 					$add( $s, 'A video needs a YouTube or Vimeo link.', $i['id'] );
 				} elseif ( 'quiz' === $i['type'] ) {
 					$quiz = true;
@@ -272,6 +304,67 @@ class BCL_Course {
 		return $out;
 	}
 
+	/**
+	 * What the French version still lacks; a course can't be published before this is empty. Same shape as problems().
+	 * Texts nobody but the author sees (names of slide sets, speaker notes that aren't shown) don't hold it back.
+	 */
+	public static function french( $map, $settings ) {
+		$out = array();
+		$add = function ( $s, $item, $text ) use ( &$out ) {
+			$out[] = array( 'set' => $s ? $s['id'] : '', 'item' => $item, 'name' => $s ? $s['name'] : '', 'text' => $text );
+		};
+		// a list of [ English, French ]: true when an English text has no French beside it
+		$lacks = function ( $pairs ) {
+			foreach ( $pairs as $p ) {
+				if ( '' !== (string) $p[0] && '' === (string) $p[1] ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		if ( $lacks( array( array( $settings['title'], $settings['title_fr'] ), array( $settings['about'], $settings['about_fr'] ) ) ) ) {
+			$add( null, '', 'The course’s name or description has no French.' );
+		}
+		foreach ( self::sets( $map ) as $s ) {
+			foreach ( $s['items'] as $i ) {
+				if ( 'slide' === $i['type'] ) {
+					if ( '' === $i['file_fr'] && empty( $i['same'] ) ) {
+						$add( $s, $i['id'], 'A slide has no French version.' );
+					}
+					if ( ! empty( $settings['show_notes'] ) && $lacks( array( array( $i['notes'], $i['notes_fr'] ) ) ) ) {
+						$add( $s, $i['id'], 'Speaker notes that learners see have no French.' );
+					}
+					continue;
+				}
+				$pairs = array( array( $i['title'], $i['title_fr'] ) );
+				foreach ( 'quiz' === $i['type'] ? $i['questions'] : array() as $q ) {
+					$pairs[] = array( $q['text'], $q['text_fr'] );
+					$pairs[] = array( $q['why'], $q['why_fr'] );
+					foreach ( $q['options'] ?? array() as $o ) {
+						$pairs[] = array( $o['text'], $o['text_fr'] );
+					}
+					if ( 'short' === $q['kind'] && preg_match( '/\p{L}/u', implode( '', $q['answers'] ) ) ) {   // numbers are the same in French
+						$pairs[] = array( 'x', implode( '', $q['answers_fr'] ?? array() ) );
+					}
+				}
+				if ( $lacks( $pairs ) ) {
+					$add( $s, $i['id'], 'quiz' === $i['type'] ? 'A quiz has texts without French.' : 'A video’s title has no French.' );
+				}
+			}
+			$n = $s['next'];
+			if ( 'choice' === $n['type'] ) {
+				$pairs = array( array( $n['prompt'], $n['prompt_fr'] ) );
+				foreach ( $n['options'] as $o ) {
+					$pairs[] = array( $o['label'], $o['label_fr'] );
+				}
+				if ( $lacks( $pairs ) ) {
+					$add( $s, '', 'The choice of paths has texts without French.' );
+				}
+			}
+		}
+		return $out;
+	}
+
 	/** Ids of the sets a learner can get to from the start. */
 	public static function reachable( $map ) {
 		$sets = self::sets( $map );
@@ -322,7 +415,7 @@ class BCL_Course {
 			$a = isset( $answers[ $q['id'] ] ) ? $answers[ $q['id'] ] : null;
 			if ( 'short' === $q['kind'] ) {
 				$a  = self::normal( is_scalar( $a ) ? $a : '' );
-				$ok = '' !== $a && in_array( $a, array_map( array( __CLASS__, 'normal' ), $q['answers'] ), true );
+				$ok = '' !== $a && in_array( $a, array_map( array( __CLASS__, 'normal' ), array_merge( $q['answers'], $q['answers_fr'] ?? array() ) ), true );
 			} else {
 				$given = array_values( array_unique( array_map( 'strval', array_filter( (array) $a, 'is_scalar' ) ) ) );
 				$right = array();
@@ -517,7 +610,7 @@ class BCL_Course {
 	public static function public_quiz( $quiz, $solved ) {
 		foreach ( $quiz['questions'] as &$q ) {
 			if ( ! $solved ) {
-				unset( $q['answers'], $q['why'], $q['why_fr'] );
+				unset( $q['answers'], $q['answers_fr'], $q['why'], $q['why_fr'] );
 				if ( isset( $q['options'] ) ) {
 					foreach ( $q['options'] as &$o ) {
 						unset( $o['ok'] );
@@ -535,10 +628,14 @@ class BCL_Course {
 			return self::public_quiz( $i, $solved );
 		}
 		if ( 'video' === $i['type'] ) {
-			$i['embed'] = self::video_embed( $i['url'] );
+			$i['embed']    = self::video_embed( $i['url'] );
+			$i['embed_fr'] = self::video_embed( $i['url_fr'] ?? '' );
 		}
-		if ( 'slide' === $i['type'] && ! $notes ) {
-			unset( $i['notes'], $i['notes_fr'] );
+		if ( 'slide' === $i['type'] ) {
+			unset( $i['deck'], $i['n'], $i['texts'], $i['auto'], $i['same'], $i['fixed'] );   // only for making the course
+			if ( ! $notes ) {
+				unset( $i['notes'], $i['notes_fr'] );
+			}
 		}
 		return $i;
 	}

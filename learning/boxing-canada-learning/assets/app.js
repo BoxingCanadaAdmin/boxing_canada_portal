@@ -51,6 +51,7 @@
   function send(method, path, body, again) {
     var o = { method: method, credentials: 'same-origin', headers: { 'X-WP-Nonce': C.nonce } };
     if (body instanceof FormData) o.body = body;
+    else if (body instanceof Blob) { o.body = body; o.headers['Content-Type'] = 'application/octet-stream'; }
     else if (body) { o.body = JSON.stringify(body); o.headers['Content-Type'] = 'application/json'; }
     var url = C.rest + path;
     if (C.rest.indexOf('?') >= 0) url = C.rest + path.replace('?', '&');   // websites without pretty addresses
@@ -142,7 +143,7 @@
       var body;
       if (q.kind === 'short') {
         body = h('input.bcu-field', { type: 'text', value: given[q.id] || '', disabled: !!o.locked, 'aria-label': t('Your answer'), oninput: function () { given[q.id] = this.value; } });
-        if (o.solved && q.answers && !ok) body = h('div', body, h('p.bcl-right', t('Accepted answer: {a}', { a: q.answers.join(' / ') })));
+        if (o.solved && q.answers && !ok) body = h('div', body, h('p.bcl-right', t('Accepted answer: {a}', { a: (fr && q.answers_fr && q.answers_fr.length ? q.answers_fr : q.answers).join(' / ') })));
       } else {
         var many = q.kind === 'many';
         var cur = [].concat(given[q.id] || []);
@@ -166,7 +167,7 @@
   };
 
   B.videoFrame = function (v) {
-    return h('div.bcl-video', h('iframe', { src: v.embed, title: B.tx(v, 'title') || t('Video'), allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' }));
+    return h('div.bcl-video', h('iframe', { src: fr && v.embed_fr || v.embed, title: B.tx(v, 'title') || t('Video'), allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' }));
   };
 
   /* ---- frame around every screen ---- */
@@ -183,7 +184,7 @@
         o.crumbs && o.crumbs.length > 1 ? h('nav.bcu-crumbs', { 'aria-label': t('You are here') }, o.crumbs.map(function (c, i) {
           return i === o.crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : [h('a', { href: c[1] }, c[0]), h('span.bcu-sep', { 'aria-hidden': 'true' }, '›')];
         })) : null,
-        o.title ? h('h1.bcu-title', o.title) : null, o.body));
+        o.title ? h('div.bcl-title', h('h1.bcu-title', o.title), o.side) : null, o.body));
   };
   B.loading = function (tab) { B.page({ tab: tab, body: h('p.bcl-hint', t('Loading…')) }); };
 

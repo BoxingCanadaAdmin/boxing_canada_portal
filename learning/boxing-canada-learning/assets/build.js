@@ -11,11 +11,12 @@
       if (!on()) return;
       var name = h('input.bcu-field', { type: 'text', maxlength: 190, placeholder: t('Name of the new course'), 'aria-label': t('Name of the new course') });
       var add = B.btn(t('Create course'), 'bcu-btn-primary', function () {
-        return B.api('POST', '/manage/courses', { title: name.value }).then(function (c) { location.hash = '#/manage/' + c.id; });
+        return B.api('POST', '/manage/courses', { title: name.value, title_fr: french.value }).then(function (c) { location.hash = '#/manage/' + c.id; });
       });
       name.onkeydown = function (e) { if (e.key === 'Enter') add.click(); };
+      var french = h('input.bcu-field', { type: 'text', maxlength: 190, placeholder: t('Name in French'), 'aria-label': t('Name in French') });
       B.page({ tab: 'manage', title: t('Manage courses'), body: h('div',
-        B.cfg.manages ? h('div.bcu-card.bcl-new', name, add) : null,
+        B.cfg.manages ? h('div.bcu-card.bcl-new', name, french, add, h('div.bcu-note.bcu-note-warn', h('b', t('Every course needs a French version.')), ' ', t('It must be complete before the course can be offered. The course’s French page helps you make it: it lists every text beside its French, and can draw French slides from your PowerPoint.'))) : null,
         r[0].length ? h('div.bcu-card.bcl-scroll', h('table.bcl-table', h('thead', h('tr', [t('Course'), t('Status'), t('People'), t('Passed'), t('Last change')].map(function (x) { return h('th', x); }))),
           h('tbody', r[0].map(function (c) {
             return h('tr', h('td', h('a', { href: '#/manage/' + c.id }, tx(c, 'title'))), h('td', c.status === 'published' ? h('span.bcl-pill.ok', t('Published')) : h('span.bcl-pill', t('Draft'))), h('td', String(c.learners)), h('td', String(c.passed)), h('td', B.date(c.updated)));
@@ -38,7 +39,9 @@
     var map = c.map, set = c.settings, timer = null, saving = null, dirty = false, dead = false;
     var stateEl = h('span.bcl-hint', { role: 'status' }), head = h('div.bcl-row'), probs = h('div'), pane = h('div'), flow = h('div.bcl-flow');
     var open = null;   // id of the item being edited
-    var ro = !c.manages;
+    var ro = !c.manages, frNote = h('div');
+    map.mt = map.mt || [];
+    var french = B.frenchPart({ c: c, map: map, set: set, ro: ro, on: on, pane: pane, changed: changed, setName: setName, deckBox: deckBox, match: match });
 
     /* ---- saving ---- */
     function changed() {
@@ -53,8 +56,9 @@
       if (saving) return saving.then(function () { return dirty ? save() : null; });
       if (!dirty || dead) return Promise.resolve();
       dirty = false;
+      french.track();
       saving = B.api('POST', '/manage/courses/' + c.id, { rev: c.rev, map: map, settings: set }).then(function (r) {
-        c.rev = r.rev; c.changed = r.changed; c.problems = r.problems; c.version = r.version; c.status = r.status;
+        c.rev = r.rev; c.changed = r.changed; c.problems = r.problems; c.french = r.french; c.version = r.version; c.status = r.status;
         saving = null;
         if (!dirty) stateEl.textContent = t('All changes saved');
         header();
@@ -85,6 +89,7 @@
           });
         }));
       if (live && !c.changed) head.lastChild.disabled = true;
+      frNote.replaceChildren(c.french.length && tab !== 'french' ? h('div.bcu-note.bcu-note-warn', live ? t('Changes can’t be published before the French version is complete.') : t('This course can’t be offered before its French version is complete.'), ' ', h('a', { href: '#/manage/' + c.id + '/french' }, t('Go to the French version'))) : '');
       probs.replaceChildren(c.problems.length && map.sets.length ? h('div.bcu-note.bcu-note-warn', h('b', t('Before you can publish:')), h('ul', c.problems.slice(0, 6).map(function (p) {
         return h('li', p.item || p.set ? h('a', { href: '#', onclick: function (e) { e.preventDefault(); if (tab !== 'content') return; open = p.item || null; content(); var x = document.getElementById(p.item ? 'edit-' + p.item : 'set-' + p.set); if (x) x.scrollIntoView({ block: 'center' }); } }, (p.name ? p.name + ': ' : '') + t(p.text)) : t(p.text));
       }))) : '');
@@ -181,7 +186,7 @@
     /* ---- content: the slide sets ---- */
 
     /** Asks for a presentation: a dropped or chosen file, or a Google Slides link. done(result) gets the slides. */
-    function deckBox(label, done) {
+    function deckBox(label, done, french) {
       var box = h('div.bcl-drop'), file = h('input', { type: 'file', accept: '.pptx,.ppsx,.pdf', hidden: true });
       var link = h('input.bcu-field', { type: 'url', placeholder: t('or paste a Google Slides link'), 'aria-label': t('Google Slides link') });
       function run(src) {
@@ -191,7 +196,7 @@
         box.replaceChildren(msg, bar);
         function stay(e) { e.preventDefault(); e.returnValue = ''; }
         window.addEventListener('beforeunload', stay);
-        B.importDeck(c.id, src, function (i, n) { if (n) { msg.textContent = t('Slide {a} of {b}', { a: i, b: n }); bar.firstChild.style.width = Math.round(100 * i / n) + '%'; } })
+        B.importDeck(c.id, src, function (i, n) { if (n) { msg.textContent = t('Slide {a} of {b}', { a: i, b: n }); bar.firstChild.style.width = Math.round(100 * i / n) + '%'; } }, !french)
           .then(function (r) {
             if (!on()) return;
             if (!r.slides.length) throw new Error(t('No slides were found in this presentation.'));
@@ -239,27 +244,36 @@
     function newQuiz() { return { id: B.id(), type: 'quiz', title: '', title_fr: '', pass: 80, tries: 0, must: false, counts: true, questions: [question('one')] }; }
     function question(kind) {
       var tf = kind === 'tf';
-      return { id: B.id(), kind: tf ? 'one' : kind, text: '', text_fr: '', why: '', why_fr: '', points: 1, answers: [], options: kind === 'short' ? [] : [{ id: B.id(), text: tf ? 'True' : '', text_fr: tf ? 'Vrai' : '', ok: false }, { id: B.id(), text: tf ? 'False' : '', text_fr: tf ? 'Faux' : '', ok: false }] };
+      return { id: B.id(), kind: tf ? 'one' : kind, text: '', text_fr: '', why: '', why_fr: '', points: 1, answers: [], answers_fr: [], options: kind === 'short' ? [] : [{ id: B.id(), text: tf ? 'True' : '', text_fr: tf ? 'Vrai' : '', ok: false }, { id: B.id(), text: tf ? 'False' : '', text_fr: tf ? 'Faux' : '', ok: false }] };
     }
 
     /** Slides from a second presentation, matched by order: new pictures, or the French ones. */
     function match(s, r, french) {
       var old = s.items.filter(function (i) { return i.type === 'slide'; }), n = Math.min(old.length, r.slides.length);
       for (var i = 0; i < n; i++) {
-        old[i][french ? 'file_fr' : 'file'] = r.slides[i].file;
-        if (r.slides[i].notes) old[i][french ? 'notes_fr' : 'notes'] = r.slides[i].notes;
+        var o = old[i], x = r.slides[i];
+        if (french) { o.file_fr = x.file; o.auto = o.same = false; if (x.notes) o.notes_fr = x.notes; continue; }
+        var had = {};
+        (o.texts || []).forEach(function (w) { had[w.en] = w.fr; });
+        x = slide(x);
+        x.texts.forEach(function (w) { w.fr = had[w.en] || ''; });
+        o.file = x.file; o.deck = x.deck; o.n = x.n; o.texts = x.texts; o.fixed = x.fixed;
+        if (o.auto) { o.file_fr = ''; o.auto = false; }   // was drawn from the old slide
+        if (x.notes) o.notes = x.notes;
       }
       if (!french) r.slides.slice(n).forEach(function (x) { s.items.push(slide(x)); });
       if (old.length !== r.slides.length) B.toast(t('This presentation has {a} slides and the slide set had {b}. Check that they still match.', { a: r.slides.length, b: old.length }), true);
-      changed(); content();
+      changed(); show();
     }
-    function slide(x) { return { id: B.id(), type: 'slide', file: x.file, file_fr: '', notes: x.notes, notes_fr: '' }; }
+    function slide(x) {
+      return { id: B.id(), type: 'slide', file: x.file, file_fr: '', notes: x.notes, notes_fr: '', deck: x.deck || '', n: x.n || 0, texts: (x.texts || []).map(function (w) { return { en: w, fr: '' }; }), fixed: !!x.fixed, same: !!x.blank, auto: false };
+    }
 
     function setCard(s, i) {
       var strip = h('div.bcl-strip.edit'), edit = h('div'), extra = h('div'), num = 0;
       function plus(at) {
         return ro ? null : h('span.bcl-plus', h('button', { type: 'button', title: t('Add a quiz or video here'), 'aria-label': t('Add a quiz or video here'), onclick: function (e) {
-          var m = h('span.bcl-menu', h('button', { type: 'button', onclick: function () { insert(s, at, newQuiz()); } }, t('Quiz')), h('button', { type: 'button', onclick: function () { insert(s, at, { id: B.id(), type: 'video', url: '', title: '', title_fr: '' }); } }, t('Video')));
+          var m = h('span.bcl-menu', h('button', { type: 'button', onclick: function () { insert(s, at, newQuiz()); } }, t('Quiz')), h('button', { type: 'button', onclick: function () { insert(s, at, { id: B.id(), type: 'video', url: '', url_fr: '', title: '', title_fr: '' }); } }, t('Video')));
           var had = document.querySelector('.bcl-menu'); if (had) had.remove();
           e.currentTarget.parentNode.appendChild(m);
           setTimeout(function () { document.addEventListener('click', function shut() { m.remove(); document.removeEventListener('click', shut); }); });
@@ -277,7 +291,7 @@
       if (cur) edit.append(itemEditor(s, cur));
 
       function second(label, french) {
-        return h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { extra.replaceChildren(deckBox(label, function (r) { match(s, r, french); })); } }, label);
+        return h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: function () { extra.replaceChildren(deckBox(label, function (r) { match(s, r, french); }, french)); } }, label);
       }
       var hasSlides = s.items.some(function (x) { return x.type === 'slide'; });
       return h('section.bcu-card.bcl-setcard', { id: 'set-' + s.id },
@@ -299,7 +313,7 @@
       var k = s.items.indexOf(x), body;
       function shift(by) { s.items.splice(k, 1); s.items.splice(k + by, 0, x); changed(); content(); }
       if (x.type === 'slide') body = h('div', h('div.bcl-pair', h('img.bcl-big', { src: B.slideUrl(c.id, x.file), alt: '' }), x.file_fr ? h('img.bcl-big', { src: B.slideUrl(c.id, x.file_fr), alt: '' }) : null), pair(t('Speaker notes'), t('In French'), x, 'notes', { long: 4 }));
-      else if (x.type === 'video') body = h('div', field(t('YouTube or Vimeo link'), x, 'url', { type: 'url', hint: t('Unlisted videos work.') }), pair(t('Title'), t('In French'), x, 'title'));
+      else if (x.type === 'video') body = h('div', h('div.bcl-pair', field(t('YouTube or Vimeo link'), x, 'url', { type: 'url', hint: t('Unlisted videos work.') }), field(t('French video (optional)'), x, 'url_fr', { type: 'url', hint: t('Without it, everyone sees the same video.') })), pair(t('Title'), t('In French'), x, 'title'));
       else body = quizEditor(x);
       return h('div.bcl-edit', { id: 'edit-' + x.id }, h('div.bcl-row', h('b', x.type === 'slide' ? t('Slide') : x.type === 'quiz' ? t('Quiz') : t('Video')), h('span.bcl-grow'),
         ro ? null : [h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: k === 0, onclick: function () { shift(-1); } }, t('Move earlier')), h('button.bcu-btn.bcu-btn-sm', { type: 'button', disabled: k === s.items.length - 1, onclick: function () { shift(1); } }, t('Move later')),
@@ -319,7 +333,7 @@
               ro ? null : [n ? h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', 'aria-label': t('Move earlier'), onclick: function () { x.questions.splice(n, 1); x.questions.splice(n - 1, 0, q); changed(); draw(); } }, '↑') : null,
                 h('button.bcu-btn.bcu-btn-sm.bcu-btn-quiet', { type: 'button', 'aria-label': t('Delete'), onclick: function () { x.questions.splice(n, 1); changed(); draw(); } }, '✕')]),
               pair(t('Question'), t('In French'), q, 'text', { long: 2 }),
-              q.kind === 'short' ? h('label.bcl-field', h('span', t('Accepted answers, one per line (English and French)')), h('textarea.bcu-field', { rows: 3, disabled: ro, value: q.answers.join('\n'), oninput: function () { q.answers = this.value.split('\n').map(function (a) { return a.trim(); }).filter(Boolean); changed(); } }), h('small', t('Capitals, accents and end punctuation don’t matter.')))
+              q.kind === 'short' ? h('div.bcl-pair', ['answers', 'answers_fr'].map(function (k, i) { return h('label.bcl-field', h('span', i ? t('In French') : t('Accepted answers, one per line')), h('textarea.bcu-field', { rows: 3, disabled: ro, value: (q[k] || []).join('\n'), oninput: function () { q[k] = B.lines(this.value); changed(); } }), h('small', i ? t('An answer in either language is accepted.') : t('Capitals, accents and end punctuation don’t matter.'))); }))
                 : h('div', q.options.map(function (o, m) {
                   return h('div.bcl-row.bcl-opt', h('input', { type: q.kind === 'one' ? 'radio' : 'checkbox', name: 'ok-' + q.id, checked: o.ok, disabled: ro, 'aria-label': t('Correct answer'), title: t('Correct answer'), onchange: function () { if (q.kind === 'one') q.options.forEach(function (z) { z.ok = false; }); o.ok = this.checked; changed(); } }),
                     h('input.bcu-field', { type: 'text', value: o.text, disabled: ro, placeholder: t('Answer {n}', { n: m + 1 }), 'aria-label': t('Answer {n}', { n: m + 1 }), oninput: function () { o.text = this.value; changed(); } }),
@@ -344,6 +358,7 @@
       window.scrollTo(0, y);
       drawFlow();
     }
+    function show() { if (tab === 'french') french.show(); else content(); }
     function add(items, name) {
       var s = { id: B.id(), name: name, name_fr: '', items: items, next: { type: 'finish' } };
       map.sets.push(s); if (!map.start) map.start = s.id;
@@ -415,10 +430,23 @@
       }
     }
 
-    var tabs = [['content', t('Slides and quizzes')], ['settings', t('Settings')], ['learners', t('Learners')], ['live', t('Live classes')]];
-    B.page({ tab: 'manage', crumbs: [[t('Manage courses'), '#/manage'], [tx(set, 'title')]], title: tx(set, 'title'), body: h('div', head, h('nav.bcu-seg', { 'aria-label': t('Parts of the course') }, tabs.map(function (x) { return h('a', { href: '#/manage/' + c.id + '/' + x[0], 'aria-current': x[0] === tab ? 'true' : null }, x[1]); })), pane) });
+    /** Both names of the course, right under its title. */
+    function rename() {
+      var x = { title: set.title, title_fr: set.title_fr };
+      nameBox.replaceChildren(h('div.bcu-card.bcl-form', pair(t('Name of the course'), t('In French'), x, 'title', { free: true }), h('div.bcl-row',
+        B.btn(t('Save'), 'bcu-btn-primary', function () {
+          if (!x.title.trim()) return Promise.reject(new Error(t('Give the course a name.')));
+          set.title = x.title.trim(); set.title_fr = x.title_fr.trim(); changed();
+          return save().then(B.reload);
+        }), h('button.bcu-btn', { type: 'button', onclick: function () { nameBox.replaceChildren(); } }, t('Cancel')))));
+      nameBox.querySelector('input').focus();
+    }
+    var nameBox = h('div');
+
+    var tabs = [['content', t('Slides and quizzes')], ['french', t('French version')], ['settings', t('Settings')], ['learners', t('Learners')], ['live', t('Live classes')]];
+    B.page({ tab: 'manage', crumbs: [[t('Manage courses'), '#/manage'], [tx(set, 'title')]], title: tx(set, 'title'), side: ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: rename }, t('Rename')), body: h('div', nameBox, head, frNote, h('nav.bcu-seg', { 'aria-label': t('Parts of the course') }, tabs.map(function (x) { return h('a', { href: '#/manage/' + c.id + '/' + x[0], 'aria-current': x[0] === tab ? 'true' : null }, x[1]); })), pane) });
     if (!ro) stateEl.textContent = t('All changes saved');
-    var r = { settings: settings, learners: learners, live: live }[tab];
+    var r = { french: french.show, settings: settings, learners: learners, live: live }[tab];
     header();
     if (r) return r();
     content();
