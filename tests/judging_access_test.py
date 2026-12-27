@@ -52,7 +52,7 @@ try:
         cfg = f.evaluate('window.BTM_LIVE') if f else {}
         check(cfg.get('user') == 'Nora Newofficial' and cfg.get('nso') is False and cfg.get('viewAs') == 'u-new', 'and opens as that person, without the NSO tools')
         txt = f.inner_text('body') if f else ''
-        check('Practice judging' in txt and 'All judges' not in txt, 'with a judge’s tabs only')
+        check('Training videos' in txt and 'All judges' not in txt, 'with a judge’s tabs only')
         p.screenshot(path='/tmp/judging-view-as.png')
         call = lambda path, view, body=None: f.evaluate('''async ([path, view, body]) => { const r = await fetch(BTM_LIVE.restUrl + path, {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-WP-Nonce': BTM_LIVE.nonce, ...(view ? {'X-BCP-View-As': view} : {})}, body: body ? JSON.stringify(body) : undefined}); return [r.status, await r.json()]; }''', [path, view, body])
         r = call('remote/mine', 'u-new'); check(r[0] == 200 and r[1]['items'] == [] and int(php('global $wpdb; echo $wpdb->get_var("SELECT COUNT(*) FROM ".BTM_Remote::t());')) == 1, 'their scores (none), not the administrator’s')

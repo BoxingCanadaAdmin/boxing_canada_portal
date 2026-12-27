@@ -619,8 +619,12 @@ function revealSubTab(el) { const panel = el && el.closest && el.closest('[role=
 function openSubTab(tabKey, sectionId) { subTabStore.set(tabKey, sectionId); window.dispatchEvent(new CustomEvent('bcp-subtab', { detail: { tab: tabKey, id: sectionId } })); }
 /* A page from another plugin on this website (for example the Ring's Judging practice), shown inside the portal:
    the portal's header and tabs stay, and the page takes the portal's fonts and colours. It's the same website,
-   so the portal can restyle the page in the frame; its own top bar (with links back) is hidden. */
+   so the portal can restyle the page in the frame; its own top bar (with links back) is hidden.
+   A page can say how tall it is, and then the whole portal page scrolls as one, footer last; and it can ask for the
+   whole window, covering the portal's header (a training video in Judging practice). It does so with a message
+   { btmPage: 1, height, full, view }. Other pages fill the window under the header and scroll inside the frame. */
 const EMBED_CSS = `
+html{overscroll-behavior:contain}
 html,body{background:#F5F6F8 !important;font-family:Barlow,"Helvetica Neue",Arial,sans-serif !important;color:#1B1F27}
 .btm-app-bar{display:none !important}
 h1,h2,h3,.rj-title,.btm-app h1,.btm-app h2{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif !important;font-weight:700 !important;letter-spacing:0}
@@ -628,6 +632,29 @@ button,input,select,textarea{font-family:inherit !important}
 `;
 function EmbeddedPage({ link, lang }) {
   const ref = useRef(null); const [ready, setReady] = useState(false);
+  const [page, setPage] = useState({ height: 0, full: false }); const back = useRef(null); const last = useRef({ full: false, view: '' });
+  useEffect(() => {
+    const onMsg = e => {
+      const m = e.data; if (!ref.current || e.source !== ref.current.contentWindow || e.origin !== window.location.origin || !m || !m.btmPage) return;
+      const full = !!m.full, was = last.current; last.current = { full, view: m.view };
+      if (full && !was.full) back.current = { y: window.scrollY, until: 0 };   // to come back to the same place in the list
+      else if (!full && was.full && back.current) back.current.until = Date.now() + 4000;
+      else if (!full && was.view && was.view !== m.view) { back.current = null; window.scrollTo({ top: 0 }); }
+      setPage(p => ({ full, height: m.height > 0 ? m.height : p.height }));
+    };
+    window.addEventListener('message', onMsg); return () => window.removeEventListener('message', onMsg);
+  }, []);
+  useEffect(() => { // the list is loaded again after a video: wait until it is long enough
+    const b = back.current; if (page.full || !b || !b.until) return;
+    if (Date.now() > b.until) { back.current = null; return; }
+    window.scrollTo({ top: b.y }); if (Math.abs(window.scrollY - b.y) < 2) back.current = null;
+  }, [page]);
+  useEffect(() => {
+    if (!page.full) return;
+    const s = document.documentElement.style, was = s.overflow; s.overflow = 'hidden'; return () => { s.overflow = was; };
+  }, [page.full]);
+  const box = page.full ? { position: 'fixed', zIndex: 50, left: 0, top: 'env(safe-area-inset-top, 0px)', width: '100%', height: 'calc(100% - env(safe-area-inset-top, 0px))', border: 0, borderRadius: 0 }
+    : page.height ? { height: page.height + 2, minHeight: 480 } : { height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480 };
   const url = (() => { try { const u = new URL(link.url, window.location.href); u.searchParams.set('embed', '1'); if (lang) u.searchParams.set('lang', lang); return u.toString(); } catch (e) { return link.url; } })();
   const style = () => {
     try {
@@ -643,7 +670,7 @@ function EmbeddedPage({ link, lang }) {
   };
   return <div className="-mx-3 -mb-3 md:mx-0 md:-mb-6">
     {!ready && <p className="px-4 py-6 text-sm text-muted">Loading {link.label}…</p>}
-    <iframe ref={ref} src={url} title={link.label} onLoad={style} className="block w-full bg-bg max-md:border-y md:rounded-lg md:border border-line" style={{ height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    <iframe ref={ref} src={url} title={link.label} onLoad={style} className="block w-full bg-bg max-md:border-y md:rounded-lg md:border border-line" style={{ ...box, visibility: ready ? 'visible' : 'hidden' }} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
     <p className="mt-1 text-right text-xs text-muted max-md:hidden"><LinkBtn variant="ghost" size="xs" href={link.url} target="_blank" rel="noopener">Open in its own window</LinkBtn></p>
   </div>;
 }
