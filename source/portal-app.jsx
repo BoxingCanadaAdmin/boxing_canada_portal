@@ -499,12 +499,48 @@ const LS = {
    ========================================================= */
 function Badge({ tone = 'neutral', children, className }) {
   const t = { neutral: 'bg-sunk text-muted border-line', ok: 'bg-oksoft text-ok border-transparent', warn: 'bg-warnsoft text-warn border-transparent', bad: 'bg-maplesoft text-maple border-transparent', info: 'bg-ropesoft text-rope border-transparent' }[tone];
-  return <span className={cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap', t, className)}>{children}</span>;
+  return <span className={cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold md:whitespace-nowrap', t, className)}>{children}</span>;
 }
+/* Buttons, from most to least important:
+   primary  solid red      the one main action of a screen or window
+   rope     solid blue     the main action of a row or card
+   secondary white, outlined   other actions
+   ghost    grey           small helper actions (show, hide, change…). Never bare text: it has to look like a button.
+   danger   red outline    ending or removing something
+   On phones every size grows to a comfortable touch height. */
+const BTN_VARIANTS = { primary: 'bg-maple text-white border-maple shadow-sm hover:brightness-110', secondary: 'bg-surface text-ink border-edge shadow-sm hover:bg-sunk', ghost: 'bg-quiet text-ink border-transparent hover:bg-line', rope: 'bg-rope text-white border-rope shadow-sm hover:brightness-110', ok: 'bg-ok text-white border-ok shadow-sm hover:brightness-110', danger: 'bg-surface text-maple border-maple hover:bg-maplesoft' };
+const BTN_SIZES = { xs: 'px-2 py-0.5 text-xs max-md:min-h-[36px] max-md:px-3 max-md:text-[13px]', sm: 'px-2.5 py-1 text-xs max-md:min-h-[40px] max-md:px-3.5 max-md:text-sm', md: 'px-3.5 py-2 text-sm max-md:min-h-[44px] max-md:text-[15px]' };
+const btnClass = (variant = 'secondary', size = 'md', extra) => cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold no-underline transition whitespace-nowrap max-md:whitespace-normal max-md:text-center max-md:leading-tight disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', BTN_VARIANTS[variant], BTN_SIZES[size], extra);
 function Btn({ variant = 'secondary', size = 'md', className, ...p }) {
-  const v = { primary: 'bg-maple text-white border-maple hover:brightness-110', secondary: 'bg-surface text-ink border-line hover:bg-sunk', ghost: 'bg-transparent text-ink border-transparent hover:bg-sunk', rope: 'bg-rope text-white border-rope hover:brightness-110', ok: 'bg-ok text-white border-ok hover:brightness-110', danger: 'bg-surface text-maple border-maple hover:bg-maplesoft' }[variant];
-  const s = { xs: 'px-2 py-0.5 text-xs', sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm' }[size];
-  return <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', v, s, className)} />;
+  return <button type="button" {...p} className={btnClass(variant, size, className)} />;
+}
+// a link that is an action (open, call, email, download): it looks like the other buttons
+const LinkBtn = ({ variant = 'secondary', size = 'sm', className, ...p }) => <a {...p} className={btnClass(variant, size, className)} />;
+const QUIET = btnClass('ghost', 'xs');
+// the "Show / Hide / Details" hint at the end of a row that opens when selected
+const RowHint = ({ children, className }) => <span className={cx('inline-flex shrink-0 items-center rounded-md bg-quiet px-2 py-0.5 text-xs font-semibold text-ink max-md:min-h-[32px] max-md:px-2.5', className)}>{children}</span>;
+/* A long note: folded behind its heading on a phone, a plain card on a computer. */
+function Fold({ title, children, className }) {
+  const [open, setOpen] = useState(false);
+  return <div className={cx('rounded-md border border-line p-3 max-md:p-0', className)}>
+    <h4 className="hidden font-display text-base font-bold md:block">{title}</h4>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left font-display text-base font-bold leading-tight md:hidden"><span className="min-w-0 flex-1">{title}</span><RowHint>{open ? 'Hide' : 'Show'}</RowHint></button>
+    <div className={cx('mt-1 text-sm max-md:mt-0 max-md:px-3 max-md:pb-3', !open && 'max-md:hidden')}>{children}</div>
+  </div>;
+}
+/* Parts of a card or a list: the same grey switch as the parts of a page, never wider than the screen. */
+function Seg({ label, options, value, onChange }) {
+  const shorts = options.map(o => shortTab(o[1]));
+  return <div role="tablist" aria-label={label} style={{ '--tabs': tabColumns(shorts) }} className="subtabs grid max-w-full gap-0.5 rounded-lg bg-line p-[3px] md:inline-flex md:flex-wrap">
+    {options.map(([k, l, n], i) => <button key={k} role="tab" type="button" aria-selected={value === k} title={shorts[i] !== l ? l : undefined} onClick={() => onChange(k)} className={cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight', value === k ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink')}>{shorts[i]}{n > 0 && <span className="ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span>}</button>)}
+  </div>;
+}
+/* One choice out of several: buttons on a computer, a single drop-down on a phone so it never takes several rows. */
+function Choices({ label, options, value, onChange, className }) {
+  return <div className={className}>
+    <select className="field md:hidden" aria-label={label} value={value} onChange={e => onChange(e.target.value)}>{options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+    <div className="hidden flex-wrap gap-1.5 md:flex" role="group" aria-label={label}>{options.map(([k, l]) => <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k} className={cx('rounded-md border px-3 py-1 text-xs font-semibold', value === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
+  </div>;
 }
 /* Warning banners a person can dismiss: hidden until the next day or the next sign-in, whichever comes first.
    Remembered per person in this browser; signing out forgets every dismissal. */
@@ -525,18 +561,36 @@ function Banner({ tone = 'ok', children, onClose, action, className, dismissId }
   const [dismissed, dismiss] = useDismissed(dismissId);
   if (dismissId && dismissed) return null;
   const t = { ok: 'bg-oksoft text-ok border-ok', bad: 'bg-maplesoft text-maple border-maple', warn: 'bg-warnsoft text-warn border-warn', info: 'bg-ropesoft text-rope border-rope' }[tone];
-  return <div role="status" className={cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium', t, className)}>
+  return <div role="status" className={cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium max-md:gap-2', t, className)}>
     <div className="min-w-[12rem] flex-1">{children}</div>
     {action}
     {dismissId && <Btn size="sm" variant="ghost" onClick={dismiss} title="Hide this warning until tomorrow or your next sign-in">Dismiss warning</Btn>}
-    {onClose && <button type="button" onClick={onClose} aria-label="Dismiss" className="rounded px-1.5 font-bold opacity-70 hover:opacity-100">✕</button>}
+    {onClose && <button type="button" onClick={onClose} aria-label="Dismiss" className="rounded px-1.5 font-bold opacity-70 hover:opacity-100 max-md:min-h-[40px] max-md:min-w-[40px]">✕</button>}
   </div>;
 }
 const Td = ({ children, className, ...p }) => <td {...p} className={cx('px-3 py-2 align-top', className)}>{children}</td>;
+/* On a phone a table becomes a list of cards (portal .stack in input.css), so nothing scrolls sideways: the first cell is the
+   card's title and the others follow with their column's name in front. The names go on the cells here. */
+const DATE_HEADS = ['Date', 'When', 'Target date', 'Completed', 'Last achieved', 'Received'];
+function useStack() {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const t = ref.current; if (!t || !t.tHead || !t.tHead.rows[0]) return;
+    const names = []; [...t.tHead.rows[0].cells].forEach(c => { for (let n = 0; n < (c.colSpan || 1); n++) names.push(c.querySelector('input,select') ? '' : (c.getAttribute('data-en') || c.textContent).trim()); });
+    const lead = (names[0] === '#' || DATE_HEADS.includes(names[0])) && names.length > 1 ? 1 : 0; // a date alone says little: the event, workshop… next to it is the title
+    t.classList.toggle('stack-2', names.length === 2);
+    t.classList.toggle('stack-q', names[0] === '#' && /question|answer|réponse/i.test(names.slice(1).join(' '))); // numbered questions: number, question and answer on one line
+    [...t.tBodies].forEach(b => [...b.rows].forEach(row => { let i = 0; [...row.cells].forEach((c, k) => { const l = names[i] || ''; i += c.colSpan || 1; c.classList.toggle('lead', k === lead || (k === 0 && row.cells.length <= lead)); if (c._bcl === l) return; c._bcl = l; if (l) c.setAttribute('data-label', l); else c.removeAttribute('data-label'); }); }));
+  });
+  return ref;
+}
+/** A plain table that turns into cards on a phone, like Table. */
+function RawTable({ children }) { return <table ref={useStack()} className="stack w-full text-sm">{children}</table>; }
 function Table({ head, children, empty, isEmpty }) {
-  return <div className="overflow-x-auto rounded-md border border-line bg-surface">
-    <table className="w-full text-sm">
-      <thead className="bg-sunk text-left text-muted"><tr>{head.map((h, i) => <th key={i} className="px-3 py-2 text-xs font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+  const ref = useStack();
+  return <div className="stack-box overflow-x-auto rounded-md border border-line bg-surface">
+    <table ref={ref} className="stack w-full text-sm">
+      <thead className="bg-sunk text-left text-muted"><tr>{head.map((h, i) => <th key={i} data-en={typeof h === 'string' ? h : undefined} className="px-3 py-2 text-xs font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-line">{children}</tbody>
     </table>
     {isEmpty && <div className="px-3 py-4 text-sm text-muted">{empty}</div>}
@@ -586,10 +640,10 @@ function EmbeddedPage({ link, lang }) {
     } catch (e) {}
     setReady(true);
   };
-  return <div className="-mx-4 -mb-6 sm:mx-0">
+  return <div className="-mx-3 -mb-3 md:mx-0 md:-mb-6">
     {!ready && <p className="px-4 py-6 text-sm text-muted">Loading {link.label}…</p>}
-    <iframe ref={ref} src={url} title={link.label} onLoad={style} className="block w-full rounded-lg border border-line bg-bg" style={{ height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
-    <p className="mt-1 px-4 text-right text-xs text-muted sm:px-0"><a className="underline" href={link.url} target="_blank" rel="noopener">Open in its own window</a></p>
+    <iframe ref={ref} src={url} title={link.label} onLoad={style} className="block w-full bg-bg max-md:border-y md:rounded-lg md:border border-line" style={{ height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    <p className="mt-1 text-right text-xs text-muted max-md:hidden"><LinkBtn variant="ghost" size="xs" href={link.url} target="_blank" rel="noopener">Open in its own window</LinkBtn></p>
   </div>;
 }
 /* Boxing Canada's shared look (bcu.css, also in Tournaments and Committees). The top bar names the Boxing Canada app
@@ -622,6 +676,16 @@ function Crumbs({ items }) {
       {last || !x.go ? <span aria-current={last ? 'page' : undefined} className={last ? 'font-bold text-ink' : undefined}>{x.label}</span> : <button type="button" onClick={x.go} className="hover:text-rope hover:underline">{x.label}</button>}</React.Fragment>; })}
   </nav>;
 }
+/* Shorter names for the parts of a page on phones, where every part has to fit without scrolling sideways. */
+const SHORT_TABS = {
+  'Bout History': 'Overview', 'Pre-Bout Questionnaires': 'Pre-bout forms', 'Pre-Bout & Post-Bout Medicals': 'Bout medicals', 'Mandatory Rest Periods & Post-Rest Recovery Clearances': 'Rest periods',
+  'Current and upcoming': 'Upcoming', 'Recently completed': 'Recent', 'Current coaches': 'Current', 'Your requests in progress': 'Requests', 'Request a coach': 'Find a coach',
+  'International Travel Passes': 'Active', 'Past travel passes': 'Past', 'Report a concern': 'Report', 'Canadian Safe Sport Program': 'Program',
+  'NCCP Coaching Pathway': 'Pathway', 'Officials Certification Pathway': 'Pathway', 'My NCCP transcript': 'Transcript', 'Request an evaluation': 'Request', 'My evaluations': 'My evaluations', 'Athlete health & readiness': 'Health & readiness', 'Athlete readiness': 'Athletes', 'Coach credentials': 'Coaches', 'Coach relationships': 'Coaching', 'Sanction requests': 'Sanctions'
+};
+const shortTab = l => { const m = /^(.*?)( \(\d+\))?$/.exec(l); return (SHORT_TABS[m[1]] || m[1]) + (m[2] || ''); };
+// how many fit beside each other on a 390-pixel phone: 2 to 4 columns, no lonely one on the last row when it can be helped
+const tabColumns = labels => { const n = labels.length, fit = Math.floor(362 / (Math.max(...labels.map(l => l.length)) * 7 + 14)); const c = Math.max(2, Math.min(n, 4, fit)); return n === 4 && c === 3 ? 2 : c === 4 && n > 4 ? 3 : c; };
 function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
   const [items, setItems] = useState([]);
   const [active, setActive] = useState(() => subTabStore.get(tabKey));
@@ -640,16 +704,19 @@ function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
   // which screen is showing, for the website's Usage & replay (its recorder reads this on <html>)
   useEffect(() => { document.documentElement.setAttribute('data-rec-screen', tabKey + (sorted.length > 1 && current ? '/' + current : '')); }, [tabKey, current, sorted.length > 1]);
   const off = (() => { try { if (/[?&]subtabs=off\b/.test(window.location.search)) sessionStorage.setItem('bcp.subtabs.off', '1'); return sessionStorage.getItem('bcp.subtabs.off') === '1'; } catch (e) { return false; } })();
-  const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1 }), [register, current, sorted.length, off]);
+  const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1, title }), [register, current, sorted.length, off, title]);
+  const shorts = sorted.map(x => shortTab(x.label));
   const onKey = e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b) b.focus(); }, 0); };
   return <SubTabCtx.Provider value={value}>
-    {title && <div data-testid="page-head"><Crumbs items={[...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label)} />
+    {/* on a phone the section menu above already names the page, so the title doesn't take a second row */}
+    {title && <div data-testid="page-head" className="max-md:sr-only"><Crumbs items={[...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label)} />
       <h2 className="mb-3 font-display text-[26px] font-bold leading-tight">{title}</h2></div>}
-    {!off && sorted.length > 1 && <div className="sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 py-1.5 backdrop-blur" style={{ top: 'var(--bcp-header-h, 0px)' }}>
+    {!off && sorted.length > 1 && <div className="z-20 mb-3 md:sticky md:-mx-4 md:mb-4 md:bg-bg/95 md:px-4 md:py-1.5 md:backdrop-blur" style={{ top: 'var(--bcp-header-h, 0px)' }}>
       {/* Parts of this page: the shared grey switch (level 3 of the navigation). It scrolls sideways only. */}
-      <div role="tablist" aria-label="Sections" onKeyDown={onKey} className="inline-flex max-w-full gap-0.5 overflow-x-auto overflow-y-hidden rounded-lg bg-line p-[3px] align-top">
-        {sorted.map(x => { const on = x.id === current; return <button key={x.id} id={'subtab-' + x.id} type="button" role="tab" aria-selected={on} aria-controls={x.id} tabIndex={on ? 0 : -1} onClick={() => pick(x.id)}
-          className={cx('shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink')}>{x.label}</button>; })}
+      {sorted.length > 6 && <select className="field font-semibold md:hidden" aria-label="Part of this page" value={current} onChange={e => pick(e.target.value)}>{sorted.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>}
+      <div role="tablist" aria-label="Sections" onKeyDown={onKey} style={{ '--tabs': tabColumns(shorts) }} className={cx('subtabs max-w-full gap-0.5 rounded-lg bg-line p-[3px] align-top md:inline-flex md:overflow-x-auto md:overflow-y-hidden', sorted.length > 6 ? 'hidden' : 'grid')}>
+        {sorted.map((x, i) => { const on = x.id === current; return <button key={x.id} id={'subtab-' + x.id} title={shorts[i] !== x.label ? x.label : undefined} type="button" role="tab" aria-selected={on} aria-controls={x.id} tabIndex={on ? 0 : -1} onClick={() => pick(x.id)}
+          className={cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight md:shrink-0 md:whitespace-nowrap', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink')}>{shorts[i] === x.label ? x.label : <><span className="md:hidden">{shorts[i]}</span><span className="hidden md:inline">{x.label}</span></>}</button>; })}
       </div>
     </div>}
     {notices}
@@ -672,30 +739,32 @@ function Section({ title, children, actions, logo, sub, className, id, tab, tabO
   const register = st && st.register;
   useLayoutEffect(() => (register && sid ? register(sid, label, ref, tabOrder) : undefined), [register, sid, label, tabOrder]);
   const hide = !!(st && st.multi && sid && st.active !== sid);
+  // on a phone, don't repeat a name that already shows right above: the selected part of the page, or the page itself
+  const named = !!st && !!label && (st.multi ? !tab && shortTab(label) === label : label === st.title);
   return <SubTabCtx.Provider value={null}><section ref={ref} id={sid || undefined} hidden={hide} role={st && st.multi && sid ? 'tabpanel' : undefined} aria-labelledby={st && st.multi && sid ? 'subtab-' + sid : undefined} className={cx('rounded-lg border border-line bg-surface', className)}>
-    <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-      {logo && <BoxingCanadaLogo size="sm" />}
-      <div className="min-w-0 flex-auto">
+    <div className={cx('flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 max-md:gap-x-2 max-md:gap-y-1.5 max-md:px-3 max-md:py-2.5', named && !actions && !sub && 'max-md:sr-only')}>
+      {logo && <span className="hidden md:contents"><BoxingCanadaLogo size="sm" /></span>}
+      <div className={cx('min-w-0 flex-auto', named && 'max-md:sr-only')}>
         <h3 className="font-display text-lg font-bold leading-tight">{title}</h3>
       </div>
       {actions}
       {sub && <p className={cx('basis-full text-xs text-muted', logo && 'sm:pl-12')}>{sub}</p>}
     </div>
-    <div className="p-4">{children}</div>
+    <div className="p-4 max-md:p-3">{children}</div>
   </section></SubTabCtx.Provider>;
 }
 function YesNo({ value, onChange, disabled, expect }) {
   const flagged = value && expect && value !== expect;
   return <div className="flex items-center gap-1.5">
     {['yes', 'no'].map(v => <button key={v} type="button" disabled={disabled} onClick={() => onChange(v)} aria-pressed={value === v}
-      className={cx('min-w-[48px] rounded-md border px-2.5 py-1 text-xs font-bold capitalize transition disabled:cursor-not-allowed',
+      className={cx('min-w-[48px] rounded-md border px-2.5 py-1 text-xs font-bold capitalize transition disabled:cursor-not-allowed max-md:min-h-[40px] max-md:min-w-[60px] max-md:text-sm',
         value === v ? (flagged ? 'border-warn bg-warnsoft text-warn' : 'border-rope bg-rope text-white') : 'border-line bg-surface text-muted hover:bg-sunk')}>{v}</button>)}
     {flagged && <span className="text-xs font-semibold text-warn">Review</span>}
   </div>;
 }
 function NormalAbnormal({ value, onChange, disabled }) {
   return <div className="flex gap-1.5">{['normal', 'abnormal'].map(v => <button key={v} type="button" disabled={disabled} onClick={() => onChange(v)} aria-pressed={value === v}
-    className={cx('rounded-md border px-2.5 py-1 text-xs font-bold capitalize disabled:cursor-not-allowed', value === v ? (v === 'normal' ? 'border-ok bg-ok text-white' : 'border-maple bg-maple text-white') : 'border-line bg-surface text-muted hover:bg-sunk')}>{v}</button>)}</div>;
+    className={cx('rounded-md border px-2.5 py-1 text-xs font-bold capitalize disabled:cursor-not-allowed max-md:min-h-[40px] max-md:px-3 max-md:text-sm', value === v ? (v === 'normal' ? 'border-ok bg-ok text-white' : 'border-maple bg-maple text-white') : 'border-line bg-surface text-muted hover:bg-sunk')}>{v}</button>)}</div>;
 }
 const RoleChip = ({ role }) => <Badge tone="neutral"><span aria-hidden="true">{ROLES[role].emoji}</span>{ROLES[role].label}</Badge>;
 const Check = ({ ok, labelYes = 'Done', labelNo = 'Pending' }) => ok ? <Badge tone="ok">✓ {labelYes}</Badge> : <Badge tone="warn">{labelNo}</Badge>;
@@ -720,6 +789,8 @@ function BoxingCanadaLogo({ size = 'md' }) {
 
 /* ---------- Modal ---------- */
 const modalStack = [];
+const PHONE = () => { try { return window.matchMedia('(max-width: 767px)').matches; } catch (e) { return false; } };
+/* A window. On a phone it fills the screen, with its title and its buttons always in view. */
 function Modal({ title, subtitle, onClose, children, footer, size = 'lg' }) {
   const closeRef = useRef(onClose); closeRef.current = onClose;
   const boxRef = useRef(null);
@@ -731,19 +802,19 @@ function Modal({ title, subtitle, onClose, children, footer, size = 'lg' }) {
     return () => { window.removeEventListener('keydown', h); const i = modalStack.indexOf(id); if (i >= 0) modalStack.splice(i, 1); };
   }, []);
   const w = { md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-6xl' }[size];
-  return <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 px-2 pb-6 sm:px-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}
+  return <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/55 px-2 pb-6 sm:px-6 max-md:p-0" style={{ paddingTop: size === 'md' || !PHONE() ? 'calc(env(safe-area-inset-top, 0px) + 16px)' : undefined }}
     onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cx('fade-in w-full rounded-lg border border-line bg-surface shadow-2xl outline-none', w)}>
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <BoxingCanadaLogo size="xs" />
+    <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cx('fade-in w-full rounded-lg border border-line bg-surface shadow-2xl outline-none', size === 'md' ? 'max-md:mx-2 max-md:mb-2' : 'max-md:flex max-md:min-h-full max-md:flex-col max-md:rounded-none max-md:border-0', w)}>
+      <div className="flex items-center gap-3 border-b border-line px-4 py-3 max-md:sticky max-md:top-0 max-md:z-20 max-md:rounded-t-lg max-md:bg-surface max-md:px-3 max-md:py-2">
+        <span className="hidden md:contents"><BoxingCanadaLogo size="xs" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-xl font-bold leading-tight">{title}</h2>
           {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
         </div>
         <Btn variant="ghost" size="sm" onClick={onClose} aria-label="Close">✕</Btn>
       </div>
-      <div className="px-4 py-4"><SubTabCtx.Provider value={null}>{children}</SubTabCtx.Provider></div>
-      {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+      <div className="px-4 py-4 max-md:flex-1 max-md:px-3 max-md:py-3"><SubTabCtx.Provider value={null}>{children}</SubTabCtx.Provider></div>
+      {footer && <div className="modal-foot flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 max-md:sticky max-md:bottom-0 max-md:z-20 max-md:rounded-b-lg max-md:bg-surface max-md:px-3 max-md:py-2">{footer}</div>}
     </div>
   </div>;
 }
@@ -997,10 +1068,7 @@ function PreBoutQuestionnaireModal({ eventId, boxerId, onClose }) {
       <Badge tone={ws.tone}>24h window: {ws.label}</Badge>
       <span className="text-muted">1st pre-bout check {fmtDT(ev.firstPreBoutCheckDateTime)}</span>
     </div>
-    <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
-      <button role="tab" aria-selected={tab === 'ready'} type="button" onClick={() => { setTab('ready'); setErr(''); }} className={cx('-mb-px border-b-2 px-3 py-2 text-sm font-semibold', tab === 'ready' ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>Readiness to Box ({female ? 'Women' : 'Men'})</button>
-      {female && <button role="tab" aria-selected={tab === 'np'} type="button" onClick={() => { setTab('np'); setErr(''); }} className={cx('-mb-px border-b-2 px-3 py-2 text-sm font-semibold', tab === 'np' ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>Declaration of Non-Pregnancy</button>}
-    </div>
+    {female && <div className="mb-4"><Seg label="Declarations" value={tab} onChange={k => { setTab(k); setErr(''); }} options={[['ready', 'Readiness to Box (Women)'], ['np', 'Declaration of Non-Pregnancy']]} /></div>}
     {saved && <Banner tone="ok" className="mb-3" action={<Btn variant="ok" size="sm" onClick={onClose}>Done & Close</Btn>} onClose={() => setSaved('')}>✓ {saved} Record Book, event sheet and Coach Dashboard are updated.</Banner>}
     {err && <Banner tone="bad" className="mb-3" onClose={() => setErr('')}>{err}</Banner>}
 
@@ -1155,6 +1223,8 @@ function RecordBook({ boxerId, onBack, backLabel }) {
   const b = getUser(data, boxerId);
   const [modal, setModal] = useState(null);
   const [boutsOpen, setBoutsOpen] = useState(true);
+  const st = useContext(SubTabCtx);
+  const later = !!(st && st.multi && st.active !== 's-bout-history'); // on a phone the summary shows on the first part only, so the others start with their own content
   if (!b) return <Banner tone="bad">This Record Book could not be found.</Banner>;
   const meds = medicalsOf(data, b.id), latest = meds[0], mst = medState(latest);
   const elig = eligibility(data, b);
@@ -1167,48 +1237,49 @@ function RecordBook({ boxerId, onBack, backLabel }) {
   const wins = bouts.filter(x => x.result === 'Win').length, losses = bouts.filter(x => x.result === 'Loss').length;
   const coaches = (b.selectedCoachIds || []).map(id => nameOf(data, id)).join(', ') || 'None assigned';
   const openRest = rests.filter(restOpen);
-  return <div className="space-y-5">
+  return <div className="space-y-5 max-md:space-y-2.5">
     {onBack && <Btn size="sm" variant="ghost" onClick={onBack}>‹ {backLabel || 'Back'}</Btn>}
-    <header className="overflow-hidden rounded-lg border border-line bg-surface">
+    {later && viewer.id !== b.id && <div className="flex items-center justify-between gap-2 md:hidden"><b className="font-display text-lg leading-tight">{fullName(b)}</b><Badge tone={elig.tone}>{elig.label}</Badge></div>}
+    <header className={cx('overflow-hidden rounded-lg border border-line bg-surface', later && 'max-md:hidden')}>
       <div className="rope-rule" />
-      <div className="flex flex-wrap items-start gap-4 p-4">
+      <div className="flex flex-wrap items-start gap-4 p-4 max-md:flex-col max-md:items-stretch max-md:gap-2.5 max-md:p-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-muted">Digital Competitor Record Book</p>
-          <h2 className="font-display text-3xl font-extrabold leading-none sm:text-4xl">{fullName(b)}</h2>
-          <p className="mt-1 font-semibold text-rope">{b.membershipId}</p>
+          <p className="text-sm font-semibold text-muted max-md:hidden">Digital Competitor Record Book</p>
+          <div className="max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3"><h2 className="font-display text-3xl font-extrabold leading-none sm:text-4xl">{fullName(b)}</h2>
+          <p className="mt-1 font-semibold text-rope">{b.membershipId}</p></div>
           {(b.nationalTeam || viewer.role === 'nsoadmin') && <div className="mt-2 flex flex-wrap items-center gap-2"><NationalTeamBadge user={b} large />{viewer.role === 'nsoadmin' && <NtLevelSelect user={b} compact />}</div>}
           {(() => { const pend = (data.openRequests || []).find(r => r.boxerId === b.id && r.status === 'pending'); const bouts = completedBouts(data, b.id); return <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Classification:</span><ClassBadge u={b} large /><span className="text-xs text-muted">{bouts} completed bout{bouts === 1 ? '' : 's'}</span>
             {classOf(b) === 'novice' && (pend ? <Badge tone="warn">Open request pending since {fmtDate(pend.at.slice(0, 10))}</Badge> : canRequestOpen(viewer, b) ? <Btn size="xs" variant="rope" onClick={() => setModal({ kind: 'open' })}>Request move to Open</Btn> : viewer.id === b.id ? <span className="text-xs text-muted">Your coach can request a move to Open{ageOn(b.dob, REF_DATE) < 18 ? ' (boxers under 18 can’t request it themselves)' : ''}.</span> : null)}
             {canDecideOpen(viewer, b) && <select className="field w-auto py-1 text-xs" value={classOf(b)} aria-label="Set classification" onChange={e => { const v = e.target.value; update(d => setClassification(d, b.id, v, viewer.id, 'Set directly by administrator')); notify(`${fullName(b)} is now ${v === 'open' ? 'Open' : 'Novice'}.`); }}><option value="novice">Set Novice</option><option value="open">Set Open</option></select>}
           </div>; })()}
           {scatOpen(data, b.id) && canSeeScat(viewer, b) && <div className="mt-2"><ScatBadge u={b} withDate /></div>}
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
-            {[['Gender', b.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fmtDate(b.dob)], ['Age', ageOn(b.dob, REF_DATE)], ['Province', PROVINCE_INFO[b.province].name], ['Club', b.club || '—'], ['Assigned coaches', viewer.id === b.id ? <>{coaches} <button type="button" className="ml-1 text-xs font-semibold text-rope underline" onClick={() => go('COACHES')}>Manage</button></> : isAdmin(viewer) ? <>{coaches} <button type="button" className="ml-1 text-xs font-semibold text-rope underline" onClick={() => setModal({ kind: 'coaches' })}>Change</button></> : coaches]].map(([k, v]) =>
+          <dl className="mt-3 grid grid-cols-3 gap-x-6 gap-y-1 text-sm max-md:mt-2 max-md:gap-x-3 max-md:gap-y-2 lg:grid-cols-6">
+            {[['Gender', b.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fmtDate(b.dob)], ['Age', ageOn(b.dob, REF_DATE)], ['Province', PROVINCE_INFO[b.province].name], ['Club', b.club || '—'], ['Assigned coaches', viewer.id === b.id ? <>{coaches} <button type="button" className={QUIET} onClick={() => go('COACHES')}>Manage</button></> : isAdmin(viewer) ? <>{coaches} <button type="button" className={QUIET} onClick={() => setModal({ kind: 'coaches' })}>Change</button></> : coaches]].map(([k, v]) =>
               <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
           </dl>
         </div>
-        <div className={cx('rounded-md px-4 py-3 text-center', elig.tone === 'ok' ? 'bg-oksoft text-ok' : elig.tone === 'warn' ? 'bg-warnsoft text-warn' : 'bg-maplesoft text-maple')}>
+        <div className={cx('rounded-md px-4 py-3 text-center max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:py-2', elig.tone === 'ok' ? 'bg-oksoft text-ok' : elig.tone === 'warn' ? 'bg-warnsoft text-warn' : 'bg-maplesoft text-maple')}>
           <div className="text-xs font-semibold">Overall eligibility</div>
           <div className="font-display text-xl font-bold leading-tight">{elig.label}</div>
         </div>
       </div>
     </header>
 
-    <div className="grid gap-3 md:grid-cols-3">
-      <div className="rounded-lg border border-line bg-surface p-4">
+    <div className={cx('grid grid-cols-2 gap-3 max-md:gap-2 md:grid-cols-3', later && 'max-md:hidden')}>
+      <div className="col-span-2 rounded-lg border border-line bg-surface p-4 max-md:p-3 md:col-span-1">
         <div className="flex items-center justify-between gap-2"><h3 className="font-display text-lg font-bold">Annual Medical Status</h3><Badge tone={mst.tone}>{mst.label}</Badge></div>
         {latest ? <p className="mt-1 text-sm">Examined {fmtDate(latest.examDate)}, valid until <b>{fmtDate(medExpiry(latest))}</b></p> : <p className="mt-1 text-sm text-muted">No Annual Medical on file.</p>}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {latest && <Btn size="sm" variant="rope" onClick={() => setModal({ kind: 'medicals', id: latest.id })}>View Latest Annual Medical</Btn>}
-          <Btn size="sm" onClick={() => setModal({ kind: 'medicals' })}>See All Annual Medicals ({meds.length})</Btn>
+        <div className="mt-3 flex flex-wrap gap-2 max-md:mt-2">
+          {latest && <Btn size="sm" variant="rope" className="max-md:flex-1" onClick={() => setModal({ kind: 'medicals', id: latest.id })}><span className="md:hidden">View latest</span><span className="hidden md:inline">View Latest Annual Medical</span></Btn>}
+          <Btn size="sm" className="max-md:flex-1" onClick={() => setModal({ kind: 'medicals' })}><span className="md:hidden">{`See all (${meds.length})`}</span><span className="hidden md:inline">See All Annual Medicals ({meds.length})</span></Btn>
         </div>
       </div>
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <div className="flex items-center justify-between gap-2"><h3 className="font-display text-lg font-bold">Rest Periods</h3><Badge tone={openRest.length ? 'bad' : 'ok'}>{openRest.length ? `${openRest.length} active` : 'None active'}</Badge></div>
+      <div className="rounded-lg border border-line bg-surface p-4 max-md:p-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><h3 className="font-display text-lg font-bold">Rest Periods</h3><Badge tone={openRest.length ? 'bad' : 'ok'}>{openRest.length ? `${openRest.length} active` : 'None active'}</Badge></div>
         <p className="mt-1 text-sm">{openRest.length ? `Recovery clearance required. Exam due ${fmtDate(openRest[0].dueDate)}.` : 'No mandatory rest in effect.'}</p>
         {openRest[0] && <div className="mt-3"><Btn size="sm" onClick={() => setModal({ kind: 'rest', id: openRest[0].id })}>View Rest Record</Btn></div>}
       </div>
-      <div className="rounded-lg border border-line bg-surface p-4">
+      <div className="rounded-lg border border-line bg-surface p-4 max-md:p-3">
         <h3 className="font-display text-lg font-bold">Competition Record</h3>
         <p className="mt-1 font-display text-3xl font-extrabold tabular-nums">{wins}<span className="text-muted">–</span>{losses}</p>
         <p className="text-sm text-muted">{bouts.length} bout{bouts.length === 1 ? '' : 's'} recorded, including scheduled</p>
@@ -1288,19 +1359,19 @@ function CoachDashboard() {
   const sanctionedEvents = data.events.slice();
   if (recordId) return <RecordBook boxerId={recordId} onBack={() => setRecordId(null)} backLabel="Back to Coach Dashboard" />;
   const Widget = ({ id, title, children }) => <button type="button" onClick={() => setDrill(id)} aria-pressed={drill === id}
-    className={cx('group relative flex flex-col rounded-lg border-2 bg-surface p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope', drill === id ? 'border-maple' : 'border-line hover:border-muted')}>
-    <span className="font-display text-lg font-bold leading-tight">{title}</span>
-    <div className="mt-2 flex-1">{children}</div>
-    <span className={cx('mt-3 text-xs font-semibold', drill === id ? 'text-maple' : 'text-muted')}>{drill === id ? 'Showing details below' : 'Show details'}</span>
+    className={cx('group relative flex flex-col rounded-lg border-2 bg-surface p-4 text-left transition max-md:p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope', drill === id ? 'border-maple' : 'border-line hover:border-muted')}>
+    <span className="flex w-full items-center gap-2"><span className="min-w-0 flex-1 font-display text-lg font-bold leading-tight">{title}</span><span className="md:hidden">{drill === id ? <Badge tone="bad">Showing</Badge> : <RowHint>Show</RowHint>}</span></span>
+    <div className="mt-2 w-full flex-1 max-md:mt-1">{children}</div>
+    <span className="mt-3 max-md:hidden">{drill === id ? <Badge tone="bad">Showing details below</Badge> : <RowHint>Show details</RowHint>}</span>
   </button>;
-  const Count = ({ n, label, tone }) => <div className="flex items-baseline gap-2"><span className={cx('font-display text-3xl font-extrabold tabular-nums', tone === 'bad' && n ? 'text-maple' : tone === 'warn' && n ? 'text-warn' : '')}>{n}</span><span className="text-sm leading-tight text-muted">{label}</span></div>;
+  const Count = ({ n, label, tone }) => <div className="flex items-baseline gap-2 max-md:gap-1.5"><span className={cx('font-display text-3xl font-extrabold tabular-nums max-md:min-w-[1.2ch] max-md:text-2xl max-md:leading-none', tone === 'bad' && n ? 'text-maple' : tone === 'warn' && n ? 'text-warn' : '')}>{n}</span><span className="text-sm leading-tight text-muted">{label}</span></div>;
   const combined = [
     ...sanctionedEvents.map(ev => ({ key: 'e' + ev.id, date: ev.date, kind: 'event', ev })),
     ...mySanctions.map(s => ({ key: 's' + s.id, date: s.info.date || s.createdAt.slice(0, 10), kind: 'sanction', s }))
   ].sort((a, b) => a.date.localeCompare(b.date));
-  return <div className="space-y-5">
+  return <div className="space-y-5 max-md:space-y-2.5">
     {(() => { const n = (data.coachRequests || []).filter(r => r.coachId === viewer.id && r.status === 'pending_coach').length; return n > 0 && <Banner tone="info" action={<Btn size="sm" variant="primary" onClick={() => go('BOXERS')}>Open My Boxers</Btn>}>{n} boxer request{n === 1 ? '' : 's'} waiting for your answer.</Banner>; })()}
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-3 max-md:gap-2 md:grid-cols-3">
       <Widget id="BOXERS_LIST" title="Assigned Boxers"><Count n={boxers.length} label={'boxers assigned to you'} /></Widget>
       <Widget id="MEDICAL_CHECKS_LIST" title="Due Pre-Bout Checks, Expiring Annual Medicals & Rest Checks">
         <div className="space-y-1"><Count n={nPre} label="pre-bout checks due" tone="warn" /><Count n={nAnnual} label="annual medicals expiring in 90 days" tone="warn" /><Count n={nRest} label="post-rest medical checks outstanding" tone="bad" /></div>
@@ -1318,7 +1389,7 @@ function CoachDashboard() {
           <Td className="whitespace-nowrap">{m ? <>{fmtDate(m.examDate)}<div className="text-xs text-muted">Expires {fmtDate(medExpiry(m))}</div></> : '—'}<div className="mt-1"><Badge tone={st.tone}>{st.label}</Badge></div></Td>
           <Td>{open.length ? <Badge tone="bad">Rest active until clearance</Badge> : <Badge tone="ok">No active rest</Badge>}</Td>
           <Td className="tabular-nums">{boutsOf(data, b.id).filter(x => x.result !== 'Scheduled').length}</Td>
-          <Td><div className="flex justify-end gap-1.5"><Btn size="sm" onClick={() => setModal({ kind: 'medicals', boxerId: b.id })}>Medical History</Btn><Btn size="sm" variant="rope" onClick={() => setRecordId(b.id)}>Open Record Book</Btn></div><div className="mt-1.5 flex justify-end"><CoachEndButton b={b} /></div></Td>
+          <Td><div className="flex flex-wrap justify-end gap-1.5"><Btn size="sm" variant="rope" className="max-md:order-first" onClick={() => setRecordId(b.id)}>Open Record Book</Btn><Btn size="sm" className="md:order-first" onClick={() => setModal({ kind: 'medicals', boxerId: b.id })}>Medical History</Btn><span className="contents max-md:hidden">{/* on a phone: in My Boxers */}<CoachEndButton b={b} /></span></div></Td>
         </tr>; })}
       </Table>
     </Section>}
@@ -1753,7 +1824,7 @@ function GenderBalance({ members, types, province }) {
   return <Section tab="Gender balance" title="Gender Balance by Registration Category" sub={`The overall figure counts registered participants (people); each category counts its registrations, so a registered participant registered as both Senior and Coach is in both rows. Uses the gender each registered participant gave in Trackie (their portal profile if there’s no Trackie record).${province ? '' : ' Pick a province or territory to see its own balance.'} The dashed line marks Boxing Canada’s goal of 35% women by 2035; a women’s share at or above it is shown in green.`} actions={province ? null : <select className="field max-w-[220px] py-1 text-sm" value={scope} onChange={e => setScope(e.target.value)} aria-label="Show gender balance for"><option value="">Canada (all provinces)</option>{provs.map(p => <option key={p.c} value={p.c}>{PROVINCE_INFO[p.c].name}</option>)}</select>}>
     <div className={cx('grid gap-5', !province && 'lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
       <div>
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} registered participants</span>{scope && !province && <button type="button" className="ml-2 align-middle text-xs font-semibold text-rope underline" onClick={() => setScope('')}>Back to Canada</button>}</h4>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">{name} <span className="text-sm font-semibold text-muted">{list.length.toLocaleString()} registered participants</span>{scope && !province && <button type="button" className={QUIET} onClick={() => setScope('')}>Back to Canada</button>}</h4>
           <span className="text-sm tabular-nums">{used.map(([k, l]) => <span key={k} className="ml-3"><b>{all[k].toLocaleString()}</b> <span className="text-xs text-muted">{l.toLowerCase()} ({pct(all[k], list.length)}%)</span></span>)}</span></div>
         <div className="mb-2"><Stack n={all} total={Math.max(1, list.length)} tall /></div>
         <div className="mb-3"><Legend /></div>
@@ -1807,7 +1878,7 @@ function CardTasks({ compact }) {
           <div className="text-sm">New level: <b>{lvName(lv)}</b>{lvCode(lv) ? ` (${lvCode(lv)})` : ''} · NCCP {reqNccp(data, r) || '—'}</div>
           <div className="text-xs text-muted">Certified {fmtDate((r.outcome && r.outcome.date) || (r.cardMail.createdAt || '').slice(0, 10))} by {nameOf(data, r.outcome && r.outcome.by)}</div></div>
         <div className="min-w-[12rem] text-sm"><div className="text-xs font-semibold text-muted">Mail to</div>{addr.length ? <address className="not-italic">{fullName(c)}<br />{addr.map((l, i) => <React.Fragment key={i}>{l}<br /></React.Fragment>)}</address> : <span className="text-warn">No mailing address on file. Check Trackie.</span>}
-          {addr.length > 0 && <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { try { navigator.clipboard.writeText([fullName(c), ...addr].join('\n')); notify('Address copied.'); } catch (e) {} }}>Copy address</button>}</div>
+          {addr.length > 0 && <button type="button" className={QUIET} onClick={() => { try { navigator.clipboard.writeText([fullName(c), ...addr].join('\n')); notify('Address copied.'); } catch (e) {} }}>Copy address</button>}</div>
         <div className="flex flex-col items-end gap-1">{!compact && <input className="field w-56 py-1 text-xs" placeholder="Note (optional), e.g. tracking #" value={note[r.id] || ''} onChange={e => setNote({ ...note, [r.id]: e.target.value })} />}
           <Btn size="sm" variant="ok" onClick={() => { markCardMailed(update, viewer, r.id, note[r.id]); notify(`${fullName(c)}: card marked as mailed.`); }}>✓ Card mailed</Btn></div>
       </li>; })}</ul>
@@ -1977,7 +2048,7 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
   const cornerCls = (bt, side) => mineId(side === 'red' ? bt.redId : bt.blueId) ? 'font-bold text-ink' : (!isCoach && bt.winner === side ? 'font-bold' : '');
   const mut = fn => update(d => fn(d.events.find(e => e.id === ev.id)));
   return <article id={'event-' + ev.id} className={cx('overflow-hidden rounded-lg border bg-surface transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line')}>
-    <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full flex-wrap items-start gap-3 px-4 py-3 text-left hover:bg-sunk">
+    <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full flex-wrap items-start gap-3 px-4 py-3 text-left hover:bg-sunk max-md:gap-x-3 max-md:gap-y-2 max-md:px-3">
       <div className="w-16 shrink-0 rounded-md border border-line bg-sunk py-1 text-center">
         <div className="text-xs font-semibold uppercase text-maple">{new Date(toUTC(ev.date)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })}</div>
         <div className="font-display text-2xl font-extrabold leading-none">{ev.date.slice(8, 10)}</div>
@@ -1992,9 +2063,9 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
           <Badge tone={!med.length ? 'neutral' : mi === med.length ? 'ok' : 'warn'}>🩺 Medical practitioners checked in {mi} / {med.length}</Badge>
         </div>; })()}
       </div>
-      <span className="text-sm font-semibold text-muted">{expanded ? 'Hide' : 'Details'}</span>
+      <RowHint className="max-md:w-full max-md:justify-center">{expanded ? 'Hide' : 'Details'}</RowHint>
     </button>
-    {expanded && <div className="space-y-4 border-t border-line px-4 py-4">
+    {expanded && <div className="space-y-4 border-t border-line px-4 py-4 max-md:px-3 max-md:py-3">
       {ring && <RingPanel r={ring} />}
       {(() => { const alerts = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(b => b && scatOpen(data, b.id) && canSeeScat(viewer, b)); return alerts.length > 0 && <Banner tone="bad"><b>SCAT6 alert:</b> {alerts.map(b => { const sc = latestScat(data, b.id); return `${fullName(b)} (${sc.emergency ? 'emergency, ' : ''}practitioner SCAT6 required, screened ${fmtDate(sc.at.slice(0, 10))})`; }).join('; ')}. A medical practitioner should complete a full SCAT6 before this boxer competes.</Banner>; })()}
       {(isTD || admin) && onRoster && upcoming && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-rope bg-ropesoft px-3 py-2.5"><span className="text-sm font-semibold text-rope">⚖️ {isTD ? 'As TD/Supervisor you can put boxers into this competition.' : 'Put boxers into this competition.'} {ev.registeredBoxerIds.length} entered so far.</span><div className="flex flex-wrap gap-2"><Btn variant="rope" size="sm" onClick={() => onRoster(ev.id)}>Register Competitors</Btn>{onClasses && <Btn size="sm" onClick={() => onClasses(ev.id)}>Manage Competitors{(ev.classRequests || []).some(r => r.status === 'pending') ? ' • request pending' : ''}</Btn>}</div></div>}
@@ -2002,7 +2073,7 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
       {isAdmin(viewer) && onRingside && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-sunk px-3 py-2.5"><span className="text-sm">🩺 Pre-bout and post-bout medical checks, mandatory rest periods and recovery clearances for this event.{viewer.role === 'nsoadmin' ? ' View only: medical examinations are recorded by medical practitioners.' : ''}</span><Btn variant="rope" size="sm" onClick={() => onRingside(ev.id)}>Open event medical checks</Btn></div>}
       {admin && <div className="flex justify-end"><Btn size="sm" onClick={() => setEditEv(true)}>Edit event details</Btn></div>}
       {(() => { const canLs = admin || isTD; const saveLs = () => { const v = (lsEdit || '').trim(); mut(x => { x.livestreamUrl = v ? normUrl(v) : ''; }); notify(v ? 'Livestream link saved. It shows on the event and the calendar.' : 'Livestream link removed.', v ? 'ok' : 'info'); setLsEdit(null); }; return lsEdit !== null ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-rope bg-ropesoft px-3 py-2 text-sm"><span aria-hidden="true">📺</span><input type="url" autoFocus className="field min-w-[220px] flex-1 py-1.5" placeholder="https://" value={lsEdit} onChange={e => setLsEdit(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveLs(); }} aria-label="Livestream link" /><Btn size="sm" variant="primary" onClick={saveLs}>Save</Btn><Btn size="sm" onClick={() => setLsEdit(null)}>Cancel</Btn></div>
-        : ev.livestreamUrl ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-line px-3 py-2 text-sm"><span aria-hidden="true">📺</span><span className="font-semibold">Livestream</span><a href={normUrl(ev.livestreamUrl)} target="_blank" rel="noopener noreferrer" className="break-all text-rope hover:underline">{ev.livestreamUrl.replace(/^https?:\/\//, '')} ↗</a>{canLs && <Btn size="xs" variant="ghost" className="ml-auto" onClick={() => setLsEdit(ev.livestreamUrl)}>Change link</Btn>}</div>
+        : ev.livestreamUrl ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-line px-3 py-2 text-sm"><span aria-hidden="true">📺</span><span className="font-semibold">Livestream</span><a href={normUrl(ev.livestreamUrl)} target="_blank" rel="noopener noreferrer" className={btnClass('secondary', 'xs', 'break-all max-w-full !whitespace-normal')}>{ev.livestreamUrl.replace(/^https?:\/\//, '')} ↗</a>{canLs && <Btn size="xs" variant="ghost" className="ml-auto" onClick={() => setLsEdit(ev.livestreamUrl)}>Change link</Btn>}</div>
         : canLs ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-sm text-muted"><span aria-hidden="true">📺</span>No livestream link yet.<Btn size="xs" variant="rope" className="ml-auto" onClick={() => setLsEdit('')}>Add livestream link</Btn></div> : null; })()}
       <div><div className="mb-1 text-xs font-semibold text-muted">Contested weight categories</div><div className="flex flex-wrap gap-1">{ev.weightClasses.length ? ev.weightClasses.map(w => <Badge key={w} tone="info">{w}</Badge>) : <span className="text-sm text-muted">None listed.</span>}</div></div>
 
@@ -2300,7 +2371,7 @@ function CompetitorManagerView({ eventId, onBack }) {
   const SortHead = ({ k, label }) => <th className="px-2 py-2 text-xs font-semibold whitespace-nowrap"><button type="button" onClick={() => setSort(s => ({ key: k, dir: s.key === k ? -s.dir : 1 }))} className={cx('inline-flex items-center gap-1 hover:text-ink', sort.key === k ? 'text-ink' : '')}>{label}<span aria-hidden="true" className="text-[10px]">{sort.key === k ? (sort.dir === 1 ? '▲' : '▼') : '↕'}</span></button></th>;
   const List = ({ rows, side, sel, setSel }) => {
     const allOn = rows.length > 0 && rows.every(b => sel.includes(b.id));
-    return <div className="overflow-x-auto"><table className="w-full text-sm">
+    return <div className="overflow-x-auto"><RawTable>
       <thead className="bg-sunk text-left text-muted"><tr>
         <th className="w-8 px-2 py-2"><input type="checkbox" className="h-4 w-4" aria-label="Select all" checked={allOn} onChange={() => setSel(allOn ? [] : rows.map(b => b.id))} /></th>
         <SortHead k="first" label="First name" /><SortHead k="last" label="Last name" /><SortHead k="province" label="Prov." /><SortHead k="yob" label="Born" /><SortHead k="club" label="Club" />
@@ -2317,7 +2388,7 @@ function CompetitorManagerView({ eventId, onBack }) {
             : <Btn size="xs" aria-label={'Remove ' + fullName(b) + ' from the competition'} title={locked ? 'On the bout sheet' : 'Remove from competition'} disabled={locked} onClick={() => remove([b.id])}>←</Btn>}</td>
         </tr>; })}
       </tbody>
-    </table></div>;
+    </RawTable></div>;
   };
   return <div className="space-y-4">
     <Btn size="sm" variant="ghost" onClick={onBack}>‹ Back to the competitions</Btn>
@@ -2334,7 +2405,7 @@ function CompetitorManagerView({ eventId, onBack }) {
             <select className="field py-1.5" aria-label="Filter by year of birth" value={f.yob} onChange={e => setF(p => ({ ...p, yob: e.target.value }))}><option value="">All years</option>{years.map(y => <option key={y}>{y}</option>)}</select>
             <input className="field col-span-2 py-1.5 sm:col-span-1" placeholder="Club" aria-label="Filter by club" value={f.club} onChange={e => setF(p => ({ ...p, club: e.target.value }))} />
           </div>
-          {filtersOn && <button type="button" className="mt-1.5 text-xs font-semibold text-rope" onClick={() => setF({ first: '', last: '', province: '', yob: '', club: '' })}>Clear filters</button>}
+          {filtersOn && <button type="button" className={QUIET} onClick={() => setF({ first: '', last: '', province: '', yob: '', club: '' })}>Clear filters</button>}
         </div>
         {left.length ? <List rows={left} side="pool" sel={selL} setSel={setSelL} /> : <p className="px-3 py-6 text-center text-sm text-muted">{pool.length ? 'No boxers match these filters.' : 'Every boxer is already in this competition.'}</p>}
       </section>
@@ -2386,7 +2457,7 @@ function seesEvent(data, v, id) {
 }
 const ringUpcoming = r => !r.end || r.end >= REF_DATE;
 const RING_STATUS = { Setup: 'Setting up', Registrations: 'Registrations open', Drawn: 'Draw done', Scheduled: 'Schedule ready', 'In progress': 'In progress', Complete: 'Complete' };
-const RingLink = ({ href, children }) => <a href={href} target="_blank" rel="noopener" className="inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white">{children}</a>;
+const RingLink = ({ href, children }) => <LinkBtn href={href} target="_blank" rel="noopener">{children}</LinkBtn>;
 function RingLinks({ r }) {
   return <div className="flex flex-wrap gap-1.5">
     {r.url && <><RingLink href={r.url + '-schedule'}>Schedule</RingLink><RingLink href={r.url + '-draw'}>Draw sheets</RingLink>{r.results > 0 && <><RingLink href={r.url + '-results'}>Results</RingLink><RingLink href={r.url + '-medals'}>Medalists</RingLink></>}</>}
@@ -2415,7 +2486,7 @@ function RingForm({ r, b }) {
   if (f.done) return <p className="text-sm font-semibold text-ok">✓ {b.self ? 'Pre-bout medical form complete' : 'Pre-bout medical form co-signed'}</p>;
   if (!f.open) return <p className="text-sm text-muted">{bi(`The pre-bout medical form opens ${dayClock(f.opens)} and closes ${dayClock(f.closes)}.`, `Le formulaire médical d’avant-combat ouvre le ${dayClock(f.opens)} et ferme le ${dayClock(f.closes)}.`)}</p>;
   return <div data-testid="ring-form" className="flex flex-wrap items-center gap-2 rounded-md border border-maple px-3 py-2 text-sm"><span className="min-w-0 flex-1 font-semibold">{ringFormText({ r, b })}</span>
-    {!f.guardian && <a href={ringFormHref(r, b)} target="_blank" rel="noopener" onClick={() => { RING.at = 0; }} className="inline-flex items-center rounded-md bg-maple px-3 py-1.5 text-sm font-semibold text-white">{b.self ? 'Complete the form' : 'Co-sign the form'}</a>}</div>;
+    {!f.guardian && <a href={ringFormHref(r, b)} target="_blank" rel="noopener" onClick={() => { RING.at = 0; }} className={btnClass('primary', 'sm')}>{b.self ? 'Complete the form' : 'Co-sign the form'}</a>}</div>;
 }
 function RingTimes({ rows }) {
   return <ul className="divide-y divide-line text-sm">{rows.map((x, i) => <li key={i} className="flex gap-3 py-1.5"><span className="w-20 shrink-0 font-semibold tabular-nums">{x.time ? clock(x.time) : <span className="font-normal text-muted">Time to come</span>}{x.time && x.est && <span className="block text-[10px] font-normal text-muted">estimated</span>}</span><span className="min-w-0 flex-1">{x.what}{x.sub && <span className="block text-xs text-muted">{x.sub}</span>}</span></li>)}</ul>;
@@ -2449,7 +2520,7 @@ function RingMine({ r }) {
 }
 function RingEventCard({ r, highlight }) {
   const day = r.start || '';
-  return <article id={'event-ring-' + r.id} data-testid="ring-event" className={cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line')}>
+  return <article id={'event-ring-' + r.id} data-testid="ring-event" className={cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition max-md:px-3', highlight ? 'border-maple ring-2 ring-maple' : 'border-line')}>
     <div className="w-16 shrink-0 rounded-md border border-line bg-sunk py-1 text-center">
       {day ? <><div className="text-xs font-semibold uppercase text-maple">{new Date(toUTC(day)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })}</div>
         <div className="font-display text-2xl font-extrabold leading-none">{day.slice(8, 10)}</div>
@@ -2475,7 +2546,7 @@ function RingPanel({ r }) {
   </div>;
 }
 function EventsView() {
-  const { data, viewer, nav, clearNav } = useApp();
+  const { data, viewer, nav, clearNav, go } = useApp();
   const ring = useRing();
   const [modal, setModal] = useState(null);
   const own = !isAdmin(viewer);   // participants: only the competitions they take part in
@@ -2519,17 +2590,17 @@ function EventsView() {
   const toggle = id => setOpen(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const setMany = (list, on) => setOpen(s => { const n = new Set(s); list.forEach(e => on ? n.add(e.id) : n.delete(e.id)); return n; });
   const card = ev => ev.ringEvent ? <RingEventCard key={ev.id} r={ev.ringEvent} highlight={hl === ev.id} /> : <EventCard key={ev.id} ring={ringFor(ring, ev)} onClasses={id => { setClassesFor(id); window.scrollTo({ top: 0 }); }} onRoster={id => { setRosterFor(id); window.scrollTo({ top: 0 }); }} onRingside={id => { setRingsideFor(id); window.scrollTo({ top: 0 }); }} ev={ev} expanded={open.has(ev.id)} onToggle={() => toggle(ev.id)} highlight={hl === ev.id} setModal={setModal} />;
-  const GroupHead = ({ title, sub, list, extra }) => <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 className="font-display text-xl font-bold">{title} <span className="text-base font-semibold text-muted">({list.length})</span></h3>{sub && <p className="text-xs text-muted">{sub}</p>}</div><div className="flex flex-wrap gap-1">{extra}{list.some(e => !e.ringEvent) && (list.some(e => open.has(e.id)) ? <Btn size="xs" variant="ghost" onClick={() => setMany(list, false)}>Collapse all</Btn> : <Btn size="xs" variant="ghost" onClick={() => setMany(list, true)}>Expand all</Btn>)}</div></div>;
-  return <div className="space-y-6">
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="flex-1 text-sm text-muted">{own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'}</p>
+  const GroupHead = ({ title, sub, list, extra }) => <div className="flex flex-wrap items-end justify-between gap-2"><div><h3 className="font-display text-xl font-bold max-md:sr-only">{title} <span className="text-base font-semibold text-muted">({list.length})</span></h3>{sub && <p className="text-xs text-muted">{sub}</p>}</div><div className="flex flex-wrap gap-1.5">{extra}{list.some(e => !e.ringEvent) && (list.some(e => open.has(e.id)) ? <Btn size="xs" variant="ghost" onClick={() => setMany(list, false)}>Collapse all</Btn> : <Btn size="xs" variant="ghost" onClick={() => setMany(list, true)}>Expand all</Btn>)}</div></div>;
+  return <div className="space-y-6 max-md:space-y-2.5">
+    <div className={cx('flex flex-wrap items-center gap-3', own && !ring.appUrl && !ring.eventsUrl && 'max-md:hidden')}>
+      <p className="flex-1 text-sm text-muted max-md:hidden">{own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'}</p>
       {(ring.appUrl || ring.eventsUrl) && <RingLink href={ring.appUrl || ring.eventsUrl}>Open the Events app</RingLink>}
       {isAdmin(viewer) && (ring.createUrl   // events are created in the Competitions app; the portal's own form is only for a site without it
         ? <a href={ring.createUrl} className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110">Create New Event</a>
         : (!WP || ring.checked) && !ring.available && <Btn variant="primary" onClick={() => setModal({ kind: 'create' })}>Create New Event</Btn>)}
     </div>
     <SubPanel title={`Current and upcoming (${current.length})`} id="ev-current" className="space-y-3">
-      <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? <>Only competitions you take part in, soonest first. <button type="button" className="font-semibold text-rope underline" onClick={() => go('CALENDAR')}>Find others in the Calendar</button></> : 'Today and later, soonest first.'} list={current} />
+      <GroupHead title={own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events'} sub={own ? 'Only competitions you take part in, soonest first.' : 'Today and later, soonest first.'} list={current} extra={own && <Btn size="xs" onClick={() => go('CALENDAR')}>Find others in the Calendar</Btn>} />
       {current.length ? current.map(card) : <p className="text-sm text-muted">{own ? 'You aren’t registered in a current or upcoming competition.' : 'No current or upcoming events.'}</p>}
     </SubPanel>
     <SubPanel title={`Recently completed (${recent.length})`} id="ev-recent" className="space-y-3">
@@ -2542,7 +2613,7 @@ function EventsView() {
         <button type="button" aria-expanded={isOpen} onClick={() => setOpenYears(s => { const n = new Set(s); n.has(y) ? n.delete(y) : n.add(y); return n; })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-sunk">
           <span className="font-display text-lg font-bold">{y} events</span><Badge>{list.length} event{list.length === 1 ? '' : 's'}</Badge>
           <span className="hidden text-xs text-muted sm:inline">{[...new Set(list.map(e => e.province))].sort().join(', ')}</span>
-          <span className="ml-auto text-sm font-semibold text-muted">{isOpen ? 'Hide' : 'Show'}</span>
+          <RowHint className="ml-auto">{isOpen ? 'Hide' : 'Show'}</RowHint>
         </button>
         {isOpen && <div className="space-y-3 border-t border-line p-3">{list.map(card)}</div>}
       </div>; })}</div> : <p className="text-sm text-muted">Nothing archived yet.</p>}
@@ -2713,7 +2784,7 @@ function SanctionWizardModal({ initial, onClose, startStep = 1 }) {
     </>}>
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Sanction type"><div className="inline-flex rounded-md border border-line p-0.5">{[['PTSO', 'PTSO (Provincial)'], ['NSO', 'NSO (Boxing Canada)']].map(([k, l]) => <button key={k} type="button" disabled={ro} onClick={() => changeTarget(k, s.province)} className={cx('rounded px-3 py-1 text-sm font-semibold disabled:cursor-not-allowed', s.type === k ? 'bg-maple text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div></Field>
+        <Field label="Sanction type"><div className="inline-flex rounded-md border border-line p-0.5 max-md:flex">{[['PTSO', 'PTSO (Provincial)'], ['NSO', 'NSO (Boxing Canada)']].map(([k, l]) => <button key={k} type="button" disabled={ro} onClick={() => changeTarget(k, s.province)} className={cx('rounded px-3 py-1 text-sm font-semibold disabled:cursor-not-allowed max-md:min-h-[40px] max-md:flex-1', s.type === k ? 'bg-maple text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div></Field>
         <Field label="Host province or territory"><select className="field" disabled={ro} value={s.province} onChange={e => changeTarget(s.type, e.target.value)}>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></Field>
       </div>
       <ol className="grid grid-cols-2 gap-1 sm:grid-cols-4">{STEPS.map((l, i) => <li key={l}><button type="button" onClick={() => setStep(i + 1)} aria-current={step === i + 1 ? 'step' : undefined} className={cx('w-full rounded-md border px-2 py-1.5 text-left text-xs font-semibold leading-tight', step === i + 1 ? 'border-maple bg-maplesoft text-maple' : 'border-line text-muted hover:bg-sunk')}>Step {i + 1}<span className="block font-normal">{l}</span></button></li>)}</ol>
@@ -2829,7 +2900,7 @@ function SanctionSystemView() {
     <Section logo title={admin ? (viewer.role === 'ptso' ? `${PROVINCE_INFO[viewer.province].ptso} Sanction Approvals` : 'National Sanction Approvals') : 'Your Event Sanction Requests'}
       sub={admin ? (viewer.role === 'ptso' ? 'You approve PTSO requests for your province. NSO requests go to Boxing Canada.' : 'You approve NSO (Boxing Canada) requests and oversee all PTSO requests.') : 'Only requests you submitted are shown here.'}
       actions={<div className="flex flex-wrap gap-2">{admin && <Btn onClick={() => setLogos(true)}>Logo manager</Btn>}<Btn variant="primary" onClick={() => setWizard(blankSanction(viewer))}>New Sanction Request</Btn></div>}>
-      <div className="mb-3 flex flex-wrap gap-1">{[['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => <button key={k} type="button" onClick={() => setFilter(k)} className={cx('rounded-md border px-3 py-1 text-xs font-semibold', filter === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l} ({counts[k]})</button>)}</div>
+      <Choices className="mb-3" label="Show requests" value={filter} onChange={setFilter} options={[['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => [k, `${l} (${counts[k]})`])} />
       <Table head={['Event', 'Type', 'Host', 'Proposed date', 'Requested by', 'Status', '']} isEmpty={!list.length} empty="No sanction requests here. Start one with New Sanction Request.">
         {list.map(s => { const u = getUser(data, s.requestedByUserId); return <tr key={s.id}>
           <Td className="font-semibold">{s.info.eventName || 'Untitled request'}<div className="text-xs font-normal text-muted">{s.info.club || '—'}</div></Td>
@@ -2840,7 +2911,7 @@ function SanctionSystemView() {
             <Btn size="sm" onClick={() => setWizard(s)}>{s.status === 'draft' && s.requestedByUserId === viewer.id ? 'Continue' : 'Inspect'}</Btn>
             {canApprove(s) && <><Btn size="sm" variant="ok" onClick={() => approve(s)}>Approve & Create Event</Btn><Btn size="sm" variant="danger" onClick={() => setDeny(s)}>Deny</Btn></>}
             {s.status === 'approved' && s.eventId && seesEvent(data, viewer, s.eventId) && <Btn size="sm" variant="rope" onClick={() => go('EVENTS', { focusEventId: s.eventId })}>Open Event</Btn>}
-            {s.tournamentUrl && <a className="inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white" href={s.tournamentUrl} target="_blank" rel="noopener">Open in Competitions</a>}
+            {s.tournamentUrl && <a className={btnClass('secondary', 'sm')} href={s.tournamentUrl} target="_blank" rel="noopener">Open in Competitions</a>}
           </div></Td></tr>; })}
       </Table>
     </Section>
@@ -3074,7 +3145,7 @@ function CardSignIn({ initialCode, onCancel }) {
       {actSent ? <p>We sent a new activation email to <b>{actSent}</b>. Open the link in it, or choose “Activate My Account” and enter the code from the email. Check your junk mail if it isn’t there in a few minutes.</p>
         : <><p>{inactive.message}</p>
           {inactive.canResend && <Btn variant="primary" className="w-full" disabled={busy} onClick={resendActivation}>{busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`}</Btn>}</>}
-      <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => { setInactive(null); setActSent(''); setCode(''); }}>Scan another card</button>
+      <button type="button" className={QUIET} onClick={() => { setInactive(null); setActSent(''); setCode(''); }}>Scan another card</button>
     </div> : !who ? <>
       <p className="text-sm text-muted">Scan the QR code on your participant card. You’ll then confirm it’s you with your password or a code sent to your email.</p>
       <Btn variant="primary" className="w-full" disabled={busy} onClick={scan}>{busy ? 'Checking the card…' : 'Scan my card with the camera'}</Btn>
@@ -3085,14 +3156,14 @@ function CardSignIn({ initialCode, onCancel }) {
       {!sent ? <>
         <Field label="Password"><input type="password" className="field" autoFocus autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && pw && finish({ password: pw })} /></Field>
         <Btn variant="primary" className="w-full" disabled={busy || !pw} onClick={() => finish({ password: pw })}>Sign in</Btn>
-        {who.canEmail && <button type="button" className="w-full text-center text-sm font-semibold text-rope underline" disabled={busy} onClick={email}>No password? Email me a sign-in code ({who.email})</button>}
+        {who.canEmail && <button type="button" className={QUIET} disabled={busy} onClick={email}>No password? Email me a sign-in code ({who.email})</button>}
       </> : <>
         <p className="text-sm">We sent a 6-digit code to <b>{sent}</b>. It works for 10 minutes.</p>
         <Field label="Sign-in code"><input className="field tracking-[0.3em]" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={ecode} onChange={e => setEcode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => e.key === 'Enter' && ecode.length === 6 && finish({ emailCode: ecode })} /></Field>
         <Btn variant="primary" className="w-full" disabled={busy || ecode.length !== 6} onClick={() => finish({ emailCode: ecode })}>Sign in</Btn>
-        <div className="flex justify-between text-xs"><button type="button" className="font-semibold text-rope underline" onClick={email} disabled={busy}>Send a new code</button><button type="button" className="font-semibold text-rope underline" onClick={() => { setSent(''); setEcode(''); }}>Use my password instead</button></div>
+        <div className="flex justify-between text-xs"><button type="button" className={QUIET} onClick={email} disabled={busy}>Send a new code</button><button type="button" className={QUIET} onClick={() => { setSent(''); setEcode(''); }}>Use my password instead</button></div>
       </>}
-      <button type="button" className="text-xs font-semibold text-muted underline" onClick={() => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); }}>Not your card? Scan another</button>
+      <button type="button" className={QUIET} onClick={() => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); }}>Not your card? Scan another</button>
     </>}
     <Btn variant="ghost" className="w-full" onClick={onCancel}>Sign in with email and password instead</Btn>
   </div>;
@@ -3260,7 +3331,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   };
   const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
   const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
-  return <div className="min-h-screen">
+  return <div className="min-h-screen max-md:flex max-md:flex-col">{/* phones: the sign-in form first, then the livestreams */}
     {SITE_HEADER && <AppBar />}
     {!SITE_HEADER && <><div className="rope-rule" />
     <header className="border-b border-line bg-surface">
@@ -3274,12 +3345,10 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
       </div>
     </header></>}
     {nav}
-    {children ? children : <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]">
+    {children ? children : <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 max-md:px-3 max-md:py-3 lg:grid-cols-[380px_1fr]">
       <div className="rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3"><BoxingCanadaLogo size="sm" /><h2 className="font-display text-xl font-bold">Participant access</h2></div>
-        <div role="tablist" className="flex border-b border-line">
-          {[['signin', 'Participant Sign In'], ['create', 'Create Account']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => { setTab(k); setErr(''); setInfo(''); }} className={cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}
-        </div>
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3 max-md:hidden"><BoxingCanadaLogo size="sm" /><h2 className="font-display text-xl font-bold">Participant access</h2></div>
+        <div className="px-4 pt-4"><Seg label="Participant access" value={tab} onChange={k => { setTab(k); setErr(''); setInfo(''); }} options={[['signin', 'Participant Sign In'], ['create', 'Create Account']]} /></div>
         <div className="space-y-3 p-4">
           {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
           {info && !err && <Banner tone="info" onClose={() => setInfo('')}>{info}</Banner>}
@@ -3293,7 +3362,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
             {WP && <><OrLine />
             {pkSupported() && !pkFirst && <PasskeySignIn onError={setErr} />}
             <Btn className="w-full" onClick={() => { setErr(''); setInfo(''); setByCard(true); }}><span aria-hidden="true">▣</span> Sign in with my participant card</Btn></>}
-            {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<button type="button" className="font-semibold text-rope underline" onClick={() => { setErr(''); setInfo(''); setPwMode('forgot'); }}>Forgot your password?</button></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
+            {WP ? <p className="flex flex-wrap justify-between gap-2 text-xs text-muted">{WP.testMode ? <span>Demo password for every account: Password123!</span> : <span />}<button type="button" className={QUIET} onClick={() => { setErr(''); setInfo(''); setPwMode('forgot'); }}>Forgot your password?</button></p> : <p className="text-xs text-muted">Demo password for every account: Password123!</p>}
           </> : <>
             <div className="grid grid-cols-2 gap-3">
               <Field label="First name"><input className="field" value={r.firstName} onChange={e => setRF('firstName', e.target.value)} /></Field>
@@ -3679,7 +3748,7 @@ function TravelPassView() {
   </Table>;
   return <div className="space-y-4">
     <Section logo title="International Travel Passes" sub={sub} actions={<Btn variant="primary" onClick={() => setEdit(blankItp(viewer))}>New Travel Pass</Btn>}>
-      <p className="mb-3 max-w-prose text-sm">An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.</p>
+      <p className="mb-3 max-w-prose text-sm max-md:text-xs max-md:text-muted">An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.</p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="field max-w-sm" placeholder="Search all passes: competition, country, traveller…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search all travel passes" />
         {found && <Btn size="sm" variant="ghost" onClick={() => setQ('')}>Clear search</Btn>}
@@ -3687,7 +3756,7 @@ function TravelPassView() {
       {found ? <><p className="mb-2 text-sm text-muted">{found.length} pass{found.length === 1 ? '' : 'es'} found across all years.</p><PassTable rows={found} empty="No passes match." /></> : <>
         <h3 className="mb-1 font-display text-lg font-bold">Pending & recent</h3>
         <p className="mb-2 text-xs text-muted">Passes still in progress, and approved passes for trips that haven’t ended or were approved in the last 90 days.</p>
-        <div className="mb-3 flex flex-wrap gap-1">{filters.map(([k, l]) => <button key={k} type="button" onClick={() => setFilter(k)} className={cx('rounded-md border px-3 py-1 text-xs font-semibold', filter === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l} ({count(k)})</button>)}</div>
+        <Choices className="mb-3" label="Show" value={filter} onChange={setFilter} options={filters.map(([k, l]) => [k, `${l} (${count(k)})`])} />
         <PassTable rows={list} empty={filter === 'all' ? 'Nothing pending or recent. Start one with New Travel Pass.' : 'Nothing in this view.'} />
       </>}
     </Section>
@@ -3696,7 +3765,7 @@ function TravelPassView() {
         <button type="button" aria-expanded={isOpen} onClick={() => setOpenYears(s => { const n = new Set(s); n.has(y) ? n.delete(y) : n.add(y); return n; })} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-sunk">
           <span className="font-display text-lg font-bold">{y} travel passes</span><Badge>{rows.length} pass{rows.length === 1 ? '' : 'es'}</Badge>
           <span className="hidden text-xs text-muted sm:inline">{rows.reduce((a, x) => a + x.members.length, 0)} travellers · {[...new Set(rows.map(x => x.country).filter(Boolean))].sort().join(', ')}</span>
-          <span className="ml-auto text-sm font-semibold text-muted">{isOpen ? 'Hide' : 'Show'}</span>
+          <RowHint className="ml-auto">{isOpen ? 'Hide' : 'Show'}</RowHint>
         </button>
         {isOpen && <div className="border-t border-line p-3"><PassTable rows={rows} empty="None." /></div>}
       </div>; })}</div> : <p className="text-sm text-muted">No past passes yet.</p>}
@@ -3786,7 +3855,7 @@ function DocUploadModal({ onClose, initial }) {
       </div>
       <Field label="Who can see it" required hint={f.audience.length > 1 ? 'Shared with several groups.' : f.audience.length === 1 ? `Exclusive to ${DOC_AUDIENCE_LABEL[f.audience[0]]}.` : 'Choose one group for an exclusive document, or several to share it.'}>
         <div className="flex flex-wrap gap-2">{options.map(a => <label key={a} className={cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold', f.audience.includes(a) ? 'border-rope bg-ropesoft text-rope' : 'border-line')}><input type="checkbox" className="h-4 w-4" checked={f.audience.includes(a)} onChange={() => toggle(a)} /><span aria-hidden="true">{audEmoji(a)}</span>{DOC_AUDIENCE_LABEL[a]}</label>)}
-          <button type="button" className="text-xs font-semibold text-rope" onClick={() => set('audience', f.audience.length === options.length ? [] : options.slice())}>{f.audience.length === options.length ? 'Clear all' : 'Select all'}</button></div>
+          <button type="button" className={QUIET} onClick={() => set('audience', f.audience.length === options.length ? [] : options.slice())}>{f.audience.length === options.length ? 'Clear all' : 'Select all'}</button></div>
       </Field>
       {f.audience.includes('nationalteam') && <Field label="National Team Program levels" hint={f.ntLevels.length ? `Only ${f.ntLevels.map(ntLabel).join(', ')} athletes can see it.` : 'All National Team Program athletes can see it. Tick levels to narrow it.'}><div className="flex flex-wrap gap-2">{NT_LEVELS.map(l => <label key={l.key} className="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm"><input type="checkbox" className="h-4 w-4" checked={f.ntLevels.includes(l.key)} onChange={() => set('ntLevels', f.ntLevels.includes(l.key) ? f.ntLevels.filter(x => x !== l.key) : [...f.ntLevels, l.key])} /><span className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} aria-hidden="true" />{l.label}</label>)}</div>{f.audience.includes('boxer') && <p className="mt-1 text-xs text-warn">“Athletes” is also ticked, so every athlete will see this. Untick it to keep the document National Team only.</p>}</Field>}
       <Field label="File" required hint={f.file && f.file.size > DOC_MAX_BYTES ? 'Over 1.5 MB: this demo keeps the file’s details but not the file itself. A production server would store it.' : 'PDF, Word, Excel, image or any other file.'}>
@@ -3809,9 +3878,9 @@ function DocCards({ docs }) {
   const list = docs.filter(d => (!cat || d.category === cat) && foldText(d.title + ' ' + d.description).includes(foldText(q.trim())));
   const cats = DOC_CATEGORIES.filter(c => list.some(d => d.category === c));
   return <div className="space-y-3">
-    <div className="flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search documents" value={q} onChange={e => setQ(e.target.value)} aria-label="Search documents" /><select className="field max-w-[230px]" value={cat} onChange={e => setCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{DOC_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
+    <div className="flex gap-2 md:flex-wrap"><input className="field min-w-0 max-w-xs max-md:flex-1" placeholder="Search documents" value={q} onChange={e => setQ(e.target.value)} aria-label="Search documents" /><select className="field max-w-[230px] max-md:max-w-[45%]" value={cat} onChange={e => setCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{DOC_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></div>
     {!list.length && <p className="py-4 text-sm text-muted">{docs.length ? 'No documents match.' : 'No documents have been shared with you yet.'}</p>}
-    {cats.map(c => <div key={c}><h4 className="mb-2 font-display text-base font-bold">{c}</h4><div className="grid gap-2 md:grid-cols-2">{list.filter(d => d.category === c).map(d => <div key={d.id} className="flex flex-col rounded-md border border-line p-3">
+    {cats.map(c => <div key={c}><h4 className="mb-2 font-display text-base font-bold">{c}</h4><div className="grid gap-2 md:grid-cols-2">{list.filter(d => d.category === c).map(d => <div key={d.id} className="flex min-w-0 flex-col rounded-md border border-line p-3">
       <div className="flex items-start gap-2"><span className="mt-0.5 text-xl" aria-hidden="true">📄</span><div className="min-w-0 flex-1"><div className="font-semibold leading-tight">{d.title}</div><div className="text-xs text-muted">{docSource(d)} · {fmtDate(d.uploadedAt.slice(0, 10))}{d.size ? ' · ' + fmtSize(d.size) : ''}</div></div></div>
       {d.description && <p className="mt-1.5 flex-1 text-sm text-muted">{d.description}</p>}
       <div className="mt-2 flex items-center justify-between gap-2"><span className="flex flex-wrap gap-1">{d.audience.includes('nationalteam') && <Badge tone="warn">National Team Program{(d.ntLevels || []).length ? ': ' + d.ntLevels.map(ntLabel).join(', ') : ''}</Badge>}<Badge tone={d.scope === 'national' ? 'bad' : 'info'}>{d.scope === 'national' ? '🍁 National' : d.scope}</Badge></span><Btn size="sm" variant="rope" onClick={() => downloadDoc(d, notify)}>Download</Btn></div>
@@ -4144,12 +4213,12 @@ function CalendarView() {
         <div className="inline-flex rounded-md border border-line p-0.5">{[['month', 'Month'], ['list', 'List']].map(([k, l]) => <button key={k} type="button" onClick={() => setView(k)} className={cx('rounded px-3 py-1 text-xs font-semibold', view === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
         <select className="field ml-auto w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province">{viewer.role !== 'nsoadmin' && viewer.province && <option value="mine">{PROVINCE_INFO[viewer.province].name} and national</option>}<option value="all">All of Canada</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} only</option>)}</select>
       </div>
-      <div className="mb-3 flex flex-wrap gap-1.5">{Object.keys(CAL_TYPES).map(t => { const onT = types.includes(t); return <button key={t} type="button" aria-pressed={onT} onClick={() => setTypes(s => onT ? s.filter(x => x !== t) : [...s, t])} className={cx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', onT ? 'border-ink bg-sunk text-ink' : types.length ? 'border-line text-muted opacity-60' : 'border-line text-ink')}><TypeDot type={t} />{t}</button>; })}{types.length > 0 && <button type="button" className="text-xs font-semibold text-rope" onClick={() => setTypes([])}>Show all types</button>}</div>
+      <div className="mb-3 flex flex-wrap gap-1.5">{Object.keys(CAL_TYPES).map(t => { const onT = types.includes(t); return <button key={t} type="button" aria-pressed={onT} onClick={() => setTypes(s => onT ? s.filter(x => x !== t) : [...s, t])} className={cx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', onT ? 'border-ink bg-sunk text-ink' : types.length ? 'border-line text-muted opacity-60' : 'border-line text-ink')}><TypeDot type={t} />{t}</button>; })}{types.length > 0 && <button type="button" className={QUIET} onClick={() => setTypes([])}>Show all types</button>}</div>
       {view === 'month' ? <div className="overflow-x-auto"><div className="min-w-[640px]">
         <div className="grid grid-cols-7 border-b border-line text-center text-xs font-semibold text-muted">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="py-1.5">{d}</div>)}</div>
         <div className="grid grid-cols-7 gap-px bg-line">{cells.map(d => { const list = on(d), inMonth = d.slice(0, 7) === month, today = d === REF_DATE; return <div key={d} className={cx('min-h-[96px] p-1', inMonth ? 'bg-surface' : 'bg-sunk')}>
           <div className={cx('mb-0.5 flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums', today ? 'bg-maple text-white' : inMonth ? 'text-ink' : 'text-muted')}>{Number(d.slice(8))}</div>
-          <div className="space-y-0.5">{list.slice(0, 3).map(e => <Chip key={e.id} e={e} />)}{list.length > 3 && <button type="button" className="text-[11px] font-semibold text-rope" onClick={() => setDay(d)}>+{list.length - 3} more</button>}</div>
+          <div className="space-y-0.5">{list.slice(0, 3).map(e => <Chip key={e.id} e={e} />)}{list.length > 3 && <button type="button" className={QUIET} onClick={() => setDay(d)}>+{list.length - 3} more</button>}</div>
         </div>; })}</div>
       </div></div>
         : <div className="divide-y divide-line rounded-md border border-line">{listItems.length ? listItems.map(e => { const st = calStatus(e); return <button key={e.id} type="button" onClick={() => setOpen(e)} className="flex w-full flex-wrap items-start gap-3 px-3 py-2.5 text-left hover:bg-sunk">
@@ -4765,17 +4834,18 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
   const pr = levelProgress(data, user, level, request);
   const [noteFor, setNoteFor] = useState(null); const [note, setNote] = useState('');
   const row = i => { const st = i.st; const tone = st.met ? 'ok' : i.optional ? 'neutral' : st.pending ? 'info' : 'warn';
-    return <tr key={i.id} className={st.met ? '' : i.optional ? '' : 'bg-warnsoft'}>
+    return <tr key={i.id} className={cx(!st.met && !i.optional && 'bg-warnsoft', st.met && !all && 'max-md:hidden')}>
       <td className="w-7 px-2 py-1.5 text-center align-top" aria-hidden="true"><span className={cx('font-bold', tone === 'ok' ? 'text-ok' : tone === 'warn' ? 'text-warn' : tone === 'info' ? 'text-rope' : 'text-muted')}>{st.met ? '✓' : i.optional ? '–' : st.pending ? '?' : '✗'}</span></td>
       <td className="px-2 py-1.5 align-top"><span className={cx('font-semibold', !st.met && !i.optional && 'text-ink')}>{tr(i, 'label', lang)}</span>{(i.or || []).length > 0 && <span className="block text-xs text-muted">{isFr(lang) ? 'Ou : ' : 'Or: '}{i.or.map(o => tr(o, 'label', lang) || `${reqKindShort(o.kind)}${o.match ? ` (${o.match.split('|')[0]})` : ''}`).join(isFr(lang) ? ' ou ' : ' or ')}</span>}{i.onMissing === 'challenge' && !st.met && <Badge tone="info" className="ml-1">Challenge evaluation if missing</Badge>}
-        {!compact && tr(i, 'link', lang) && !st.met && <a className="ml-1 text-xs font-semibold text-rope underline" href={tr(i, 'link', lang)} target="_blank" rel="noopener noreferrer">How</a>}</td>
+        {!compact && tr(i, 'link', lang) && !st.met && <LinkBtn size="xs" className="ml-1.5" href={tr(i, 'link', lang)} target="_blank" rel="noopener noreferrer">How</LinkBtn>}</td>
       <td className="px-2 py-1.5 align-top text-xs text-muted">{st.met ? <>{st.date ? fmtDate(st.date) : ''}{st.date && st.detail ? ', ' : ''}{st.detail}{st.source === 'evaluator' && <Badge tone="info" className="ml-1">Evaluator confirmed</Badge>}</> : (st.detail || (i.optional ? 'Not on record (not required for the evaluation)' : 'Not on record'))}</td>
       {onOverride && <td className="whitespace-nowrap px-2 py-1.5 text-right align-top">{st.source === 'evaluator' && st.met ? <Btn size="xs" variant="ghost" onClick={() => onOverride(i.id, null)}>Undo</Btn> : !st.met && !i.optional ? (noteFor === i.id ? <span className="inline-flex flex-wrap items-center justify-end gap-1"><input className="field w-48 py-0.5 text-xs" autoFocus placeholder="How you confirmed it" value={note} onChange={e => setNote(e.target.value)} /><Btn size="xs" variant="ok" onClick={() => { onOverride(i.id, { met: true, note: note.trim() || 'Confirmed by the evaluator' }); setNoteFor(null); setNote(''); }}>Confirm</Btn><Btn size="xs" variant="ghost" onClick={() => setNoteFor(null)}>Cancel</Btn></span> : <Btn size="xs" onClick={() => { setNoteFor(i.id); setNote(''); }}>Mark as met</Btn>) : null}</td>}
     </tr>; };
   const cols = onOverride ? 4 : 3;
+  const [all, setAll] = useState(false); const metN = pr.items.filter(i => i.st.met).length;
   const head = text => <tr key={'h' + text}><td colSpan={cols} className="bg-sunk px-2 py-1 text-xs font-bold italic text-muted">{text}</td></tr>;
   const ts = tasks || [];
-  return <div className="overflow-x-auto rounded-md border border-line"><table className="w-full text-sm"><tbody className="divide-y divide-line">
+  return <div className="overflow-x-auto rounded-md border border-line">{metN > 0 && <div className="flex items-center justify-between gap-2 border-b border-line bg-oksoft px-3 py-1.5 text-sm font-semibold text-ok md:hidden"><span>{`✓ ${metN} complete`}</span><Btn size="xs" aria-expanded={all} onClick={() => setAll(x => !x)}>{all ? 'Hide completed' : 'Show completed'}</Btn></div>}<table className="w-full text-sm"><tbody className="divide-y divide-line">
     {CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang)) : null]; })}
     {ts.length > 0 && ts.map(t => { const st = taskState(t); return <tr key={t.id}><td className="w-7 px-2 py-1.5 text-center align-top"><span className={cx('font-bold', st === 'complete' ? 'text-ok' : 'text-muted')}>{st === 'complete' ? '✓' : '○'}</span></td><td className="px-2 py-1.5 align-top"><span className="mr-1 text-xs font-bold text-muted">{t.step}</span><span className="font-semibold">{tr(t, 'title', lang)}</span></td><td className="px-2 py-1.5 align-top text-xs text-muted" colSpan={onOverride ? 2 : 1}>{TASK_STATUS[st].label}</td></tr>; })}
     {!ts.length && (level.tasks || []).length > 0 && <tr><td /><td className="px-2 py-1.5 text-xs text-muted" colSpan={cols - 1}>{(isFr(lang) ? 'Tâches d’évaluation : ' : 'Evaluation tasks: ') + level.tasks.map(t => t.step).join(', ')}</td></tr>}
@@ -4857,7 +4927,7 @@ function VideoViewer({ sub, onClose }) {
       {src ? <iframe title={sub.label || 'Video'} src={src} className="absolute inset-0 h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         : <video className="absolute inset-0 h-full w-full" src={fileHref(sub)} controls preload="metadata" />}
     </div>
-    <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-xs text-white"><span className="min-w-0 flex-1 truncate">{sub.label || sub.name || sub.url}</span>{sub.kind === 'link' && <a className="underline" href={sub.url} target="_blank" rel="noopener noreferrer nofollow">Open in a new tab ↗</a>}{onClose && <button type="button" className="underline" onClick={onClose}>Close</button>}</div>
+    <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-xs text-white"><span className="min-w-0 flex-1 truncate">{sub.label || sub.name || sub.url}</span>{sub.kind === 'link' && <a className={QUIET} href={sub.url} target="_blank" rel="noopener noreferrer nofollow">Open in a new tab ↗</a>}{onClose && <button type="button" className={QUIET} onClick={onClose}>Close</button>}</div>
     {sub.kind === 'link' && /drive\.google/i.test(sub.url) && <p className="px-1 pb-1 text-[11px] text-white/80">Google Drive videos play here only if the file is shared as “Anyone with the link”.</p>}
   </div>;
 }
@@ -4882,9 +4952,9 @@ function TableForm({ form, value, onChange, readOnly }) {
     return <fieldset key={i} className="rounded-md border border-line p-2.5">
       <legend className="px-1 text-xs font-bold text-muted">{tr(form, 'repeatLabel')}{n > 1 ? ` ${i + 1}` : ''}</legend>
       {(form.fields || []).length > 0 && <div className="mb-2 grid gap-2 sm:grid-cols-3">{form.fields.map(f => <Field key={f.key} label={tr(f, 'label')}>{readOnly ? <div className="text-sm font-semibold">{e.fields[f.key] || '—'}</div> : <input className="field py-1" value={e.fields[f.key] || ''} onChange={ev => set(i, { ...e, fields: { ...e.fields, [f.key]: ev.target.value } })} />}</Field>)}</div>}
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-xs text-muted">{form.columns.map(c => <th key={c.key} className="px-1 pb-1 font-semibold">{tr(c, 'label')}</th>)}{!readOnly && <th />}</tr></thead>
-        <tbody>{rows.map((r, ri) => <tr key={ri} className="align-top">{form.columns.map(c => <td key={c.key} className="p-1">{readOnly ? <div className="whitespace-pre-wrap rounded bg-sunk px-2 py-1">{r[c.key] || '—'}</div> : <textarea rows={2} className="field py-1 text-sm" value={r[c.key] || ''} onChange={ev => { const rs = rows.map((x, k) => k === ri ? { ...x, [c.key]: ev.target.value } : x); set(i, { ...e, rows: rs }); }} />}</td>)}
-          {!readOnly && <td className="p-1"><Btn size="xs" variant="ghost" disabled={rows.length <= 1} onClick={() => set(i, { ...e, rows: rows.filter((_, k) => k !== ri) })} aria-label="Remove row">✕</Btn></td>}</tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="rowform w-full text-sm"><thead><tr className="text-left text-xs text-muted">{form.columns.map(c => <th key={c.key} className="px-1 pb-1 font-semibold">{tr(c, 'label')}</th>)}{!readOnly && <th />}</tr></thead>
+        <tbody>{rows.map((r, ri) => <tr key={ri} className="align-top">{form.columns.map(c => <td key={c.key} data-label={tr(c, 'label')} className="p-1">{readOnly ? <div className="whitespace-pre-wrap rounded bg-sunk px-2 py-1">{r[c.key] || '—'}</div> : <textarea rows={2} className="field py-1 text-sm" value={r[c.key] || ''} onChange={ev => { const rs = rows.map((x, k) => k === ri ? { ...x, [c.key]: ev.target.value } : x); set(i, { ...e, rows: rs }); }} />}</td>)}
+          {!readOnly && <td className="p-1"><Btn size="xs" variant="ghost" disabled={rows.length <= 1} onClick={() => set(i, { ...e, rows: rows.filter((_, k) => k !== ri) })} aria-label="Remove row">✕<span className="md:hidden">Remove row</span></Btn></td>}</tr>)}</tbody></table></div>
       {!readOnly && <Btn size="xs" className="mt-1" onClick={() => set(i, { ...e, rows: [...rows, {}] })}>Add a row</Btn>}
     </fieldset>; })}</div>;
 }
@@ -4987,14 +5057,15 @@ function SubmissionsOverview({ req, tasks, canEval }) {
   const coach = getUser(data, req.requesterId) || {};
   const all = tasks.flatMap(t => (t.submissions || []).map(s => ({ ...s, task: t })));
   const w = watch && all.find(s => s.id === watch);
-  return <section className="rounded-lg border border-line bg-surface" aria-label="What’s been sent in">
+  const stack = useStack();
+  return <section className="rounded-lg border border-line bg-surface max-md:hidden" aria-label="What’s been sent in">{/* on a phone the task cards below say the same */}
     <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2"><h4 className="font-display text-lg font-bold">What’s been sent in</h4><span className="text-xs text-muted">{canEval ? `Everything ${coach.firstName || 'the coach'} has sent, task by task.` : 'Everything you’ve sent, task by task.'}</span></div>
-    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-sunk text-left text-xs text-muted"><th className="px-3 py-1.5">Task</th><th className="px-3 py-1.5">Sent in</th><th className="px-3 py-1.5">Status</th>{canEval && <th className="px-3 py-1.5">Evaluation tools</th>}<th /></tr></thead>
+    <div className="stack-box overflow-x-auto"><table ref={stack} className="stack w-full text-sm"><thead><tr className="bg-sunk text-left text-xs text-muted"><th className="px-3 py-1.5">Task</th><th className="px-3 py-1.5">Sent in</th><th className="px-3 py-1.5">Status</th>{canEval && <th className="px-3 py-1.5">Evaluation tools</th>}<th /></tr></thead>
       <tbody className="divide-y divide-line">{tasks.map(t => { const st = taskState(t); const subs = t.submissions || []; const form = t.form && formFilled(t.form, t.answer); const text = t.answer && t.answer.text; const pr = t.request && t.request.text && !(t.submittedAt && t.submittedAt > t.request.at);
         const defs = toolDefs(t); const et = t.evalTools; const nTools = defs.filter(dd => toolFilled(dd, ((et && et.data) || {})[dd.id])).length;
         return <tr key={t.id} className={st === 'submitted' ? 'bg-warnsoft' : ''}>
           <td className="px-3 py-2 align-top"><span className="mr-1 rounded bg-rope px-1.5 py-0.5 text-xs font-bold text-white">{t.step}</span><span className="font-semibold">{tr(t, 'title')}</span>{t.assignment && <div className="text-xs text-muted">Assigned: {t.assignment}</div>}</td>
-          <td className="px-3 py-2 align-top">{subs.length || form || text ? <ul className="space-y-1">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-1.5"><Badge tone="info">{s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)}</Badge>{s.kind === 'file' ? <a className="text-rope underline" href={fileHref(s)} target="_blank" rel="noopener noreferrer">{s.name}</a> : <a className="break-all text-rope underline" href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label || s.url}</a>}{canWatch(s) && <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => setWatch(watch === s.id ? null : s.id)}>{watch === s.id ? 'hide' : '▶ watch'}</button>}<span className="text-xs text-muted">{fmtStamp(s.at)}</span></li>)}{form && <li><Badge tone="neutral">Online form filled in</Badge></li>}{text && <li><Badge tone="neutral">Written answer</Badge></li>}</ul>
+          <td className="px-3 py-2 align-top">{subs.length || form || text ? <ul className="space-y-1">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-1.5"><Badge tone="info">{s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)}</Badge>{s.kind === 'file' ? <LinkBtn size="xs" href={fileHref(s)} target="_blank" rel="noopener noreferrer"><span className="break-all">{s.name}</span></LinkBtn> : <LinkBtn size="xs" href={s.url} target="_blank" rel="noopener noreferrer nofollow"><span className="line-clamp-1 break-all">{s.label || s.url}</span></LinkBtn>}{canWatch(s) && <button type="button" className={QUIET} onClick={() => setWatch(watch === s.id ? null : s.id)}>{watch === s.id ? 'hide' : '▶ watch'}</button>}<span className="text-xs text-muted">{fmtStamp(s.at)}</span></li>)}{form && <li><Badge tone="neutral">Online form filled in</Badge></li>}{text && <li><Badge tone="neutral">Written answer</Badge></li>}</ul>
             : <span className="text-muted">Nothing yet</span>}{pr && <div className="mt-1 text-xs font-semibold text-rope">Requested {fmtDate(t.request.at.slice(0, 10))}: {t.request.text.slice(0, 80)}{t.request.text.length > 80 ? '…' : ''}</div>}</td>
           <td className="px-3 py-2 align-top"><Badge tone={TASK_STATUS[st].tone}>{TASK_STATUS[st].label}</Badge>{t.submittedAt && <div className="text-xs text-muted">Submitted {fmtStamp(t.submittedAt)}</div>}</td>
           {canEval && <td className="px-3 py-2 align-top text-xs">{defs.length ? (et && et.status === 'shared' ? <Badge tone="ok">✓ Shared</Badge> : nTools ? <Badge tone="info">Draft: {nTools} of {defs.length}</Badge> : <span className="text-muted">Not started</span>) : '—'}</td>}
@@ -5071,7 +5142,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
   const st = taskState(task);
   const done = st === 'complete';
   const editable = canCoach && !done && req.status === 'in_progress';
-  const [open, setOpen] = useState(!done);
+  const [open, setOpen] = useState(!done && !PHONE()); // a phone starts with the list of tasks
   const [link, setLink] = useState(''); const [linkName, setLinkName] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [answer, setAnswer] = useState(task.answer); const [dirty, setDirty] = useState(false);
@@ -5134,7 +5205,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
         <div><div className="text-xs font-semibold text-muted">What to do</div><p className="text-sm">{tr(task, 'what')}</p></div>
         <div><div className="text-xs font-semibold text-muted">How it’s evaluated</div><p className="text-sm">{tr(task, 'how')}</p>
           {taskCriteria(data, req, task).length > 0 && <><div className="mt-1 text-xs font-semibold text-muted">The evaluator looks for</div><ul className="ml-4 list-disc text-sm">{taskCriteria(data, req, task).map((c, k) => <li key={k}>{c}</li>)}</ul></>}
-          {(task.resources || []).length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{task.resources.map(r => <a key={r.url + r.label} href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full border border-rope px-2 py-0.5 text-xs font-semibold text-rope hover:bg-ropesoft">↗ {tr(r, 'label')}</a>)}</div>}</div>
+          {(task.resources || []).length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{task.resources.map(r => <a key={r.url + r.label} href={r.url} target="_blank" rel="noopener noreferrer" className={btnClass('secondary', 'xs')}>↗ {tr(r, 'label')}</a>)}</div>}</div>
       </div>
       {pendingReq && !done && <div className="rounded-md border-2 border-rope bg-ropesoft px-3 py-2 text-sm"><div className="text-xs font-semibold text-muted">{canCoach ? 'Your evaluator asked you to send' : `You asked ${coach ? coach.firstName : 'the coach'} to send`} · {fmtStamp(pendingReq.at)}</div><p className="whitespace-pre-wrap font-semibold">{pendingReq.text}</p>{canCoach && <p className="mt-1 text-xs text-muted">Add it below (a video link, a photo or a PDF), then submit the task.</p>}</div>}
       {canEval && !done && req.status === 'in_progress' && (reqOpen ? <div className="space-y-2 rounded-md border border-rope p-3"><Field label={`What should ${coach ? coach.firstName : 'the coach'} send for task ${task.step}?`}><textarea rows={2} className="field" autoFocus value={reqText} onChange={e => setReqText(e.target.value)} placeholder="For example: a 10 to 12 minute video of you leading the warm-up, with your written plan visible at the start." /></Field><div className="flex flex-wrap items-center justify-end gap-2"><label className="mr-auto flex items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={reqEmail} onChange={e => setReqEmail(e.target.checked)} />Also email {coach ? coach.firstName : 'the coach'}</label><Btn size="sm" onClick={() => setReqOpen(false)}>Cancel</Btn><Btn size="sm" variant="primary" onClick={sendRequest}>Send request</Btn></div></div>
@@ -5151,7 +5222,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
         <div className="space-y-3 p-3">
           {subs.length ? <ul className="space-y-1">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone="info">{s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)}</Badge>
-            {s.kind === 'file' ? <a className="font-semibold text-rope underline" href={fileHref(s)} target="_blank" rel="noopener noreferrer" download={s.dataUrl ? s.name : undefined}>{s.name}</a> : <a className="break-all font-semibold text-rope underline" href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label || s.url}</a>}
+            {s.kind === 'file' ? <a className={btnClass('secondary', 'xs', 'break-all')} href={fileHref(s)} target="_blank" rel="noopener noreferrer" download={s.dataUrl ? s.name : undefined}>{s.name}</a> : <a className={btnClass('secondary', 'xs', 'break-all')} href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label || s.url}</a>}
             {s.size ? <span className="text-xs text-muted">{fmtSize(s.size)}</span> : null}<span className="text-xs text-muted">{fmtStamp(s.at)}</span>
             {canWatch(s) && <Btn size="xs" variant={watch === s.id ? 'primary' : 'rope'} onClick={() => setWatch(watch === s.id ? null : s.id)}>{watch === s.id ? 'Hide video' : '▶ Watch here'}</Btn>}
             {editable && s.by === viewer.id && <Btn size="xs" variant="ghost" onClick={() => removeSub(s)}>Remove</Btn>}
@@ -5568,9 +5639,9 @@ function EvaluationWorkspace({ reqId, onBack }) {
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-muted">{lvCode(level) && <span className="mr-1 rounded bg-ink px-1.5 py-0.5 text-[10px] font-bold text-white">{lvCode(level)}</span>}Coach evaluation{req.track === 'challenge' ? ' · Challenge evaluation' : ''}</p>
           <h2 className="font-display text-2xl font-extrabold leading-tight">{lvName(level)}{lvFormer(level) && <span className="ml-2 text-sm font-semibold text-muted">(formerly {lvFormer(level)})</span>}</h2>
-          <p className="text-sm">{isCoach ? <>Evaluator: <b>{evContact ? evContact.name : 'being assigned by Boxing Canada'}</b>{evContact && evContact.email && <> · <a className="text-rope underline" href={`mailto:${evContact.email}`}>{evContact.email}</a></>}</> : <><b>{fullName(coach)}</b> · NCCP {reqNccp(data, req) || '—'} · {coach.province}{coach.club ? `, ${coach.club}` : ''}{coach.email && <> · <a className="text-rope underline" href={`mailto:${coach.email}`}>{coach.email}</a></>}{phoneOf(coach) && ` · ${phoneOf(coach)}`}</>}</p>
+          <p className="text-sm">{isCoach ? <>Evaluator: <b>{evContact ? evContact.name : 'being assigned by Boxing Canada'}</b>{evContact && evContact.email && <> <LinkBtn size="xs" href={`mailto:${evContact.email}`}><span aria-hidden="true">✉</span><span className="break-all">{evContact.email}</span></LinkBtn></>}</> : <><b>{fullName(coach)}</b> · NCCP {reqNccp(data, req) || '—'} · {coach.province}{coach.club ? `, ${coach.club}` : ''}{coach.email && <> <LinkBtn size="xs" href={`mailto:${coach.email}`}><span aria-hidden="true">✉</span><span className="break-all">{coach.email}</span></LinkBtn></>}{phoneOf(coach) && ` · ${phoneOf(coach)}`}</>}</p>
         </div>
-        <div className="flex flex-col items-end gap-1"><Badge tone={st.tone}>{st.label}</Badge>{req.outcome && <Badge tone={req.outcome.result === 'certified' ? 'ok' : 'warn'}>{req.outcome.result === 'certified' ? '✓ Certified' : 'Not yet certified'}</Badge>}<span className="text-xs text-muted">Requested {fmtDate(req.createdAt.slice(0, 10))}{req.payment && req.payment.transactionId ? ` · Square ${req.payment.transactionId}` : ''}</span></div>
+        <div className="flex flex-col items-end gap-1 max-md:order-first max-md:w-full max-md:flex-row max-md:flex-wrap max-md:items-center"><Badge tone={st.tone}>{st.label}</Badge>{req.outcome && <Badge tone={req.outcome.result === 'certified' ? 'ok' : 'warn'}>{req.outcome.result === 'certified' ? '✓ Certified' : 'Not yet certified'}</Badge>}<span className="text-xs text-muted">Requested {fmtDate(req.createdAt.slice(0, 10))}{req.payment && req.payment.transactionId ? ` · Square ${req.payment.transactionId}` : ''}</span></div>
       </div>
       {tasks.length > 0 && <div className="mt-3"><div className="mb-1 flex justify-between text-xs font-semibold text-muted"><span>Evaluation tasks</span><span>{doneN} of {tasks.length} complete</span></div><div className="h-2 overflow-hidden rounded-full bg-sunk"><div className="h-full rounded-full bg-ok" style={{ width: `${Math.round(doneN / tasks.length * 100)}%` }} /></div></div>}
       {!isCoach && !isEval && isNso && <div className="mt-3 flex flex-wrap gap-2">{['paid', 'assigned', 'not_ready'].includes(req.status) && <Btn size="sm" variant="primary" onClick={() => setAssign(true)}>{req.assignedEvaluatorId ? 'Change evaluator' : 'Assign an evaluator'}</Btn>}</div>}
@@ -5580,7 +5651,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
     {isCoach && req.status === 'paid' && <Banner tone="info">Boxing Canada received your request and is assigning an evaluator (usually within 1 business day).</Banner>}
     {isCoach && req.status === 'assigned' && <Banner tone="info">{evContact ? evContact.name : 'Your evaluator'} is checking your NCCP record and membership. You’ll get an email with your evaluation tasks, or with anything still to complete.</Banner>}
     {isCoach && req.status === 'not_ready' && <Section title="Before your evaluation" sub="Complete these, then let your evaluator know. The Locker can take a few days to show new courses.">
-      <ul className="mb-3 space-y-1 text-sm">{pr.blocking.concat(req.track === 'challenge' ? [] : pr.challenge).map(i => <li key={i.id} className="flex flex-wrap gap-2"><span className="text-warn">✗</span><b>{tr(i, 'label')}</b>{tr(i, 'link') && <a className="text-rope underline" href={tr(i, 'link')} target="_blank" rel="noopener noreferrer">How</a>}</li>)}{!pr.blocking.length && <li className="text-ok">Everything listed is now on record. Tell your evaluator below.</li>}</ul>
+      <ul className="mb-3 space-y-1 text-sm">{pr.blocking.concat(req.track === 'challenge' ? [] : pr.challenge).map(i => <li key={i.id} className="flex flex-wrap gap-2"><span className="text-warn">✗</span><b>{tr(i, 'label')}</b>{tr(i, 'link') && <LinkBtn size="xs" href={tr(i, 'link')} target="_blank" rel="noopener noreferrer">How</LinkBtn>}</li>)}{!pr.blocking.length && <li className="text-ok">Everything listed is now on record. Tell your evaluator below.</li>}</ul>
       <Btn variant="primary" onClick={() => addMsg('I’ve completed the outstanding items. Please check my record again.')}>Tell my evaluator I’m done</Btn>
     </Section>}
     {isCoach && req.status === 'in_progress' && <Banner tone="info">Complete each task below. Add video links, upload photos of your templates or fill in the online forms, then submit each task for review. You’ll see your evaluator’s feedback here.</Banner>}
@@ -5644,8 +5715,8 @@ function MyEvaluationsView() {
   const next = prog.levels.slice(curIdx + 1).find(l => lvOffered(l) && l.evaluated !== false);
   const t = trackieOf(viewer);
   return <div className="space-y-4">
-    {active.map(r => { const lv = levelOf(data, r.programId, r.levelId); const st = EVAL_STATUS[r.status]; const n = (r.tasks || []).length, dn = (r.tasks || []).filter(x => taskState(x) === 'complete').length, nw = (r.tasks || []).filter(x => taskState(x) === 'needs_work').length; return <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="block w-full rounded-lg border-2 border-maple bg-surface p-4 text-left hover:bg-maplesoft">
-      <div className="flex flex-wrap items-center gap-2"><span className="font-display text-xl font-extrabold">{lvName(lv)} evaluation</span><Badge tone={st.tone}>{st.label}</Badge>{nw > 0 && <Badge tone="bad">{nw} task{nw === 1 ? '' : 's'} need more work</Badge>}<span className="ml-auto text-sm font-semibold text-maple">Open ›</span></div>
+    {active.map(r => { const lv = levelOf(data, r.programId, r.levelId); const st = EVAL_STATUS[r.status]; const n = (r.tasks || []).length, dn = (r.tasks || []).filter(x => taskState(x) === 'complete').length, nw = (r.tasks || []).filter(x => taskState(x) === 'needs_work').length; return <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="block w-full rounded-lg border-2 border-maple bg-surface p-4 text-left hover:bg-maplesoft max-md:p-3">
+      <div className="flex flex-wrap items-center gap-2"><span className="font-display text-xl font-extrabold">{lvName(lv)} evaluation</span><Badge tone={st.tone}>{st.label}</Badge>{nw > 0 && <Badge tone="bad">{nw} task{nw === 1 ? '' : 's'} need more work</Badge>}<span className={btnClass('primary', 'sm', 'ml-auto')}>Open</span></div>
       {n > 0 && <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunk"><div className="h-full rounded-full bg-ok" style={{ width: `${Math.round(dn / n * 100)}%` }} /></div>}
       <p className="mt-1 text-xs text-muted">{n ? `${dn} of ${n} tasks complete` : r.status === 'not_ready' ? 'A few steps to complete before your evaluation' : 'Waiting for your evaluator'}{r.evaluatorContact ? ` · Evaluator: ${r.evaluatorContact.name}` : ''}</p>
     </button>; })}
@@ -5660,7 +5731,7 @@ function MyEvaluationsView() {
     </Section>
     {viewer.role === 'coach' && <Section title="My NCCP transcript" sub="From The Locker, the Coaching Association of Canada’s database."><NccpSummaryBlock no={nccpOf(viewer)} full /></Section>}
     {prog.evaluationsEnabled && prog.requestUrl ? <Section title="Request an evaluation" sub="Evaluations are requested and paid in the Boxing Canada store.">
-      <div className="flex flex-wrap items-center gap-3"><a href={prog.requestUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110">Open the Boxing Canada store ↗</a>
+      <div className="flex flex-wrap items-center gap-3"><LinkBtn variant="primary" size="md" className="max-md:w-full" href={prog.requestUrl} target="_blank" rel="noopener noreferrer">Open the Boxing Canada store ↗</LinkBtn>
         <p className="max-w-prose text-sm text-muted">Choose <b>Regular Evaluation</b> if you’ve completed the boxing course and all NCCP Multi-Sport modules, enter your NCCP # ({nccpOf(viewer) || 'find it in The Locker'}) and the level. Your request appears here within minutes, and an evaluator will email you.</p></div>
     </Section> : !prog.evaluationsEnabled && <Section title="Evaluations" sub="Coming soon."><Banner tone="info">Evaluations for this pathway aren’t open yet.</Banner></Section>}
     <Section title="My evaluations">
@@ -5697,7 +5768,7 @@ function EvaluatorView() {
       <span className="text-xs text-muted">{c.province} · NCCP {reqNccp(data, r) || '—'} · assigned {r.assignedAt ? fmtDate(r.assignedAt.slice(0, 10)) : '—'}</span>
       {r.status === 'assigned' && <span className="mt-2 text-sm">{pr.blocking.length ? <span className="text-warn">{pr.blocking.length} required item{pr.blocking.length === 1 ? '' : 's'} not on record</span> : <span className="text-ok">✓ All requirements on record</span>}{pr.challenge.length ? ' · boxing course missing' : ''}</span>}
       {n > 0 && <span className="mt-2 block"><span className="block h-1.5 overflow-hidden rounded-full bg-sunk"><span className="block h-full bg-ok" style={{ width: `${Math.round(dn / n * 100)}%` }} /></span><span className="text-xs text-muted">{dn} of {n} complete{sub.length ? ` · to review: ${sub.map(t => t.step).join(', ')}` : ''}</span></span>}
-      <span className="mt-3 text-sm font-semibold text-rope">{cta} ›</span>
+      <span className={btnClass('rope', 'sm', 'mt-3 self-start max-md:self-stretch')}>{cta}</span>
     </button>; };
   const Group = ({ title, list, cta, empty }) => <Section title={title} actions={<Badge tone={list.length ? 'warn' : 'ok'}>{list.length}</Badge>}>{list.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map(r => <Card key={r.id} r={r} cta={cta} />)}</div> : <p className="text-sm text-muted">{empty}</p>}</Section>;
   return <div className="space-y-4">
@@ -6107,7 +6178,7 @@ function LevelEditorModal({ prog, levelId, onClose }) {
           <TextIn cls="min-w-[160px] flex-1" v={a.label} on={v => setA('label', v)} ph="Shown as, for example Respect in Sport" />
           <Btn size="xs" variant="ghost" onClick={() => mut(x => { x.reqs[ri].or.splice(ai, 1); if (!x.reqs[ri].or.length) delete x.reqs[ri].or; })}>Remove</Btn>
         </div>; })}
-        <button type="button" className="mt-1.5 text-xs font-semibold text-rope" onClick={() => mut(x => { x.reqs[ri].or = [...(x.reqs[ri].or || []), { kind: 'pd', match: '', label: '' }]; })}>+ Add an “or”</button>
+        <button type="button" className={QUIET} onClick={() => mut(x => { x.reqs[ri].or = [...(x.reqs[ri].or || []), { kind: 'pd', match: '', label: '' }]; })}>+ Add an “or”</button>
       </div>; })}
       {!(l.reqs || []).length && <p className="text-sm text-muted">No requirements yet.</p>}
       <Btn size="sm" onClick={() => mut(x => { x.reqs = [...(x.reqs || []), { id: uid('rq'), stage: 'training', kind: 'module', label: 'New requirement', labelFr: '', match: '' }]; })}>Add a requirement</Btn>
@@ -6151,14 +6222,14 @@ function ProgramEditor({ prog }) {
       {prog.kind === 'coach' && <><Field className="min-w-[260px] flex-1" label="Square store page for evaluation requests"><input className="field py-1 text-xs" value={prog.requestUrl || ''} onChange={e => mut(p => { p.requestUrl = e.target.value; })} /></Field><Btn size="sm" onClick={() => setTpl(true)}>Email templates</Btn><Btn size="sm" onClick={() => setCentres(true)}>Where coaches take courses</Btn></>}
       <label className="ml-auto flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={prog.evaluationsEnabled} onChange={e => { mut(p => { p.evaluationsEnabled = e.target.checked; }); notify(e.target.checked ? `Evaluation requests are now open for ${prog.name}.` : `Evaluation requests closed for ${prog.name}.`); }} />Evaluation requests open</label>
     </div>
-    <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-2 py-1.5">#</th><th className="px-2 py-1.5">Level</th><th className="px-2 py-1.5">Fee</th><th className="px-2 py-1.5">Requirements & tasks</th><th /></tr></thead>
+    <div className="overflow-x-auto"><RawTable><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-2 py-1.5">#</th><th className="px-2 py-1.5">Level</th><th className="px-2 py-1.5">Fee</th><th className="px-2 py-1.5">Requirements & tasks</th><th /></tr></thead>
       <tbody className="divide-y divide-line">{prog.levels.map((l, i) => { const up = lvUpcoming(l); return <tr key={l.id}>
         <td className="px-2 py-1.5 tabular-nums text-muted">{i + 1}</td>
         <td className="px-2 py-1.5"><div className="font-semibold">{lvCode(l) && <span className="mr-1 text-xs font-bold text-muted">{lvCode(l)}</span>}{lvName(l)}{lvFormer(l) && <span className="ml-1 text-xs font-normal text-muted">(formerly {lvFormer(l)})</span>}</div><div className="text-xs text-muted">{l.nameFr && `${isFr() ? l.name : l.nameFr} · `}{up ? `Becomes “${up.name}” on ${fmtDate(up.from)}` : ''}{!lvOffered(l) ? ` New from ${fmtDate(l.offeredFrom)}` : ''}{l.evaluated === false ? ' · Online test' : ''}</div></td>
         <td className="px-2 py-1.5 tabular-nums">{money(l.fee)}</td>
         <td className="px-2 py-1.5 text-xs">{(l.reqs || []).length} requirement{(l.reqs || []).length === 1 ? '' : 's'}{prog.kind === 'coach' ? `, ${(l.tasks || []).length} task${(l.tasks || []).length === 1 ? '' : 's'}` : ''}</td>
         <td className="whitespace-nowrap px-2 py-1.5 text-right"><Btn size="xs" variant="rope" onClick={() => setEdit(l.id)}>Edit</Btn><Btn size="xs" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Btn><Btn size="xs" variant="ghost" disabled={i === prog.levels.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Btn><Btn size="xs" variant="ghost" disabled={used(l.id)} title={used(l.id) ? 'In use by registered participants or requests' : 'Remove level'} onClick={() => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); })}>Remove</Btn></td>
-      </tr>; })}</tbody></table></div>
+      </tr>; })}</tbody></RawTable></div>
     <div className="px-3 py-2"><Btn size="sm" onClick={() => { const id = uid('lv'); mut(p => { p.levels.push({ id, code: '', name: 'New level', nameFr: '', fee: 0, description: '', renames: [], aliases: [], reqs: [], tasks: [], evaluated: true, offeredFrom: '' }); }); setEdit(id); }}>Add a level (new course)</Btn></div>
     {edit && <LevelEditorModal prog={(data.programs || []).find(p => p.id === prog.id)} levelId={edit} onClose={() => setEdit(null)} />}
     {tpl && <EmailTemplatesModal prog={(data.programs || []).find(p => p.id === prog.id)} onClose={() => setTpl(false)} />}
@@ -6180,7 +6251,7 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
   return <Modal size="lg" title="Add an Evaluator" subtitle={`${prog.name}: choose any registered participant. Highest certified levels are listed first, then ${prog.kind === 'coach' ? 'coaches' : 'officials'} and administrators, then everyone else.`} onClose={onClose}>
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1">Evaluator isn’t a registered participant of Boxing Canada?</span><Btn size="sm" onClick={() => setMode('guest')}>Add someone who isn’t a registered participant</Btn></div>
-      <div className="flex flex-wrap gap-2"><input className="field max-w-xs" autoFocus placeholder={`Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
+      <div className="flex flex-wrap gap-2"><input className="field max-w-xs" autoFocus placeholder={`Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search" /><select className="field w-auto max-md:max-w-[40%]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
       <div className="max-h-[55vh] overflow-y-auto rounded-md border border-line">
         {list.length ? <ul className="divide-y divide-line">{list.slice(0, 100).map(u => { const lv = (u.certs || {})[prog.id]; return <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1"><span className="font-semibold">{fullName(u)}</span><span className="block text-xs text-muted">{[...new Set([u.role, ...(u.roles || [])])].map(r => (ROLES[r] || {}).label || r).join(' + ')}{u.status !== 'approved' ? ' (not activated)' : ''} · {u.province}{u.club ? `, ${u.club}` : ''}{prog.kind === 'coach' ? `, NCCP ${nccpOf(u) || '—'}` : ''}</span></span>
@@ -6248,7 +6319,7 @@ function EvalStats({ reqs }) {
   const med = days.length ? days[Math.floor(days.length / 2)] : null;
   const T = ({ v, l, s, tone }) => <div className="rounded-md border border-line bg-surface p-3"><div className={cx('font-display text-2xl font-extrabold tabular-nums', tone === 'warn' && 'text-warn')}>{v}</div><div className="text-sm font-semibold leading-tight">{l}</div>{s && <div className="text-xs text-muted">{s}</div>}</div>;
   const n = s => reqs.filter(r => r.status === s).length;
-  return <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+  return <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-6">
     <T v={n('paid')} l="Waiting for an evaluator" tone={n('paid') ? 'warn' : ''} /><T v={n('assigned')} l="Readiness check" /><T v={n('not_ready')} l="Waiting for courses" /><T v={n('in_progress')} l="In progress" />
     <T v={done.filter(r => r.outcome.result === 'certified').length} l="Certified (12 months)" /><T v={avg === null ? '—' : `${avg} d`} l="Request to outcome" s={med === null ? 'No completed evaluations' : `Median ${med} days · goal 14`} tone={avg !== null && avg > 14 ? 'warn' : ''} />
   </div>;
@@ -6558,7 +6629,7 @@ function OfficialsCourseModal({ id, onClose }) {
       <section className="space-y-2"><H n={1}>Instructor</H>
         {ins || c.instructorName ? <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm"><span className="flex-1"><b>{ins ? fullName(ins) : c.instructorName}</b><span className="block text-xs text-muted">{ins ? `${ins.membershipId || 'No participant #'} · ${ins.province || '—'}${offQualText(data, ins) ? ' · ' + offQualText(data, ins) : ''}` : 'Not in the portal'}</span></span>{!done && <Btn size="sm" variant="ghost" onClick={() => set({ instructorId: '', instructorName: '' })}>Change</Btn>}</div>
           : extName ? <div className="flex flex-wrap items-end gap-2"><Field label="Instructor’s name"><input className="field" autoFocus id="oc-ext" placeholder="First and last name" /></Field><Btn variant="primary" onClick={() => { const v = (document.getElementById('oc-ext').value || '').trim(); if (v) set({ instructorName: v, instructorId: '' }); }}>Use this name</Btn><Btn variant="ghost" onClick={() => setExtName(false)}>Look up a registered participant instead</Btn></div>
-          : <><MemberLookup autoFocus onPick={u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' })} placeholder="Find the instructor: name, participant # or email" rank={qualRank} /><button type="button" className="text-xs font-semibold text-rope underline" onClick={() => setExtName(true)}>The instructor isn’t in the portal</button></>}
+          : <><MemberLookup autoFocus onPick={u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' })} placeholder="Find the instructor: name, participant # or email" rank={qualRank} /><button type="button" className={QUIET} onClick={() => setExtName(true)}>The instructor isn’t in the portal</button></>}
       </section>
       <section className="space-y-2"><H n={2}>Course</H>
         <div className="flex flex-wrap items-end gap-3">
@@ -6608,7 +6679,7 @@ function NonMemberOfficial({ course }) {
     update(d => { const lp = lastNoPerson(person.lastMemberNo); const nu = { id: uid('u'), ...person, role: 'official', gender: '', dob: '', club: '', membershipId: lp && !d.users.some(u => String(u.membershipId) === lp) ? lp : newMemberNo(d.users, ''), ...(person.lastMemberNo ? { lastTrackieMemberNo: person.lastMemberNo, legacyIds: person.lastMemberNo !== lp ? [person.lastMemberNo] : [] } : {}), password: '', status: 'invited', selectedCoachIds: [], certs: {}, evaluatorPrograms: [], nonMember: { reason: 'officials', by: viewer.id, at: nowIso() }, createdBy: viewer.id }; d.users.push(nu); queueActivation(d, nu); const x = (d.offCourses || []).find(y => y.id === course.id); if (x) x.officials = [...(x.officials || []), { userId: nu.id, result: 'pass', addedAt: nowIso(), addedBy: viewer.id, nonMember: true }]; });
     notify(`${person.firstName} ${person.lastName} has a Boxing Canada number and is on the course. An activation email is queued.`); setNp(blank()); setOpen(false); setBusy(false);
   };
-  if (!open) return <button type="button" className="text-xs font-semibold text-rope underline" onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a registered participant</button>;
+  if (!open) return <button type="button" className={QUIET} onClick={() => { setNp(blank()); setOpen(true); }}>The official isn’t a registered participant</button>;
   return <div className="space-y-2 rounded-md border border-line bg-sunk p-3">
     <p className="text-sm">They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn’t a membership: no participant card, and they aren’t counted as a registered participant. If they buy a membership later, Trackie’s record joins this account.</p>
     {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
@@ -6721,10 +6792,10 @@ function NotificationBell() {
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
   const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id)) n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
   return <div className="relative">
-    <Btn size="sm" variant="ghost" onClick={() => setOpen(o => !o)} aria-label={`Notifications, ${unread.length} unread`}>🔔{unread.length > 0 && <span className="rounded-full bg-maple px-1.5 text-[10px] font-bold text-white">{unread.length}</span>}</Btn>
-    {open && <div className="absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden rounded-md border border-line bg-surface shadow-xl">
-      <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className="text-xs font-semibold text-rope" onClick={() => { mark(unread.map(n => n.id)); setOpen(false); }}>Mark all read</button>}</div>
-      <ul className="max-h-80 divide-y divide-line overflow-y-auto">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) { location.href = n.url; return; } { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{noteText(n)}</span><span className="block text-xs text-muted">{n.at ? fmtStamp(n.at) : 'To do'}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
+    <Btn size="sm" className="max-md:!min-h-[44px] max-md:!px-3" onClick={() => setOpen(o => !o)} aria-label={`Notifications, ${unread.length} unread`}>🔔{unread.length > 0 && <span className="rounded-full bg-maple px-1.5 text-[10px] font-bold text-white">{unread.length}</span>}</Btn>
+    {open && <div className="absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden max-md:fixed max-md:left-3 max-md:right-3 max-md:mt-2 max-md:w-auto max-md:max-w-none rounded-md border border-line bg-surface shadow-xl">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className={QUIET} onClick={() => { mark(unread.map(n => n.id)); setOpen(false); }}>Mark all read</button>}</div>
+      <ul className="max-h-80 divide-y divide-line overflow-y-auto max-md:max-h-[65dvh]">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) { location.href = n.url; return; } { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{noteText(n)}</span><span className="block text-xs text-muted">{n.at ? fmtStamp(n.at) : 'To do'}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
     </div>}
   </div>;
 }
@@ -7185,7 +7256,7 @@ function NccpSummaryBlock({ no, full }) {
       <Badge tone="neutral">{modules.length} multi-sport module{modules.length === 1 ? '' : 's'}</Badge>
       {pds.length > 0 && <Badge tone="neutral">{pds.length} other professional development course{pds.length === 1 ? '' : 's'}</Badge>}
     </div>
-    {!full && <button type="button" className="text-xs font-semibold text-rope" onClick={() => setOpen(true)}>View full NCCP transcript</button>}
+    {!full && <button type="button" className={QUIET} onClick={() => setOpen(true)}>View full NCCP transcript</button>}
     {full && <div className="grid gap-3 pt-1 lg:grid-cols-2">
       <div><h4 className="mb-1 font-display text-base font-bold">Boxing NCCP workshops & evaluations</h4><Table head={['Date', 'Workshop', 'Context']} isEmpty={!events.length} empty="None recorded.">{events.map(e => <tr key={e.eventId}><Td className="whitespace-nowrap">{fmtDate(e.date)}</Td><Td>{e.event}{isEvalEvent(e.event) && <Badge tone="ok" className="ml-1">Evaluation</Badge>}</Td><Td className="text-xs">{(NCCP_CTX.find(c => c[0] === e.context) || [0, e.context])[1]}</Td></tr>)}</Table></div>
       <div><h4 className="mb-1 font-display text-base font-bold">Multi-sport modules</h4><Table head={['Last achieved', 'Module']} isEmpty={!modules.length} empty="None recorded.">{modules.map(m => <tr key={m.moduleId + m.module}><Td className="whitespace-nowrap">{fmtDate(m.date)}</Td><Td>{m.module}</Td></tr>)}</Table></div>
@@ -7247,7 +7318,7 @@ function MergedRecordsSection() {
     {!list.length ? <p className="text-sm text-ok">✓ No merged records.{fixed ? ` ${fixed} fixed so far.` : ''}</p> : <>
       <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Merged record groups">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={show === k} onClick={() => setShow(k)} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', show === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{l} <span className="tabular-nums">({groups[k].length})</span></button>)}</div>
       <p className="mb-2 text-sm text-muted">{tabs.find(x => x[0] === show)[2]}{fixed ? ` ${fixed} fixed so far.` : ''}</p>
-      {!cur.length ? <p className="text-sm text-muted">None.</p> : <div className="max-h-[60vh] overflow-auto rounded-md border border-line"><table className="w-full text-sm"><thead className="sticky top-0 bg-sunk text-left text-xs"><tr><th className="p-2">Record now says</th><th className="p-2">Trackie registration it holds</th><th className="p-2">Notes</th><th className="p-2"></th></tr></thead>
+      {!cur.length ? <p className="text-sm text-muted">None.</p> : <div className="max-h-[60vh] overflow-auto rounded-md border border-line"><RawTable><thead className="sticky top-0 bg-sunk text-left text-xs"><tr><th className="p-2">Record now says</th><th className="p-2">Trackie registration it holds</th><th className="p-2">Notes</th><th className="p-2"></th></tr></thead>
         <tbody>{cur.map(x => <tr key={x.u.id} className="border-t border-line align-top">
           <td className="p-2"><b>{fullName(x.u)}</b><div className="text-xs text-muted">{fmtDate(x.u.dob)} · #{x.u.membershipId || '—'}</div></td>
           <td className="p-2"><b>{trackieName(x.t)}</b><div className="text-xs text-muted">{fmtDate(dobKey(x.t['DATE OF BIRTH']))} · {x.t['MEMBERSHIP TYPE'] || ''} · {x.t['MEMBER #']}</div><div className="break-all text-xs text-muted">{x.u.email}</div></td>
@@ -7257,7 +7328,7 @@ function MergedRecordsSection() {
             {x.certs.length > 0 && <div>Certifications: {certText(x)}</div>}
             {x.newNo && <div>Participant number becomes {x.newNo}.</div>}</td>
           <td className="p-2"><div className="flex flex-col items-end gap-1"><Btn size="sm" variant={show === 'simple' ? 'default' : 'primary'} onClick={() => fix([x])}>Give to {x.t['FIRST NAME'] || 'Trackie person'}</Btn>{show !== 'simple' && show !== 'kept' && <Btn size="sm" onClick={() => keep(x)}>Leave as it is</Btn>}</div></td>
-        </tr>)}</tbody></table></div>}
+        </tr>)}</tbody></RawTable></div>}
     </>}
   </Section>;
 }
@@ -7528,12 +7599,12 @@ function BulkMatchModal({ bulk, pmFor, onClose, onGo }) {
         {bulk.list.some(x => x.kind === 'locker') && <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={away} onChange={e => setAway(e.target.checked)} />Include people in a different province</label>}
       </div>
       <p className="text-muted">Each record is matched to its closest registered participant. Untick any that look wrong. You can undo them all together under “Matched by hand”.</p>
-      {pairs.length ? <div className="overflow-auto rounded-md border border-line" style={{ maxHeight: '40vh' }}><table className="w-full text-sm"><thead className="sticky top-0 bg-sunk text-left text-xs"><tr><th className="p-2"></th><th className="p-2">Imported record</th><th className="p-2">Registered participant</th><th className="p-2">Confidence</th></tr></thead>
+      {pairs.length ? <div className="overflow-auto rounded-md border border-line" style={{ maxHeight: '40vh' }}><RawTable><thead className="sticky top-0 bg-sunk text-left text-xs"><tr><th className="p-2"></th><th className="p-2">Imported record</th><th className="p-2">Registered participant</th><th className="p-2">Confidence</th></tr></thead>
         <tbody>{pairs.slice(0, limit).map(({ item, user, score, away: far }) => <tr key={item.key} className="border-t border-line align-top">
           <td className="p-2"><input type="checkbox" checked={!off.has(item.key)} onChange={() => toggle(item.key)} aria-label={`Match ${item.name}`} /></td>
           <td className="p-2"><b>{item.name}</b><div className="text-xs text-muted">{item.kind === 'locker' ? `NCCP # ${item.key} · ${item.rec.region || 'No province'}` : `${item.email || 'No email'} · ${item.org || 'No organization'}`}</div></td>
           <td className="p-2"><b>{fullName(user)}</b><div className="text-xs text-muted"><span className={far ? 'font-semibold text-warn' : ''}>{user.province || 'No province'}</span> · {user.club || 'No club'} · {user.membershipId || 'No ID'}</div></td>
-          <td className="whitespace-nowrap p-2"><Confidence score={score} /></td></tr>)}</tbody></table></div> : <p>None of these can be matched together. Match them one at a time from the list.</p>}
+          <td className="whitespace-nowrap p-2"><Confidence score={score} /></td></tr>)}</tbody></RawTable></div> : <p>None of these can be matched together. Match them one at a time from the list.</p>}
       {pairs.length > limit && <div className="flex items-center gap-2 text-xs text-muted">Showing {limit} of {pairs.length.toLocaleString()}. <Btn size="xs" onClick={() => setLimit(l => l + 200)}>Show more</Btn></div>}
       {why.length > 0 && <div data-testid="left-out"><b>Left in the list to match one at a time:</b><ul className="mt-1 list-disc pl-5 text-muted">{why.map(([c, t]) => <li key={t}>{c.toLocaleString()}: {t}</li>)}</ul></div>}
     </div>
@@ -7885,7 +7956,7 @@ function NsoUploadsView() {
         </UploadCard>
         <UploadCard title="Sport Integrity Canada" who="Canadian Safe Sport Program: “Online Course Activities” report (.xlsx), weekly." button={<UploadButton onFiles={onFiles}>Upload Safe Sport report</UploadButton>}>
           <ul className="space-y-1 text-xs"><UploadLast imp={imp} k="cssp" label="Safe Sport course report (weekly)" /></ul>
-          <p className="mt-2 text-xs text-muted">No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
+          <p className="mt-2 text-xs text-muted">No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in <button type="button" className={QUIET} onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
         </UploadCard>
         <UploadCard title="Trackie (memberships)" who="Registered Participant registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
           <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
@@ -7919,7 +7990,7 @@ function SafeSportProgramsView() {
     <Section tab="Summary" logo title="Safe Sport Programs" sub="Safe Sport education across Boxing Canada’s current registered participants, from the Sport Integrity Canada report and Safe Sport modules in The Locker. Only NSO Administrators see this page." actions={<UploadButton onFiles={onFiles}>Upload Sport Integrity Canada report</UploadButton>}>
       <div className={cx('mb-3 rounded-md border p-3 text-sm', lastCssp && Date.now() - Date.parse(lastCssp.at) < 7 * DAY ? 'border-ok bg-oksoft' : 'border-warn bg-warnsoft')}>
         {lastCssp ? <>Last Sport Integrity Canada report: <b>{lastCssp.fileName}</b>, imported {fmtStamp(lastCssp.at)} ({(lastCssp.rows || 0).toLocaleString()} people, {(lastCssp.people || 0).toLocaleString()} matched to registered participants). Upload it every week.</> : <b>The Sport Integrity Canada report hasn’t been imported yet. Upload it with the button above (the “Online Course Activities” .xlsx file, as received).</b>}
-        {toMatch > 0 && <> <button type="button" className="font-semibold text-rope underline" onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a registered participant</button>.</>}
+        {toMatch > 0 && <> <button type="button" className={QUIET} onClick={() => go('UPLOADS')}>{toMatch} {toMatch === 1 ? 'person' : 'people'} in the report still to match to a registered participant</button>.</>}
       </div>
       <Table head={['', ...cols.map(c => c[1]), 'Completed']}>
         {groups.map(([g, f]) => { const ppl = current.filter(f); const by = k => ppl.filter(u => state(u) === k); const done = by('cssp').length + by('locker').length; return <tr key={g}><Td className="font-semibold">{g}<div className="text-xs font-normal text-muted">{ppl.length.toLocaleString()} registered participants</div></Td>{cols.map(([k, l]) => <Td key={k} className="p-0"><Num people={by(k)} title={`${g}: ${l}`} /></Td>)}<Td className="text-right font-bold tabular-nums">{ppl.length ? Math.round(done / ppl.length * 100) : 0}%</Td></tr>; })}
@@ -7982,13 +8053,13 @@ function NccpAdminSection({ province }) {
     </div>
     {prog && <>
       <h4 className="mb-1 font-display text-base font-bold">Coach progress by level <span className="text-sm font-normal text-muted">({coaches.length} current coach registered participants)</span></h4>
-      <div className="overflow-x-auto rounded-md border border-line"><table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-md border border-line"><RawTable>
         <thead className="bg-sunk text-xs text-muted"><tr><th className="px-3 py-2 text-left">Level</th><th className="px-3 py-2 text-right">In training</th><th className="px-3 py-2 text-right">Trained</th><th className="px-3 py-2 text-right">Certified</th></tr></thead>
         <tbody className="divide-y divide-line">{matrix.map(m => <tr key={m.l.id}><Td className="font-semibold">{lvName(m.l)}</Td>
           <Td className="p-1"><Cell list={m.training} title={`In training for ${lvName(m.l)}`} /></Td>
           <Td className="p-1"><Cell list={m.trained} title={`Trained for ${lvName(m.l)} (course and Multi-Sport modules done, not yet certified)`} /></Td>
           <Td className="p-1"><Cell list={m.certified} title={`Certified at ${lvName(m.l)} or higher`} /></Td></tr>)}</tbody>
-      </table></div>
+      </RawTable></div>
       <p className="mt-1 text-xs text-muted">In training: the level’s boxing course is in The Locker. Trained: the course and every required NCCP Multi-Sport module, not yet certified. Certified: the coach holds this level or higher in the portal, from an evaluation or The Locker. Where the Locker “Certification – Detail” report lists a coach for a level, its status (In training, Trained or Certified) is used instead of the courses. Requirements are set under Coaching pathway below.</p>
     </>}
     {recs.length > 0 && <NccpYearChart recs={recs} />}
@@ -8276,7 +8347,7 @@ function AddAdminModal({ onClose }) {
           {isAdminRole(person.role) && <p className="mt-1 text-warn">They’re currently {ROLES[person.role].label}{person.role === 'ptso' ? ` for ${PROVINCE_INFO[person.province] ? PROVINCE_INFO[person.province].name : person.province}` : ''}; this replaces it.</p>}
           {person.status === 'invited' && <p className="mt-1 text-muted">They haven’t activated their portal account yet. They get administrator access once they do.</p>}
           {person.status === 'lapsed' && <p className="mt-1 text-muted">Their invitation lapsed; a new activation email will be sent.</p>}
-          <button type="button" className="mt-1 text-xs font-semibold text-rope underline" onClick={() => { setPick(null); setQ(''); }}>Choose someone else</button>
+          <button type="button" className={QUIET} onClick={() => { setPick(null); setQ(''); }}>Choose someone else</button>
         </div>}
       </div> : <div className="grid gap-3 sm:grid-cols-2">
         <Field label="First name" required><input className="field" value={f.firstName} onChange={e => setF({ ...f, firstName: e.target.value })} /></Field>
@@ -8377,7 +8448,7 @@ function PublicJoinView({ onActivate }) {
           <p className="mt-2 text-xs text-muted">Opens Trackie, Boxing Canada’s membership system, in a new window.</p>
         </> : <p className="text-sm">Online registration for {PROVINCE_INFO[prov].name} isn’t set up here yet. Tell us you’re interested and {PROVINCE_INFO[prov].ptso} will contact you.</p>}
       </div>}
-      <p className="mt-4 text-sm">Already registered on Trackie? <button type="button" className="font-semibold text-rope underline" onClick={onActivate}>Activate your portal account</button> with the code from your welcome email.</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-sunk p-3 text-sm"><p className="min-w-[10rem] flex-1"><b>Already registered on Trackie?</b> <span>Use the code from your welcome email.</span></p><Btn size="sm" onClick={onActivate}>Activate your portal account</Btn></div>
     </Section>
     <Section title="Interested but not ready?" sub="Tell us about yourself and your association will get in touch.">
       {step === 'done' ? <div className="space-y-3"><Banner tone="ok">Thanks, {f.name.split(' ')[0]}. {prov ? PROVINCE_INFO[prov].ptso : 'Boxing Canada'} will be in touch.</Banner>{link && <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-maple bg-maple px-4 py-2 text-sm font-semibold text-white hover:brightness-110">Continue to Trackie registration ↗</a>}</div>
@@ -8386,8 +8457,8 @@ function PublicJoinView({ onActivate }) {
           <Field label="Full name" required><input className="field" value={f.name} onChange={e => setF(p => ({ ...p, name: e.target.value }))} autoComplete="name" /></Field>
           <Field label="Email" required><input type="email" className="field" value={f.email} onChange={e => setF(p => ({ ...p, email: e.target.value }))} autoComplete="email" /></Field>
           <Field label="Phone (optional)"><input type="tel" className="field" value={f.phone} onChange={e => setF(p => ({ ...p, phone: e.target.value }))} autoComplete="tel" /></Field>
-          {!prov && <p className="text-xs text-warn">Choose your province on the left first.</p>}
-          <Field label="I’m interested in"><div className="space-y-1">{INTEREST_AREAS.map(a => <label key={a} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={f.areas.includes(a)} onChange={() => setF(p => ({ ...p, areas: p.areas.includes(a) ? p.areas.filter(x => x !== a) : [...p.areas, a] }))} />{a}</label>)}</div></Field>
+          {!prov && <p className="text-xs text-warn">Choose your province or territory first.</p>}
+          <Field label="I’m interested in"><div className="space-y-1 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:space-y-0">{INTEREST_AREAS.map(a => <label key={a} className="flex items-center gap-2 text-sm max-md:min-h-[40px] max-md:leading-tight"><input type="checkbox" className="h-4 w-4" checked={f.areas.includes(a)} onChange={() => setF(p => ({ ...p, areas: p.areas.includes(a) ? p.areas.filter(x => x !== a) : [...p.areas, a] }))} />{a}</label>)}</div></Field>
           <Field label="Anything else? (optional)"><textarea rows={2} className="field" value={f.message} onChange={e => setF(p => ({ ...p, message: e.target.value }))} /></Field>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.consent} onChange={e => setF(p => ({ ...p, consent: e.target.checked }))} /><span>Boxing Canada and my provincial association may contact me about membership.</span></label>
           <Btn variant="primary" className="w-full" onClick={submit}>I’m interested in becoming a registered participant</Btn>
@@ -8427,7 +8498,7 @@ function ActivateAccountView({ initialCode, onActivated }) {
       {!found ? <div className="space-y-3">
         <Field label="Activation code"><input className="field font-mono text-lg uppercase tracking-widest" value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && check()} placeholder="XXXXXXXX" autoComplete="one-time-code" /></Field>
         <Btn variant="primary" className="w-full" onClick={check}>Continue</Btn>
-        <button type="button" className="text-sm font-semibold text-rope" onClick={() => setLost(l => !l)}>Lost your code?</button>
+        <button type="button" className={QUIET} onClick={() => setLost(l => !l)}>Lost your code?</button>
         {lost && <div className="space-y-2 rounded-md border border-line p-3">{lostMsg ? <Banner tone="info">{lostMsg}</Banner> : <><Field label="The email you registered with on Trackie"><input type="email" className="field" value={lostEmail} onChange={e => setLostEmail(e.target.value)} /></Field><Btn size="sm" onClick={resend}>Send a new code</Btn></>}</div>}
       </div> : <div className="space-y-3">
         <Banner tone="ok">Welcome, {found.firstName}! Membership {found.membershipId} ({ROLES[found.role].label}, {PROVINCE_INFO[found.province].name}) is ready to activate for {maskEmail(found.email)}.</Banner>
@@ -8444,10 +8515,10 @@ function ActivateAccountView({ initialCode, onActivated }) {
 function PublicPortal({ data, onSignIn, onRegister, tab, setTab, activationCode, guardianCode }) {
   const liveToday = publicLivestreams(data).some(x => x.days === 0);
   const tabs = [['signin', 'Participant Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Registered Participant'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
-  const nav = <nav className="border-b border-line bg-surface" aria-label="Public sections"><div className="pt-2 md:pt-0"><MobileSectionMenu items={tabs.map(([k, l]) => ({ key: k, label: l }))} current={tab} onPick={setTab} /></div><div className="mx-auto hidden max-w-6xl flex-wrap gap-x-1 px-4 md:flex">{tabs.map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}</div></nav>;
+  const nav = <nav className="border-b border-line bg-surface" aria-label="Public sections"><div className="relative max-md:px-3 max-md:py-1.5"><MobileSectionMenu items={tabs.map(([k, l]) => ({ key: k, label: l }))} current={tab} onPick={setTab} /></div><div className="mx-auto hidden max-w-6xl flex-wrap gap-x-1 px-4 md:flex">{tabs.map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}</button>)}</div></nav>;
   const body = tab === 'safesport' ? <SafeSportView /> : tab === 'guardian' ? <GuardianView initialCode={guardianCode} /> : tab === 'live' ? <PublicLivestreamsView /> : tab === 'orgs' ? <OrgDirectoryView /> : tab === 'docs' ? <PublicDocsView /> : tab === 'calendar' ? <CalendarView /> : tab === 'join' ? <PublicJoinView onActivate={() => setTab('activate')} /> : tab === 'activate' ? <ActivateAccountView initialCode={activationCode} onActivated={onSignIn} /> : null;
-  const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? <section className="border-b border-line bg-sunk" aria-label="Upcoming livestreams"><div className="mx-auto max-w-6xl px-4 py-4"><div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl font-bold">📺 Upcoming livestreams</h2><button type="button" className="text-sm font-semibold text-rope" onClick={() => setTab('live')}>See all livestreams ›</button></div><LivestreamCards compact /></div></section> : null;
-  return <AuthPortalView users={data.users} onSignIn={onSignIn} onRegister={onRegister} nav={<>{nav}{strip}</>}>{body && <main className="mx-auto max-w-6xl px-4 py-6">{body}</main>}</AuthPortalView>;
+  const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? <section className="border-b border-line bg-sunk max-md:order-1 max-md:border-t" aria-label="Upcoming livestreams"><div className="mx-auto max-w-6xl px-4 py-4 max-md:px-3"><div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl font-bold">📺 Upcoming livestreams</h2><button type="button" className={QUIET} onClick={() => setTab('live')}>See all livestreams ›</button></div><LivestreamCards compact /></div></section> : null;
+  return <AuthPortalView users={data.users} onSignIn={onSignIn} onRegister={onRegister} nav={<>{nav}{strip}</>}>{body && <main className="mx-auto max-w-6xl px-4 py-6 max-md:px-3 max-md:py-3">{body}</main>}</AuthPortalView>;
 }
 
 function PublicAccessAdmin() {
@@ -8473,7 +8544,7 @@ function PublicAccessAdmin() {
     <Td><input className="field min-w-[220px] py-1.5" placeholder="Short note shown to the public" defaultValue={val.note || ''} onBlur={e => e.target.value !== (val.note || '') && setLink(scope, 'note', e.target.value)} aria-label={`${label} note`} /></Td>
     <Td>{val.url ? <a href={val.url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-rope">Test ↗</a> : <span className="text-xs text-muted">{scope === 'national' ? 'Not set' : 'Uses national link'}</span>}</Td></tr>;
   return <Section logo title="Membership Set-up" sub="What people who aren’t registered participants see, who has asked to join, and activation of new registered participants' portal accounts.">
-    <div className="mb-3 flex flex-wrap gap-1">{[['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]].map(([k, l]) => <button key={k} type="button" onClick={() => setTab(k)} className={cx('rounded-md border px-3 py-1 text-xs font-semibold', tab === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
+    <Choices className="mb-3" label="Part of this page" value={tab} onChange={setTab} options={[['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]]} />
     {tab === 'links' && <>
       <p className="mb-2 max-w-prose text-sm text-muted">The public “Become a Registered Participant” page sends visitors to their province’s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field.</p>
       <Table head={['Applies to', 'Trackie link', 'Button text', 'Note for the public', '']}>
@@ -8563,11 +8634,11 @@ function makeOrgProfiles() {
 function upgradeTo13(d) { if (!d.orgProfiles) d.orgProfiles = makeOrgProfiles(); d.version = 13; return d; }
 
 function OrgPersonCard({ p, showContact, featured }) {
-  return <div className={cx('rounded-md border p-3', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface')}>
+  return <div className={cx('rounded-md border p-3 max-md:px-3 max-md:py-2', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface')}>
     <div className="font-semibold leading-tight">{p.name || <span className="text-muted">Vacant</span>}</div>
     {p.title && <div className={cx('text-sm', featured ? 'font-semibold text-maple' : 'text-muted')}>{p.title}</div>}
     {p.note && <p className="mt-1 text-xs text-muted">{p.note}</p>}
-    {showContact ? <div className="mt-1.5 space-y-0.5 text-sm">{p.email && <a className="block break-all text-rope hover:underline" href={'mailto:' + p.email}>{p.email}</a>}{p.phone && <a className="block text-rope hover:underline" href={'tel:' + p.phone.replace(/[^\d+]/g, '')}>{p.phone}</a>}</div>
+    {showContact ? (p.email || p.phone) && <div className="mt-2 flex flex-wrap gap-1.5">{p.email && <LinkBtn size="xs" href={'mailto:' + p.email}><span aria-hidden="true">✉</span><span className="break-all">{p.email}</span></LinkBtn>}{p.phone && <LinkBtn size="xs" href={'tel:' + p.phone.replace(/[^\d+]/g, '')}><span aria-hidden="true">📞</span>{p.phone}</LinkBtn>}</div>
       : (p.email || p.phone) ? <div className="mt-1.5 text-xs text-muted">Contact through the office.</div> : null}
   </div>;
 }
@@ -8583,19 +8654,22 @@ function OrgProfileView({ code, onEdit, canEdit }) {
   return <div className="space-y-4">
     <header className="overflow-hidden rounded-lg border border-line bg-surface">
       <div className="rope-rule" />
-      <div className="flex flex-wrap items-start gap-4 p-4">
+      <div className="flex flex-wrap items-start gap-4 p-4 max-md:flex-col max-md:gap-2 max-md:p-3">
         {code === 'NSO' ? <BoxingCanadaLogo size="lg" /> : <img src={logoUrl} alt={`${prof.name} logo`} className="h-14 w-36 shrink-0 rounded border border-line bg-white object-contain" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-muted">{code === 'NSO' ? 'National Sport Organization' : `Provincial/Territorial Sport Organization · ${PROVINCE_INFO[code].name}`}</p>
-          <h2 className="font-display text-3xl font-extrabold leading-tight">{prof.name}</h2>
+          <h2 className="font-display text-3xl font-extrabold leading-tight max-md:text-2xl">{prof.name}</h2>
           {prof.about && <p className="mt-1 max-w-prose text-sm">{prof.about}</p>}
         </div>
         {canEdit && <Btn variant="primary" onClick={onEdit}>Edit this page</Btn>}
       </div>
-      <div className="grid gap-px border-t border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-        {[['Website', prof.website && <a href={normUrl(prof.website)} target="_blank" rel="noopener noreferrer" className="break-all text-rope hover:underline">{prof.website.replace(/^https?:\/\//, '')} ↗</a>], ['Email', prof.email && <a href={'mailto:' + prof.email} className="break-all text-rope hover:underline">{prof.email}</a>], ['Phone', prof.phone && <a href={'tel:' + prof.phone.replace(/[^\d+]/g, '')} className="text-rope hover:underline">{prof.phone}</a>], ['Office', prof.address]].map(([k, v]) => <div key={k} className="bg-surface px-4 py-2.5"><div className="text-xs text-muted">{k}</div><div className="text-sm font-semibold">{v || '—'}</div></div>)}
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 max-md:px-3">
+        {prof.website && <LinkBtn variant="rope" href={normUrl(prof.website)} target="_blank" rel="noopener noreferrer"><span className="break-all">{prof.website.replace(/^https?:\/\//, '')}</span> ↗</LinkBtn>}
+        {prof.email && <LinkBtn href={'mailto:' + prof.email}><span aria-hidden="true">✉</span><span className="break-all">{prof.email}</span></LinkBtn>}
+        {prof.phone && <LinkBtn href={'tel:' + prof.phone.replace(/[^\d+]/g, '')}><span aria-hidden="true">📞</span>{prof.phone}</LinkBtn>}
+        {(prof.links || []).filter(l => l.url).map((l, i) => <LinkBtn key={i} href={normUrl(l.url)} target="_blank" rel="noopener noreferrer">{l.label || l.url} ↗</LinkBtn>)}
+        {prof.address && <span className="text-sm"><span className="text-muted">Office</span> <b className="font-semibold">{prof.address}</b></span>}
       </div>
-      {(prof.links || []).length > 0 && <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">{prof.links.filter(l => l.url).map((l, i) => <a key={i} href={normUrl(l.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs font-semibold text-rope hover:bg-sunk">{l.label || l.url} ↗</a>)}</div>}
     </header>
     {president && president.name && <div className="max-w-sm"><OrgPersonCard p={president} showContact={showC(president)} featured /></div>}
     {groups.map(g => { const secs = prof.sections.filter(s => s.type === g && s.people.length); if (!secs.length) return null; return <Section key={g} title={g === 'board' ? 'Board' : g === 'committee' ? 'Committees' : g === 'staff' ? 'Staff' : 'More'}>
@@ -8710,7 +8784,7 @@ function ClubsView() {
   const { data, viewer, lang } = useApp();
   const admin = viewer.role === 'nsoadmin' || viewer.role === 'ptso';
   const [prov, setProv] = useState(viewer.role === 'nsoadmin' || viewer.role === 'public' || !viewer.province ? '' : viewer.province);
-  const [q, setQ] = useState(''); const [progs, setProgs] = useState([]); const [cert, setCert] = useState(false); const [edit, setEdit] = useState(null);
+  const [q, setQ] = useState(''); const [progs, setProgs] = useState([]); const [cert, setCert] = useState(false); const [filt, setFilt] = useState(false); const [edit, setEdit] = useState(null);
   const clubs = (data.clubs || []).filter(c => !c.deleted);
   const shown = clubs.filter(c => (!prov || c.province === prov) && (!cert || clubCertified(c)) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
     .sort((a, b) => (a.province || '').localeCompare(b.province || '') || (a.city || '').localeCompare(b.city || '') || a.name.localeCompare(b.name));
@@ -8722,14 +8796,16 @@ function ClubsView() {
   return <div className="space-y-4">
     <Section title={prov ? `Boxing clubs · ${PROVINCE_INFO[prov].name}` : 'Boxing clubs across Canada'} sub={`${shown.length} of ${clubs.length} club${clubs.length === 1 ? '' : 's'}. ${admin ? (viewer.role === 'ptso' ? 'You can add and edit the clubs in ' + PROVINCE_INFO[viewer.province].name + '.' : 'You can add and edit every club.') : 'Find a club near you and what it offers.'}`}
       actions={admin ? <Btn variant="primary" onClick={() => setEdit({ id: '', name: '', province: viewer.role === 'ptso' ? viewer.province : prov, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' })}>Add a club</Btn> : null}>
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All'}{c && count(c) ? <span className="ml-1 opacity-70">{count(c)}</span> : null}</button>)}</div>
+      <select className="field mb-2 md:hidden" aria-label="Province or territory" value={prov} onChange={e => setProv(e.target.value)}><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}{count(c) ? ` (${count(c)})` : ''}</option>)}</select>
+      <div className="mb-3 hidden flex-wrap gap-1.5 md:flex" role="group" aria-label="Province or territory">{['', ...PROVINCE_CODES].map(c => <button key={c || 'all'} type="button" aria-pressed={prov === c} onClick={() => setProv(c)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk')}>{c || 'All'}{c && count(c) ? <span className="ml-1 opacity-70">{count(c)}</span> : null}</button>)}</div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="field max-w-xs" type="search" placeholder="Search by name, city or coach" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clubs" />
-        <button type="button" aria-pressed={cert} onClick={() => setCert(x => !x)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', cert ? 'border-ok bg-ok text-white' : 'border-ok bg-surface text-ok hover:bg-oksoft')}><span aria-hidden="true">✓</span> <span>Certified clubs only</span></button>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Programs offered">{CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => setProgs(p => on ? p.filter(x => x !== k) : [...p, k])} className={cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk')}>{clubProgName(k, lang)}</button>; })}</div>
+        <Btn size="sm" className="max-md:flex-1 md:hidden" aria-expanded={filt} onClick={() => setFilt(x => !x)}>{progs.length ? `Programs (${progs.length})` : 'Programs'} <span aria-hidden="true">{filt ? '▴' : '▾'}</span></Btn>
+        <button type="button" aria-pressed={cert} onClick={() => setCert(x => !x)} className={cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold max-md:min-h-[40px] max-md:flex-1 max-md:rounded-md max-md:text-sm', cert ? 'border-ok bg-ok text-white' : 'border-ok bg-surface text-ok hover:bg-oksoft')}><span aria-hidden="true">✓</span> <span>Certified clubs only</span></button>
+        <div className={cx('flex flex-wrap gap-1.5', !filt && 'max-md:hidden')} role="group" aria-label="Programs offered">{CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => setProgs(p => on ? p.filter(x => x !== k) : [...p, k])} className={cx('rounded-full border px-2.5 py-0.5 text-xs max-md:min-h-[36px] max-md:px-3 max-md:text-[13px]', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk')}>{clubProgName(k, lang)}</button>; })}</div>
       </div>
       {!shown.length ? <p className="text-sm text-muted">{clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs registered participants name on their records (below).' : 'No clubs listed yet.'}</p> :
-        <div className="grid gap-3 md:grid-cols-2">{shown.map(c => <article key={c.id} className="rounded-lg border border-line bg-surface p-4">
+        <div className="grid gap-3 md:grid-cols-2">{shown.map(c => <article key={c.id} className="min-w-0 rounded-lg border border-line bg-surface p-4 max-md:p-3">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-display text-xl font-bold leading-tight">{c.name}</h3><div className="text-sm text-muted">{[c.city, PROVINCE_INFO[c.province] ? PROVINCE_INFO[c.province].name : c.province].filter(Boolean).join(', ')}</div>{clubCertified(c) && <div className="mt-1"><CertifiedClubBadge club={c} /></div>}</div>
             {canEditClub(viewer, c) && <Btn size="sm" onClick={() => setEdit({ ...c })} aria-label={`Edit ${c.name}`}>Edit</Btn>}</div>
           {(c.programs || []).length > 0 && <ul className="mt-2 flex flex-wrap gap-1" aria-label="Programs">{c.programs.map(k => <li key={k}><Badge tone="info">{clubProgName(k, lang)}</Badge></li>)}</ul>}
@@ -8737,10 +8813,12 @@ function ClubsView() {
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
             {(c.address || c.postal) && <><dt className="text-muted">Address</dt><dd>{[c.address, c.city, c.province, c.postal].filter(Boolean).join(', ')}</dd></>}
             {c.headCoach && <><dt className="text-muted">Head coach</dt><dd>{c.headCoach}</dd></>}
-            {c.phone && <><dt className="text-muted">Phone</dt><dd><a className="underline" href={'tel:' + c.phone.replace(/[^0-9+]/g, '')}>{c.phone}</a></dd></>}
-            {c.email && <><dt className="text-muted">Email</dt><dd className="break-all"><a className="underline" href={'mailto:' + c.email}>{c.email}</a></dd></>}
-            {c.website && <><dt className="text-muted">Website</dt><dd className="break-all"><a className="underline" href={/^https?:/i.test(c.website) ? c.website : 'https://' + c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</a></dd></>}
           </dl>
+          {(c.phone || c.email || c.website) && <div className="mt-2 flex flex-wrap gap-1.5">
+            {c.phone && <LinkBtn href={'tel:' + c.phone.replace(/[^0-9+]/g, '')}><span aria-hidden="true">📞</span>{c.phone}</LinkBtn>}
+            {c.email && <LinkBtn href={'mailto:' + c.email}><span aria-hidden="true">✉</span><span className="break-all">{c.email}</span></LinkBtn>}
+            {c.website && <LinkBtn href={/^https?:/i.test(c.website) ? c.website : 'https://' + c.website} target="_blank" rel="noopener noreferrer"><span className="break-all">{c.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')}</span> ↗</LinkBtn>}
+          </div>}
           {c.notes && <p className="mt-2 text-sm text-muted">{c.notes}</p>}
           {canEditClub(viewer, c) && (c.lat == null || c.lat === '') && <p className="mt-2 text-xs text-warn">Not on the map yet: edit to place it.</p>}
         </article>)}</div>}
@@ -9070,7 +9148,7 @@ function ClubAuditorModal({ user, onSave, onClose }) {
     {!u ? <><Field label="Registered participant"><input className="field" autoFocus placeholder="Search name, ID, email or club" value={q} onChange={e => setQ(e.target.value)} /></Field>
       {pool.length > 0 && <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm">{pool.map(x => <li key={x.id} className="flex items-center gap-2 px-3 py-2"><span className="min-w-0 flex-1"><b>{fullName(x)}</b><span className="block text-xs text-muted">{[x.membershipId, (ROLES[x.role] || {}).label, x.province, x.club].filter(Boolean).join(', ')}</span></span><Btn size="sm" onClick={() => { setU(x); setProvs(first(x)); }} aria-label={`Select ${fullName(x)}`}>Select</Btn></li>)}</ul>}
       {term.length >= 2 && !pool.length && <p className="mt-2 text-sm text-muted">No registered participants match.</p>}</> : <>
-      <p className="mb-3 text-sm"><b>{fullName(u)}</b> <span className="text-muted">{[u.membershipId, u.province, u.club].filter(Boolean).join(', ')}</span>{!user && <> <button type="button" className="text-xs text-rope underline" onClick={() => setU(null)}>change</button></>}</p>
+      <p className="mb-3 text-sm"><b>{fullName(u)}</b> <span className="text-muted">{[u.membershipId, u.province, u.club].filter(Boolean).join(', ')}</span>{!user && <> <button type="button" className={QUIET} onClick={() => setU(null)}>change</button></>}</p>
       <fieldset><legend className="mb-2 text-sm font-semibold">Where they audit clubs</legend>
         <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={all} onChange={e => setAll(e.target.checked)} />All of Canada</label>
         {!all && <div className="grid gap-1.5 sm:grid-cols-2">{PROVINCE_CODES.map(k => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={provs.includes(k)} onChange={e => { const on = e.target.checked; setProvs(p => on ? [...p, k] : p.filter(x => x !== k)); }} />{PROVINCE_INFO[k].name}</label>)}</div>}
@@ -9773,17 +9851,18 @@ function PublicLivestreamsView() {
 }
 /* ---------- Mobile section menu (replaces sideways-scrolling tabs on phones) ---------- */
 /* On phones the personal actions fold into one menu beside the bell. */
-function AccountMenu({ roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
+function AccountMenu({ who, roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
   const [open, setOpen] = useState(false);
   const [startScan, scanModal] = useCardScanner();
   useEffect(() => { if (!open) return; const h = e => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
   const item = (label, fn) => <li><button type="button" role="menuitem" onClick={() => { setOpen(false); fn(); }} className="flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base text-ink hover:bg-sunk">{label}</button></li>;
   return <div className="relative md:hidden">
-    <Btn size="sm" variant="secondary" aria-expanded={open} aria-haspopup="true" aria-label="Account menu" onClick={() => setOpen(o => !o)} className="min-h-[36px]"><span aria-hidden="true">👤</span><span aria-hidden="true">{open ? '▴' : '▾'}</span></Btn>
+    <Btn size="sm" variant="secondary" aria-expanded={open} aria-haspopup="true" aria-label="Account menu" onClick={() => setOpen(o => !o)} className="!min-h-[44px] !px-2.5"><span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-xs font-bold text-surface">{who.initials || '👤'}</span><span aria-hidden="true">{open ? '▴' : '▾'}</span></Btn>
     {open && <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setOpen(false)} aria-hidden="true" />
-      <ul role="menu" className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-xl">
-        {roles.length > 1 && <li className="border-b border-line px-4 pb-2 pt-1"><div className="mb-1 text-xs font-semibold text-muted">Use the portal as</div>{roles.map(r => <button key={r} type="button" role="menuitemradio" aria-checked={role === r} onClick={() => { setOpen(false); if (role !== r) onRole(r); }} className={cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk')}>{ROLES[r].emoji} {ROLES[r].label}{role === r && <span aria-hidden="true" className="ml-auto">✓</span>}</button>)}</li>}
+      <ul role="menu" className="absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-md border border-line bg-surface pb-1 shadow-xl">
+        <li className="border-b border-line bg-sunk px-4 py-2.5" data-testid="account-who"><div className="font-display text-lg font-bold leading-tight">{who.name}</div><div className="text-sm text-muted">{who.line}</div><div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold"><span>{ROLES[role].emoji} {ROLES[role].label}</span>{who.badge}</div></li>
+        {roles.length > 1 && <li className="border-b border-line px-4 py-2"><div className="mb-1 text-xs font-semibold text-muted">Use the portal as</div>{roles.map(r => <button key={r} type="button" role="menuitemradio" aria-checked={role === r} onClick={() => { setOpen(false); if (role !== r) onRole(r); }} className={cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk')}>{ROLES[r].emoji} {ROLES[r].label}{role === r && <span aria-hidden="true" className="ml-auto">✓</span>}</button>)}</li>}
         {scan && item('Scan card', startScan)}
         {card && item('My card', onCard)}
         {item('My profile', onProfile)}
@@ -9799,16 +9878,16 @@ function MobileSectionMenu({ items, current, onPick }) {
   const cur = items.find(i => i.key === current) || items[0];
   const others = items.reduce((a, i) => a + (i.key !== current ? (i.count || 0) : 0), 0);
   useEffect(() => { if (!open) return; const h = e => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-  return <div className="relative px-4 pb-2 pt-1 md:hidden">
-    <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-left text-sm font-semibold">
+  return <div className="min-w-0 flex-1 md:hidden" data-testid="section-menu">
+    <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)} className="flex min-h-[44px] w-full items-center gap-2 rounded-md border border-ink bg-ink px-3 py-1 text-left font-display text-lg font-bold leading-tight text-surface">
       <span aria-hidden="true" className="text-base">☰</span><span className="min-w-0 flex-1 truncate">{cur ? cur.label : 'Menu'}</span>
       {others > 0 && <span className="rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white" title="Items needing attention in other sections">{others}</span>}
-      <span aria-hidden="true" className="text-muted">{open ? '▴' : '▾'}</span>
+      <span aria-hidden="true" className="text-base">{open ? '▴' : '▾'}</span>
     </button>
     {open && <>
       <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setOpen(false)} aria-hidden="true" />
-      <ul role="menu" className="absolute left-4 right-4 z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl">
-        {items.map(i => <li key={i.key}><button type="button" role="menuitem" onClick={() => { setOpen(false); onPick(i.key); }} className={cx('flex min-h-[48px] w-full items-center gap-2 px-4 py-2.5 text-left text-base', i.key === current ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk')}>
+      <ul role="menu" className="absolute left-3 right-3 z-50 mt-1 max-h-[80dvh] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl">
+        {items.map(i => <li key={i.key}><button type="button" role="menuitem" onClick={() => { setOpen(false); onPick(i.key); }} className={cx('flex min-h-[46px] w-full items-center gap-2 px-4 py-2 text-left text-base', i.key === current ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk')}>
           <span className="flex-1">{i.label}</span>
           {i.count > 0 && <span className="rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{i.count}</span>}
           {i.key === current && <span aria-hidden="true">✓</span>}
@@ -9825,6 +9904,12 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"See all": "Tout voir",
+"Your events": "Vos événements",
+"Show empty fields": "Afficher les champs vides",
+"New Travel Pass": "Nouveau laissez-passer",
+"Cancel request": "Annuler la demande",
+"Request to end": "Demander la fin",
 "Club Audits": "Audits de club",
 "Club audits": "Audits de club",
 "Club audit": "Audit de club",
@@ -10384,7 +10469,7 @@ const FR_DICT = {
 "Activate your portal account": "Activez votre compte du portail",
 "with the code from your welcome email.": "avec le code reçu dans votre courriel de bienvenue.",
 "Continue to Trackie registration ↗": "Poursuivre l’inscription sur Trackie ↗",
-"Choose your province on the left first.": "Choisissez d’abord votre province à gauche.",
+"Choose your province or territory first.": "Choisissez d’abord votre province ou territoire.",
 "Boxing as an athlete": "La boxe comme athlète",
 "Recreational boxing or fitness": "La boxe récréative ou de conditionnement",
 "Coaching": "L’entraînement",
@@ -10726,19 +10811,161 @@ const FR_DICT = {
 "Open Event": "Ouvrir l’événement",
 "Inspect Request": "Examiner la demande",
 "Sanctioned event": "Événement sanctionné",
-"Pending approval": "En attente d’approbation"
+"Pending approval": "En attente d’approbation",
+"Last achieved": "Dernière réussite",
+"Received": "Reçu",
+"Open in its own window": "Ouvrir dans sa propre fenêtre",
+"Pre-bout forms": "Avant-combat",
+"Bout medicals": "Examens de combat",
+"Rest periods": "Repos",
+"Current and upcoming": "En cours et à venir",
+"Recently completed": "Terminées récemment",
+"Recent": "Récentes",
+"Current": "En cours",
+"Your requests in progress": "Vos demandes en cours",
+"Requests": "Demandes",
+"Request a coach": "Demander un entraîneur",
+"Find a coach": "Trouver",
+"Active": "Actifs",
+"Past travel passes": "Laissez-passer passés",
+"Past": "Passés",
+"Report": "Signaler",
+"Canadian Safe Sport Program": "Programme canadien de sport sécuritaire",
+"Program": "Programme",
+"NCCP Coaching Pathway": "Parcours d’entraîneur PNCE",
+"Pathway": "Parcours",
+"Officials Certification Pathway": "Parcours de certification des officiels",
+"My NCCP transcript": "Mon relevé PNCE",
+"Transcript": "Relevé",
+"Request an evaluation": "Demander une évaluation",
+"Request": "Demander",
+"My evaluations": "Mes évaluations",
+"Athlete health & readiness": "Santé et préparation des athlètes",
+"Health & readiness": "Santé",
+"Athlete readiness": "Préparation des athlètes",
+"Coach credentials": "Qualifications des entraîneurs",
+"Coach relationships": "Relations avec les entraîneurs",
+"Sanction requests": "Demandes de sanction",
+"Sanctions": "Sanctions",
+"Part of this page": "Partie de cette page",
+"Declarations": "Déclarations",
+"Readiness to Box (Women)": "Aptitude à boxer (femmes)",
+"COACHES": "ENTRAÎNEURS",
+"Manage": "Gérer",
+"Change": "Changer",
+"View latest": "Voir le dernier",
+"Showing": "Affichage",
+"registered participants": "participants inscrits",
+"Back to Canada": "Retour au Canada",
+"Address copied.": "Adresse copiée.",
+"Copy address": "Copier l’adresse",
+"Clear filters": "Effacer les filtres",
+"Sanction type": "Type de sanction",
+"PTSO": "OPTS",
+"PTSO (Provincial)": "OPTS (provinciale)",
+"NSO": "ONS",
+"NSO (Boxing Canada)": "ONS (Boxe Canada)",
+"Show requests": "Afficher les demandes",
+"All": "Toutes",
+"Drafts": "Brouillons",
+"Use my password instead": "Utiliser plutôt mon mot de passe",
+"Not your card? Scan another": "Pas votre carte? Numérisez-en une autre",
+"Forgot your password?": "Mot de passe oublié?",
+"An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.": "Le laissez-passer de voyage international confirme que chaque voyageur est un participant inscrit en règle de Boxe Canada et peut compétitionner en sécurité à l’étranger. Il est approuvé par l’OPTS et cosigné par Boxe Canada.",
+"Clear all": "Tout effacer",
+"Select all": "Tout sélectionner",
+"Category": "Catégorie",
+"Hide completed": "Masquer les éléments terminés",
+"Show completed": "Afficher les éléments terminés",
+"Open in a new tab ↗": "Ouvrir dans un nouvel onglet ↗",
+"Remove row": "Retirer la ligne",
+"What’s been sent in": "Ce qui a été envoyé",
+"Task": "Tâche",
+"Sent in": "Envoyé",
+"Evaluation tools": "Outils d’évaluation",
+"Video file": "Fichier vidéo",
+"Photo": "Photo",
+"File": "Fichier",
+"▶ watch": "▶ regarder",
+"Online form filled in": "Formulaire en ligne rempli",
+"Written answer": "Réponse écrite",
+"Evaluator:": "Évaluateur :",
+"being assigned by Boxing Canada": "en cours d’attribution par Boxe Canada",
+"✓ Certified": "✓ Certifié",
+"Not yet certified": "Pas encore certifié",
+"Requested": "Demandée le",
+"Everything listed is now on record. Tell your evaluator below.": "Tout ce qui est demandé est maintenant au dossier. Avisez votre évaluateur ci-dessous.",
+"need more work": "à retravailler",
+"Open the Boxing Canada store ↗": "Ouvrir la boutique de Boxe Canada ↗",
+"All provinces": "Toutes les provinces",
+"View full NCCP transcript": "Voir le relevé PNCE complet",
+"Choose someone else": "Choisir une autre personne",
+"Use the code from your welcome email.": "Utilisez le code reçu dans votre courriel de bienvenue.",
+"Public sections": "Sections publiques",
+"Upcoming livestreams": "Diffusions en direct à venir",
+"Province or territory": "Province ou territoire",
+"Programs offered": "Programmes offerts",
+"Search coach name or club": "Nom de l’entraîneur ou du club",
+"Search coaches": "Rechercher des entraîneurs",
+"No coaches match.": "Aucun entraîneur ne correspond.",
+"Because you’re under 18, your parent or guardian approves every coach change by email": "Comme vous avez moins de 18 ans, votre parent ou tuteur approuve par courriel chaque changement d’entraîneur",
+". They can also end a coach relationship immediately.": ". Il peut aussi mettre fin immédiatement à une relation avec un entraîneur.",
+"Email them a link now": "Lui envoyer un lien maintenant",
+"No parent or guardian email is on your membership record. Ask your PTSO to add one.": "Aucun courriel de parent ou tuteur ne figure à votre dossier d’adhésion. Demandez à votre OPTS d’en ajouter un.",
+"End coaching": "Mettre fin à l’encadrement",
+"Reason (optional, shared with the boxer)": "Raison (facultatif, communiquée au boxeur)",
+"Reason": "Raison",
+"Confirm end": "Confirmer la fin",
+"Search name, club or participant ID": "Nom, club ou n° de participant",
+"Search boxers": "Rechercher des boxeurs",
+"Type at least two letters to search.": "Tapez au moins deux lettres pour chercher.",
+"No boxers match.": "Aucun boxeur ne correspond.",
+"Club Manager": "Gestion du club",
+"Reason (required)": "Raison (obligatoire)",
+"Confirm end now": "Confirmer la fin maintenant",
+"Call 911. If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police.": "Composez le 911. Si une personne de moins de 18 ans peut être en danger, la loi vous oblige aussi à aviser les services de protection de l’enfance ou la police.",
+"Young people can reach": "Les jeunes peuvent joindre",
+"Kids Help Phone": "Jeunesse, J’écoute",
+"any time at 1-800-668-6868 or by texting 686868.": "en tout temps au 1-800-668-6868 ou par texto au 686868.",
+"Call 911": "Composer le 911",
+"Call Kids Help Phone": "Appeler Jeunesse, J’écoute",
+"Call or text:": "Appel ou texto :",
+"Call the Helpline": "Appeler la ligne d’aide",
+"Website and live chat ↗": "Site Web et clavardage ↗",
+"Email:": "Courriel :",
+"Call": "Appeler",
+"Answer a few questions in the Safe Sport flagging tool from viaSport, Sport’Aide and Sport Nova Scotia. Issues that aren’t about safety may belong in a provincial or national dispute process instead.": "Répondez à quelques questions dans l’outil de signalement de viaSport, Sport’Aide et Sport Nova Scotia. Les problèmes qui ne concernent pas la sécurité peuvent plutôt relever d’un processus provincial ou national de règlement des différends.",
+"Safe Sport flagging tool": "Outil de signalement Sport sécuritaire",
+"Find more policies, including provincial ones, in Documents.": "Vous trouverez d’autres politiques, y compris provinciales, dans Documents.",
+"Open Documents": "Ouvrir Documents",
+"Safe Sport education (CCES)": "Formation sur le sport sécuritaire (CCES)",
+"About the program": "À propos du programme",
+"Para and adaptive boxing": "Boxe para et adaptée",
+"Find a club": "Trouver un club",
+"QR code that opens your card on your phone": "Code QR qui ouvre votre carte sur votre téléphone",
+"Scan this with your phone’s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don’t share it.": "Numérisez ce code avec l’appareil photo de votre téléphone, puis ajoutez la carte à votre écran d’accueil. Elle s’ouvre comme une application, même sans connexion. Ce code est votre lien privé, pas le code de votre carte : ne le partagez pas.",
+"Open it, then add it to your home screen. It works like an app, even without a connection. The link is private: don’t share it.": "Ouvrez-la, puis ajoutez-la à votre écran d’accueil. Elle fonctionne comme une application, même sans connexion. Le lien est privé : ne le partagez pas.",
+"Open on this device": "Ouvrir sur cet appareil",
+"Copy link": "Copier le lien",
+"Card printer (PDF)": "Imprimante à cartes (PDF)",
+"Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
+"Nothing waiting for review.": "Rien à examiner.",
+"© 2026 Boxing Canada": "© 2026 Boxe Canada",
+"© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
+"Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
   let v = FR_DICT[k];
   if (v === undefined) { for (const [re, tmpl] of FR_PATTERNS) { const m = k.match(re); if (m) { v = tmpl.replace(/\{(\d)\}/g, (_, i) => m[+i]); break; } } }
+  if (v === undefined) { const m = k.match(/^(.+) \((\d+)\)$/); if (m && FR_DICT[m[1]]) v = `${FR_DICT[m[1]]} (${m[2]})`; }   // a tab or filter with its count
   return v === undefined ? null : String(t).replace(k, v);
 }
 function makeTranslator(root) {
   const recs = new Map(), attrRecs = new Map();
-  const ATTRS = ['placeholder', 'title', 'aria-label'];
+  const ATTRS = ['placeholder', 'title', 'aria-label', 'data-label'];
   let lang = 'en', obs = null;
   const skipEl = el => !el || el.nodeName === 'SCRIPT' || el.nodeName === 'STYLE' || el.nodeName === 'TEXTAREA' || el.nodeName === 'IFRAME' || (el.hasAttribute && el.hasAttribute('data-i18n-skip'));
   const skipped = n => { let e = n.nodeType === 1 ? n : n.parentElement; while (e && e !== root) { if (skipEl(e)) return true; e = e.parentElement; } return false; };
@@ -10885,8 +11112,8 @@ function CoachPickerBody({ boxerId }) {
       </section>
       <section>
         <h4 className="mb-2 font-display text-base font-bold">Add a coach</h4>
-        <div className="mb-2 flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search coach name or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search coaches" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
-        <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{pool.slice(0, 60).map(c => <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><CoachLevelBadge u={c} /><ProvBadge prov={c.province} home={b.province} /><Btn size="xs" variant="rope" className="ml-auto" onClick={() => add(c)}>Add</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">No coaches match.</li>}</ul>
+        <div className="mb-2 flex gap-2 md:flex-wrap"><input className="field min-w-0 max-w-xs max-md:flex-1" placeholder="Search coach name or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search coaches" /><select className="field w-auto max-md:max-w-[40%]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
+        <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]">{pool.slice(0, 60).map(c => <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><CoachLevelBadge u={c} /><ProvBadge prov={c.province} home={b.province} /><Btn size="xs" variant="rope" className="ml-auto" onClick={() => add(c)}>Add</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">No coaches match.</li>}</ul>
         {pool.length > 60 && <p className="mt-1 text-xs text-muted">Showing 60 of {pool.length}. Search to narrow the list.</p>}
       </section>
     </div>;
@@ -11019,7 +11246,7 @@ function BoxerCoachesView({ boxerId }) {
   const askGuardian = () => { update(d => queueGuardianAccess(d, b, `${b.firstName} asked you to review their coach relationships.`)); notify(`An email with a secure link was sent to your parent or guardian (${maskEmail(gEmail)}).`); };
   const openFor = c => open.find(r => r.coachId === c.id);
   return <div className="space-y-4">
-    {minor && <Banner tone="info">Because you’re under 18, your parent or guardian approves every coach change by email{gEmail ? ` (${maskEmail(gEmail)})` : ''}. They can also end a coach relationship immediately.{gEmail ? <> <button type="button" className="font-semibold underline" onClick={askGuardian}>Email them a link now</button>.</> : ' No parent or guardian email is on your membership record. Ask your PTSO to add one.'}</Banner>}
+    {minor && <Banner tone="info">Because you’re under 18, your parent or guardian approves every coach change by email{gEmail ? ` (${maskEmail(gEmail)})` : ''}. They can also end a coach relationship immediately.{gEmail ? <> <button type="button" className={QUIET} onClick={askGuardian}>Email them a link now</button>.</> : ' No parent or guardian email is on your membership record. Ask your PTSO to add one.'}</Banner>}
     <Section title="Current coaches" sub="Coaches can see your Record Book, co-sign your pre-bout forms, enter you in events and request your move to Open.">
       {coaches.length ? <ul className="divide-y divide-line rounded-md border border-line">{coaches.map(c => { const pr = openFor(c); return <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
         <span aria-hidden="true">📋</span><span className="font-semibold">{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><CoachLevelBadge u={c} /><ProvBadge prov={c.province} home={b.province} />
@@ -11038,8 +11265,8 @@ function BoxerCoachesView({ boxerId }) {
       <ul className="divide-y divide-line rounded-md border border-line">{open.filter(r => !(r.status === 'pending_boxer' || (r.status === 'pending_both' && !r.accepts.boxer))).map(r => { const c = getUser(data, r.coachId); return <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm"><span className="font-semibold">{CR_TYPE[r.type]}: {fullName(c)}</span><Badge tone={CR_STATUS[r.status].tone}>{CR_STATUS[r.status].label}</Badge><span className="text-xs text-muted">since {fmtDate(r.at.slice(0, 10))}{r.type === 'end' && r.status === 'pending_coach' ? `; ends automatically on ${fmtDate(crAutoDate(r))} if the coach doesn’t respond` : ''}</span>{r.requestedBy === viewer.id && <Btn size="xs" variant="ghost" className="ml-auto" onClick={() => cancel(r)}>Cancel request</Btn>}</li>; })}</ul>
     </Section>}
     <Section title="Request a coach" sub="Search for the coach you train with and send them a request. Coaches from other provinces are fine, for example a provincial or national team coach on an international tour.">
-      <div className="mb-2 flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search coach name or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search coaches" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
-      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{pool.slice(0, 60).map(c => <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><CoachLevelBadge u={c} /><ProvBadge prov={c.province} home={b.province} /><Btn size="xs" variant="rope" className="ml-auto" onClick={() => { setCompose({ type: 'start', coach: c }); setNote(''); setErr(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Request</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">No coaches match.</li>}</ul>
+      <div className="mb-2 flex gap-2 md:flex-wrap"><input className="field min-w-0 max-w-xs max-md:flex-1" placeholder="Search coach name or club" value={q} onChange={e => setQ(e.target.value)} aria-label="Search coaches" /><select className="field w-auto max-md:max-w-[40%]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
+      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]">{pool.slice(0, 60).map(c => <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><CoachLevelBadge u={c} /><ProvBadge prov={c.province} home={b.province} /><Btn size="xs" variant="rope" className="ml-auto" onClick={() => { setCompose({ type: 'start', coach: c }); setNote(''); setErr(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Request</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">No coaches match.</li>}</ul>
     </Section>
     {reqs.filter(r => !crOpen(r)).length > 0 && <details className="rounded-md border border-line bg-surface"><summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Past requests ({reqs.filter(r => !crOpen(r)).length})</summary><ul className="divide-y divide-line border-t border-line text-sm">{reqs.filter(r => !crOpen(r)).map(r => <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2"><span>{CR_TYPE[r.type]}: {nameOf(data, r.coachId)}</span><Badge tone={CR_STATUS[r.status].tone}>{CR_STATUS[r.status].label}</Badge>{r.reason && <span className="text-xs text-muted">{r.reason}</span>}<span className="ml-auto text-xs text-muted">{fmtDate((r.decidedAt || r.at).slice(0, 10))}</span></li>)}</ul></details>}
   </div>;
@@ -11170,8 +11397,8 @@ function coachEndsRelationship(d, coachId, boxerId, reason) {
 function CoachEndButton({ b }) {
   const { update, viewer, notify } = useApp();
   const [open, setOpen] = useState(false); const [why, setWhy] = useState('');
-  if (!open) return <Btn size="sm" variant="ghost" onClick={() => { setOpen(true); setWhy(''); }}>End coaching</Btn>;
-  return <div className="flex w-full flex-wrap items-center justify-end gap-1.5 rounded-md border border-maple bg-maplesoft p-2"><input className="field min-w-[180px] flex-1 py-1 text-sm" placeholder="Reason (optional, shared with the boxer)" value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><Btn size="sm" onClick={() => setOpen(false)}>Cancel</Btn><Btn size="sm" variant="danger" onClick={() => { update(d => coachEndsRelationship(d, viewer.id, b.id, why.trim())); notify(`You’re no longer ${b.firstName}’s coach. ${b.firstName} has been notified${isMinorBoxer(b) ? ', and so has their parent or guardian' : ''}.`, 'info'); setOpen(false); }}>Confirm end</Btn></div>;
+  if (!open) return <Btn size="sm" variant="danger" onClick={() => { setOpen(true); setWhy(''); }}>End coaching</Btn>;
+  return <div className="flex w-full flex-wrap items-center justify-end gap-1.5 rounded-md border border-maple bg-maplesoft p-2"><input className="field min-w-[180px] flex-1 py-1 text-sm max-md:basis-full" placeholder="Reason (optional, shared with the boxer)" value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><Btn size="sm" onClick={() => setOpen(false)}>Cancel</Btn><Btn size="sm" variant="danger" onClick={() => { update(d => coachEndsRelationship(d, viewer.id, b.id, why.trim())); notify(`You’re no longer ${b.firstName}’s coach. ${b.firstName} has been notified${isMinorBoxer(b) ? ', and so has their parent or guardian' : ''}.`, 'info'); setOpen(false); }}>Confirm end</Btn></div>;
 }
 function upgradeTo21(d) {
   (d.coachRequests || []).forEach(r => { if (r.status === 'pending_coach' && !r.pendingCoachAt) r.pendingCoachAt = r.at; });
@@ -11202,8 +11429,8 @@ function CoachBoxersView() {
     <Section logo title="My Boxers" sub="Boxers you coach. You can see their Record Books, co-sign their pre-bout forms, enter them in events and request their move to Open." actions={<Badge tone="info">{mine.length} boxer{mine.length === 1 ? '' : 's'}</Badge>}>
       {mine.length ? <ul className="divide-y divide-line rounded-md border border-line">{mine.map(b => { const el = eligibility(data, b); return <li key={b.id} className="px-3 py-2.5 text-sm">
         <div className="flex flex-wrap items-center gap-2"><span aria-hidden="true">🥊</span><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><NationalTeamBadge user={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Badge tone={el.tone}>{el.label}</Badge><ScatBadge u={b} />
-          <span className="ml-auto flex flex-wrap gap-1.5"><Btn size="xs" variant="rope" onClick={() => setRecordId(b.id)}>Open Record Book</Btn></span></div>
-        <div className="mt-1 flex justify-end"><CoachEndButton b={b} /></div>
+          </div>
+        <div className="mt-2 flex flex-wrap gap-1.5 md:justify-end"><Btn size="sm" variant="rope" className="max-md:flex-1" onClick={() => setRecordId(b.id)}>Open Record Book</Btn><CoachEndButton b={b} /></div>
       </li>; })}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No boxers yet. Accept a boxer’s request or send one below.</p>}
     </Section>
     {compose && <Section title={`Ask ${fullName(compose)} to train with you`} sub={`${isMinorBoxer(compose) && guardianEmailOf(compose) ? `${compose.firstName} is under 18, so a parent or guardian approves first. Then ` : ''}${compose.firstName} accepts or declines on their My Coaches tab.`}>
@@ -11214,8 +11441,8 @@ function CoachBoxersView() {
       <ul className="divide-y divide-line rounded-md border border-line">{sent.map(r => <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm"><span className="font-semibold">{CR_TYPE[r.type]}: {nameOf(data, r.boxerId)}</span><Badge tone={CR_STATUS[r.status].tone}>{CR_STATUS[r.status].label}</Badge><span className="text-xs text-muted">since {fmtDate(r.at.slice(0, 10))}</span><Btn size="xs" variant="ghost" className="ml-auto" onClick={() => cancel(r)}>Cancel request</Btn></li>)}</ul>
     </Section>}
     <Section title="Request a boxer" sub="Find a boxer who trains with you and invite them to add you as their coach.">
-      <div className="mb-2 flex flex-wrap gap-2"><input className="field max-w-xs" placeholder="Search name, club or participant ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers" /><select className="field w-auto" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
-      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">{pool.slice(0, 60).map(b => <li key={b.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Btn size="xs" variant="rope" className="ml-auto" onClick={() => { setCompose(b); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Request</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">{term.length < 2 && !prov ? 'Type at least two letters to search.' : 'No boxers match.'}</li>}</ul>
+      <div className="mb-2 flex gap-2 md:flex-wrap"><input className="field min-w-0 max-w-xs max-md:flex-1" placeholder="Search name, club or participant ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search boxers" /><select className="field w-auto max-md:max-w-[40%]" value={prov} onChange={e => setProv(e.target.value)} aria-label="Province"><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select></div>
+      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]">{pool.slice(0, 60).map(b => <li key={b.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Btn size="xs" variant="rope" className="ml-auto" onClick={() => { setCompose(b); setNote(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Request</Btn></li>)}{!pool.length && <li className="px-3 py-4 text-center text-sm text-muted">{term.length < 2 && !prov ? 'Type at least two letters to search.' : 'No boxers match.'}</li>}</ul>
       {pool.length > 60 && <p className="mt-1 text-xs text-muted">Showing 60 of {pool.length}. Search to narrow the list.</p>}
     </Section>
     {past.length > 0 && <details className="rounded-md border border-line bg-surface"><summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Past requests ({past.length})</summary><ul className="divide-y divide-line border-t border-line text-sm">{past.slice(0, 50).map(r => <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2"><span>{CR_TYPE[r.type]}: {nameOf(data, r.boxerId)}</span><Badge tone={CR_STATUS[r.status].tone}>{CR_STATUS[r.status].label}</Badge>{r.reason && <span className="text-xs text-muted">{r.reason}</span>}<span className="ml-auto text-xs text-muted">{fmtDate((r.decidedAt || r.at).slice(0, 10))}</span></li>)}</ul></details>}
@@ -11342,12 +11569,14 @@ function ClubManagerView() {
   const proposeEnd = (b, c) => { update(d => crCreate(d, { boxerId: b.id, coachId: c.id, type: 'end', by: viewer.id, note: '', viaClub: true, clubName: club })); notify(`Proposal to end sent. ${b.firstName} and ${c.firstName} both need to accept.`); };
   const coachPool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
   const listing = (data.clubs || []).find(c => runsClub(viewer, c) && sameClubName(c.name, club));
-  return <div className="space-y-4">
+  // one page: the club's numbers, then the part chosen in the switch below them
+  const show = k => { setSub(k); if (PHONE()) setTimeout(() => { const el = document.getElementById('club-parts'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
+  return <SubTabCtx.Provider value={null}><div className="space-y-4 max-md:space-y-2.5">
     <Section logo title={club} actions={listing ? <><CertifiedClubBadge club={listing} /><ClubCertificateButton club={listing} />{!tabHidden(viewer, 'AUDITS') && <Btn size="sm" onClick={() => go('AUDITS')}>Club audits</Btn>}</> : null} sub={`Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.`}>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{tiles.map(([l, v, k]) => <button key={l} type="button" onClick={() => setSub(k)} className="rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft"><div className="font-display text-2xl font-extrabold tabular-nums">{v}</div><div className="text-sm font-semibold leading-tight">{l}</div></button>)}</div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{tiles.map(([l, v, k]) => <button key={l} type="button" onClick={() => show(k)} className="rounded-md border border-edge bg-surface p-3 text-left shadow-sm hover:border-rope hover:bg-ropesoft max-md:flex max-md:items-center max-md:gap-2 max-md:p-2"><div className="font-display text-2xl font-extrabold tabular-nums max-md:whitespace-nowrap max-md:text-xl">{v}</div><div className="text-sm font-semibold leading-tight">{l}</div></button>)}</div>
       {flagged > 0 && <Banner tone="bad" className="mt-3">{flagged} boxer{flagged === 1 ? ' has' : 's have'} an open SCAT6 flag needing a practitioner.</Banner>}
     </Section>
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">{SUBS.map(([k, l]) => <button key={k} role="tab" type="button" aria-selected={sub === k} onClick={() => setSub(k)} className={cx('-mb-px border-b-[3px] px-3 py-2 text-sm font-semibold', sub === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{l}{k === 'relationships' && clubReqs.filter(crOpen).length > 0 && <span className="ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white">{clubReqs.filter(crOpen).length}</span>}</button>)}</div>
+    <div id="club-parts" className="scroll-mt-20"><Seg label="Club Manager" value={sub} onChange={setSub} options={SUBS.map(([k, l]) => [k, l, k === 'relationships' ? clubReqs.filter(crOpen).length : 0])} /></div>
 
     {sub === 'athletes' && <Section title="Athlete health & readiness" sub="Readiness statuses for the club’s boxers. Medical details stay private: only a boxer’s own coaches, medical officials and administrators can open the full Record Book.">
       <Table head={['Boxer', 'Coaches', 'Eligibility', 'Annual Medical', 'Rest', 'Next event']} isEmpty={!boxers.length} empty="No boxers are registered with this club.">
@@ -11382,7 +11611,7 @@ function ClubManagerView() {
           <div className="font-semibold">{fullName(b)} <span className="text-xs font-normal text-muted">age {ageOn(b.dob, REF_DATE)}</span></div>
           {(b.selectedCoachIds || []).length ? <ul className="mt-1 space-y-1">{(b.selectedCoachIds || []).map(id => { const c = getUser(data, id); if (!c) return null; const pend = clubReqs.find(r => crOpen(r) && r.boxerId === b.id && r.coachId === id); return <li key={id} className="flex flex-wrap items-center gap-2 pl-3"><span>{fullName(c)}</span><span className="text-xs text-muted">{c.club || '—'}, {c.province}</span><ProvBadge prov={c.province} home={b.province} />
             <span className="ml-auto flex flex-wrap gap-1.5">{pend ? <Badge tone={CR_STATUS[pend.status].tone}>{CR_TYPE[pend.type]}: {CR_STATUS[pend.status].label}</Badge> : ending && ending.b === b.id && ending.c === id ? null : <><Btn size="xs" onClick={() => proposeEnd(b, c)}>Propose ending</Btn><Btn size="xs" variant="danger" onClick={() => { setEnding({ b: b.id, c: id }); setWhy(''); }}>End now</Btn></>}</span>
-            {ending && ending.b === b.id && ending.c === id && <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-maple bg-maplesoft p-2"><input className="field min-w-[200px] flex-1 py-1 text-sm" placeholder="Reason (required)" value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><Btn size="xs" onClick={() => setEnding(null)}>Cancel</Btn><Btn size="xs" variant="danger" onClick={() => endNow(b, c)}>Confirm end now</Btn></div>}
+            {ending && ending.b === b.id && ending.c === id && <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-maple bg-maplesoft p-2"><input className="field min-w-[200px] flex-1 py-1 text-sm max-md:basis-full" placeholder="Reason (required)" value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><Btn size="xs" onClick={() => setEnding(null)}>Cancel</Btn><Btn size="xs" variant="danger" onClick={() => endNow(b, c)}>Confirm end now</Btn></div>}
           </li>; })}</ul> : <p className="pl-3 text-xs text-warn">No coach</p>}
         </li>)}{!boxers.length && <li className="px-3 py-4 text-center text-sm text-muted">No boxers are registered with this club.</li>}</ul>
       </Section>
@@ -11416,7 +11645,7 @@ function ClubManagerView() {
         {itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return <tr key={p.id}><Td className="font-semibold">{p.competitionName || 'Untitled'}</Td><Td>{[p.city, p.country].filter(Boolean).join(', ')}</Td><Td className="whitespace-nowrap text-xs">{p.departureDate ? fmtDate(p.departureDate) : '—'} to {p.returnDate ? fmtDate(p.returnDate) : '—'}</Td><Td className="text-xs">{mine.map(m => `${m.name} (${m.role})`).join(', ')}</Td><Td><Badge tone={st[0]}>{st[1]}</Badge></Td></tr>; })}
       </Table>
     </Section>}
-  </div>;
+  </div></SubTabCtx.Provider>;
 }
 
 function AdminClubManagersSection() {
@@ -11440,7 +11669,7 @@ function AdminClubManagersSection() {
     </Table>
     <div className="mt-3 rounded-md border border-line p-3">
       <h4 className="mb-2 font-display text-base font-bold">Assign a club manager</h4>
-      {pick ? <div className="flex flex-wrap items-end gap-2"><div className="text-sm"><span className="font-semibold">{fullName(pick)}</span> <span className="text-xs text-muted">{ROLES[pick.role].label}, {pick.province}</span> <button type="button" className="text-xs text-rope underline" onClick={() => setPick(null)}>change</button></div>
+      {pick ? <div className="flex flex-wrap items-end gap-2"><div className="text-sm"><span className="font-semibold">{fullName(pick)}</span> <span className="text-xs text-muted">{ROLES[pick.role].label}, {pick.province}</span> <button type="button" className={QUIET} onClick={() => setPick(null)}>change</button></div>
         <Field label="Club"><select className="field w-auto" value={club} onChange={e => setClub(e.target.value)}><option value="">Choose a club…</option>{clubsInProvince(data, pick.province).map(c => <option key={c}>{c}</option>)}</select></Field>
         <Btn variant="primary" onClick={assign}>Assign</Btn></div>
         : <><input className="field max-w-sm" placeholder="Search coaches and officials by name, club or ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search registered participants" />
@@ -11483,20 +11712,23 @@ function SafeSportView() {
   const no = viewer.role !== 'public' ? nccpOf(viewer) : '';
   const ss = viewer.role !== 'public' ? safeSportOf(data, getUser(data, viewer.id) || viewer) : null;
   const cssp = viewer.role !== 'public' && ((viewer.role === 'boxer' && viewer.nationalTeam) || viewer.role === 'nsoadmin' || (viewer.role === 'coach' && /national|international/i.test(levelName(data, 'prog-coach', (viewer.certs || {})['prog-coach']) || '')));
-  const ext = (href, label, cls) => <a href={href} target="_blank" rel="noopener noreferrer" className={cls || 'font-semibold text-rope underline'}>{label} ↗</a>;
+  const ext = (href, label, variant) => <LinkBtn href={href} target="_blank" rel="noopener noreferrer" size={variant ? 'md' : 'sm'} variant={variant || 'secondary'}>{label} ↗</LinkBtn>;
+  const tel = n => 'tel:' + n.replace(/[^0-9]/g, '').slice(0, 11);
   const save = () => { update(d => { d.safeSport = { ...(d.safeSport || {}), ...edit, policies: edit.policiesText.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0] && x[1]) }; delete d.safeSport.policiesText; }); notify('Safe Sport information updated.'); setEdit(null); };
   return <div className="space-y-4">
     <Section logo title="Safe Sport" sub="Everyone in boxing, at every level, deserves to train, compete, coach, officiate and volunteer free from abuse, harassment, discrimination and fear." actions={nso && !edit && <Btn size="sm" onClick={() => setEdit({ ...cfg, policiesText: cfg.policies.map(p => p.join(' | ')).join('\n') })}>Edit contacts & links</Btn>}>
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-lg border-2 border-maple bg-maplesoft p-4 md:col-span-1">
+        <div className="rounded-lg border-2 border-maple bg-maplesoft p-4 max-md:p-3 md:col-span-1">
           <h4 className="font-display text-lg font-bold text-maple">In danger right now?</h4>
-          <p className="mt-1 text-sm">Call <a href="tel:911" className="font-bold underline">911</a>. If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police.</p>
-          <p className="mt-2 text-sm">Young people can reach <b>Kids Help Phone</b> any time at <a href="tel:18006686868" className="font-semibold underline">1-800-668-6868</a> or by texting 686868.</p>
+          <p className="mt-1 text-sm">Call 911. If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police.</p>
+          <p className="mt-2 text-sm">Young people can reach <b>Kids Help Phone</b> any time at 1-800-668-6868 or by texting 686868.</p>
+          <div className="mt-3 flex flex-wrap gap-2"><LinkBtn variant="primary" size="md" className="max-md:flex-1" href="tel:911">Call 911</LinkBtn><LinkBtn size="md" className="max-md:flex-1" href="tel:18006686868">Call Kids Help Phone</LinkBtn></div>
         </div>
-        <div className="rounded-lg border border-line p-4 md:col-span-2">
+        <div className="rounded-lg border border-line p-4 max-md:p-3 md:col-span-2">
           <h4 className="font-display text-lg font-bold">Talk to someone: Canadian Sport Helpline</h4>
           <p className="mt-1 text-sm">Free, confidential listening and referral for anyone who has experienced or witnessed harassment, abuse or discrimination in sport. You don’t need to make a complaint to call.</p>
-          <p className="mt-2 text-sm"><b>Call or text:</b> <a href={'tel:' + cfg.helplinePhone.replace(/[^0-9]/g, '').slice(0, 11)} className="font-semibold underline">{cfg.helplinePhone}</a> · <b>Email:</b> <a href={'mailto:' + cfg.helplineEmail} className="underline">{cfg.helplineEmail}</a> · {ext(cfg.helplineUrl, 'Website and live chat')}</p>
+          <p className="mt-1 text-sm"><b>Call or text:</b> {cfg.helplinePhone}</p>
+          <div className="mt-2 flex flex-wrap gap-2"><LinkBtn variant="rope" size="md" href={tel(cfg.helplinePhone)}>Call the Helpline</LinkBtn><LinkBtn size="md" href={'mailto:' + cfg.helplineEmail} title={cfg.helplineEmail}>Email</LinkBtn><LinkBtn size="md" href={cfg.helplineUrl} target="_blank" rel="noopener noreferrer">Website and live chat ↗</LinkBtn></div>
           <p className="mt-1 text-xs text-muted">{cfg.helplineHours}.</p>
         </div>
       </div>
@@ -11513,37 +11745,39 @@ function SafeSportView() {
 
     <Section title="Report a concern" sub="Anyone involved in Canadian boxing can report misconduct or maltreatment: athletes, coaches, officials, volunteers and parents or guardians.">
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="rounded-lg border-2 border-rope p-4">
+        <div className="rounded-lg border-2 border-rope p-4 max-md:p-3">
           <Badge tone="info">Confidential and independent</Badge>
           <h4 className="mt-2 font-display text-lg font-bold">{cfg.itpName}</h4>
           <p className="text-sm">Boxing Canada’s Independent Third Party for complaints.</p>
           <p className="mt-1 text-sm text-muted">{cfg.itpNote}</p>
-          <div className="mt-3">{ext(cfg.itpReportUrl, 'Submit a report online', 'inline-flex items-center gap-2 rounded-md border border-rope bg-rope px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110')}</div>
+          <div className="mt-3">{ext(cfg.itpReportUrl, 'Submit a report online', 'primary')}</div>
         </div>
-        <div className="rounded-lg border border-line p-4">
+        <div className="rounded-lg border border-line p-4 max-md:p-3">
           <h4 className="font-display text-lg font-bold">Or report to Boxing Canada directly</h4>
-          <p className="mt-1 text-sm"><b>Email:</b> <a href={'mailto:' + cfg.bcEmail} className="underline">{cfg.bcEmail}</a></p>
+          <p className="mt-1 text-sm"><b>Email:</b> {cfg.bcEmail}</p>
           <p className="text-sm"><b>Phone:</b> {cfg.bcPhone}</p>
+          <div className="mt-2 flex flex-wrap gap-2"><LinkBtn href={'mailto:' + cfg.bcEmail}>Email</LinkBtn><LinkBtn href={'tel:' + cfg.bcPhone.replace(/,?\s*ext\.?\s*/i, ',').replace(/[^0-9+,]/g, '')}>Call</LinkBtn></div>
           <h5 className="mt-3 text-sm font-semibold">Not sure if it’s a Safe Sport issue?</h5>
-          <p className="text-sm">Answer a few questions in the {ext('https://flagtool.viasport.ca', 'Safe Sport flagging tool')} from viaSport, Sport’Aide and Sport Nova Scotia. Issues that aren’t about safety may belong in a provincial or national dispute process instead.</p>
+          <p className="text-sm">Answer a few questions in the Safe Sport flagging tool from viaSport, Sport’Aide and Sport Nova Scotia. Issues that aren’t about safety may belong in a provincial or national dispute process instead.</p>
+          <div className="mt-2">{ext('https://flagtool.viasport.ca', 'Safe Sport flagging tool')}</div>
         </div>
       </div>
       <p className="mt-3 text-xs text-muted">Reporting in good faith is protected. Retaliating against anyone who reports or takes part in a process is itself a violation of the Code of Conduct.</p>
     </Section>
 
     <Section title="Policies" sub="The rules everyone in Boxing Canada agrees to follow.">
-      <ul className="grid gap-2 sm:grid-cols-2">{cfg.policies.map(([t, u]) => <li key={t} className="rounded-md border border-line px-3 py-2 text-sm">📄 {ext(u, t)}</li>)}</ul>
-      {viewer.role !== 'public' && <p className="mt-2 text-sm">More policies, including provincial ones, are in <button type="button" className="font-semibold text-rope underline" onClick={() => go('DOCS')}>Documents</button> under “Policies and Governance.”</p>}
+      <ul className="grid gap-2 sm:grid-cols-2">{cfg.policies.map(([t, u]) => <li key={t} className="flex"><LinkBtn className="w-full !justify-start !text-left" href={u} target="_blank" rel="noopener noreferrer"><span aria-hidden="true">📄</span><span className="min-w-0 flex-1 whitespace-normal">{t}</span><span aria-hidden="true">↗</span></LinkBtn></li>)}</ul>
+      {viewer.role !== 'public' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><p className="min-w-0 flex-1">Find more policies, including provincial ones, in Documents.</p><Btn size="sm" onClick={() => go('DOCS')}>Open Documents</Btn></div>}
     </Section>
 
     <Section title="Canadian Safe Sport Program" sub="As a federally funded national sport organization, Boxing Canada is adopting the Canadian Safe Sport Program rules.">
       <p className="text-sm">Some participants must complete the <b>Safe Sport 2025</b> e-learning course and sign a participant consent form. This includes athletes on the nationally identified athlete list; Boxing Canada employees, board and committee members; national-level coaches and athlete support personnel; and officials at level 4 and above. People who need to complete it are contacted directly.</p>
-      <p className="mt-2 text-sm">{ext('https://cces.ca/safe-sport-education', 'Safe Sport education (CCES)')} · {ext('https://cces.ca/canadian-safe-sport-program', 'About the program')}</p>
+      <div className="mt-2 flex flex-wrap gap-2">{ext('https://cces.ca/safe-sport-education', 'Safe Sport education (CCES)')}{ext('https://cces.ca/canadian-safe-sport-program', 'About the program')}</div>
       {viewer.role !== 'public' && <div className="mt-3 rounded-md bg-sunk px-3 py-2 text-sm">{cssp ? <><b>You may be in scope.</b> If you haven’t been contacted about Safe Sport 2025, ask Boxing Canada.</> : <>Based on your role, you probably aren’t required to take Safe Sport 2025, but anyone can take Safe Sport training.</>}{no && <div className="mt-1">Your latest Safe Sport module in The Locker: {ss ? <b>{ss.level}, {fmtDate(ss.date)}</b> : <span className="font-semibold text-warn">none on record</span>}.</div>}</div>}
     </Section>
 
     <Section tab="No barriers" title="Taking part without barriers or stress" sub="What you can expect, and what you can ask for, wherever you box.">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 max-md:gap-1.5 md:grid-cols-2">
         {[
           ['Know your rights', 'You have the right to a safe, respectful environment, to say no, to ask questions and to speak up without punishment. Coaches and officials are held to the Code of Conduct and the Universal Code of Conduct to Prevent and Address Maltreatment in Sport.'],
           ['Rule of Two and clear boundaries', 'Interactions between minors and adults in positions of trust should be in open, observable settings with another screened adult present. Messages to minors should include a parent or a second adult. Ask your club how it applies the Rule of Two.'],
@@ -11551,9 +11785,9 @@ function SafeSportView() {
           ['Mental health matters', 'Pressure, setbacks and injuries affect everyone. Talking to someone early helps. The Canadian Sport Helpline can listen and refer you to support, and young people can contact Kids Help Phone at any hour.'],
           ['Inclusion and belonging', 'Boxing is for everyone, regardless of gender, gender identity, race, religion, disability, age, language or background. Discrimination and harassment are violations. Ask your PTSO about para and adaptive boxing and other options to take part.'],
           ['Parents and guardians', 'Stay involved: know your child’s coaches, use the Parents & Guardians page to approve coach changes for boxers under 18, and report anything that worries you. You don’t need proof to raise a concern.']
-        ].map(([t, x]) => <div key={t} className="rounded-md border border-line p-3"><h4 className="font-display text-base font-bold">{t}</h4><p className="mt-1 text-sm">{x}</p></div>)}
+        ].map(([t, x]) => <Fold key={t} title={t}>{x}</Fold>)}
       </div>
-      <p className="mt-3 text-sm">{ext('https://boxingcanada.org/para-and-adaptive-boxing/', 'Para and adaptive boxing')} · {ext('https://boxingcanada.org/find-a-boxing-club/', 'Find a club')}</p>
+      <div className="mt-3 flex flex-wrap gap-2">{ext('https://boxingcanada.org/para-and-adaptive-boxing/', 'Para and adaptive boxing')}{ext('https://boxingcanada.org/find-a-boxing-club/', 'Find a club')}</div>
     </Section>
   </div>;
 }
@@ -11971,12 +12205,13 @@ function PhoneCardLink({ url }) {
   const [qr, setQr] = useState(null);
   useEffect(() => { let live = true; loadQrLib().then(() => { if (live) setQr(qrModules(url)); }).catch(() => {}); return () => { live = false; }; }, [url]);
   const copy = async () => { try { await navigator.clipboard.writeText(url); notify('Link copied. Keep it to yourself.'); } catch (e) { notify('Couldn’t copy the link.', 'warn'); } };
-  return <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-sunk p-3">
-    {qr && <svg viewBox={`-2 -2 ${qr.n + 4} ${qr.n + 4}`} className="h-28 w-28 shrink-0 rounded bg-white" shapeRendering="crispEdges" role="img" aria-label="QR code that opens your card on your phone"><path d={qr.d} fill="#000" /></svg>}
-    <div className="min-w-[12rem] flex-1 text-sm">
+  return <div className="flex items-center gap-4 rounded-lg border border-line bg-sunk p-3">
+    {qr && <svg viewBox={`-2 -2 ${qr.n + 4} ${qr.n + 4}`} className="hidden h-28 w-28 shrink-0 rounded bg-white md:block" shapeRendering="crispEdges" role="img" aria-label="QR code that opens your card on your phone"><path d={qr.d} fill="#000" /></svg>}
+    <div className="min-w-0 flex-1 text-sm">
       <div className="font-semibold">Put your card on your phone</div>
-      <p className="mt-1 text-muted">Scan this with your phone’s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don’t share it.</p>
-      <div className="mt-2 flex flex-wrap gap-2"><a className="inline-flex items-center rounded-md border border-maple bg-maple px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110" href={url} target="_blank" rel="noopener noreferrer">Open on this device</a><Btn size="sm" variant="ghost" onClick={copy}>Copy link</Btn></div>
+      <p className="mt-1 text-muted max-md:hidden">Scan this with your phone’s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don’t share it.</p>
+      <p className="mt-1 text-muted md:hidden">Open it, then add it to your home screen. It works like an app, even without a connection. The link is private: don’t share it.</p>
+      <div className="mt-2 flex flex-wrap gap-2"><LinkBtn variant="rope" className="max-md:flex-1" href={url} target="_blank" rel="noopener noreferrer">Open on this device</LinkBtn><Btn size="sm" onClick={copy}>Copy link</Btn></div>
     </div>
   </div>;
 }
@@ -11990,7 +12225,7 @@ function MyCardModal({ onClose }) {
   const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title="My participant card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn className="max-md:hidden" onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : err ? <Banner tone="bad">{err}</Banner>
       : !face ? <p className="text-sm text-muted">Getting your card…</p>
@@ -12324,8 +12559,8 @@ function ScreeningReqCard({ r, sc, user, mine, admin, onReview }) {
     {r.key === 'epic' && prov === 'ON' && r.state !== 'approved' && <p className="mt-1 text-xs text-muted">Ontario: the Police Record Checks Reform Act requires your written consent to request the check and to share its results with Boxing Canada.</p>}
     {r.key === 'epic' && prov === 'BC' && r.state !== 'approved' && <p className="mt-1 text-xs text-muted">British Columbia: the process is different. Use the viaSport link, or ask Boxing Canada for directions.</p>}
     {r.evidence && r.state !== 'approved' && <p className="mt-1 text-xs text-ok">The Locker shows {r.evidence.level}{r.evidence.date ? `, ${fmtDate(r.evidence.date)}` : ''}. {admin ? 'You can approve from this record.' : 'Boxing Canada can approve this from your Locker record; uploading your certificate is still welcome.'}</p>}
-    {(links.length > 0 && r.state !== 'approved' && r.state !== 'waived') && <div className="mt-2 flex flex-wrap gap-2">{links.map((l, i) => l.form ? <Btn key={i} size="sm" onClick={() => { if (!openScreeningForm(l.form, user, (sc.answers && sc.answers.position) || '')) notify('Your browser blocked the new window. Allow pop-ups for this site and try again.', 'warn'); }}>🖨 {l.label}</Btn> : <a key={i} href={l.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk">↗ {l.label}</a>)}</div>}
-    {subs.length > 0 && <ul className="mt-2 space-y-1 text-sm">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-2"><span aria-hidden="true">📄</span><a className="font-semibold text-rope underline" href={fileHref(s)} target="_blank" rel="noopener">{s.name}</a><span className="text-xs text-muted">sent {fmtStamp(s.at)}{isReviewed(s) ? ', reviewed' : ''}</span>{!isReviewed(s) && (mine || admin) && <Btn size="xs" variant="ghost" onClick={() => withdraw(s)}>Remove</Btn>}</li>)}</ul>}
+    {(links.length > 0 && r.state !== 'approved' && r.state !== 'waived') && <div className="mt-2 flex flex-wrap gap-2">{links.map((l, i) => l.form ? <Btn key={i} size="sm" onClick={() => { if (!openScreeningForm(l.form, user, (sc.answers && sc.answers.position) || '')) notify('Your browser blocked the new window. Allow pop-ups for this site and try again.', 'warn'); }}>🖨 {l.label}</Btn> : <a key={i} href={l.url} target="_blank" rel="noopener" className={btnClass('secondary', 'sm')}>↗ {l.label}</a>)}</div>}
+    {subs.length > 0 && <ul className="mt-2 space-y-1 text-sm">{subs.map(s => <li key={s.id} className="flex flex-wrap items-center gap-2"><span aria-hidden="true">📄</span><a className={btnClass('secondary', 'xs', 'break-all')} href={fileHref(s)} target="_blank" rel="noopener">{s.name}</a><span className="text-xs text-muted">sent {fmtStamp(s.at)}{isReviewed(s) ? ', reviewed' : ''}</span>{!isReviewed(s) && (mine || admin) && <Btn size="xs" variant="ghost" onClick={() => withdraw(s)}>Remove</Btn>}</li>)}</ul>}
     {canUpload && r.state !== 'pending' && r.state !== 'approved' && <label className={cx('mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm', busy ? 'border-line text-muted' : 'border-rope text-rope hover:bg-ropesoft')}>
       <span className="font-semibold">{busy ? 'Uploading…' : r.state === 'missing' ? 'Upload this document' : 'Upload a new copy'}</span>
       <span className="text-xs text-muted">Photo or PDF, up to 20 MB. Only you and Boxing Canada can open it.</span>
@@ -12409,7 +12644,7 @@ function ScreeningMemberView({ userId, admin }) {
     {s.level && <div>
       <div className="mb-2 flex flex-wrap items-center gap-2"><h4 className="font-display text-base font-bold">{admin ? 'Requirements' : 'Step 2: Send your documents'}</h4><Badge tone={SCREEN_STATUS[s.status].tone}>{SCREEN_STATUS[s.status].label}</Badge><span className="text-xs text-muted">{s.done.length} of {s.reqs.length} approved{s.pending.length ? `, ${s.pending.length} waiting for review` : ''}</span></div>
       <ul className="space-y-2">{s.reqs.map(r => <ScreeningReqCard key={r.key} r={r} sc={sc} user={user} mine={mine} admin={admin} onReview={admin ? review : null} />)}</ul>
-      {rec.length > 0 && <div className="mt-3 rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Recommended training (not required)</div><div className="mt-1 flex flex-wrap gap-2">{rec.map(k => { const l = screenLink(data, k); return l.url ? <a key={k} href={l.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk">↗ {l.label}</a> : null; })}</div></div>}
+      {rec.length > 0 && <div className="mt-3 rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Recommended training (not required)</div><div className="mt-1 flex flex-wrap gap-2">{rec.map(k => { const l = screenLink(data, k); return l.url ? <a key={k} href={l.url} target="_blank" rel="noopener" className={btnClass('secondary', 'sm')}>↗ {l.label}</a> : null; })}</div></div>}
       {!admin && <p className="mt-3 text-xs text-muted">If you are charged with, convicted of or found guilty of an offence, or anything changes that would alter your answers on your Screening Disclosure Form, you must tell Boxing Canada immediately (Screening Policy, section 17 d). Your documents are kept confidential: only you and Boxing Canada’s screening administrators can open them.</p>}
     </div>}
   </div>;
@@ -12418,7 +12653,7 @@ function ScreeningMemberView({ userId, admin }) {
 function MyScreeningView() {
   const { viewer, data } = useApp();
   const l = screenLink(data, 'policy');
-  return <Section logo title="My Screening" sub={<>Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs. {l.url && <a className="underline" href={l.url} target="_blank" rel="noopener">Read the policy</a>}</>}>
+  return <Section logo title="My Screening" sub={<>Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs. {l.url && <LinkBtn size="xs" href={l.url} target="_blank" rel="noopener">Read the policy</LinkBtn>}</>}>
     <ScreeningMemberView userId={viewer.id} />
   </Section>;
 }
@@ -12540,14 +12775,14 @@ function ScreeningAdminView() {
       {!rows.length ? <p className="text-sm text-muted">No one is in screening yet. Choose “Add people to screening” to add staff, coaches, board and committee members.</p> : <>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{[3, 2, 1, 0].map(levelCard)}</div>
         <h4 className="mb-2 mt-5 font-display text-base font-bold">Requirements across everyone</h4>
-        <div className="overflow-x-auto rounded-md border border-line"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Requirement</th><th className="px-3 py-2">Needed by</th><th className="px-3 py-2 w-1/2">Progress</th></tr></thead><tbody className="divide-y divide-line">
+        <div className="overflow-x-auto rounded-md border border-line"><RawTable><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Requirement</th><th className="px-3 py-2">Needed by</th><th className="px-3 py-2 w-1/2">Progress</th></tr></thead><tbody className="divide-y divide-line">
           {SCREEN_REQ_ORDER.map(k => { const rs = rows.flatMap(x => x.s.reqs.filter(r => r.key === k)); if (!rs.length) return null; const c = st => rs.filter(r => r.state === st).length; const ok = c('approved') + c('waived');
             return <tr key={k}><td className="px-3 py-2 font-semibold">{SCREEN_REQS[k].title}</td><td className="px-3 py-2 tabular-nums">{rs.length}</td><td className="px-3 py-2"><div className="flex h-2.5 w-full overflow-hidden rounded-full bg-sunk">{[[ok, 'bg-ok'], [c('pending'), 'bg-rope'], [c('missing'), 'bg-warn'], [c('rejected') + c('expired'), 'bg-maple']].map(([n, cl], i) => n ? <span key={i} className={cl} style={{ width: (100 * n / rs.length) + '%' }} /> : null)}</div><div className="mt-0.5 text-xs text-muted">{ok} approved · {c('pending')} to review · {c('missing')} not sent · {c('rejected') + c('expired')} returned or expired</div></td></tr>; })}
-        </tbody></table></div>
+        </tbody></RawTable></div>
       </>}
     </Section>
     <Section title={`Review queue${queue.length ? ` (${queue.length})` : ''}`} tab={`Review queue${queue.length ? ` (${queue.length})` : ''}`} id="s-review" sub="Documents registered participants have sent, oldest first. Open each file, then approve it or return it with a note.">
-      {!queue.length ? <p className="text-sm text-muted">Nothing waiting for review.</p> : <ul className="space-y-2">{queue.map(x => <li key={x.u.id + x.r.key}><div className="mb-1 flex flex-wrap items-center gap-2 text-sm"><button type="button" className="font-semibold text-rope underline" onClick={() => setOpenId(x.u.id)}>{fullName(x.u)}</button>{x.s.level && <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge>}<span className="text-xs text-muted">sent {fmtStamp(x.r.item.submittedAt)}</span></div><ul><ScreeningReqCard r={x.r} sc={x.sc} user={x.u} admin onReview={(key, action, o) => update(d => screenApplyReview(d, viewer, x.u.id, key, action, o))} /></ul></li>)}</ul>}
+      {!queue.length ? <p className="text-sm text-muted">Nothing waiting for review.</p> : <ul className="space-y-2">{queue.map(x => <li key={x.u.id + x.r.key}><div className="mb-1 flex flex-wrap items-center gap-2 text-sm"><button type="button" className={QUIET} onClick={() => setOpenId(x.u.id)}>{fullName(x.u)}</button>{x.s.level && <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge>}<span className="text-xs text-muted">sent {fmtStamp(x.r.item.submittedAt)}</span></div><ul><ScreeningReqCard r={x.r} sc={x.sc} user={x.u} admin onReview={(key, action, o) => update(d => screenApplyReview(d, viewer, x.u.id, key, action, o))} /></ul></li>)}</ul>}
     </Section>
     <SubPanel title="People" id="s-people"><div className="rounded-lg border border-line bg-surface">
       <div className="flex flex-wrap items-end gap-2 border-b border-line px-4 py-3">
@@ -12558,14 +12793,14 @@ function ScreeningAdminView() {
         <select className="field py-1 text-sm" style={{ width: 'auto' }} value={stF} onChange={e => setStF(e.target.value)} aria-label="Status"><option value="">Any status</option>{['questions', 'todo', 'review', 'complete'].map(k => <option key={k} value={k}>{SCREEN_STATUS[k].label}</option>)}</select>
         <Btn size="sm" variant="primary" onClick={() => setAdding(true)}>Add people</Btn>
       </div>
-      <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Registered Participant</th><th className="px-3 py-2">Level</th><th className="px-3 py-2">Status</th>{cols.map(k => <th key={k} className="px-1 py-2 text-center" title={SCREEN_REQS[k].title}>{SCREEN_SHORT[k]}</th>)}<th className="px-3 py-2">Decision</th></tr></thead>
+      <div className="overflow-x-auto"><RawTable><thead className="bg-sunk text-left text-xs text-muted"><tr><th className="px-3 py-2">Registered Participant</th><th className="px-3 py-2">Level</th><th className="px-3 py-2">Status</th>{cols.map(k => <th key={k} className="px-1 py-2 text-center" title={SCREEN_REQS[k].title}>{SCREEN_SHORT[k]}</th>)}<th className="px-3 py-2">Decision</th></tr></thead>
         <tbody className="divide-y divide-line">{shown.map(x => { const dec = x.sc.decision && SCREEN_DECISIONS[x.sc.decision.outcome]; return <tr key={x.u.id} className="cursor-pointer hover:bg-sunk" onClick={() => setOpenId(x.u.id)}>
           <td className="px-3 py-2"><div className="font-semibold text-rope">{fullName(x.u)}</div><div className="text-xs text-muted">{(x.sc.groups || []).map(g => SCREEN_GROUPS[g]).join(', ')}{x.u.province ? ` · ${x.u.province}` : ''}</div></td>
           <td className="px-3 py-2">{x.s.level ? <Badge tone={SCREEN_LEVELS[x.s.level].tone}>{SCREEN_LEVELS[x.s.level].short}</Badge> : <Badge>—</Badge>}</td>
           <td className="px-3 py-2"><Badge tone={SCREEN_STATUS[x.s.status].tone}>{SCREEN_STATUS[x.s.status].label}</Badge></td>
           {cols.map(k => <td key={k} className="px-1 py-2"><ScreeningCell r={x.s.reqs.find(r => r.key === k)} /></td>)}
           <td className="px-3 py-2">{dec ? <Badge tone={dec.tone}>{dec.label}</Badge> : <span className="text-xs text-muted">—</span>}</td>
-        </tr>; })}</tbody></table>
+        </tr>; })}</tbody></RawTable>
         {!shown.length && <p className="px-4 py-4 text-sm text-muted">{rows.length ? 'No one matches these filters.' : 'No one is in screening yet.'}</p>}
       </div>
       <div className="flex flex-wrap gap-3 border-t border-line px-4 py-2 text-xs text-muted">{['approved', 'pending', 'missing', 'rejected', 'expired', 'waived'].map(k => <span key={k} className="inline-flex items-center gap-1"><span className={cx('flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold', SCREEN_STATE[k].cell)}>{SCREEN_STATE[k].icon}</span>{SCREEN_STATE[k].label}</span>)}</div>
@@ -13270,7 +13505,7 @@ function App() {
   if (tab === 'APPROVALS') main = <UsersView part="approvals" />;
   if (tab === 'TRAVEL') main = <TravelPassView />;
   if (tab === 'DOCS') main = <DocumentLibraryView />;
-  if (tab === 'CALENDAR') main = CAL_APP ? <p><a className="font-semibold text-rope underline" href={CAL_APP.url}>Open the calendar</a></p> : <CalendarView />;
+  if (tab === 'CALENDAR') main = CAL_APP ? <p><a className={btnClass('primary')} href={CAL_APP.url}>Open the calendar</a></p> : <CalendarView />;
   if (tab === 'ORGS') main = <OrgDirectoryView />;
   if (tab === 'CLUBS') main = <ClubsView />;
   if (tab === 'AUDITS') main = <ClubAuditsView />;
@@ -13299,13 +13534,14 @@ function App() {
       <header className="sticky z-30 border-b border-line bg-surface" style={{ top: 'env(safe-area-inset-top, 0px)' }}>
         {!SITE_HEADER && <div className="rope-rule" />}
         {/* User bar: who is signed in, the access they're using, and their personal actions. Main tabs sit right under it. */}
-        <div className="mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap">
+        <div className="mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 max-md:gap-x-2 max-md:px-3 max-md:py-1.5 md:flex-wrap">
           {!SITE_HEADER && <BoxingCanadaLogo size="md" />}
           <h1 className="sr-only">{role.title}</h1>
-          <div className="min-w-0 flex-1 md:flex-none" data-testid="user-identity">
+          {/* phones: the section menu takes the person's place here; their name, ID and access are at the top of the account menu */}
+          <MobileSectionMenu items={navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) }))} current={curGroup && curGroup.key} onPick={pickGroup} />
+          <div className="hidden min-w-0 md:block" data-testid="user-identity">
             <div className="flex min-w-0 items-center gap-1.5"><span className="truncate font-display text-base font-bold leading-tight sm:text-lg">{nameOf(data, viewer.id)}</span><NationalTeamBadge user={viewer} /></div>
             <div className="truncate text-xs text-muted">{[viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · ')}</div>
-            <div className="truncate text-xs font-semibold md:hidden">{role.emoji} {role.label}</div>
           </div>
           {rolesOf(member).length > 1
             ? <div className="hidden flex-wrap items-center gap-1 rounded-full border border-line bg-sunk p-0.5 md:flex" role="group" aria-label="Use the portal as">{rolesOf(member).filter(r => ROLES[r]).map(r => <button key={r} type="button" aria-pressed={viewer.role === r} onClick={() => viewer.role !== r && switchRole(r)} className={cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink')} title={viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view`}>{ROLES[r].emoji} {ROLES[r].label}</button>)}</div>
@@ -13317,17 +13553,16 @@ function App() {
             </select></>}
             <NotificationBell />
             <div className="hidden items-center gap-1.5 md:flex">{CARD_SCANNER_ROLES.includes(viewer.role) && <ScanCardButton />}{!isNonMember(viewer) && <Btn size="sm" variant="ghost" onClick={() => setCardOpen(true)}>My card</Btn>}<Btn size="sm" variant="ghost" onClick={() => setProfileOpen(true)}>My profile</Btn>{!SITE_HEADER && <LangToggle />}<Btn size="sm" onClick={signOut}>Sign Out</Btn></div>
-            <AccountMenu roles={rolesOf(member).filter(r => ROLES[r])} role={viewer.role} onRole={switchRole} scan={CARD_SCANNER_ROLES.includes(viewer.role)} card={!isNonMember(viewer)} onCard={() => setCardOpen(true)} onProfile={() => setProfileOpen(true)} onSignOut={signOut} />
+            <AccountMenu who={{ name: nameOf(data, viewer.id), initials: ((viewer.firstName || '').slice(0, 1) + (viewer.lastName || '').slice(0, 1)).toUpperCase(), line: [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · '), badge: <NationalTeamBadge user={viewer} /> }} roles={rolesOf(member).filter(r => ROLES[r])} role={viewer.role} onRole={switchRole} scan={CARD_SCANNER_ROLES.includes(viewer.role)} card={!isNonMember(viewer)} onCard={() => setCardOpen(true)} onProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           </div>
         </div>
-        <MobileSectionMenu items={navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) }))} current={curGroup && curGroup.key} onPick={pickGroup} />
         <nav aria-label="Sections">
           <div className="mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex">
             {navGroups.map(g => { const on = curGroup === g; const n = groupCount(g); return <button key={g.key} type="button" onClick={() => pickGroup(g.key)} aria-current={on ? 'page' : undefined} className={cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink')}>{groupLabel(g)}{n ? <span className="ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white">{n}</span> : null}</button>; })}
           </div>
           {curGroup && curGroup.tabs.length > 1 && <div className="border-t border-line bg-sunk" data-testid="group-sections">
-            <div role="group" aria-label={groupLabel(curGroup)} className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 py-1.5">
-              {curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return <button key={t} type="button" onClick={() => pickTab(t)} aria-current={on ? 'page' : undefined} className={cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink')}>{tabLabel(t)}{n ? <span className={cx('ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-white text-maple' : 'bg-maple text-white')}>{n}</span> : null}</button>; })}
+            <div role="group" aria-label={groupLabel(curGroup)} className="mx-auto flex max-w-7xl gap-1.5 px-4 py-1.5 max-md:flex-wrap max-md:px-3 md:overflow-x-auto">
+              {curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return <button key={t} type="button" onClick={() => pickTab(t)} aria-current={on ? 'page' : undefined} className={cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors max-md:min-h-[36px] max-md:text-[13px]', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink')}>{tabLabel(t)}{n ? <span className={cx('ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-white text-maple' : 'bg-maple text-white')}>{n}</span> : null}</button>; })}
             </div>
           </div>}
         </nav>
@@ -13339,7 +13574,7 @@ function App() {
           <Badge tone="neutral" className="ml-auto">Reference date {fmtDate(REF_DATE)}</Badge>
         </div>
       </div>}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5" key={viewer.id + tab}>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 max-md:px-3 max-md:py-3" key={viewer.id + tab}>
         {(store.failed || store.chars >= STORAGE_BUDGET * 0.85) && <Banner tone={store.failed ? 'bad' : 'warn'} className="mb-4" dismissId={store.failed ? undefined : 'storage'} action={viewer.role === 'nsoadmin' && <Btn size="sm" variant="primary" onClick={() => setBackupOpen(true)}>Data & backup</Btn>}>{store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`}</Banner>}
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <ScreeningSignInReminder key={viewer.id} />
@@ -13350,9 +13585,9 @@ function App() {
         </>}>{main}</SubTabsHost>
       </main>
       <footer className="border-t border-line bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted">
-          <BoxingCanadaLogo size="xs" />
-          <span>© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.</span>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted max-md:gap-2 max-md:px-3 max-md:py-2">
+          <span className="hidden md:contents"><BoxingCanadaLogo size="xs" /></span>
+          <span className="md:hidden">© 2026 Boxing Canada</span><span className="hidden md:inline">© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.</span>
           {!WP && <><StorageMeter store={store} onOpen={viewer.role === 'nsoadmin' ? () => setBackupOpen(true) : null} />
           <Btn size="xs" variant="ghost" onClick={resetDemo}>Reset demo data</Btn></>}
           {WP && <span className="ml-auto">Portal {WP.version}</span>}

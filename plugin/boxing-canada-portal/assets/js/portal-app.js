@@ -566,12 +566,48 @@ const LS = {
    ========================================================= */
 function Badge({ tone = 'neutral', children, className }) {
     const t = { neutral: 'bg-sunk text-muted border-line', ok: 'bg-oksoft text-ok border-transparent', warn: 'bg-warnsoft text-warn border-transparent', bad: 'bg-maplesoft text-maple border-transparent', info: 'bg-ropesoft text-rope border-transparent' }[tone];
-    return React.createElement("span", { className: cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap', t, className) }, children);
+    return React.createElement("span", { className: cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold md:whitespace-nowrap', t, className) }, children);
 }
+/* Buttons, from most to least important:
+   primary  solid red      the one main action of a screen or window
+   rope     solid blue     the main action of a row or card
+   secondary white, outlined   other actions
+   ghost    grey           small helper actions (show, hide, change…). Never bare text: it has to look like a button.
+   danger   red outline    ending or removing something
+   On phones every size grows to a comfortable touch height. */
+const BTN_VARIANTS = { primary: 'bg-maple text-white border-maple shadow-sm hover:brightness-110', secondary: 'bg-surface text-ink border-edge shadow-sm hover:bg-sunk', ghost: 'bg-quiet text-ink border-transparent hover:bg-line', rope: 'bg-rope text-white border-rope shadow-sm hover:brightness-110', ok: 'bg-ok text-white border-ok shadow-sm hover:brightness-110', danger: 'bg-surface text-maple border-maple hover:bg-maplesoft' };
+const BTN_SIZES = { xs: 'px-2 py-0.5 text-xs max-md:min-h-[36px] max-md:px-3 max-md:text-[13px]', sm: 'px-2.5 py-1 text-xs max-md:min-h-[40px] max-md:px-3.5 max-md:text-sm', md: 'px-3.5 py-2 text-sm max-md:min-h-[44px] max-md:text-[15px]' };
+const btnClass = (variant = 'secondary', size = 'md', extra) => cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold no-underline transition whitespace-nowrap max-md:whitespace-normal max-md:text-center max-md:leading-tight disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', BTN_VARIANTS[variant], BTN_SIZES[size], extra);
 function Btn({ variant = 'secondary', size = 'md', className, ...p }) {
-    const v = { primary: 'bg-maple text-white border-maple hover:brightness-110', secondary: 'bg-surface text-ink border-line hover:bg-sunk', ghost: 'bg-transparent text-ink border-transparent hover:bg-sunk', rope: 'bg-rope text-white border-rope hover:brightness-110', ok: 'bg-ok text-white border-ok hover:brightness-110', danger: 'bg-surface text-maple border-maple hover:bg-maplesoft' }[variant];
-    const s = { xs: 'px-2 py-0.5 text-xs', sm: 'px-2.5 py-1 text-xs', md: 'px-3.5 py-2 text-sm' }[size];
-    return React.createElement("button", { type: "button", ...p, className: cx('inline-flex items-center justify-center gap-1.5 rounded-md border font-semibold transition whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rope', v, s, className) });
+    return React.createElement("button", { type: "button", ...p, className: btnClass(variant, size, className) });
+}
+// a link that is an action (open, call, email, download): it looks like the other buttons
+const LinkBtn = ({ variant = 'secondary', size = 'sm', className, ...p }) => React.createElement("a", { ...p, className: btnClass(variant, size, className) });
+const QUIET = btnClass('ghost', 'xs');
+// the "Show / Hide / Details" hint at the end of a row that opens when selected
+const RowHint = ({ children, className }) => React.createElement("span", { className: cx('inline-flex shrink-0 items-center rounded-md bg-quiet px-2 py-0.5 text-xs font-semibold text-ink max-md:min-h-[32px] max-md:px-2.5', className) }, children);
+/* A long note: folded behind its heading on a phone, a plain card on a computer. */
+function Fold({ title, children, className }) {
+    const [open, setOpen] = useState(false);
+    return React.createElement("div", { className: cx('rounded-md border border-line p-3 max-md:p-0', className) },
+        React.createElement("h4", { className: "hidden font-display text-base font-bold md:block" }, title),
+        React.createElement("button", { type: "button", "aria-expanded": open, onClick: () => setOpen(o => !o), className: "flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left font-display text-base font-bold leading-tight md:hidden" },
+            React.createElement("span", { className: "min-w-0 flex-1" }, title),
+            React.createElement(RowHint, null, open ? 'Hide' : 'Show')),
+        React.createElement("div", { className: cx('mt-1 text-sm max-md:mt-0 max-md:px-3 max-md:pb-3', !open && 'max-md:hidden') }, children));
+}
+/* Parts of a card or a list: the same grey switch as the parts of a page, never wider than the screen. */
+function Seg({ label, options, value, onChange }) {
+    const shorts = options.map(o => shortTab(o[1]));
+    return React.createElement("div", { role: "tablist", "aria-label": label, style: { '--tabs': tabColumns(shorts) }, className: "subtabs grid max-w-full gap-0.5 rounded-lg bg-line p-[3px] md:inline-flex md:flex-wrap" }, options.map(([k, l, n], i) => React.createElement("button", { key: k, role: "tab", type: "button", "aria-selected": value === k, title: shorts[i] !== l ? l : undefined, onClick: () => onChange(k), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight', value === k ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') },
+        shorts[i],
+        n > 0 && React.createElement("span", { className: "ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white" }, n))));
+}
+/* One choice out of several: buttons on a computer, a single drop-down on a phone so it never takes several rows. */
+function Choices({ label, options, value, onChange, className }) {
+    return React.createElement("div", { className: className },
+        React.createElement("select", { className: "field md:hidden", "aria-label": label, value: value, onChange: e => onChange(e.target.value) }, options.map(([k, l]) => React.createElement("option", { key: k, value: k }, l))),
+        React.createElement("div", { className: "hidden flex-wrap gap-1.5 md:flex", role: "group", "aria-label": label }, options.map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => onChange(k), "aria-pressed": value === k, className: cx('rounded-md border px-3 py-1 text-xs font-semibold', value === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))));
 }
 /* Warning banners a person can dismiss: hidden until the next day or the next sign-in, whichever comes first.
    Remembered per person in this browser; signing out forgets every dismissal. */
@@ -605,18 +641,44 @@ function Banner({ tone = 'ok', children, onClose, action, className, dismissId }
     if (dismissId && dismissed)
         return null;
     const t = { ok: 'bg-oksoft text-ok border-ok', bad: 'bg-maplesoft text-maple border-maple', warn: 'bg-warnsoft text-warn border-warn', info: 'bg-ropesoft text-rope border-rope' }[tone];
-    return React.createElement("div", { role: "status", className: cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium', t, className) },
+    return React.createElement("div", { role: "status", className: cx('fade-in flex flex-wrap items-center gap-3 rounded-md border-l-4 px-3 py-2.5 text-sm font-medium max-md:gap-2', t, className) },
         React.createElement("div", { className: "min-w-[12rem] flex-1" }, children),
         action,
         dismissId && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: dismiss, title: "Hide this warning until tomorrow or your next sign-in" }, "Dismiss warning"),
-        onClose && React.createElement("button", { type: "button", onClick: onClose, "aria-label": "Dismiss", className: "rounded px-1.5 font-bold opacity-70 hover:opacity-100" }, "\u2715"));
+        onClose && React.createElement("button", { type: "button", onClick: onClose, "aria-label": "Dismiss", className: "rounded px-1.5 font-bold opacity-70 hover:opacity-100 max-md:min-h-[40px] max-md:min-w-[40px]" }, "\u2715"));
 }
 const Td = ({ children, className, ...p }) => React.createElement("td", { ...p, className: cx('px-3 py-2 align-top', className) }, children);
+/* On a phone a table becomes a list of cards (portal .stack in input.css), so nothing scrolls sideways: the first cell is the
+   card's title and the others follow with their column's name in front. The names go on the cells here. */
+const DATE_HEADS = ['Date', 'When', 'Target date', 'Completed', 'Last achieved', 'Received'];
+function useStack() {
+    const ref = useRef(null);
+    useLayoutEffect(() => {
+        const t = ref.current;
+        if (!t || !t.tHead || !t.tHead.rows[0])
+            return;
+        const names = [];
+        [...t.tHead.rows[0].cells].forEach(c => { for (let n = 0; n < (c.colSpan || 1); n++)
+            names.push(c.querySelector('input,select') ? '' : (c.getAttribute('data-en') || c.textContent).trim()); });
+        const lead = (names[0] === '#' || DATE_HEADS.includes(names[0])) && names.length > 1 ? 1 : 0; // a date alone says little: the event, workshop… next to it is the title
+        t.classList.toggle('stack-2', names.length === 2);
+        t.classList.toggle('stack-q', names[0] === '#' && /question|answer|réponse/i.test(names.slice(1).join(' '))); // numbered questions: number, question and answer on one line
+        [...t.tBodies].forEach(b => [...b.rows].forEach(row => { let i = 0; [...row.cells].forEach((c, k) => { const l = names[i] || ''; i += c.colSpan || 1; c.classList.toggle('lead', k === lead || (k === 0 && row.cells.length <= lead)); if (c._bcl === l)
+            return; c._bcl = l; if (l)
+            c.setAttribute('data-label', l);
+        else
+            c.removeAttribute('data-label'); }); }));
+    });
+    return ref;
+}
+/** A plain table that turns into cards on a phone, like Table. */
+function RawTable({ children }) { return React.createElement("table", { ref: useStack(), className: "stack w-full text-sm" }, children); }
 function Table({ head, children, empty, isEmpty }) {
-    return React.createElement("div", { className: "overflow-x-auto rounded-md border border-line bg-surface" },
-        React.createElement("table", { className: "w-full text-sm" },
+    const ref = useStack();
+    return React.createElement("div", { className: "stack-box overflow-x-auto rounded-md border border-line bg-surface" },
+        React.createElement("table", { ref: ref, className: "stack w-full text-sm" },
             React.createElement("thead", { className: "bg-sunk text-left text-muted" },
-                React.createElement("tr", null, head.map((h, i) => React.createElement("th", { key: i, className: "px-3 py-2 text-xs font-semibold whitespace-nowrap" }, h)))),
+                React.createElement("tr", null, head.map((h, i) => React.createElement("th", { key: i, "data-en": typeof h === 'string' ? h : undefined, className: "px-3 py-2 text-xs font-semibold whitespace-nowrap" }, h)))),
             React.createElement("tbody", { className: "divide-y divide-line" }, children)),
         isEmpty && React.createElement("div", { className: "px-3 py-4 text-sm text-muted" }, empty));
 }
@@ -697,14 +759,14 @@ function EmbeddedPage({ link, lang }) {
         catch (e) { }
         setReady(true);
     };
-    return React.createElement("div", { className: "-mx-4 -mb-6 sm:mx-0" },
+    return React.createElement("div", { className: "-mx-3 -mb-3 md:mx-0 md:-mb-6" },
         !ready && React.createElement("p", { className: "px-4 py-6 text-sm text-muted" },
             "Loading ",
             link.label,
             "\u2026"),
-        React.createElement("iframe", { ref: ref, src: url, title: link.label, onLoad: style, className: "block w-full rounded-lg border border-line bg-bg", style: { height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }, allow: "fullscreen; autoplay; encrypted-media; picture-in-picture", allowFullScreen: true }),
-        React.createElement("p", { className: "mt-1 px-4 text-right text-xs text-muted sm:px-0" },
-            React.createElement("a", { className: "underline", href: link.url, target: "_blank", rel: "noopener" }, "Open in its own window")));
+        React.createElement("iframe", { ref: ref, src: url, title: link.label, onLoad: style, className: "block w-full bg-bg max-md:border-y md:rounded-lg md:border border-line", style: { height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480, visibility: ready ? 'visible' : 'hidden' }, allow: "fullscreen; autoplay; encrypted-media; picture-in-picture", allowFullScreen: true }),
+        React.createElement("p", { className: "mt-1 text-right text-xs text-muted max-md:hidden" },
+            React.createElement(LinkBtn, { variant: "ghost", size: "xs", href: link.url, target: "_blank", rel: "noopener" }, "Open in its own window")));
 }
 /* Boxing Canada's shared look (bcu.css, also in Tournaments and Committees). The top bar names the Boxing Canada app
    you're in and links to the others you can use (WP.apps, from the bcu_apps filter; shown when there are two or more). */
@@ -744,6 +806,16 @@ function Crumbs({ items }) {
             last || !x.go ? React.createElement("span", { "aria-current": last ? 'page' : undefined, className: last ? 'font-bold text-ink' : undefined }, x.label) : React.createElement("button", { type: "button", onClick: x.go, className: "hover:text-rope hover:underline" }, x.label));
     }));
 }
+/* Shorter names for the parts of a page on phones, where every part has to fit without scrolling sideways. */
+const SHORT_TABS = {
+    'Bout History': 'Overview', 'Pre-Bout Questionnaires': 'Pre-bout forms', 'Pre-Bout & Post-Bout Medicals': 'Bout medicals', 'Mandatory Rest Periods & Post-Rest Recovery Clearances': 'Rest periods',
+    'Current and upcoming': 'Upcoming', 'Recently completed': 'Recent', 'Current coaches': 'Current', 'Your requests in progress': 'Requests', 'Request a coach': 'Find a coach',
+    'International Travel Passes': 'Active', 'Past travel passes': 'Past', 'Report a concern': 'Report', 'Canadian Safe Sport Program': 'Program',
+    'NCCP Coaching Pathway': 'Pathway', 'Officials Certification Pathway': 'Pathway', 'My NCCP transcript': 'Transcript', 'Request an evaluation': 'Request', 'My evaluations': 'My evaluations', 'Athlete health & readiness': 'Health & readiness', 'Athlete readiness': 'Athletes', 'Coach credentials': 'Coaches', 'Coach relationships': 'Coaching', 'Sanction requests': 'Sanctions'
+};
+const shortTab = l => { const m = /^(.*?)( \(\d+\))?$/.exec(l); return (SHORT_TABS[m[1]] || m[1]) + (m[2] || ''); };
+// how many fit beside each other on a 390-pixel phone: 2 to 4 columns, no lonely one on the last row when it can be helped
+const tabColumns = labels => { const n = labels.length, fit = Math.floor(362 / (Math.max(...labels.map(l => l.length)) * 7 + 14)); const c = Math.max(2, Math.min(n, 4, fit)); return n === 4 && c === 3 ? 2 : c === 4 && n > 4 ? 3 : c; };
 function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
     const [items, setItems] = useState([]);
     const [active, setActive] = useState(() => subTabStore.get(tabKey));
@@ -783,18 +855,22 @@ function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
     catch (e) {
         return false;
     } })();
-    const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1 }), [register, current, sorted.length, off]);
+    const value = useMemo(() => ({ register, active: current, multi: !off && sorted.length > 1, title }), [register, current, sorted.length, off, title]);
+    const shorts = sorted.map(x => shortTab(x.label));
     const onKey = e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key))
         return; e.preventDefault(); const i = sorted.findIndex(x => x.id === current); const n = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + sorted.length) % sorted.length; pick(sorted[n].id); setTimeout(() => { const b = document.getElementById('subtab-' + sorted[n].id); if (b)
         b.focus(); }, 0); };
     return React.createElement(SubTabCtx.Provider, { value: value },
-        title && React.createElement("div", { "data-testid": "page-head" },
+        title && React.createElement("div", { "data-testid": "page-head", className: "max-md:sr-only" },
             React.createElement(Crumbs, { items: [...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label) }),
             React.createElement("h2", { className: "mb-3 font-display text-[26px] font-bold leading-tight" }, title)),
-        !off && sorted.length > 1 && React.createElement("div", { className: "sticky z-20 -mx-4 mb-4 bg-bg/95 px-4 py-1.5 backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
-            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, className: "inline-flex max-w-full gap-0.5 overflow-x-auto overflow-y-hidden rounded-lg bg-line p-[3px] align-top" }, sorted.map(x => {
+        !off && sorted.length > 1 && React.createElement("div", { className: "z-20 mb-3 md:sticky md:-mx-4 md:mb-4 md:bg-bg/95 md:px-4 md:py-1.5 md:backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
+            sorted.length > 6 && React.createElement("select", { className: "field font-semibold md:hidden", "aria-label": "Part of this page", value: current, onChange: e => pick(e.target.value) }, sorted.map(x => React.createElement("option", { key: x.id, value: x.id }, x.label))),
+            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, style: { '--tabs': tabColumns(shorts) }, className: cx('subtabs max-w-full gap-0.5 rounded-lg bg-line p-[3px] align-top md:inline-flex md:overflow-x-auto md:overflow-y-hidden', sorted.length > 6 ? 'hidden' : 'grid') }, sorted.map((x, i) => {
                 const on = x.id === current;
-                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') }, x.label);
+                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, title: shorts[i] !== x.label ? x.label : undefined, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight md:shrink-0 md:whitespace-nowrap', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') }, shorts[i] === x.label ? x.label : React.createElement(React.Fragment, null,
+                    React.createElement("span", { className: "md:hidden" }, shorts[i]),
+                    React.createElement("span", { className: "hidden md:inline" }, x.label)));
             }))),
         notices,
         children);
@@ -817,24 +893,27 @@ function Section({ title, children, actions, logo, sub, className, id, tab, tabO
     const register = st && st.register;
     useLayoutEffect(() => (register && sid ? register(sid, label, ref, tabOrder) : undefined), [register, sid, label, tabOrder]);
     const hide = !!(st && st.multi && sid && st.active !== sid);
+    // on a phone, don't repeat a name that already shows right above: the selected part of the page, or the page itself
+    const named = !!st && !!label && (st.multi ? !tab && shortTab(label) === label : label === st.title);
     return React.createElement(SubTabCtx.Provider, { value: null },
         React.createElement("section", { ref: ref, id: sid || undefined, hidden: hide, role: st && st.multi && sid ? 'tabpanel' : undefined, "aria-labelledby": st && st.multi && sid ? 'subtab-' + sid : undefined, className: cx('rounded-lg border border-line bg-surface', className) },
-            React.createElement("div", { className: "flex flex-wrap items-center gap-3 border-b border-line px-4 py-3" },
-                logo && React.createElement(BoxingCanadaLogo, { size: "sm" }),
-                React.createElement("div", { className: "min-w-0 flex-auto" },
+            React.createElement("div", { className: cx('flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 max-md:gap-x-2 max-md:gap-y-1.5 max-md:px-3 max-md:py-2.5', named && !actions && !sub && 'max-md:sr-only') },
+                logo && React.createElement("span", { className: "hidden md:contents" },
+                    React.createElement(BoxingCanadaLogo, { size: "sm" })),
+                React.createElement("div", { className: cx('min-w-0 flex-auto', named && 'max-md:sr-only') },
                     React.createElement("h3", { className: "font-display text-lg font-bold leading-tight" }, title)),
                 actions,
                 sub && React.createElement("p", { className: cx('basis-full text-xs text-muted', logo && 'sm:pl-12') }, sub)),
-            React.createElement("div", { className: "p-4" }, children)));
+            React.createElement("div", { className: "p-4 max-md:p-3" }, children)));
 }
 function YesNo({ value, onChange, disabled, expect }) {
     const flagged = value && expect && value !== expect;
     return React.createElement("div", { className: "flex items-center gap-1.5" },
-        ['yes', 'no'].map(v => React.createElement("button", { key: v, type: "button", disabled: disabled, onClick: () => onChange(v), "aria-pressed": value === v, className: cx('min-w-[48px] rounded-md border px-2.5 py-1 text-xs font-bold capitalize transition disabled:cursor-not-allowed', value === v ? (flagged ? 'border-warn bg-warnsoft text-warn' : 'border-rope bg-rope text-white') : 'border-line bg-surface text-muted hover:bg-sunk') }, v)),
+        ['yes', 'no'].map(v => React.createElement("button", { key: v, type: "button", disabled: disabled, onClick: () => onChange(v), "aria-pressed": value === v, className: cx('min-w-[48px] rounded-md border px-2.5 py-1 text-xs font-bold capitalize transition disabled:cursor-not-allowed max-md:min-h-[40px] max-md:min-w-[60px] max-md:text-sm', value === v ? (flagged ? 'border-warn bg-warnsoft text-warn' : 'border-rope bg-rope text-white') : 'border-line bg-surface text-muted hover:bg-sunk') }, v)),
         flagged && React.createElement("span", { className: "text-xs font-semibold text-warn" }, "Review"));
 }
 function NormalAbnormal({ value, onChange, disabled }) {
-    return React.createElement("div", { className: "flex gap-1.5" }, ['normal', 'abnormal'].map(v => React.createElement("button", { key: v, type: "button", disabled: disabled, onClick: () => onChange(v), "aria-pressed": value === v, className: cx('rounded-md border px-2.5 py-1 text-xs font-bold capitalize disabled:cursor-not-allowed', value === v ? (v === 'normal' ? 'border-ok bg-ok text-white' : 'border-maple bg-maple text-white') : 'border-line bg-surface text-muted hover:bg-sunk') }, v)));
+    return React.createElement("div", { className: "flex gap-1.5" }, ['normal', 'abnormal'].map(v => React.createElement("button", { key: v, type: "button", disabled: disabled, onClick: () => onChange(v), "aria-pressed": value === v, className: cx('rounded-md border px-2.5 py-1 text-xs font-bold capitalize disabled:cursor-not-allowed max-md:min-h-[40px] max-md:px-3 max-md:text-sm', value === v ? (v === 'normal' ? 'border-ok bg-ok text-white' : 'border-maple bg-maple text-white') : 'border-line bg-surface text-muted hover:bg-sunk') }, v)));
 }
 const RoleChip = ({ role }) => React.createElement(Badge, { tone: "neutral" },
     React.createElement("span", { "aria-hidden": "true" }, ROLES[role].emoji),
@@ -860,6 +939,13 @@ function BoxingCanadaLogo({ size = 'md' }) {
 }
 /* ---------- Modal ---------- */
 const modalStack = [];
+const PHONE = () => { try {
+    return window.matchMedia('(max-width: 767px)').matches;
+}
+catch (e) {
+    return false;
+} };
+/* A window. On a phone it fills the screen, with its title and its buttons always in view. */
 function Modal({ title, subtitle, onClose, children, footer, size = 'lg' }) {
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
@@ -876,18 +962,19 @@ function Modal({ title, subtitle, onClose, children, footer, size = 'lg' }) {
             modalStack.splice(i, 1); };
     }, []);
     const w = { md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-6xl' }[size];
-    return React.createElement("div", { className: "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 px-2 pb-6 sm:px-6", style: { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }, onMouseDown: e => { if (e.target === e.currentTarget)
+    return React.createElement("div", { className: "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/55 px-2 pb-6 sm:px-6 max-md:p-0", style: { paddingTop: size === 'md' || !PHONE() ? 'calc(env(safe-area-inset-top, 0px) + 16px)' : undefined }, onMouseDown: e => { if (e.target === e.currentTarget)
             onClose(); } },
-        React.createElement("div", { ref: boxRef, tabIndex: -1, role: "dialog", "aria-modal": "true", "aria-label": title, className: cx('fade-in w-full rounded-lg border border-line bg-surface shadow-2xl outline-none', w) },
-            React.createElement("div", { className: "flex items-center gap-3 border-b border-line px-4 py-3" },
-                React.createElement(BoxingCanadaLogo, { size: "xs" }),
+        React.createElement("div", { ref: boxRef, tabIndex: -1, role: "dialog", "aria-modal": "true", "aria-label": title, className: cx('fade-in w-full rounded-lg border border-line bg-surface shadow-2xl outline-none', size === 'md' ? 'max-md:mx-2 max-md:mb-2' : 'max-md:flex max-md:min-h-full max-md:flex-col max-md:rounded-none max-md:border-0', w) },
+            React.createElement("div", { className: "flex items-center gap-3 border-b border-line px-4 py-3 max-md:sticky max-md:top-0 max-md:z-20 max-md:rounded-t-lg max-md:bg-surface max-md:px-3 max-md:py-2" },
+                React.createElement("span", { className: "hidden md:contents" },
+                    React.createElement(BoxingCanadaLogo, { size: "xs" })),
                 React.createElement("div", { className: "min-w-0 flex-1" },
                     React.createElement("h2", { className: "font-display text-xl font-bold leading-tight" }, title),
                     subtitle && React.createElement("p", { className: "text-xs text-muted" }, subtitle)),
                 React.createElement(Btn, { variant: "ghost", size: "sm", onClick: onClose, "aria-label": "Close" }, "\u2715")),
-            React.createElement("div", { className: "px-4 py-4" },
+            React.createElement("div", { className: "px-4 py-4 max-md:flex-1 max-md:px-3 max-md:py-3" },
                 React.createElement(SubTabCtx.Provider, { value: null }, children)),
-            footer && React.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3" }, footer)));
+            footer && React.createElement("div", { className: "modal-foot flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 max-md:sticky max-md:bottom-0 max-md:z-20 max-md:rounded-b-lg max-md:bg-surface max-md:px-3 max-md:py-2" }, footer)));
 }
 /* =========================================================
    Document preview (Uploaded Original)
@@ -1271,12 +1358,8 @@ function PreBoutQuestionnaireModal({ eventId, boxerId, onClose }) {
             React.createElement("span", { className: "text-muted" },
                 "1st pre-bout check ",
                 fmtDT(ev.firstPreBoutCheckDateTime))),
-        React.createElement("div", { role: "tablist", className: "mb-4 flex gap-1 border-b border-line" },
-            React.createElement("button", { role: "tab", "aria-selected": tab === 'ready', type: "button", onClick: () => { setTab('ready'); setErr(''); }, className: cx('-mb-px border-b-2 px-3 py-2 text-sm font-semibold', tab === 'ready' ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
-                "Readiness to Box (",
-                female ? 'Women' : 'Men',
-                ")"),
-            female && React.createElement("button", { role: "tab", "aria-selected": tab === 'np', type: "button", onClick: () => { setTab('np'); setErr(''); }, className: cx('-mb-px border-b-2 px-3 py-2 text-sm font-semibold', tab === 'np' ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, "Declaration of Non-Pregnancy")),
+        female && React.createElement("div", { className: "mb-4" },
+            React.createElement(Seg, { label: "Declarations", value: tab, onChange: k => { setTab(k); setErr(''); }, options: [['ready', 'Readiness to Box (Women)'], ['np', 'Declaration of Non-Pregnancy']] })),
         saved && React.createElement(Banner, { tone: "ok", className: "mb-3", action: React.createElement(Btn, { variant: "ok", size: "sm", onClick: onClose }, "Done & Close"), onClose: () => setSaved('') },
             "\u2713 ",
             saved,
@@ -1477,6 +1560,8 @@ function RecordBook({ boxerId, onBack, backLabel }) {
     const b = getUser(data, boxerId);
     const [modal, setModal] = useState(null);
     const [boutsOpen, setBoutsOpen] = useState(true);
+    const st = useContext(SubTabCtx);
+    const later = !!(st && st.multi && st.active !== 's-bout-history'); // on a phone the summary shows on the first part only, so the others start with their own content
     if (!b)
         return React.createElement(Banner, { tone: "bad" }, "This Record Book could not be found.");
     const meds = medicalsOf(data, b.id), latest = meds[0], mst = medState(latest);
@@ -1490,17 +1575,21 @@ function RecordBook({ boxerId, onBack, backLabel }) {
     const wins = bouts.filter(x => x.result === 'Win').length, losses = bouts.filter(x => x.result === 'Loss').length;
     const coaches = (b.selectedCoachIds || []).map(id => nameOf(data, id)).join(', ') || 'None assigned';
     const openRest = rests.filter(restOpen);
-    return React.createElement("div", { className: "space-y-5" },
+    return React.createElement("div", { className: "space-y-5 max-md:space-y-2.5" },
         onBack && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: onBack },
             "\u2039 ",
             backLabel || 'Back'),
-        React.createElement("header", { className: "overflow-hidden rounded-lg border border-line bg-surface" },
+        later && viewer.id !== b.id && React.createElement("div", { className: "flex items-center justify-between gap-2 md:hidden" },
+            React.createElement("b", { className: "font-display text-lg leading-tight" }, fullName(b)),
+            React.createElement(Badge, { tone: elig.tone }, elig.label)),
+        React.createElement("header", { className: cx('overflow-hidden rounded-lg border border-line bg-surface', later && 'max-md:hidden') },
             React.createElement("div", { className: "rope-rule" }),
-            React.createElement("div", { className: "flex flex-wrap items-start gap-4 p-4" },
+            React.createElement("div", { className: "flex flex-wrap items-start gap-4 p-4 max-md:flex-col max-md:items-stretch max-md:gap-2.5 max-md:p-3" },
                 React.createElement("div", { className: "min-w-0 flex-1" },
-                    React.createElement("p", { className: "text-sm font-semibold text-muted" }, "Digital Competitor Record Book"),
-                    React.createElement("h2", { className: "font-display text-3xl font-extrabold leading-none sm:text-4xl" }, fullName(b)),
-                    React.createElement("p", { className: "mt-1 font-semibold text-rope" }, b.membershipId),
+                    React.createElement("p", { className: "text-sm font-semibold text-muted max-md:hidden" }, "Digital Competitor Record Book"),
+                    React.createElement("div", { className: "max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3" },
+                        React.createElement("h2", { className: "font-display text-3xl font-extrabold leading-none sm:text-4xl" }, fullName(b)),
+                        React.createElement("p", { className: "mt-1 font-semibold text-rope" }, b.membershipId)),
                     (b.nationalTeam || viewer.role === 'nsoadmin') && React.createElement("div", { className: "mt-2 flex flex-wrap items-center gap-2" },
                         React.createElement(NationalTeamBadge, { user: b, large: true }),
                         viewer.role === 'nsoadmin' && React.createElement(NtLevelSelect, { user: b, compact: true })),
@@ -1526,20 +1615,20 @@ function RecordBook({ boxerId, onBack, backLabel }) {
                     })(),
                     scatOpen(data, b.id) && canSeeScat(viewer, b) && React.createElement("div", { className: "mt-2" },
                         React.createElement(ScatBadge, { u: b, withDate: true })),
-                    React.createElement("dl", { className: "mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6" }, [['Gender', b.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fmtDate(b.dob)], ['Age', ageOn(b.dob, REF_DATE)], ['Province', PROVINCE_INFO[b.province].name], ['Club', b.club || '—'], ['Assigned coaches', viewer.id === b.id ? React.createElement(React.Fragment, null,
+                    React.createElement("dl", { className: "mt-3 grid grid-cols-3 gap-x-6 gap-y-1 text-sm max-md:mt-2 max-md:gap-x-3 max-md:gap-y-2 lg:grid-cols-6" }, [['Gender', b.gender === 'F' ? 'Female' : 'Male'], ['Date of birth', fmtDate(b.dob)], ['Age', ageOn(b.dob, REF_DATE)], ['Province', PROVINCE_INFO[b.province].name], ['Club', b.club || '—'], ['Assigned coaches', viewer.id === b.id ? React.createElement(React.Fragment, null,
                                 coaches,
                                 " ",
-                                React.createElement("button", { type: "button", className: "ml-1 text-xs font-semibold text-rope underline", onClick: () => go('COACHES') }, "Manage")) : isAdmin(viewer) ? React.createElement(React.Fragment, null,
+                                React.createElement("button", { type: "button", className: QUIET, onClick: () => go('COACHES') }, "Manage")) : isAdmin(viewer) ? React.createElement(React.Fragment, null,
                                 coaches,
                                 " ",
-                                React.createElement("button", { type: "button", className: "ml-1 text-xs font-semibold text-rope underline", onClick: () => setModal({ kind: 'coaches' }) }, "Change")) : coaches]].map(([k, v]) => React.createElement("div", { key: k },
+                                React.createElement("button", { type: "button", className: QUIET, onClick: () => setModal({ kind: 'coaches' }) }, "Change")) : coaches]].map(([k, v]) => React.createElement("div", { key: k },
                         React.createElement("dt", { className: "text-xs text-muted" }, k),
                         React.createElement("dd", { className: "font-semibold" }, v))))),
-                React.createElement("div", { className: cx('rounded-md px-4 py-3 text-center', elig.tone === 'ok' ? 'bg-oksoft text-ok' : elig.tone === 'warn' ? 'bg-warnsoft text-warn' : 'bg-maplesoft text-maple') },
+                React.createElement("div", { className: cx('rounded-md px-4 py-3 text-center max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:py-2', elig.tone === 'ok' ? 'bg-oksoft text-ok' : elig.tone === 'warn' ? 'bg-warnsoft text-warn' : 'bg-maplesoft text-maple') },
                     React.createElement("div", { className: "text-xs font-semibold" }, "Overall eligibility"),
                     React.createElement("div", { className: "font-display text-xl font-bold leading-tight" }, elig.label)))),
-        React.createElement("div", { className: "grid gap-3 md:grid-cols-3" },
-            React.createElement("div", { className: "rounded-lg border border-line bg-surface p-4" },
+        React.createElement("div", { className: cx('grid grid-cols-2 gap-3 max-md:gap-2 md:grid-cols-3', later && 'max-md:hidden') },
+            React.createElement("div", { className: "col-span-2 rounded-lg border border-line bg-surface p-4 max-md:p-3 md:col-span-1" },
                 React.createElement("div", { className: "flex items-center justify-between gap-2" },
                     React.createElement("h3", { className: "font-display text-lg font-bold" }, "Annual Medical Status"),
                     React.createElement(Badge, { tone: mst.tone }, mst.label)),
@@ -1548,20 +1637,24 @@ function RecordBook({ boxerId, onBack, backLabel }) {
                     fmtDate(latest.examDate),
                     ", valid until ",
                     React.createElement("b", null, fmtDate(medExpiry(latest)))) : React.createElement("p", { className: "mt-1 text-sm text-muted" }, "No Annual Medical on file."),
-                React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" },
-                    latest && React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setModal({ kind: 'medicals', id: latest.id }) }, "View Latest Annual Medical"),
-                    React.createElement(Btn, { size: "sm", onClick: () => setModal({ kind: 'medicals' }) },
-                        "See All Annual Medicals (",
-                        meds.length,
-                        ")"))),
-            React.createElement("div", { className: "rounded-lg border border-line bg-surface p-4" },
-                React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                React.createElement("div", { className: "mt-3 flex flex-wrap gap-2 max-md:mt-2" },
+                    latest && React.createElement(Btn, { size: "sm", variant: "rope", className: "max-md:flex-1", onClick: () => setModal({ kind: 'medicals', id: latest.id }) },
+                        React.createElement("span", { className: "md:hidden" }, "View latest"),
+                        React.createElement("span", { className: "hidden md:inline" }, "View Latest Annual Medical")),
+                    React.createElement(Btn, { size: "sm", className: "max-md:flex-1", onClick: () => setModal({ kind: 'medicals' }) },
+                        React.createElement("span", { className: "md:hidden" }, `See all (${meds.length})`),
+                        React.createElement("span", { className: "hidden md:inline" },
+                            "See All Annual Medicals (",
+                            meds.length,
+                            ")")))),
+            React.createElement("div", { className: "rounded-lg border border-line bg-surface p-4 max-md:p-3" },
+                React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-x-2 gap-y-1" },
                     React.createElement("h3", { className: "font-display text-lg font-bold" }, "Rest Periods"),
                     React.createElement(Badge, { tone: openRest.length ? 'bad' : 'ok' }, openRest.length ? `${openRest.length} active` : 'None active')),
                 React.createElement("p", { className: "mt-1 text-sm" }, openRest.length ? `Recovery clearance required. Exam due ${fmtDate(openRest[0].dueDate)}.` : 'No mandatory rest in effect.'),
                 openRest[0] && React.createElement("div", { className: "mt-3" },
                     React.createElement(Btn, { size: "sm", onClick: () => setModal({ kind: 'rest', id: openRest[0].id }) }, "View Rest Record"))),
-            React.createElement("div", { className: "rounded-lg border border-line bg-surface p-4" },
+            React.createElement("div", { className: "rounded-lg border border-line bg-surface p-4 max-md:p-3" },
                 React.createElement("h3", { className: "font-display text-lg font-bold" }, "Competition Record"),
                 React.createElement("p", { className: "mt-1 font-display text-3xl font-extrabold tabular-nums" },
                     wins,
@@ -1673,24 +1766,26 @@ function CoachDashboard() {
     const sanctionedEvents = data.events.slice();
     if (recordId)
         return React.createElement(RecordBook, { boxerId: recordId, onBack: () => setRecordId(null), backLabel: "Back to Coach Dashboard" });
-    const Widget = ({ id, title, children }) => React.createElement("button", { type: "button", onClick: () => setDrill(id), "aria-pressed": drill === id, className: cx('group relative flex flex-col rounded-lg border-2 bg-surface p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope', drill === id ? 'border-maple' : 'border-line hover:border-muted') },
-        React.createElement("span", { className: "font-display text-lg font-bold leading-tight" }, title),
-        React.createElement("div", { className: "mt-2 flex-1" }, children),
-        React.createElement("span", { className: cx('mt-3 text-xs font-semibold', drill === id ? 'text-maple' : 'text-muted') }, drill === id ? 'Showing details below' : 'Show details'));
-    const Count = ({ n, label, tone }) => React.createElement("div", { className: "flex items-baseline gap-2" },
-        React.createElement("span", { className: cx('font-display text-3xl font-extrabold tabular-nums', tone === 'bad' && n ? 'text-maple' : tone === 'warn' && n ? 'text-warn' : '') }, n),
+    const Widget = ({ id, title, children }) => React.createElement("button", { type: "button", onClick: () => setDrill(id), "aria-pressed": drill === id, className: cx('group relative flex flex-col rounded-lg border-2 bg-surface p-4 text-left transition max-md:p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope', drill === id ? 'border-maple' : 'border-line hover:border-muted') },
+        React.createElement("span", { className: "flex w-full items-center gap-2" },
+            React.createElement("span", { className: "min-w-0 flex-1 font-display text-lg font-bold leading-tight" }, title),
+            React.createElement("span", { className: "md:hidden" }, drill === id ? React.createElement(Badge, { tone: "bad" }, "Showing") : React.createElement(RowHint, null, "Show"))),
+        React.createElement("div", { className: "mt-2 w-full flex-1 max-md:mt-1" }, children),
+        React.createElement("span", { className: "mt-3 max-md:hidden" }, drill === id ? React.createElement(Badge, { tone: "bad" }, "Showing details below") : React.createElement(RowHint, null, "Show details")));
+    const Count = ({ n, label, tone }) => React.createElement("div", { className: "flex items-baseline gap-2 max-md:gap-1.5" },
+        React.createElement("span", { className: cx('font-display text-3xl font-extrabold tabular-nums max-md:min-w-[1.2ch] max-md:text-2xl max-md:leading-none', tone === 'bad' && n ? 'text-maple' : tone === 'warn' && n ? 'text-warn' : '') }, n),
         React.createElement("span", { className: "text-sm leading-tight text-muted" }, label));
     const combined = [
         ...sanctionedEvents.map(ev => ({ key: 'e' + ev.id, date: ev.date, kind: 'event', ev })),
         ...mySanctions.map(s => ({ key: 's' + s.id, date: s.info.date || s.createdAt.slice(0, 10), kind: 'sanction', s }))
     ].sort((a, b) => a.date.localeCompare(b.date));
-    return React.createElement("div", { className: "space-y-5" },
+    return React.createElement("div", { className: "space-y-5 max-md:space-y-2.5" },
         (() => { const n = (data.coachRequests || []).filter(r => r.coachId === viewer.id && r.status === 'pending_coach').length; return n > 0 && React.createElement(Banner, { tone: "info", action: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('BOXERS') }, "Open My Boxers") },
             n,
             " boxer request",
             n === 1 ? '' : 's',
             " waiting for your answer."); })(),
-        React.createElement("div", { className: "grid gap-3 md:grid-cols-3" },
+        React.createElement("div", { className: "grid gap-3 max-md:gap-2 md:grid-cols-3" },
             React.createElement(Widget, { id: "BOXERS_LIST", title: "Assigned Boxers" },
                 React.createElement(Count, { n: boxers.length, label: 'boxers assigned to you' })),
             React.createElement(Widget, { id: "MEDICAL_CHECKS_LIST", title: "Due Pre-Bout Checks, Expiring Annual Medicals & Rest Checks" },
@@ -1733,11 +1828,11 @@ function CoachDashboard() {
                     React.createElement(Td, null, open.length ? React.createElement(Badge, { tone: "bad" }, "Rest active until clearance") : React.createElement(Badge, { tone: "ok" }, "No active rest")),
                     React.createElement(Td, { className: "tabular-nums" }, boutsOf(data, b.id).filter(x => x.result !== 'Scheduled').length),
                     React.createElement(Td, null,
-                        React.createElement("div", { className: "flex justify-end gap-1.5" },
-                            React.createElement(Btn, { size: "sm", onClick: () => setModal({ kind: 'medicals', boxerId: b.id }) }, "Medical History"),
-                            React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => setRecordId(b.id) }, "Open Record Book")),
-                        React.createElement("div", { className: "mt-1.5 flex justify-end" },
-                            React.createElement(CoachEndButton, { b: b }))));
+                        React.createElement("div", { className: "flex flex-wrap justify-end gap-1.5" },
+                            React.createElement(Btn, { size: "sm", variant: "rope", className: "max-md:order-first", onClick: () => setRecordId(b.id) }, "Open Record Book"),
+                            React.createElement(Btn, { size: "sm", className: "md:order-first", onClick: () => setModal({ kind: 'medicals', boxerId: b.id }) }, "Medical History"),
+                            React.createElement("span", { className: "contents max-md:hidden" },
+                                React.createElement(CoachEndButton, { b: b })))));
             }))),
         drill === 'MEDICAL_CHECKS_LIST' && React.createElement(Section, { title: "Medical Checks to Action", sub: "Pre-bout questionnaires, post-rest checks and expiring Annual Medicals for your boxers, earliest first." },
             React.createElement(Table, { head: ['Target date', 'Check', 'Boxer', 'Detail', ''], isEmpty: !due.length, empty: "Nothing outstanding. Every assigned boxer is up to date." }, due.map((x, i) => React.createElement("tr", { key: i },
@@ -2409,7 +2504,7 @@ function GenderBalance({ members, types, province }) {
                         React.createElement("span", { className: "text-sm font-semibold text-muted" },
                             list.length.toLocaleString(),
                             " registered participants"),
-                        scope && !province && React.createElement("button", { type: "button", className: "ml-2 align-middle text-xs font-semibold text-rope underline", onClick: () => setScope('') }, "Back to Canada")),
+                        scope && !province && React.createElement("button", { type: "button", className: QUIET, onClick: () => setScope('') }, "Back to Canada")),
                     React.createElement("span", { className: "text-sm tabular-nums" }, used.map(([k, l]) => React.createElement("span", { key: k, className: "ml-3" },
                         React.createElement("b", null, all[k].toLocaleString()),
                         " ",
@@ -2525,7 +2620,7 @@ function CardTasks({ compact }) {
                         addr.map((l, i) => React.createElement(React.Fragment, { key: i },
                             l,
                             React.createElement("br", null)))) : React.createElement("span", { className: "text-warn" }, "No mailing address on file. Check Trackie."),
-                    addr.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => { try {
+                    addr.length > 0 && React.createElement("button", { type: "button", className: QUIET, onClick: () => { try {
                             navigator.clipboard.writeText([fullName(c), ...addr].join('\n'));
                             notify('Address copied.');
                         }
@@ -2778,7 +2873,7 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
     const cornerCls = (bt, side) => mineId(side === 'red' ? bt.redId : bt.blueId) ? 'font-bold text-ink' : (!isCoach && bt.winner === side ? 'font-bold' : '');
     const mut = fn => update(d => fn(d.events.find(e => e.id === ev.id)));
     return React.createElement("article", { id: 'event-' + ev.id, className: cx('overflow-hidden rounded-lg border bg-surface transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line') },
-        React.createElement("button", { type: "button", onClick: onToggle, "aria-expanded": expanded, className: "flex w-full flex-wrap items-start gap-3 px-4 py-3 text-left hover:bg-sunk" },
+        React.createElement("button", { type: "button", onClick: onToggle, "aria-expanded": expanded, className: "flex w-full flex-wrap items-start gap-3 px-4 py-3 text-left hover:bg-sunk max-md:gap-x-3 max-md:gap-y-2 max-md:px-3" },
             React.createElement("div", { className: "w-16 shrink-0 rounded-md border border-line bg-sunk py-1 text-center" },
                 React.createElement("div", { className: "text-xs font-semibold uppercase text-maple" }, new Date(toUTC(ev.date)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })),
                 React.createElement("div", { className: "font-display text-2xl font-extrabold leading-none" }, ev.date.slice(8, 10)),
@@ -2817,8 +2912,8 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
                             " / ",
                             med.length));
                 })()),
-            React.createElement("span", { className: "text-sm font-semibold text-muted" }, expanded ? 'Hide' : 'Details')),
-        expanded && React.createElement("div", { className: "space-y-4 border-t border-line px-4 py-4" },
+            React.createElement(RowHint, { className: "max-md:w-full max-md:justify-center" }, expanded ? 'Hide' : 'Details')),
+        expanded && React.createElement("div", { className: "space-y-4 border-t border-line px-4 py-4 max-md:px-3 max-md:py-3" },
             ring && React.createElement(RingPanel, { r: ring }),
             (() => { const alerts = ev.registeredBoxerIds.map(id => getUser(data, id)).filter(b => b && scatOpen(data, b.id) && canSeeScat(viewer, b)); return alerts.length > 0 && React.createElement(Banner, { tone: "bad" },
                 React.createElement("b", null, "SCAT6 alert:"),
@@ -2861,7 +2956,7 @@ function EventCard({ ev, ring, expanded, onToggle, highlight, setModal, onRingsi
                     : ev.livestreamUrl ? React.createElement("div", { className: "flex flex-wrap items-center gap-2 rounded-md border border-line px-3 py-2 text-sm" },
                         React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCFA"),
                         React.createElement("span", { className: "font-semibold" }, "Livestream"),
-                        React.createElement("a", { href: normUrl(ev.livestreamUrl), target: "_blank", rel: "noopener noreferrer", className: "break-all text-rope hover:underline" },
+                        React.createElement("a", { href: normUrl(ev.livestreamUrl), target: "_blank", rel: "noopener noreferrer", className: btnClass('secondary', 'xs', 'break-all max-w-full !whitespace-normal') },
                             ev.livestreamUrl.replace(/^https?:\/\//, ''),
                             " \u2197"),
                         canLs && React.createElement(Btn, { size: "xs", variant: "ghost", className: "ml-auto", onClick: () => setLsEdit(ev.livestreamUrl) }, "Change link"))
@@ -3363,7 +3458,7 @@ function CompetitorManagerView({ eventId, onBack }) {
     const List = ({ rows, side, sel, setSel }) => {
         const allOn = rows.length > 0 && rows.every(b => sel.includes(b.id));
         return React.createElement("div", { className: "overflow-x-auto" },
-            React.createElement("table", { className: "w-full text-sm" },
+            React.createElement(RawTable, null,
                 React.createElement("thead", { className: "bg-sunk text-left text-muted" },
                     React.createElement("tr", null,
                         React.createElement("th", { className: "w-8 px-2 py-2" },
@@ -3426,7 +3521,7 @@ function CompetitorManagerView({ eventId, onBack }) {
                             React.createElement("option", { value: "" }, "All years"),
                             years.map(y => React.createElement("option", { key: y }, y))),
                         React.createElement("input", { className: "field col-span-2 py-1.5 sm:col-span-1", placeholder: "Club", "aria-label": "Filter by club", value: f.club, onChange: e => setF(p => ({ ...p, club: e.target.value })) })),
-                    filtersOn && React.createElement("button", { type: "button", className: "mt-1.5 text-xs font-semibold text-rope", onClick: () => setF({ first: '', last: '', province: '', yob: '', club: '' }) }, "Clear filters")),
+                    filtersOn && React.createElement("button", { type: "button", className: QUIET, onClick: () => setF({ first: '', last: '', province: '', yob: '', club: '' }) }, "Clear filters")),
                 left.length ? React.createElement(List, { rows: left, side: "pool", sel: selL, setSel: setSelL }) : React.createElement("p", { className: "px-3 py-6 text-center text-sm text-muted" }, pool.length ? 'No boxers match these filters.' : 'Every boxer is already in this competition.')),
             React.createElement("div", { className: "flex justify-center gap-2 xl:flex-col xl:pt-24" },
                 React.createElement(Btn, { variant: "rope", disabled: !selL.length, onClick: () => add(selL), title: "Add selected boxers" },
@@ -3492,7 +3587,7 @@ function seesEvent(data, v, id) {
 }
 const ringUpcoming = r => !r.end || r.end >= REF_DATE;
 const RING_STATUS = { Setup: 'Setting up', Registrations: 'Registrations open', Drawn: 'Draw done', Scheduled: 'Schedule ready', 'In progress': 'In progress', Complete: 'Complete' };
-const RingLink = ({ href, children }) => React.createElement("a", { href: href, target: "_blank", rel: "noopener", className: "inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white" }, children);
+const RingLink = ({ href, children }) => React.createElement(LinkBtn, { href: href, target: "_blank", rel: "noopener" }, children);
 function RingLinks({ r }) {
     return React.createElement("div", { className: "flex flex-wrap gap-1.5" },
         r.url && React.createElement(React.Fragment, null,
@@ -3532,7 +3627,7 @@ function RingForm({ r, b }) {
         return React.createElement("p", { className: "text-sm text-muted" }, bi(`The pre-bout medical form opens ${dayClock(f.opens)} and closes ${dayClock(f.closes)}.`, `Le formulaire médical d’avant-combat ouvre le ${dayClock(f.opens)} et ferme le ${dayClock(f.closes)}.`));
     return React.createElement("div", { "data-testid": "ring-form", className: "flex flex-wrap items-center gap-2 rounded-md border border-maple px-3 py-2 text-sm" },
         React.createElement("span", { className: "min-w-0 flex-1 font-semibold" }, ringFormText({ r, b })),
-        !f.guardian && React.createElement("a", { href: ringFormHref(r, b), target: "_blank", rel: "noopener", onClick: () => { RING.at = 0; }, className: "inline-flex items-center rounded-md bg-maple px-3 py-1.5 text-sm font-semibold text-white" }, b.self ? 'Complete the form' : 'Co-sign the form'));
+        !f.guardian && React.createElement("a", { href: ringFormHref(r, b), target: "_blank", rel: "noopener", onClick: () => { RING.at = 0; }, className: btnClass('primary', 'sm') }, b.self ? 'Complete the form' : 'Co-sign the form'));
 }
 function RingTimes({ rows }) {
     return React.createElement("ul", { className: "divide-y divide-line text-sm" }, rows.map((x, i) => React.createElement("li", { key: i, className: "flex gap-3 py-1.5" },
@@ -3580,7 +3675,7 @@ function RingMine({ r }) {
 }
 function RingEventCard({ r, highlight }) {
     const day = r.start || '';
-    return React.createElement("article", { id: 'event-ring-' + r.id, "data-testid": "ring-event", className: cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition', highlight ? 'border-maple ring-2 ring-maple' : 'border-line') },
+    return React.createElement("article", { id: 'event-ring-' + r.id, "data-testid": "ring-event", className: cx('flex flex-wrap items-start gap-3 rounded-lg border bg-surface px-4 py-3 transition max-md:px-3', highlight ? 'border-maple ring-2 ring-maple' : 'border-line') },
         React.createElement("div", { className: "w-16 shrink-0 rounded-md border border-line bg-sunk py-1 text-center" }, day ? React.createElement(React.Fragment, null,
             React.createElement("div", { className: "text-xs font-semibold uppercase text-maple" }, new Date(toUTC(day)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })),
             React.createElement("div", { className: "font-display text-2xl font-extrabold leading-none" }, day.slice(8, 10)),
@@ -3610,7 +3705,7 @@ function RingPanel({ r }) {
         React.createElement(RingLinks, { r: r }));
 }
 function EventsView() {
-    const { data, viewer, nav, clearNav } = useApp();
+    const { data, viewer, nav, clearNav, go } = useApp();
     const ring = useRing();
     const [modal, setModal] = useState(null);
     const own = !isAdmin(viewer); // participants: only the competitions they take part in
@@ -3670,7 +3765,7 @@ function EventsView() {
     const card = ev => ev.ringEvent ? React.createElement(RingEventCard, { key: ev.id, r: ev.ringEvent, highlight: hl === ev.id }) : React.createElement(EventCard, { key: ev.id, ring: ringFor(ring, ev), onClasses: id => { setClassesFor(id); window.scrollTo({ top: 0 }); }, onRoster: id => { setRosterFor(id); window.scrollTo({ top: 0 }); }, onRingside: id => { setRingsideFor(id); window.scrollTo({ top: 0 }); }, ev: ev, expanded: open.has(ev.id), onToggle: () => toggle(ev.id), highlight: hl === ev.id, setModal: setModal });
     const GroupHead = ({ title, sub, list, extra }) => React.createElement("div", { className: "flex flex-wrap items-end justify-between gap-2" },
         React.createElement("div", null,
-            React.createElement("h3", { className: "font-display text-xl font-bold" },
+            React.createElement("h3", { className: "font-display text-xl font-bold max-md:sr-only" },
                 title,
                 " ",
                 React.createElement("span", { className: "text-base font-semibold text-muted" },
@@ -3678,20 +3773,18 @@ function EventsView() {
                     list.length,
                     ")")),
             sub && React.createElement("p", { className: "text-xs text-muted" }, sub)),
-        React.createElement("div", { className: "flex flex-wrap gap-1" },
+        React.createElement("div", { className: "flex flex-wrap gap-1.5" },
             extra,
             list.some(e => !e.ringEvent) && (list.some(e => open.has(e.id)) ? React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, false) }, "Collapse all") : React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setMany(list, true) }, "Expand all"))));
-    return React.createElement("div", { className: "space-y-6" },
-        React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
-            React.createElement("p", { className: "flex-1 text-sm text-muted" }, own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'),
+    return React.createElement("div", { className: "space-y-6 max-md:space-y-2.5" },
+        React.createElement("div", { className: cx('flex flex-wrap items-center gap-3', own && !ring.appUrl && !ring.eventsUrl && 'max-md:hidden') },
+            React.createElement("p", { className: "flex-1 text-sm text-muted max-md:hidden" }, own ? 'The competitions you are registered in as a competitor, coach or official, with your own schedule, forms to complete and messages.' : 'Sanctioned competition events, bout sheets and pre-bout readiness. Select an event to see its details.'),
             (ring.appUrl || ring.eventsUrl) && React.createElement(RingLink, { href: ring.appUrl || ring.eventsUrl }, "Open the Events app"),
             isAdmin(viewer) && (ring.createUrl // events are created in the Competitions app; the portal's own form is only for a site without it
                 ? React.createElement("a", { href: ring.createUrl, className: "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110" }, "Create New Event")
                 : (!WP || ring.checked) && !ring.available && React.createElement(Btn, { variant: "primary", onClick: () => setModal({ kind: 'create' }) }, "Create New Event"))),
         React.createElement(SubPanel, { title: `Current and upcoming (${current.length})`, id: "ev-current", className: "space-y-3" },
-            React.createElement(GroupHead, { title: own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events', sub: own ? React.createElement(React.Fragment, null,
-                    "Only competitions you take part in, soonest first. ",
-                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('CALENDAR') }, "Find others in the Calendar")) : 'Today and later, soonest first.', list: current }),
+            React.createElement(GroupHead, { title: own ? 'My Current and Upcoming Competitions' : 'Current and Upcoming Events', sub: own ? 'Only competitions you take part in, soonest first.' : 'Today and later, soonest first.', list: current, extra: own && React.createElement(Btn, { size: "xs", onClick: () => go('CALENDAR') }, "Find others in the Calendar") }),
             current.length ? current.map(card) : React.createElement("p", { className: "text-sm text-muted" }, own ? 'You aren’t registered in a current or upcoming competition.' : 'No current or upcoming events.')),
         React.createElement(SubPanel, { title: `Recently completed (${recent.length})`, id: "ev-recent", className: "space-y-3" },
             React.createElement(GroupHead, { title: own ? 'My Recently Completed Competitions' : 'Recently Completed Events', sub: `${own ? 'Events you were registered in, completed' : 'Completed'} in the last 3 months (since ${fmtDate(cutoff)}), most recent first.`, list: recent, extra: React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setShowRecent(v => !v) }, showRecent ? 'Hide list' : 'Show list') }),
@@ -3720,7 +3813,7 @@ function EventsView() {
                             " event",
                             list.length === 1 ? '' : 's'),
                         React.createElement("span", { className: "hidden text-xs text-muted sm:inline" }, [...new Set(list.map(e => e.province))].sort().join(', ')),
-                        React.createElement("span", { className: "ml-auto text-sm font-semibold text-muted" }, isOpen ? 'Hide' : 'Show')),
+                        React.createElement(RowHint, { className: "ml-auto" }, isOpen ? 'Hide' : 'Show')),
                     isOpen && React.createElement("div", { className: "space-y-3 border-t border-line p-3" }, list.map(card)));
             })) : React.createElement("p", { className: "text-sm text-muted" }, "Nothing archived yet.")),
         priv.length > 0 && React.createElement(SubPanel, { title: `Not public yet (${priv.length})`, id: "ev-private", className: "space-y-3" },
@@ -3952,7 +4045,7 @@ function SanctionWizardModal({ initial, onClose, startStep = 1 }) {
         React.createElement("div", { className: "space-y-4" },
             React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 React.createElement(Field, { label: "Sanction type" },
-                    React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['PTSO', 'PTSO (Provincial)'], ['NSO', 'NSO (Boxing Canada)']].map(([k, l]) => React.createElement("button", { key: k, type: "button", disabled: ro, onClick: () => changeTarget(k, s.province), className: cx('rounded px-3 py-1 text-sm font-semibold disabled:cursor-not-allowed', s.type === k ? 'bg-maple text-white' : 'text-muted hover:bg-sunk') }, l)))),
+                    React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5 max-md:flex" }, [['PTSO', 'PTSO (Provincial)'], ['NSO', 'NSO (Boxing Canada)']].map(([k, l]) => React.createElement("button", { key: k, type: "button", disabled: ro, onClick: () => changeTarget(k, s.province), className: cx('rounded px-3 py-1 text-sm font-semibold disabled:cursor-not-allowed max-md:min-h-[40px] max-md:flex-1', s.type === k ? 'bg-maple text-white' : 'text-muted hover:bg-sunk') }, l)))),
                 React.createElement(Field, { label: "Host province or territory" },
                     React.createElement("select", { className: "field", disabled: ro, value: s.province, onChange: e => changeTarget(s.type, e.target.value) }, PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name))))),
             React.createElement("ol", { className: "grid grid-cols-2 gap-1 sm:grid-cols-4" }, STEPS.map((l, i) => React.createElement("li", { key: l },
@@ -4156,11 +4249,7 @@ function SanctionSystemView() {
         React.createElement(Section, { logo: true, title: admin ? (viewer.role === 'ptso' ? `${PROVINCE_INFO[viewer.province].ptso} Sanction Approvals` : 'National Sanction Approvals') : 'Your Event Sanction Requests', sub: admin ? (viewer.role === 'ptso' ? 'You approve PTSO requests for your province. NSO requests go to Boxing Canada.' : 'You approve NSO (Boxing Canada) requests and oversee all PTSO requests.') : 'Only requests you submitted are shown here.', actions: React.createElement("div", { className: "flex flex-wrap gap-2" },
                 admin && React.createElement(Btn, { onClick: () => setLogos(true) }, "Logo manager"),
                 React.createElement(Btn, { variant: "primary", onClick: () => setWizard(blankSanction(viewer)) }, "New Sanction Request")) },
-            React.createElement("div", { className: "mb-3 flex flex-wrap gap-1" }, [['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setFilter(k), className: cx('rounded-md border px-3 py-1 text-xs font-semibold', filter === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') },
-                l,
-                " (",
-                counts[k],
-                ")"))),
+            React.createElement(Choices, { className: "mb-3", label: "Show requests", value: filter, onChange: setFilter, options: [['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => [k, `${l} (${counts[k]})`]) }),
             React.createElement(Table, { head: ['Event', 'Type', 'Host', 'Proposed date', 'Requested by', 'Status', ''], isEmpty: !list.length, empty: "No sanction requests here. Start one with New Sanction Request." }, list.map(s => {
                 const u = getUser(data, s.requestedByUserId);
                 return React.createElement("tr", { key: s.id },
@@ -4187,7 +4276,7 @@ function SanctionSystemView() {
                                 React.createElement(Btn, { size: "sm", variant: "ok", onClick: () => approve(s) }, "Approve & Create Event"),
                                 React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => setDeny(s) }, "Deny")),
                             s.status === 'approved' && s.eventId && seesEvent(data, viewer, s.eventId) && React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => go('EVENTS', { focusEventId: s.eventId }) }, "Open Event"),
-                            s.tournamentUrl && React.createElement("a", { className: "inline-flex items-center rounded-md border border-maple px-2.5 py-1 text-xs font-semibold text-maple hover:bg-maple hover:text-white", href: s.tournamentUrl, target: "_blank", rel: "noopener" }, "Open in Competitions"))));
+                            s.tournamentUrl && React.createElement("a", { className: btnClass('secondary', 'sm'), href: s.tournamentUrl, target: "_blank", rel: "noopener" }, "Open in Competitions"))));
             }))),
         admin && React.createElement(ClassRequestsSection, null),
         wizard && React.createElement(SanctionWizardModal, { key: wizard.id, initial: wizard, onClose: () => setWizard(null) }),
@@ -4591,7 +4680,7 @@ function CardSignIn({ initialCode, onCancel }) {
                 : React.createElement(React.Fragment, null,
                     React.createElement("p", null, inactive.message),
                     inactive.canResend && React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: resendActivation }, busy ? 'Sending…' : `Email me a new activation link (${inactive.email})`)),
-            React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted underline", onClick: () => { setInactive(null); setActSent(''); setCode(''); } }, "Scan another card")) : !who ? React.createElement(React.Fragment, null,
+            React.createElement("button", { type: "button", className: QUIET, onClick: () => { setInactive(null); setActSent(''); setCode(''); } }, "Scan another card")) : !who ? React.createElement(React.Fragment, null,
             React.createElement("p", { className: "text-sm text-muted" }, "Scan the QR code on your participant card. You\u2019ll then confirm it\u2019s you with your password or a code sent to your email."),
             React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy, onClick: scan }, busy ? 'Checking the card…' : 'Scan my card with the camera'),
             React.createElement(Field, { label: "Or scan with a USB scanner, or paste the card link" },
@@ -4609,7 +4698,7 @@ function CardSignIn({ initialCode, onCancel }) {
                 React.createElement(Field, { label: "Password" },
                     React.createElement("input", { type: "password", className: "field", autoFocus: true, autoComplete: "current-password", value: pw, onChange: e => setPw(e.target.value), onKeyDown: e => e.key === 'Enter' && pw && finish({ password: pw }) })),
                 React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy || !pw, onClick: () => finish({ password: pw }) }, "Sign in"),
-                who.canEmail && React.createElement("button", { type: "button", className: "w-full text-center text-sm font-semibold text-rope underline", disabled: busy, onClick: email },
+                who.canEmail && React.createElement("button", { type: "button", className: QUIET, disabled: busy, onClick: email },
                     "No password? Email me a sign-in code (",
                     who.email,
                     ")")) : React.createElement(React.Fragment, null,
@@ -4621,9 +4710,9 @@ function CardSignIn({ initialCode, onCancel }) {
                     React.createElement("input", { className: "field tracking-[0.3em]", autoFocus: true, inputMode: "numeric", autoComplete: "one-time-code", maxLength: 6, value: ecode, onChange: e => setEcode(e.target.value.replace(/\D/g, '')), onKeyDown: e => e.key === 'Enter' && ecode.length === 6 && finish({ emailCode: ecode }) })),
                 React.createElement(Btn, { variant: "primary", className: "w-full", disabled: busy || ecode.length !== 6, onClick: () => finish({ emailCode: ecode }) }, "Sign in"),
                 React.createElement("div", { className: "flex justify-between text-xs" },
-                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: email, disabled: busy }, "Send a new code"),
-                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => { setSent(''); setEcode(''); } }, "Use my password instead"))),
-            React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted underline", onClick: () => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); } }, "Not your card? Scan another")),
+                    React.createElement("button", { type: "button", className: QUIET, onClick: email, disabled: busy }, "Send a new code"),
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => { setSent(''); setEcode(''); } }, "Use my password instead"))),
+            React.createElement("button", { type: "button", className: QUIET, onClick: () => { setWho(null); setCode(''); setPw(''); setSent(''); setEcode(''); } }, "Not your card? Scan another")),
         React.createElement(Btn, { variant: "ghost", className: "w-full", onClick: onCancel }, "Sign in with email and password instead"));
 }
 /* "Forgot your password?" without leaving the portal: ask for the email, then choose the new password from the
@@ -4933,7 +5022,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     };
     const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
     const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
-    return React.createElement("div", { className: "min-h-screen" },
+    return React.createElement("div", { className: "min-h-screen max-md:flex max-md:flex-col" },
         SITE_HEADER && React.createElement(AppBar, null),
         !SITE_HEADER && React.createElement(React.Fragment, null,
             React.createElement("div", { className: "rope-rule" }),
@@ -4948,12 +5037,13 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                     React.createElement("div", { className: "ml-auto self-start" },
                         React.createElement(LangToggle, null))))),
         nav,
-        children ? children : React.createElement("main", { className: "mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[380px_1fr]" },
+        children ? children : React.createElement("main", { className: "mx-auto grid max-w-6xl gap-6 px-4 py-6 max-md:px-3 max-md:py-3 lg:grid-cols-[380px_1fr]" },
             React.createElement("div", { className: "rounded-lg border border-line bg-surface lg:sticky lg:top-4 lg:self-start" },
-                React.createElement("div", { className: "flex items-center gap-3 border-b border-line px-4 py-3" },
+                React.createElement("div", { className: "flex items-center gap-3 border-b border-line px-4 py-3 max-md:hidden" },
                     React.createElement(BoxingCanadaLogo, { size: "sm" }),
                     React.createElement("h2", { className: "font-display text-xl font-bold" }, "Participant access")),
-                React.createElement("div", { role: "tablist", className: "flex border-b border-line" }, [['signin', 'Participant Sign In'], ['create', 'Create Account']].map(([k, l]) => React.createElement("button", { key: k, role: "tab", "aria-selected": tab === k, type: "button", onClick: () => { setTab(k); setErr(''); setInfo(''); }, className: cx('-mb-px flex-1 border-b-2 px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, l))),
+                React.createElement("div", { className: "px-4 pt-4" },
+                    React.createElement(Seg, { label: "Participant access", value: tab, onChange: k => { setTab(k); setErr(''); setInfo(''); }, options: [['signin', 'Participant Sign In'], ['create', 'Create Account']] })),
                 React.createElement("div", { className: "space-y-3 p-4" },
                     err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
                     info && !err && React.createElement(Banner, { tone: "info", onClose: () => setInfo('') }, info),
@@ -4987,7 +5077,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
                                 " Sign in with my participant card")),
                         WP ? React.createElement("p", { className: "flex flex-wrap justify-between gap-2 text-xs text-muted" },
                             WP.testMode ? React.createElement("span", null, "Demo password for every account: Password123!") : React.createElement("span", null),
-                            React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => { setErr(''); setInfo(''); setPwMode('forgot'); } }, "Forgot your password?")) : React.createElement("p", { className: "text-xs text-muted" }, "Demo password for every account: Password123!")) : React.createElement(React.Fragment, null,
+                            React.createElement("button", { type: "button", className: QUIET, onClick: () => { setErr(''); setInfo(''); setPwMode('forgot'); } }, "Forgot your password?")) : React.createElement("p", { className: "text-xs text-muted" }, "Demo password for every account: Password123!")) : React.createElement(React.Fragment, null,
                         React.createElement("div", { className: "grid grid-cols-2 gap-3" },
                             React.createElement(Field, { label: "First name" },
                                 React.createElement("input", { className: "field", value: r.firstName, onChange: e => setRF('firstName', e.target.value) })),
@@ -5559,7 +5649,7 @@ function TravelPassView() {
     }));
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: "International Travel Passes", sub: sub, actions: React.createElement(Btn, { variant: "primary", onClick: () => setEdit(blankItp(viewer)) }, "New Travel Pass") },
-            React.createElement("p", { className: "mb-3 max-w-prose text-sm" }, "An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada."),
+            React.createElement("p", { className: "mb-3 max-w-prose text-sm max-md:text-xs max-md:text-muted" }, "An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada."),
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
                 React.createElement("input", { className: "field max-w-sm", placeholder: "Search all passes: competition, country, traveller\u2026", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search all travel passes" }),
                 found && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setQ('') }, "Clear search")),
@@ -5572,11 +5662,7 @@ function TravelPassView() {
                 React.createElement(PassTable, { rows: found, empty: "No passes match." })) : React.createElement(React.Fragment, null,
                 React.createElement("h3", { className: "mb-1 font-display text-lg font-bold" }, "Pending & recent"),
                 React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Passes still in progress, and approved passes for trips that haven\u2019t ended or were approved in the last 90 days."),
-                React.createElement("div", { className: "mb-3 flex flex-wrap gap-1" }, filters.map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setFilter(k), className: cx('rounded-md border px-3 py-1 text-xs font-semibold', filter === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') },
-                    l,
-                    " (",
-                    count(k),
-                    ")"))),
+                React.createElement(Choices, { className: "mb-3", label: "Show", value: filter, onChange: setFilter, options: filters.map(([k, l]) => [k, `${l} (${count(k)})`]) }),
                 React.createElement(PassTable, { rows: list, empty: filter === 'all' ? 'Nothing pending or recent. Start one with New Travel Pass.' : 'Nothing in this view.' }))),
         !found && React.createElement(Section, { title: "Past travel passes", sub: "Completed trips, grouped by year of departure." }, years.length ? React.createElement("div", { className: "space-y-2" }, years.map(y => {
             const rows = archived.filter(x => passYear(x) === y).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || ''));
@@ -5594,7 +5680,7 @@ function TravelPassView() {
                         rows.reduce((a, x) => a + x.members.length, 0),
                         " travellers \u00B7 ",
                         [...new Set(rows.map(x => x.country).filter(Boolean))].sort().join(', ')),
-                    React.createElement("span", { className: "ml-auto text-sm font-semibold text-muted" }, isOpen ? 'Hide' : 'Show')),
+                    React.createElement(RowHint, { className: "ml-auto" }, isOpen ? 'Hide' : 'Show')),
                 isOpen && React.createElement("div", { className: "border-t border-line p-3" },
                     React.createElement(PassTable, { rows: rows, empty: "None." })));
         })) : React.createElement("p", { className: "text-sm text-muted" }, "No past passes yet.")),
@@ -5718,7 +5804,7 @@ function DocUploadModal({ onClose, initial }) {
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: f.audience.includes(a), onChange: () => toggle(a) }),
                         React.createElement("span", { "aria-hidden": "true" }, audEmoji(a)),
                         DOC_AUDIENCE_LABEL[a])),
-                    React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => set('audience', f.audience.length === options.length ? [] : options.slice()) }, f.audience.length === options.length ? 'Clear all' : 'Select all'))),
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => set('audience', f.audience.length === options.length ? [] : options.slice()) }, f.audience.length === options.length ? 'Clear all' : 'Select all'))),
             f.audience.includes('nationalteam') && React.createElement(Field, { label: "National Team Program levels", hint: f.ntLevels.length ? `Only ${f.ntLevels.map(ntLabel).join(', ')} athletes can see it.` : 'All National Team Program athletes can see it. Tick levels to narrow it.' },
                 React.createElement("div", { className: "flex flex-wrap gap-2" }, NT_LEVELS.map(l => React.createElement("label", { key: l.key, className: "flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" },
                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: f.ntLevels.includes(l.key), onChange: () => set('ntLevels', f.ntLevels.includes(l.key) ? f.ntLevels.filter(x => x !== l.key) : [...f.ntLevels, l.key]) }),
@@ -5749,15 +5835,15 @@ function DocCards({ docs }) {
     const list = docs.filter(d => (!cat || d.category === cat) && foldText(d.title + ' ' + d.description).includes(foldText(q.trim())));
     const cats = DOC_CATEGORIES.filter(c => list.some(d => d.category === c));
     return React.createElement("div", { className: "space-y-3" },
-        React.createElement("div", { className: "flex flex-wrap gap-2" },
-            React.createElement("input", { className: "field max-w-xs", placeholder: "Search documents", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search documents" }),
-            React.createElement("select", { className: "field max-w-[230px]", value: cat, onChange: e => setCat(e.target.value), "aria-label": "Category" },
+        React.createElement("div", { className: "flex gap-2 md:flex-wrap" },
+            React.createElement("input", { className: "field min-w-0 max-w-xs max-md:flex-1", placeholder: "Search documents", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search documents" }),
+            React.createElement("select", { className: "field max-w-[230px] max-md:max-w-[45%]", value: cat, onChange: e => setCat(e.target.value), "aria-label": "Category" },
                 React.createElement("option", { value: "" }, "All categories"),
                 DOC_CATEGORIES.map(c => React.createElement("option", { key: c }, c)))),
         !list.length && React.createElement("p", { className: "py-4 text-sm text-muted" }, docs.length ? 'No documents match.' : 'No documents have been shared with you yet.'),
         cats.map(c => React.createElement("div", { key: c },
             React.createElement("h4", { className: "mb-2 font-display text-base font-bold" }, c),
-            React.createElement("div", { className: "grid gap-2 md:grid-cols-2" }, list.filter(d => d.category === c).map(d => React.createElement("div", { key: d.id, className: "flex flex-col rounded-md border border-line p-3" },
+            React.createElement("div", { className: "grid gap-2 md:grid-cols-2" }, list.filter(d => d.category === c).map(d => React.createElement("div", { key: d.id, className: "flex min-w-0 flex-col rounded-md border border-line p-3" },
                 React.createElement("div", { className: "flex items-start gap-2" },
                     React.createElement("span", { className: "mt-0.5 text-xl", "aria-hidden": "true" }, "\uD83D\uDCC4"),
                     React.createElement("div", { className: "min-w-0 flex-1" },
@@ -6288,7 +6374,7 @@ function CalendarView() {
                 Object.keys(CAL_TYPES).map(t => { const onT = types.includes(t); return React.createElement("button", { key: t, type: "button", "aria-pressed": onT, onClick: () => setTypes(s => onT ? s.filter(x => x !== t) : [...s, t]), className: cx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', onT ? 'border-ink bg-sunk text-ink' : types.length ? 'border-line text-muted opacity-60' : 'border-line text-ink') },
                     React.createElement(TypeDot, { type: t }),
                     t); }),
-                types.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => setTypes([]) }, "Show all types")),
+                types.length > 0 && React.createElement("button", { type: "button", className: QUIET, onClick: () => setTypes([]) }, "Show all types")),
             view === 'month' ? React.createElement("div", { className: "overflow-x-auto" },
                 React.createElement("div", { className: "min-w-[640px]" },
                     React.createElement("div", { className: "grid grid-cols-7 border-b border-line text-center text-xs font-semibold text-muted" }, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => React.createElement("div", { key: d, className: "py-1.5" }, d))),
@@ -6298,7 +6384,7 @@ function CalendarView() {
                             React.createElement("div", { className: cx('mb-0.5 flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums', today ? 'bg-maple text-white' : inMonth ? 'text-ink' : 'text-muted') }, Number(d.slice(8))),
                             React.createElement("div", { className: "space-y-0.5" },
                                 list.slice(0, 3).map(e => React.createElement(Chip, { key: e.id, e: e })),
-                                list.length > 3 && React.createElement("button", { type: "button", className: "text-[11px] font-semibold text-rope", onClick: () => setDay(d) },
+                                list.length > 3 && React.createElement("button", { type: "button", className: QUIET, onClick: () => setDay(d) },
                                     "+",
                                     list.length - 3,
                                     " more")));
@@ -7398,7 +7484,7 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
     const row = i => {
         const st = i.st;
         const tone = st.met ? 'ok' : i.optional ? 'neutral' : st.pending ? 'info' : 'warn';
-        return React.createElement("tr", { key: i.id, className: st.met ? '' : i.optional ? '' : 'bg-warnsoft' },
+        return React.createElement("tr", { key: i.id, className: cx(!st.met && !i.optional && 'bg-warnsoft', st.met && !all && 'max-md:hidden') },
             React.createElement("td", { className: "w-7 px-2 py-1.5 text-center align-top", "aria-hidden": "true" },
                 React.createElement("span", { className: cx('font-bold', tone === 'ok' ? 'text-ok' : tone === 'warn' ? 'text-warn' : tone === 'info' ? 'text-rope' : 'text-muted') }, st.met ? '✓' : i.optional ? '–' : st.pending ? '?' : '✗')),
             React.createElement("td", { className: "px-2 py-1.5 align-top" },
@@ -7407,7 +7493,7 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
                     isFr(lang) ? 'Ou : ' : 'Or: ',
                     i.or.map(o => tr(o, 'label', lang) || `${reqKindShort(o.kind)}${o.match ? ` (${o.match.split('|')[0]})` : ''}`).join(isFr(lang) ? ' ou ' : ' or ')),
                 i.onMissing === 'challenge' && !st.met && React.createElement(Badge, { tone: "info", className: "ml-1" }, "Challenge evaluation if missing"),
-                !compact && tr(i, 'link', lang) && !st.met && React.createElement("a", { className: "ml-1 text-xs font-semibold text-rope underline", href: tr(i, 'link', lang), target: "_blank", rel: "noopener noreferrer" }, "How")),
+                !compact && tr(i, 'link', lang) && !st.met && React.createElement(LinkBtn, { size: "xs", className: "ml-1.5", href: tr(i, 'link', lang), target: "_blank", rel: "noopener noreferrer" }, "How")),
             React.createElement("td", { className: "px-2 py-1.5 align-top text-xs text-muted" }, st.met ? React.createElement(React.Fragment, null,
                 st.date ? fmtDate(st.date) : '',
                 st.date && st.detail ? ', ' : '',
@@ -7419,10 +7505,15 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
                 React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setNoteFor(null) }, "Cancel")) : React.createElement(Btn, { size: "xs", onClick: () => { setNoteFor(i.id); setNote(''); } }, "Mark as met")) : null));
     };
     const cols = onOverride ? 4 : 3;
+    const [all, setAll] = useState(false);
+    const metN = pr.items.filter(i => i.st.met).length;
     const head = text => React.createElement("tr", { key: 'h' + text },
         React.createElement("td", { colSpan: cols, className: "bg-sunk px-2 py-1 text-xs font-bold italic text-muted" }, text));
     const ts = tasks || [];
     return React.createElement("div", { className: "overflow-x-auto rounded-md border border-line" },
+        metN > 0 && React.createElement("div", { className: "flex items-center justify-between gap-2 border-b border-line bg-oksoft px-3 py-1.5 text-sm font-semibold text-ok md:hidden" },
+            React.createElement("span", null, `✓ ${metN} complete`),
+            React.createElement(Btn, { size: "xs", "aria-expanded": all, onClick: () => setAll(x => !x) }, all ? 'Hide completed' : 'Show completed')),
         React.createElement("table", { className: "w-full text-sm" },
             React.createElement("tbody", { className: "divide-y divide-line" },
                 CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang)) : null]; }),
@@ -7553,8 +7644,8 @@ function VideoViewer({ sub, onClose }) {
             : React.createElement("video", { className: "absolute inset-0 h-full w-full", src: fileHref(sub), controls: true, preload: "metadata" })),
         React.createElement("div", { className: "flex flex-wrap items-center gap-2 px-1 pt-1 text-xs text-white" },
             React.createElement("span", { className: "min-w-0 flex-1 truncate" }, sub.label || sub.name || sub.url),
-            sub.kind === 'link' && React.createElement("a", { className: "underline", href: sub.url, target: "_blank", rel: "noopener noreferrer nofollow" }, "Open in a new tab \u2197"),
-            onClose && React.createElement("button", { type: "button", className: "underline", onClick: onClose }, "Close")),
+            sub.kind === 'link' && React.createElement("a", { className: QUIET, href: sub.url, target: "_blank", rel: "noopener noreferrer nofollow" }, "Open in a new tab \u2197"),
+            onClose && React.createElement("button", { type: "button", className: QUIET, onClick: onClose }, "Close")),
         sub.kind === 'link' && /drive\.google/i.test(sub.url) && React.createElement("p", { className: "px-1 pb-1 text-[11px] text-white/80" }, "Google Drive videos play here only if the file is shared as \u201CAnyone with the link\u201D."));
 }
 const openTask = id => window.dispatchEvent(new CustomEvent('bcp-open-task', { detail: id }));
@@ -7587,15 +7678,17 @@ function TableForm({ form, value, onChange, readOnly }) {
                 n > 1 ? ` ${i + 1}` : ''),
             (form.fields || []).length > 0 && React.createElement("div", { className: "mb-2 grid gap-2 sm:grid-cols-3" }, form.fields.map(f => React.createElement(Field, { key: f.key, label: tr(f, 'label') }, readOnly ? React.createElement("div", { className: "text-sm font-semibold" }, e.fields[f.key] || '—') : React.createElement("input", { className: "field py-1", value: e.fields[f.key] || '', onChange: ev => set(i, { ...e, fields: { ...e.fields, [f.key]: ev.target.value } }) })))),
             React.createElement("div", { className: "overflow-x-auto" },
-                React.createElement("table", { className: "w-full text-sm" },
+                React.createElement("table", { className: "rowform w-full text-sm" },
                     React.createElement("thead", null,
                         React.createElement("tr", { className: "text-left text-xs text-muted" },
                             form.columns.map(c => React.createElement("th", { key: c.key, className: "px-1 pb-1 font-semibold" }, tr(c, 'label'))),
                             !readOnly && React.createElement("th", null))),
                     React.createElement("tbody", null, rows.map((r, ri) => React.createElement("tr", { key: ri, className: "align-top" },
-                        form.columns.map(c => React.createElement("td", { key: c.key, className: "p-1" }, readOnly ? React.createElement("div", { className: "whitespace-pre-wrap rounded bg-sunk px-2 py-1" }, r[c.key] || '—') : React.createElement("textarea", { rows: 2, className: "field py-1 text-sm", value: r[c.key] || '', onChange: ev => { const rs = rows.map((x, k) => k === ri ? { ...x, [c.key]: ev.target.value } : x); set(i, { ...e, rows: rs }); } }))),
+                        form.columns.map(c => React.createElement("td", { key: c.key, "data-label": tr(c, 'label'), className: "p-1" }, readOnly ? React.createElement("div", { className: "whitespace-pre-wrap rounded bg-sunk px-2 py-1" }, r[c.key] || '—') : React.createElement("textarea", { rows: 2, className: "field py-1 text-sm", value: r[c.key] || '', onChange: ev => { const rs = rows.map((x, k) => k === ri ? { ...x, [c.key]: ev.target.value } : x); set(i, { ...e, rows: rs }); } }))),
                         !readOnly && React.createElement("td", { className: "p-1" },
-                            React.createElement(Btn, { size: "xs", variant: "ghost", disabled: rows.length <= 1, onClick: () => set(i, { ...e, rows: rows.filter((_, k) => k !== ri) }), "aria-label": "Remove row" }, "\u2715"))))))),
+                            React.createElement(Btn, { size: "xs", variant: "ghost", disabled: rows.length <= 1, onClick: () => set(i, { ...e, rows: rows.filter((_, k) => k !== ri) }), "aria-label": "Remove row" },
+                                "\u2715",
+                                React.createElement("span", { className: "md:hidden" }, "Remove row")))))))),
             !readOnly && React.createElement(Btn, { size: "xs", className: "mt-1", onClick: () => set(i, { ...e, rows: [...rows, {}] }) }, "Add a row"));
     }));
 }
@@ -7810,12 +7903,13 @@ function SubmissionsOverview({ req, tasks, canEval }) {
     const coach = getUser(data, req.requesterId) || {};
     const all = tasks.flatMap(t => (t.submissions || []).map(s => ({ ...s, task: t })));
     const w = watch && all.find(s => s.id === watch);
-    return React.createElement("section", { className: "rounded-lg border border-line bg-surface", "aria-label": "What\u2019s been sent in" },
+    const stack = useStack();
+    return React.createElement("section", { className: "rounded-lg border border-line bg-surface max-md:hidden", "aria-label": "What\u2019s been sent in" },
         React.createElement("div", { className: "flex flex-wrap items-center gap-2 border-b border-line px-4 py-2" },
             React.createElement("h4", { className: "font-display text-lg font-bold" }, "What\u2019s been sent in"),
             React.createElement("span", { className: "text-xs text-muted" }, canEval ? `Everything ${coach.firstName || 'the coach'} has sent, task by task.` : 'Everything you’ve sent, task by task.')),
-        React.createElement("div", { className: "overflow-x-auto" },
-            React.createElement("table", { className: "w-full text-sm" },
+        React.createElement("div", { className: "stack-box overflow-x-auto" },
+            React.createElement("table", { ref: stack, className: "stack w-full text-sm" },
                 React.createElement("thead", null,
                     React.createElement("tr", { className: "bg-sunk text-left text-xs text-muted" },
                         React.createElement("th", { className: "px-3 py-1.5" }, "Task"),
@@ -7843,8 +7937,10 @@ function SubmissionsOverview({ req, tasks, canEval }) {
                             subs.length || form || text ? React.createElement("ul", { className: "space-y-1" },
                                 subs.map(s => React.createElement("li", { key: s.id, className: "flex flex-wrap items-center gap-1.5" },
                                     React.createElement(Badge, { tone: "info" }, s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)),
-                                    s.kind === 'file' ? React.createElement("a", { className: "text-rope underline", href: fileHref(s), target: "_blank", rel: "noopener noreferrer" }, s.name) : React.createElement("a", { className: "break-all text-rope underline", href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" }, s.label || s.url),
-                                    canWatch(s) && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => setWatch(watch === s.id ? null : s.id) }, watch === s.id ? 'hide' : '▶ watch'),
+                                    s.kind === 'file' ? React.createElement(LinkBtn, { size: "xs", href: fileHref(s), target: "_blank", rel: "noopener noreferrer" },
+                                        React.createElement("span", { className: "break-all" }, s.name)) : React.createElement(LinkBtn, { size: "xs", href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" },
+                                        React.createElement("span", { className: "line-clamp-1 break-all" }, s.label || s.url)),
+                                    canWatch(s) && React.createElement("button", { type: "button", className: QUIET, onClick: () => setWatch(watch === s.id ? null : s.id) }, watch === s.id ? 'hide' : '▶ watch'),
                                     React.createElement("span", { className: "text-xs text-muted" }, fmtStamp(s.at)))),
                                 form && React.createElement("li", null,
                                     React.createElement(Badge, { tone: "neutral" }, "Online form filled in")),
@@ -7987,7 +8083,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
     const st = taskState(task);
     const done = st === 'complete';
     const editable = canCoach && !done && req.status === 'in_progress';
-    const [open, setOpen] = useState(!done);
+    const [open, setOpen] = useState(!done && !PHONE()); // a phone starts with the list of tasks
     const [link, setLink] = useState('');
     const [linkName, setLinkName] = useState('');
     const [busy, setBusy] = useState(false);
@@ -8101,7 +8197,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
                     taskCriteria(data, req, task).length > 0 && React.createElement(React.Fragment, null,
                         React.createElement("div", { className: "mt-1 text-xs font-semibold text-muted" }, "The evaluator looks for"),
                         React.createElement("ul", { className: "ml-4 list-disc text-sm" }, taskCriteria(data, req, task).map((c, k) => React.createElement("li", { key: k }, c)))),
-                    (task.resources || []).length > 0 && React.createElement("div", { className: "mt-1 flex flex-wrap gap-1.5" }, task.resources.map(r => React.createElement("a", { key: r.url + r.label, href: r.url, target: "_blank", rel: "noopener noreferrer", className: "rounded-full border border-rope px-2 py-0.5 text-xs font-semibold text-rope hover:bg-ropesoft" },
+                    (task.resources || []).length > 0 && React.createElement("div", { className: "mt-1 flex flex-wrap gap-1.5" }, task.resources.map(r => React.createElement("a", { key: r.url + r.label, href: r.url, target: "_blank", rel: "noopener noreferrer", className: btnClass('secondary', 'xs') },
                         "\u2197 ",
                         tr(r, 'label')))))),
             pendingReq && !done && React.createElement("div", { className: "rounded-md border-2 border-rope bg-ropesoft px-3 py-2 text-sm" },
@@ -8144,7 +8240,7 @@ function TaskCard({ req, task, canCoach, canEval }) {
                 React.createElement("div", { className: "space-y-3 p-3" },
                     subs.length ? React.createElement("ul", { className: "space-y-1" }, subs.map(s => React.createElement("li", { key: s.id, className: "flex flex-wrap items-center gap-2 text-sm" },
                         React.createElement(Badge, { tone: "info" }, s.kind === 'file' ? (/^video\//.test(s.mime || '') ? 'Video file' : /^image\//.test(s.mime || '') ? 'Photo' : 'File') : linkLabel(s.url)),
-                        s.kind === 'file' ? React.createElement("a", { className: "font-semibold text-rope underline", href: fileHref(s), target: "_blank", rel: "noopener noreferrer", download: s.dataUrl ? s.name : undefined }, s.name) : React.createElement("a", { className: "break-all font-semibold text-rope underline", href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" }, s.label || s.url),
+                        s.kind === 'file' ? React.createElement("a", { className: btnClass('secondary', 'xs', 'break-all'), href: fileHref(s), target: "_blank", rel: "noopener noreferrer", download: s.dataUrl ? s.name : undefined }, s.name) : React.createElement("a", { className: btnClass('secondary', 'xs', 'break-all'), href: s.url, target: "_blank", rel: "noopener noreferrer nofollow" }, s.label || s.url),
                         s.size ? React.createElement("span", { className: "text-xs text-muted" }, fmtSize(s.size)) : null,
                         React.createElement("span", { className: "text-xs text-muted" }, fmtStamp(s.at)),
                         canWatch(s) && React.createElement(Btn, { size: "xs", variant: watch === s.id ? 'primary' : 'rope', onClick: () => setWatch(watch === s.id ? null : s.id) }, watch === s.id ? 'Hide video' : '▶ Watch here'),
@@ -8804,8 +8900,10 @@ function EvaluationWorkspace({ reqId, onBack }) {
                         "Evaluator: ",
                         React.createElement("b", null, evContact ? evContact.name : 'being assigned by Boxing Canada'),
                         evContact && evContact.email && React.createElement(React.Fragment, null,
-                            " \u00B7 ",
-                            React.createElement("a", { className: "text-rope underline", href: `mailto:${evContact.email}` }, evContact.email))) : React.createElement(React.Fragment, null,
+                            " ",
+                            React.createElement(LinkBtn, { size: "xs", href: `mailto:${evContact.email}` },
+                                React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                                React.createElement("span", { className: "break-all" }, evContact.email)))) : React.createElement(React.Fragment, null,
                         React.createElement("b", null, fullName(coach)),
                         " \u00B7 NCCP ",
                         reqNccp(data, req) || '—',
@@ -8813,10 +8911,12 @@ function EvaluationWorkspace({ reqId, onBack }) {
                         coach.province,
                         coach.club ? `, ${coach.club}` : '',
                         coach.email && React.createElement(React.Fragment, null,
-                            " \u00B7 ",
-                            React.createElement("a", { className: "text-rope underline", href: `mailto:${coach.email}` }, coach.email)),
+                            " ",
+                            React.createElement(LinkBtn, { size: "xs", href: `mailto:${coach.email}` },
+                                React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                                React.createElement("span", { className: "break-all" }, coach.email))),
                         phoneOf(coach) && ` · ${phoneOf(coach)}`))),
-                React.createElement("div", { className: "flex flex-col items-end gap-1" },
+                React.createElement("div", { className: "flex flex-col items-end gap-1 max-md:order-first max-md:w-full max-md:flex-row max-md:flex-wrap max-md:items-center" },
                     React.createElement(Badge, { tone: st.tone }, st.label),
                     req.outcome && React.createElement(Badge, { tone: req.outcome.result === 'certified' ? 'ok' : 'warn' }, req.outcome.result === 'certified' ? '✓ Certified' : 'Not yet certified'),
                     React.createElement("span", { className: "text-xs text-muted" },
@@ -8844,7 +8944,7 @@ function EvaluationWorkspace({ reqId, onBack }) {
                 pr.blocking.concat(req.track === 'challenge' ? [] : pr.challenge).map(i => React.createElement("li", { key: i.id, className: "flex flex-wrap gap-2" },
                     React.createElement("span", { className: "text-warn" }, "\u2717"),
                     React.createElement("b", null, tr(i, 'label')),
-                    tr(i, 'link') && React.createElement("a", { className: "text-rope underline", href: tr(i, 'link'), target: "_blank", rel: "noopener noreferrer" }, "How"))),
+                    tr(i, 'link') && React.createElement(LinkBtn, { size: "xs", href: tr(i, 'link'), target: "_blank", rel: "noopener noreferrer" }, "How"))),
                 !pr.blocking.length && React.createElement("li", { className: "text-ok" }, "Everything listed is now on record. Tell your evaluator below.")),
             React.createElement(Btn, { variant: "primary", onClick: () => addMsg('I’ve completed the outstanding items. Please check my record again.') }, "Tell my evaluator I\u2019m done")),
         isCoach && req.status === 'in_progress' && React.createElement(Banner, { tone: "info" }, "Complete each task below. Add video links, upload photos of your templates or fill in the online forms, then submit each task for review. You\u2019ll see your evaluator\u2019s feedback here."),
@@ -8974,7 +9074,7 @@ function MyEvaluationsView() {
             const lv = levelOf(data, r.programId, r.levelId);
             const st = EVAL_STATUS[r.status];
             const n = (r.tasks || []).length, dn = (r.tasks || []).filter(x => taskState(x) === 'complete').length, nw = (r.tasks || []).filter(x => taskState(x) === 'needs_work').length;
-            return React.createElement("button", { key: r.id, type: "button", onClick: () => setOpenId(r.id), className: "block w-full rounded-lg border-2 border-maple bg-surface p-4 text-left hover:bg-maplesoft" },
+            return React.createElement("button", { key: r.id, type: "button", onClick: () => setOpenId(r.id), className: "block w-full rounded-lg border-2 border-maple bg-surface p-4 text-left hover:bg-maplesoft max-md:p-3" },
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     React.createElement("span", { className: "font-display text-xl font-extrabold" },
                         lvName(lv),
@@ -8985,7 +9085,7 @@ function MyEvaluationsView() {
                         " task",
                         nw === 1 ? '' : 's',
                         " need more work"),
-                    React.createElement("span", { className: "ml-auto text-sm font-semibold text-maple" }, "Open \u203A")),
+                    React.createElement("span", { className: btnClass('primary', 'sm', 'ml-auto') }, "Open")),
                 n > 0 && React.createElement("div", { className: "mt-2 h-2 overflow-hidden rounded-full bg-sunk" },
                     React.createElement("div", { className: "h-full rounded-full bg-ok", style: { width: `${Math.round(dn / n * 100)}%` } })),
                 React.createElement("p", { className: "mt-1 text-xs text-muted" },
@@ -9013,7 +9113,7 @@ function MyEvaluationsView() {
             React.createElement(NccpSummaryBlock, { no: nccpOf(viewer), full: true })),
         prog.evaluationsEnabled && prog.requestUrl ? React.createElement(Section, { title: "Request an evaluation", sub: "Evaluations are requested and paid in the Boxing Canada store." },
             React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
-                React.createElement("a", { href: prog.requestUrl, target: "_blank", rel: "noopener noreferrer", className: "inline-flex items-center rounded-md border border-maple bg-maple px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110" }, "Open the Boxing Canada store \u2197"),
+                React.createElement(LinkBtn, { variant: "primary", size: "md", className: "max-md:w-full", href: prog.requestUrl, target: "_blank", rel: "noopener noreferrer" }, "Open the Boxing Canada store \u2197"),
                 React.createElement("p", { className: "max-w-prose text-sm text-muted" },
                     "Choose ",
                     React.createElement("b", null, "Regular Evaluation"),
@@ -9100,9 +9200,7 @@ function EvaluatorView() {
                     n,
                     " complete",
                     sub.length ? ` · to review: ${sub.map(t => t.step).join(', ')}` : '')),
-            React.createElement("span", { className: "mt-3 text-sm font-semibold text-rope" },
-                cta,
-                " \u203A"));
+            React.createElement("span", { className: btnClass('rope', 'sm', 'mt-3 self-start max-md:self-stretch') }, cta));
     };
     const Group = ({ title, list, cta, empty }) => React.createElement(Section, { title: title, actions: React.createElement(Badge, { tone: list.length ? 'warn' : 'ok' }, list.length) }, list.length ? React.createElement("div", { className: "grid gap-3 md:grid-cols-2 xl:grid-cols-3" }, list.map(r => React.createElement(Card, { key: r.id, r: r, cta: cta }))) : React.createElement("p", { className: "text-sm text-muted" }, empty));
     return React.createElement("div", { className: "space-y-4" },
@@ -9898,7 +9996,7 @@ function LevelEditorModal({ prog, levelId, onClose }) {
                             React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => mut(x => { x.reqs[ri].or.splice(ai, 1); if (!x.reqs[ri].or.length)
                                     delete x.reqs[ri].or; }) }, "Remove"));
                     }),
-                    React.createElement("button", { type: "button", className: "mt-1.5 text-xs font-semibold text-rope", onClick: () => mut(x => { x.reqs[ri].or = [...(x.reqs[ri].or || []), { kind: 'pd', match: '', label: '' }]; }) }, "+ Add an \u201Cor\u201D"));
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => mut(x => { x.reqs[ri].or = [...(x.reqs[ri].or || []), { kind: 'pd', match: '', label: '' }]; }) }, "+ Add an \u201Cor\u201D"));
             }),
             !(l.reqs || []).length && React.createElement("p", { className: "text-sm text-muted" }, "No requirements yet."),
             React.createElement(Btn, { size: "sm", onClick: () => mut(x => { x.reqs = [...(x.reqs || []), { id: uid('rq'), stage: 'training', kind: 'module', label: 'New requirement', labelFr: '', match: '' }]; }) }, "Add a requirement"),
@@ -10004,7 +10102,7 @@ function ProgramEditor({ prog }) {
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: prog.evaluationsEnabled, onChange: e => { mut(p => { p.evaluationsEnabled = e.target.checked; }); notify(e.target.checked ? `Evaluation requests are now open for ${prog.name}.` : `Evaluation requests closed for ${prog.name}.`); } }),
                 "Evaluation requests open")),
         React.createElement("div", { className: "overflow-x-auto" },
-            React.createElement("table", { className: "w-full text-sm" },
+            React.createElement(RawTable, null,
                 React.createElement("thead", { className: "bg-sunk text-left text-xs text-muted" },
                     React.createElement("tr", null,
                         React.createElement("th", { className: "px-2 py-1.5" }, "#"),
@@ -10067,7 +10165,7 @@ function AddEvaluatorModal({ prog, onAdd, onClose }) {
                 React.createElement(Btn, { size: "sm", onClick: () => setMode('guest') }, "Add someone who isn\u2019t a registered participant")),
             React.createElement("div", { className: "flex flex-wrap gap-2" },
                 React.createElement("input", { className: "field max-w-xs", autoFocus: true, placeholder: `Search name, club${prog.kind === 'coach' ? ' or NCCP #' : ''}`, value: q, onChange: e => setQ(e.target.value), "aria-label": "Search" }),
-                React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
+                React.createElement("select", { className: "field w-auto max-md:max-w-[40%]", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
             React.createElement("div", { className: "max-h-[55vh] overflow-y-auto rounded-md border border-line" },
@@ -10199,7 +10297,7 @@ function EvalStats({ reqs }) {
         React.createElement("div", { className: "text-sm font-semibold leading-tight" }, l),
         s && React.createElement("div", { className: "text-xs text-muted" }, s));
     const n = s => reqs.filter(r => r.status === s).length;
-    return React.createElement("div", { className: "grid gap-2 sm:grid-cols-3 lg:grid-cols-6" },
+    return React.createElement("div", { className: "grid grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-6" },
         React.createElement(T, { v: n('paid'), l: "Waiting for an evaluator", tone: n('paid') ? 'warn' : '' }),
         React.createElement(T, { v: n('assigned'), l: "Readiness check" }),
         React.createElement(T, { v: n('not_ready'), l: "Waiting for courses" }),
@@ -10723,7 +10821,7 @@ function OfficialsCourseModal({ id, onClose }) {
                         React.createElement(Btn, { variant: "ghost", onClick: () => setExtName(false) }, "Look up a registered participant instead"))
                         : React.createElement(React.Fragment, null,
                             React.createElement(MemberLookup, { autoFocus: true, onPick: u => set({ instructorId: u.id, instructorName: '', province: c.province || u.province || '' }), placeholder: "Find the instructor: name, participant # or email", rank: qualRank }),
-                            React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => setExtName(true) }, "The instructor isn\u2019t in the portal"))),
+                            React.createElement("button", { type: "button", className: QUIET, onClick: () => setExtName(true) }, "The instructor isn\u2019t in the portal"))),
             React.createElement("section", { className: "space-y-2" },
                 React.createElement(H, { n: 2 }, "Course"),
                 React.createElement("div", { className: "flex flex-wrap items-end gap-3" },
@@ -10857,7 +10955,7 @@ function NonMemberOfficial({ course }) {
         setBusy(false);
     };
     if (!open)
-        return React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope underline", onClick: () => { setNp(blank()); setOpen(true); } }, "The official isn\u2019t a registered participant");
+        return React.createElement("button", { type: "button", className: QUIET, onClick: () => { setNp(blank()); setOpen(true); } }, "The official isn\u2019t a registered participant");
     return React.createElement("div", { className: "space-y-2 rounded-md border border-line bg-sunk p-3" },
         React.createElement("p", { className: "text-sm" }, "They get a Boxing Canada number and an account, so their qualifications are kept and they can sign in to see them. It isn\u2019t a membership: no participant card, and they aren\u2019t counted as a registered participant. If they buy a membership later, Trackie\u2019s record joins this account."),
         err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
@@ -11058,14 +11156,14 @@ function NotificationBell() {
     const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id))
         n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
     return React.createElement("div", { className: "relative" },
-        React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setOpen(o => !o), "aria-label": `Notifications, ${unread.length} unread` },
+        React.createElement(Btn, { size: "sm", className: "max-md:!min-h-[44px] max-md:!px-3", onClick: () => setOpen(o => !o), "aria-label": `Notifications, ${unread.length} unread` },
             "\uD83D\uDD14",
             unread.length > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 text-[10px] font-bold text-white" }, unread.length)),
-        open && React.createElement("div", { className: "absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden rounded-md border border-line bg-surface shadow-xl" },
+        open && React.createElement("div", { className: "absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden max-md:fixed max-md:left-3 max-md:right-3 max-md:mt-2 max-md:w-auto max-md:max-w-none rounded-md border border-line bg-surface shadow-xl" },
             React.createElement("div", { className: "flex items-center justify-between border-b border-line px-3 py-2" },
                 React.createElement("span", { className: "font-display text-base font-bold" }, "Notifications"),
-                unread.length > 0 && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => { mark(unread.map(n => n.id)); setOpen(false); } }, "Mark all read")),
-            React.createElement("ul", { className: "max-h-80 divide-y divide-line overflow-y-auto" }, mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return React.createElement("li", { key: n.id },
+                unread.length > 0 && React.createElement("button", { type: "button", className: QUIET, onClick: () => { mark(unread.map(n => n.id)); setOpen(false); } }, "Mark all read")),
+            React.createElement("ul", { className: "max-h-80 divide-y divide-line overflow-y-auto max-md:max-h-[65dvh]" }, mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return React.createElement("li", { key: n.id },
                 React.createElement("button", { type: "button", onClick: () => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) {
                         location.href = n.url;
                         return;
@@ -11779,7 +11877,7 @@ function NccpSummaryBlock({ no, full }) {
                 pds.length,
                 " other professional development course",
                 pds.length === 1 ? '' : 's')),
-        !full && React.createElement("button", { type: "button", className: "text-xs font-semibold text-rope", onClick: () => setOpen(true) }, "View full NCCP transcript"),
+        !full && React.createElement("button", { type: "button", className: QUIET, onClick: () => setOpen(true) }, "View full NCCP transcript"),
         full && React.createElement("div", { className: "grid gap-3 pt-1 lg:grid-cols-2" },
             React.createElement("div", null,
                 React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, "Boxing NCCP workshops & evaluations"),
@@ -11888,7 +11986,7 @@ function MergedRecordsSection() {
             tabs.find(x => x[0] === show)[2],
             fixed ? ` ${fixed} fixed so far.` : ''),
         !cur.length ? React.createElement("p", { className: "text-sm text-muted" }, "None.") : React.createElement("div", { className: "max-h-[60vh] overflow-auto rounded-md border border-line" },
-            React.createElement("table", { className: "w-full text-sm" },
+            React.createElement(RawTable, null,
                 React.createElement("thead", { className: "sticky top-0 bg-sunk text-left text-xs" },
                     React.createElement("tr", null,
                         React.createElement("th", { className: "p-2" }, "Record now says"),
@@ -12407,7 +12505,7 @@ function BulkMatchModal({ bulk, pmFor, onClose, onGo }) {
                     "Include people in a different province")),
             React.createElement("p", { className: "text-muted" }, "Each record is matched to its closest registered participant. Untick any that look wrong. You can undo them all together under \u201CMatched by hand\u201D."),
             pairs.length ? React.createElement("div", { className: "overflow-auto rounded-md border border-line", style: { maxHeight: '40vh' } },
-                React.createElement("table", { className: "w-full text-sm" },
+                React.createElement(RawTable, null,
                     React.createElement("thead", { className: "sticky top-0 bg-sunk text-left text-xs" },
                         React.createElement("tr", null,
                             React.createElement("th", { className: "p-2" }),
@@ -13141,7 +13239,7 @@ function NsoUploadsView() {
                         React.createElement(UploadLast, { imp: imp, k: "cssp", label: "Safe Sport course report (weekly)" })),
                     React.createElement("p", { className: "mt-2 text-xs text-muted" },
                         "No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in ",
-                        React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('SSPROG') }, "Safe Sport Programs"),
+                        React.createElement("button", { type: "button", className: QUIET, onClick: () => go('SSPROG') }, "Safe Sport Programs"),
                         ".")),
                 React.createElement(UploadCard, { title: "Trackie (memberships)", who: "Registered Participant registrations exported from Trackie (.csv).", button: React.createElement(Btn, { onClick: () => go('USERS') }, "Go to Import from Trackie") },
                     React.createElement("ul", { className: "space-y-1 text-xs" },
@@ -13186,7 +13284,7 @@ function SafeSportProgramsView() {
                     " matched to registered participants). Upload it every week.") : React.createElement("b", null, "The Sport Integrity Canada report hasn\u2019t been imported yet. Upload it with the button above (the \u201COnline Course Activities\u201D .xlsx file, as received)."),
                 toMatch > 0 && React.createElement(React.Fragment, null,
                     " ",
-                    React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('UPLOADS') },
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => go('UPLOADS') },
                         toMatch,
                         " ",
                         toMatch === 1 ? 'person' : 'people',
@@ -13286,7 +13384,7 @@ function NccpAdminSection({ province }) {
                     coaches.length,
                     " current coach registered participants)")),
             React.createElement("div", { className: "overflow-x-auto rounded-md border border-line" },
-                React.createElement("table", { className: "w-full text-sm" },
+                React.createElement(RawTable, null,
                     React.createElement("thead", { className: "bg-sunk text-xs text-muted" },
                         React.createElement("tr", null,
                             React.createElement("th", { className: "px-3 py-2 text-left" }, "Level"),
@@ -13767,7 +13865,7 @@ function AddAdminModal({ onClose }) {
                         "; this replaces it."),
                     person.status === 'invited' && React.createElement("p", { className: "mt-1 text-muted" }, "They haven\u2019t activated their portal account yet. They get administrator access once they do."),
                     person.status === 'lapsed' && React.createElement("p", { className: "mt-1 text-muted" }, "Their invitation lapsed; a new activation email will be sent."),
-                    React.createElement("button", { type: "button", className: "mt-1 text-xs font-semibold text-rope underline", onClick: () => { setPick(null); setQ(''); } }, "Choose someone else"))) : React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => { setPick(null); setQ(''); } }, "Choose someone else"))) : React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 React.createElement(Field, { label: "First name", required: true },
                     React.createElement("input", { className: "field", value: f.firstName, onChange: e => setF({ ...f, firstName: e.target.value }) })),
                 React.createElement(Field, { label: "Last name", required: true },
@@ -13915,10 +14013,12 @@ function PublicJoinView({ onActivate }) {
                 " isn\u2019t set up here yet. Tell us you\u2019re interested and ",
                 PROVINCE_INFO[prov].ptso,
                 " will contact you.")),
-            React.createElement("p", { className: "mt-4 text-sm" },
-                "Already registered on Trackie? ",
-                React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: onActivate }, "Activate your portal account"),
-                " with the code from your welcome email.")),
+            React.createElement("div", { className: "mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-sunk p-3 text-sm" },
+                React.createElement("p", { className: "min-w-[10rem] flex-1" },
+                    React.createElement("b", null, "Already registered on Trackie?"),
+                    " ",
+                    React.createElement("span", null, "Use the code from your welcome email.")),
+                React.createElement(Btn, { size: "sm", onClick: onActivate }, "Activate your portal account"))),
         React.createElement(Section, { title: "Interested but not ready?", sub: "Tell us about yourself and your association will get in touch." }, step === 'done' ? React.createElement("div", { className: "space-y-3" },
             React.createElement(Banner, { tone: "ok" },
                 "Thanks, ",
@@ -13935,9 +14035,9 @@ function PublicJoinView({ onActivate }) {
                     React.createElement("input", { type: "email", className: "field", value: f.email, onChange: e => setF(p => ({ ...p, email: e.target.value })), autoComplete: "email" })),
                 React.createElement(Field, { label: "Phone (optional)" },
                     React.createElement("input", { type: "tel", className: "field", value: f.phone, onChange: e => setF(p => ({ ...p, phone: e.target.value })), autoComplete: "tel" })),
-                !prov && React.createElement("p", { className: "text-xs text-warn" }, "Choose your province on the left first."),
+                !prov && React.createElement("p", { className: "text-xs text-warn" }, "Choose your province or territory first."),
                 React.createElement(Field, { label: "I\u2019m interested in" },
-                    React.createElement("div", { className: "space-y-1" }, INTEREST_AREAS.map(a => React.createElement("label", { key: a, className: "flex items-center gap-2 text-sm" },
+                    React.createElement("div", { className: "space-y-1 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:space-y-0" }, INTEREST_AREAS.map(a => React.createElement("label", { key: a, className: "flex items-center gap-2 text-sm max-md:min-h-[40px] max-md:leading-tight" },
                         React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: f.areas.includes(a), onChange: () => setF(p => ({ ...p, areas: p.areas.includes(a) ? p.areas.filter(x => x !== a) : [...p.areas, a] })) }),
                         a)))),
                 React.createElement(Field, { label: "Anything else? (optional)" },
@@ -14033,7 +14133,7 @@ function ActivateAccountView({ initialCode, onActivated }) {
                 React.createElement(Field, { label: "Activation code" },
                     React.createElement("input", { className: "field font-mono text-lg uppercase tracking-widest", value: code, onChange: e => setCode(e.target.value.toUpperCase()), onKeyDown: e => e.key === 'Enter' && check(), placeholder: "XXXXXXXX", autoComplete: "one-time-code" })),
                 React.createElement(Btn, { variant: "primary", className: "w-full", onClick: check }, "Continue"),
-                React.createElement("button", { type: "button", className: "text-sm font-semibold text-rope", onClick: () => setLost(l => !l) }, "Lost your code?"),
+                React.createElement("button", { type: "button", className: QUIET, onClick: () => setLost(l => !l) }, "Lost your code?"),
                 lost && React.createElement("div", { className: "space-y-2 rounded-md border border-line p-3" }, lostMsg ? React.createElement(Banner, { tone: "info" }, lostMsg) : React.createElement(React.Fragment, null,
                     React.createElement(Field, { label: "The email you registered with on Trackie" },
                         React.createElement("input", { type: "email", className: "field", value: lostEmail, onChange: e => setLostEmail(e.target.value) })),
@@ -14064,19 +14164,19 @@ function PublicPortal({ data, onSignIn, onRegister, tab, setTab, activationCode,
     const liveToday = publicLivestreams(data).some(x => x.days === 0);
     const tabs = [['signin', 'Participant Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Registered Participant'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
     const nav = React.createElement("nav", { className: "border-b border-line bg-surface", "aria-label": "Public sections" },
-        React.createElement("div", { className: "pt-2 md:pt-0" },
+        React.createElement("div", { className: "relative max-md:px-3 max-md:py-1.5" },
             React.createElement(MobileSectionMenu, { items: tabs.map(([k, l]) => ({ key: k, label: l })), current: tab, onPick: setTab })),
         React.createElement("div", { className: "mx-auto hidden max-w-6xl flex-wrap gap-x-1 px-4 md:flex" }, tabs.map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setTab(k), "aria-current": tab === k ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, l))));
     const body = tab === 'safesport' ? React.createElement(SafeSportView, null) : tab === 'guardian' ? React.createElement(GuardianView, { initialCode: guardianCode }) : tab === 'live' ? React.createElement(PublicLivestreamsView, null) : tab === 'orgs' ? React.createElement(OrgDirectoryView, null) : tab === 'docs' ? React.createElement(PublicDocsView, null) : tab === 'calendar' ? React.createElement(CalendarView, null) : tab === 'join' ? React.createElement(PublicJoinView, { onActivate: () => setTab('activate') }) : tab === 'activate' ? React.createElement(ActivateAccountView, { initialCode: activationCode, onActivated: onSignIn }) : null;
-    const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? React.createElement("section", { className: "border-b border-line bg-sunk", "aria-label": "Upcoming livestreams" },
-        React.createElement("div", { className: "mx-auto max-w-6xl px-4 py-4" },
+    const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? React.createElement("section", { className: "border-b border-line bg-sunk max-md:order-1 max-md:border-t", "aria-label": "Upcoming livestreams" },
+        React.createElement("div", { className: "mx-auto max-w-6xl px-4 py-4 max-md:px-3" },
             React.createElement("div", { className: "mb-2 flex flex-wrap items-baseline justify-between gap-2" },
                 React.createElement("h2", { className: "font-display text-xl font-bold" }, "\uD83D\uDCFA Upcoming livestreams"),
-                React.createElement("button", { type: "button", className: "text-sm font-semibold text-rope", onClick: () => setTab('live') }, "See all livestreams \u203A")),
+                React.createElement("button", { type: "button", className: QUIET, onClick: () => setTab('live') }, "See all livestreams \u203A")),
             React.createElement(LivestreamCards, { compact: true }))) : null;
     return React.createElement(AuthPortalView, { users: data.users, onSignIn: onSignIn, onRegister: onRegister, nav: React.createElement(React.Fragment, null,
             nav,
-            strip) }, body && React.createElement("main", { className: "mx-auto max-w-6xl px-4 py-6" }, body));
+            strip) }, body && React.createElement("main", { className: "mx-auto max-w-6xl px-4 py-6 max-md:px-3 max-md:py-3" }, body));
 }
 function PublicAccessAdmin() {
     const { data, update, viewer, notify, openActivation, openGuardian } = useApp();
@@ -14113,7 +14213,7 @@ function PublicAccessAdmin() {
             React.createElement("input", { className: "field min-w-[220px] py-1.5", placeholder: "Short note shown to the public", defaultValue: val.note || '', onBlur: e => e.target.value !== (val.note || '') && setLink(scope, 'note', e.target.value), "aria-label": `${label} note` })),
         React.createElement(Td, null, val.url ? React.createElement("a", { href: val.url, target: "_blank", rel: "noopener noreferrer", className: "text-xs font-semibold text-rope" }, "Test \u2197") : React.createElement("span", { className: "text-xs text-muted" }, scope === 'national' ? 'Not set' : 'Uses national link')));
     return React.createElement(Section, { logo: true, title: "Membership Set-up", sub: "What people who aren\u2019t registered participants see, who has asked to join, and activation of new registered participants' portal accounts." },
-        React.createElement("div", { className: "mb-3 flex flex-wrap gap-1" }, [['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setTab(k), className: cx('rounded-md border px-3 py-1 text-xs font-semibold', tab === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))),
+        React.createElement(Choices, { className: "mb-3", label: "Part of this page", value: tab, onChange: setTab, options: [['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]] }),
         tab === 'links' && React.createElement(React.Fragment, null,
             React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "The public \u201CBecome a Registered Participant\u201D page sends visitors to their province\u2019s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field."),
             React.createElement(Table, { head: ['Applies to', 'Trackie link', 'Button text', 'Note for the public', ''] },
@@ -14278,13 +14378,17 @@ function makeOrgProfiles() {
 function upgradeTo13(d) { if (!d.orgProfiles)
     d.orgProfiles = makeOrgProfiles(); d.version = 13; return d; }
 function OrgPersonCard({ p, showContact, featured }) {
-    return React.createElement("div", { className: cx('rounded-md border p-3', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface') },
+    return React.createElement("div", { className: cx('rounded-md border p-3 max-md:px-3 max-md:py-2', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface') },
         React.createElement("div", { className: "font-semibold leading-tight" }, p.name || React.createElement("span", { className: "text-muted" }, "Vacant")),
         p.title && React.createElement("div", { className: cx('text-sm', featured ? 'font-semibold text-maple' : 'text-muted') }, p.title),
         p.note && React.createElement("p", { className: "mt-1 text-xs text-muted" }, p.note),
-        showContact ? React.createElement("div", { className: "mt-1.5 space-y-0.5 text-sm" },
-            p.email && React.createElement("a", { className: "block break-all text-rope hover:underline", href: 'mailto:' + p.email }, p.email),
-            p.phone && React.createElement("a", { className: "block text-rope hover:underline", href: 'tel:' + p.phone.replace(/[^\d+]/g, '') }, p.phone))
+        showContact ? (p.email || p.phone) && React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5" },
+            p.email && React.createElement(LinkBtn, { size: "xs", href: 'mailto:' + p.email },
+                React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                React.createElement("span", { className: "break-all" }, p.email)),
+            p.phone && React.createElement(LinkBtn, { size: "xs", href: 'tel:' + p.phone.replace(/[^\d+]/g, '') },
+                React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCDE"),
+                p.phone))
             : (p.email || p.phone) ? React.createElement("div", { className: "mt-1.5 text-xs text-muted" }, "Contact through the office.") : null);
 }
 function OrgProfileView({ code, onEdit, canEdit }) {
@@ -14304,21 +14408,30 @@ function OrgProfileView({ code, onEdit, canEdit }) {
     return React.createElement("div", { className: "space-y-4" },
         React.createElement("header", { className: "overflow-hidden rounded-lg border border-line bg-surface" },
             React.createElement("div", { className: "rope-rule" }),
-            React.createElement("div", { className: "flex flex-wrap items-start gap-4 p-4" },
+            React.createElement("div", { className: "flex flex-wrap items-start gap-4 p-4 max-md:flex-col max-md:gap-2 max-md:p-3" },
                 code === 'NSO' ? React.createElement(BoxingCanadaLogo, { size: "lg" }) : React.createElement("img", { src: logoUrl, alt: `${prof.name} logo`, className: "h-14 w-36 shrink-0 rounded border border-line bg-white object-contain" }),
                 React.createElement("div", { className: "min-w-0 flex-1" },
                     React.createElement("p", { className: "text-sm font-semibold text-muted" }, code === 'NSO' ? 'National Sport Organization' : `Provincial/Territorial Sport Organization · ${PROVINCE_INFO[code].name}`),
-                    React.createElement("h2", { className: "font-display text-3xl font-extrabold leading-tight" }, prof.name),
+                    React.createElement("h2", { className: "font-display text-3xl font-extrabold leading-tight max-md:text-2xl" }, prof.name),
                     prof.about && React.createElement("p", { className: "mt-1 max-w-prose text-sm" }, prof.about)),
                 canEdit && React.createElement(Btn, { variant: "primary", onClick: onEdit }, "Edit this page")),
-            React.createElement("div", { className: "grid gap-px border-t border-line bg-line sm:grid-cols-2 lg:grid-cols-4" }, [['Website', prof.website && React.createElement("a", { href: normUrl(prof.website), target: "_blank", rel: "noopener noreferrer", className: "break-all text-rope hover:underline" },
-                        prof.website.replace(/^https?:\/\//, ''),
-                        " \u2197")], ['Email', prof.email && React.createElement("a", { href: 'mailto:' + prof.email, className: "break-all text-rope hover:underline" }, prof.email)], ['Phone', prof.phone && React.createElement("a", { href: 'tel:' + prof.phone.replace(/[^\d+]/g, ''), className: "text-rope hover:underline" }, prof.phone)], ['Office', prof.address]].map(([k, v]) => React.createElement("div", { key: k, className: "bg-surface px-4 py-2.5" },
-                React.createElement("div", { className: "text-xs text-muted" }, k),
-                React.createElement("div", { className: "text-sm font-semibold" }, v || '—')))),
-            (prof.links || []).length > 0 && React.createElement("div", { className: "flex flex-wrap gap-2 border-t border-line px-4 py-2.5" }, prof.links.filter(l => l.url).map((l, i) => React.createElement("a", { key: i, href: normUrl(l.url), target: "_blank", rel: "noopener noreferrer", className: "inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs font-semibold text-rope hover:bg-sunk" },
-                l.label || l.url,
-                " \u2197")))),
+            React.createElement("div", { className: "flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 max-md:px-3" },
+                prof.website && React.createElement(LinkBtn, { variant: "rope", href: normUrl(prof.website), target: "_blank", rel: "noopener noreferrer" },
+                    React.createElement("span", { className: "break-all" }, prof.website.replace(/^https?:\/\//, '')),
+                    " \u2197"),
+                prof.email && React.createElement(LinkBtn, { href: 'mailto:' + prof.email },
+                    React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                    React.createElement("span", { className: "break-all" }, prof.email)),
+                prof.phone && React.createElement(LinkBtn, { href: 'tel:' + prof.phone.replace(/[^\d+]/g, '') },
+                    React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCDE"),
+                    prof.phone),
+                (prof.links || []).filter(l => l.url).map((l, i) => React.createElement(LinkBtn, { key: i, href: normUrl(l.url), target: "_blank", rel: "noopener noreferrer" },
+                    l.label || l.url,
+                    " \u2197")),
+                prof.address && React.createElement("span", { className: "text-sm" },
+                    React.createElement("span", { className: "text-muted" }, "Office"),
+                    " ",
+                    React.createElement("b", { className: "font-semibold" }, prof.address)))),
         president && president.name && React.createElement("div", { className: "max-w-sm" },
             React.createElement(OrgPersonCard, { p: president, showContact: showC(president), featured: true })),
         groups.map(g => {
@@ -14492,6 +14605,7 @@ function ClubsView() {
     const [q, setQ] = useState('');
     const [progs, setProgs] = useState([]);
     const [cert, setCert] = useState(false);
+    const [filt, setFilt] = useState(false);
     const [edit, setEdit] = useState(null);
     const clubs = (data.clubs || []).filter(c => !c.deleted);
     const shown = clubs.filter(c => (!prov || c.province === prov) && (!cert || clubCertified(c)) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
@@ -14510,18 +14624,27 @@ function ClubsView() {
     }, [data.users, data.clubs, prov, admin]);
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { title: prov ? `Boxing clubs · ${PROVINCE_INFO[prov].name}` : 'Boxing clubs across Canada', sub: `${shown.length} of ${clubs.length} club${clubs.length === 1 ? '' : 's'}. ${admin ? (viewer.role === 'ptso' ? 'You can add and edit the clubs in ' + PROVINCE_INFO[viewer.province].name + '.' : 'You can add and edit every club.') : 'Find a club near you and what it offers.'}`, actions: admin ? React.createElement(Btn, { variant: "primary", onClick: () => setEdit({ id: '', name: '', province: viewer.role === 'ptso' ? viewer.province : prov, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' }) }, "Add a club") : null },
-            React.createElement("div", { className: "mb-3 flex flex-wrap gap-1.5", role: "group", "aria-label": "Province or territory" }, ['', ...PROVINCE_CODES].map(c => React.createElement("button", { key: c || 'all', type: "button", "aria-pressed": prov === c, onClick: () => setProv(c), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') },
+            React.createElement("select", { className: "field mb-2 md:hidden", "aria-label": "Province or territory", value: prov, onChange: e => setProv(e.target.value) },
+                React.createElement("option", { value: "" }, "All provinces"),
+                PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c },
+                    PROVINCE_INFO[c].name,
+                    count(c) ? ` (${count(c)})` : ''))),
+            React.createElement("div", { className: "mb-3 hidden flex-wrap gap-1.5 md:flex", role: "group", "aria-label": "Province or territory" }, ['', ...PROVINCE_CODES].map(c => React.createElement("button", { key: c || 'all', type: "button", "aria-pressed": prov === c, onClick: () => setProv(c), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', prov === c ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') },
                 c || 'All',
                 c && count(c) ? React.createElement("span", { className: "ml-1 opacity-70" }, count(c)) : null))),
             React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2" },
                 React.createElement("input", { className: "field max-w-xs", type: "search", placeholder: "Search by name, city or coach", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search clubs" }),
-                React.createElement("button", { type: "button", "aria-pressed": cert, onClick: () => setCert(x => !x), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold', cert ? 'border-ok bg-ok text-white' : 'border-ok bg-surface text-ok hover:bg-oksoft') },
+                React.createElement(Btn, { size: "sm", className: "max-md:flex-1 md:hidden", "aria-expanded": filt, onClick: () => setFilt(x => !x) },
+                    progs.length ? `Programs (${progs.length})` : 'Programs',
+                    " ",
+                    React.createElement("span", { "aria-hidden": "true" }, filt ? '▴' : '▾')),
+                React.createElement("button", { type: "button", "aria-pressed": cert, onClick: () => setCert(x => !x), className: cx('rounded-full border px-2.5 py-0.5 text-xs font-semibold max-md:min-h-[40px] max-md:flex-1 max-md:rounded-md max-md:text-sm', cert ? 'border-ok bg-ok text-white' : 'border-ok bg-surface text-ok hover:bg-oksoft') },
                     React.createElement("span", { "aria-hidden": "true" }, "\u2713"),
                     " ",
                     React.createElement("span", null, "Certified clubs only")),
-                React.createElement("div", { className: "flex flex-wrap gap-1.5", role: "group", "aria-label": "Programs offered" }, CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return React.createElement("button", { key: k, type: "button", "aria-pressed": on, onClick: () => setProgs(p => on ? p.filter(x => x !== k) : [...p, k]), className: cx('rounded-full border px-2.5 py-0.5 text-xs', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk') }, clubProgName(k, lang)); }))),
+                React.createElement("div", { className: cx('flex flex-wrap gap-1.5', !filt && 'max-md:hidden'), role: "group", "aria-label": "Programs offered" }, CLUB_PROGRAMS.map(([k]) => { const on = progs.includes(k); return React.createElement("button", { key: k, type: "button", "aria-pressed": on, onClick: () => setProgs(p => on ? p.filter(x => x !== k) : [...p, k]), className: cx('rounded-full border px-2.5 py-0.5 text-xs max-md:min-h-[36px] max-md:px-3 max-md:text-[13px]', on ? 'border-rope bg-rope text-white' : 'border-line bg-surface hover:bg-sunk') }, clubProgName(k, lang)); }))),
             !shown.length ? React.createElement("p", { className: "text-sm text-muted" }, clubs.length ? 'No clubs match.' : admin ? 'No clubs yet. Add the first one, or start from the clubs registered participants name on their records (below).' : 'No clubs listed yet.') :
-                React.createElement("div", { className: "grid gap-3 md:grid-cols-2" }, shown.map(c => React.createElement("article", { key: c.id, className: "rounded-lg border border-line bg-surface p-4" },
+                React.createElement("div", { className: "grid gap-3 md:grid-cols-2" }, shown.map(c => React.createElement("article", { key: c.id, className: "min-w-0 rounded-lg border border-line bg-surface p-4 max-md:p-3" },
                     React.createElement("div", { className: "flex items-start justify-between gap-3" },
                         React.createElement("div", { className: "min-w-0" },
                             React.createElement("h3", { className: "font-display text-xl font-bold leading-tight" }, c.name),
@@ -14538,19 +14661,17 @@ function ClubsView() {
                             React.createElement("dd", null, [c.address, c.city, c.province, c.postal].filter(Boolean).join(', '))),
                         c.headCoach && React.createElement(React.Fragment, null,
                             React.createElement("dt", { className: "text-muted" }, "Head coach"),
-                            React.createElement("dd", null, c.headCoach)),
-                        c.phone && React.createElement(React.Fragment, null,
-                            React.createElement("dt", { className: "text-muted" }, "Phone"),
-                            React.createElement("dd", null,
-                                React.createElement("a", { className: "underline", href: 'tel:' + c.phone.replace(/[^0-9+]/g, '') }, c.phone))),
-                        c.email && React.createElement(React.Fragment, null,
-                            React.createElement("dt", { className: "text-muted" }, "Email"),
-                            React.createElement("dd", { className: "break-all" },
-                                React.createElement("a", { className: "underline", href: 'mailto:' + c.email }, c.email))),
-                        c.website && React.createElement(React.Fragment, null,
-                            React.createElement("dt", { className: "text-muted" }, "Website"),
-                            React.createElement("dd", { className: "break-all" },
-                                React.createElement("a", { className: "underline", href: /^https?:/i.test(c.website) ? c.website : 'https://' + c.website, target: "_blank", rel: "noopener noreferrer" }, c.website.replace(/^https?:\/\//i, '').replace(/\/$/, ''))))),
+                            React.createElement("dd", null, c.headCoach))),
+                    (c.phone || c.email || c.website) && React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5" },
+                        c.phone && React.createElement(LinkBtn, { href: 'tel:' + c.phone.replace(/[^0-9+]/g, '') },
+                            React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCDE"),
+                            c.phone),
+                        c.email && React.createElement(LinkBtn, { href: 'mailto:' + c.email },
+                            React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                            React.createElement("span", { className: "break-all" }, c.email)),
+                        c.website && React.createElement(LinkBtn, { href: /^https?:/i.test(c.website) ? c.website : 'https://' + c.website, target: "_blank", rel: "noopener noreferrer" },
+                            React.createElement("span", { className: "break-all" }, c.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')),
+                            " \u2197")),
                     c.notes && React.createElement("p", { className: "mt-2 text-sm text-muted" }, c.notes),
                     canEditClub(viewer, c) && (c.lat == null || c.lat === '') && React.createElement("p", { className: "mt-2 text-xs text-warn" }, "Not on the map yet: edit to place it."))))),
         admin && WP && React.createElement(ClubsToLocate, { clubs: clubs.filter(c => canEditClub(viewer, c) && (c.lat == null || c.lat === '') && (c.address || c.city || c.postal)) }),
@@ -15174,7 +15295,7 @@ function ClubAuditorModal({ user, onSave, onClose }) {
             React.createElement("span", { className: "text-muted" }, [u.membershipId, u.province, u.club].filter(Boolean).join(', ')),
             !user && React.createElement(React.Fragment, null,
                 " ",
-                React.createElement("button", { type: "button", className: "text-xs text-rope underline", onClick: () => setU(null) }, "change"))),
+                React.createElement("button", { type: "button", className: QUIET, onClick: () => setU(null) }, "change"))),
         React.createElement("fieldset", null,
             React.createElement("legend", { className: "mb-2 text-sm font-semibold" }, "Where they audit clubs"),
             React.createElement("label", { className: "mb-2 flex items-center gap-2 text-sm" },
@@ -16429,7 +16550,7 @@ function PublicLivestreamsView() {
 }
 /* ---------- Mobile section menu (replaces sideways-scrolling tabs on phones) ---------- */
 /* On phones the personal actions fold into one menu beside the bell. */
-function AccountMenu({ roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
+function AccountMenu({ who, roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
     const [open, setOpen] = useState(false);
     const [startScan, scanModal] = useCardScanner();
     useEffect(() => { if (!open)
@@ -16438,13 +16559,22 @@ function AccountMenu({ roles, role, onRole, scan, card, onCard, onProfile, onSig
     const item = (label, fn) => React.createElement("li", null,
         React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); fn(); }, className: "flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base text-ink hover:bg-sunk" }, label));
     return React.createElement("div", { className: "relative md:hidden" },
-        React.createElement(Btn, { size: "sm", variant: "secondary", "aria-expanded": open, "aria-haspopup": "true", "aria-label": "Account menu", onClick: () => setOpen(o => !o), className: "min-h-[36px]" },
-            React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDC64"),
+        React.createElement(Btn, { size: "sm", variant: "secondary", "aria-expanded": open, "aria-haspopup": "true", "aria-label": "Account menu", onClick: () => setOpen(o => !o), className: "!min-h-[44px] !px-2.5" },
+            React.createElement("span", { "aria-hidden": "true", className: "flex h-7 w-7 items-center justify-center rounded-full bg-ink text-xs font-bold text-surface" }, who.initials || '👤'),
             React.createElement("span", { "aria-hidden": "true" }, open ? '▴' : '▾')),
         open && React.createElement(React.Fragment, null,
             React.createElement("div", { className: "fixed inset-0 z-40 bg-black/20", onClick: () => setOpen(false), "aria-hidden": "true" }),
-            React.createElement("ul", { role: "menu", className: "absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-xl" },
-                roles.length > 1 && React.createElement("li", { className: "border-b border-line px-4 pb-2 pt-1" },
+            React.createElement("ul", { role: "menu", className: "absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-md border border-line bg-surface pb-1 shadow-xl" },
+                React.createElement("li", { className: "border-b border-line bg-sunk px-4 py-2.5", "data-testid": "account-who" },
+                    React.createElement("div", { className: "font-display text-lg font-bold leading-tight" }, who.name),
+                    React.createElement("div", { className: "text-sm text-muted" }, who.line),
+                    React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold" },
+                        React.createElement("span", null,
+                            ROLES[role].emoji,
+                            " ",
+                            ROLES[role].label),
+                        who.badge)),
+                roles.length > 1 && React.createElement("li", { className: "border-b border-line px-4 py-2" },
                     React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Use the portal as"),
                     roles.map(r => React.createElement("button", { key: r, type: "button", role: "menuitemradio", "aria-checked": role === r, onClick: () => { setOpen(false); if (role !== r)
                             onRole(r); }, className: cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
@@ -16468,16 +16598,16 @@ function MobileSectionMenu({ items, current, onPick }) {
     useEffect(() => { if (!open)
         return; const h = e => { if (e.key === 'Escape')
         setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-    return React.createElement("div", { className: "relative px-4 pb-2 pt-1 md:hidden" },
-        React.createElement("button", { type: "button", "aria-expanded": open, "aria-haspopup": "true", onClick: () => setOpen(o => !o), className: "flex min-h-[44px] w-full items-center gap-2 rounded-md border border-line bg-sunk px-3 py-2 text-left text-sm font-semibold" },
+    return React.createElement("div", { className: "min-w-0 flex-1 md:hidden", "data-testid": "section-menu" },
+        React.createElement("button", { type: "button", "aria-expanded": open, "aria-haspopup": "true", onClick: () => setOpen(o => !o), className: "flex min-h-[44px] w-full items-center gap-2 rounded-md border border-ink bg-ink px-3 py-1 text-left font-display text-lg font-bold leading-tight text-surface" },
             React.createElement("span", { "aria-hidden": "true", className: "text-base" }, "\u2630"),
             React.createElement("span", { className: "min-w-0 flex-1 truncate" }, cur ? cur.label : 'Menu'),
             others > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white", title: "Items needing attention in other sections" }, others),
-            React.createElement("span", { "aria-hidden": "true", className: "text-muted" }, open ? '▴' : '▾')),
+            React.createElement("span", { "aria-hidden": "true", className: "text-base" }, open ? '▴' : '▾')),
         open && React.createElement(React.Fragment, null,
             React.createElement("div", { className: "fixed inset-0 z-40 bg-black/20", onClick: () => setOpen(false), "aria-hidden": "true" }),
-            React.createElement("ul", { role: "menu", className: "absolute left-4 right-4 z-50 mt-1 max-h-[70vh] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl" }, items.map(i => React.createElement("li", { key: i.key },
-                React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); onPick(i.key); }, className: cx('flex min-h-[48px] w-full items-center gap-2 px-4 py-2.5 text-left text-base', i.key === current ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
+            React.createElement("ul", { role: "menu", className: "absolute left-3 right-3 z-50 mt-1 max-h-[80dvh] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl" }, items.map(i => React.createElement("li", { key: i.key },
+                React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); onPick(i.key); }, className: cx('flex min-h-[46px] w-full items-center gap-2 px-4 py-2 text-left text-base', i.key === current ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
                     React.createElement("span", { className: "flex-1" }, i.label),
                     i.count > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white" }, i.count),
                     i.key === current && React.createElement("span", { "aria-hidden": "true" }, "\u2713")))))));
@@ -16490,6 +16620,12 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+    "See all": "Tout voir",
+    "Your events": "Vos événements",
+    "Show empty fields": "Afficher les champs vides",
+    "New Travel Pass": "Nouveau laissez-passer",
+    "Cancel request": "Annuler la demande",
+    "Request to end": "Demander la fin",
     "Club Audits": "Audits de club",
     "Club audits": "Audits de club",
     "Club audit": "Audit de club",
@@ -17049,7 +17185,7 @@ const FR_DICT = {
     "Activate your portal account": "Activez votre compte du portail",
     "with the code from your welcome email.": "avec le code reçu dans votre courriel de bienvenue.",
     "Continue to Trackie registration ↗": "Poursuivre l’inscription sur Trackie ↗",
-    "Choose your province on the left first.": "Choisissez d’abord votre province à gauche.",
+    "Choose your province or territory first.": "Choisissez d’abord votre province ou territoire.",
     "Boxing as an athlete": "La boxe comme athlète",
     "Recreational boxing or fitness": "La boxe récréative ou de conditionnement",
     "Coaching": "L’entraînement",
@@ -17391,9 +17527,150 @@ const FR_DICT = {
     "Open Event": "Ouvrir l’événement",
     "Inspect Request": "Examiner la demande",
     "Sanctioned event": "Événement sanctionné",
-    "Pending approval": "En attente d’approbation"
+    "Pending approval": "En attente d’approbation",
+    "Last achieved": "Dernière réussite",
+    "Received": "Reçu",
+    "Open in its own window": "Ouvrir dans sa propre fenêtre",
+    "Pre-bout forms": "Avant-combat",
+    "Bout medicals": "Examens de combat",
+    "Rest periods": "Repos",
+    "Current and upcoming": "En cours et à venir",
+    "Recently completed": "Terminées récemment",
+    "Recent": "Récentes",
+    "Current": "En cours",
+    "Your requests in progress": "Vos demandes en cours",
+    "Requests": "Demandes",
+    "Request a coach": "Demander un entraîneur",
+    "Find a coach": "Trouver",
+    "Active": "Actifs",
+    "Past travel passes": "Laissez-passer passés",
+    "Past": "Passés",
+    "Report": "Signaler",
+    "Canadian Safe Sport Program": "Programme canadien de sport sécuritaire",
+    "Program": "Programme",
+    "NCCP Coaching Pathway": "Parcours d’entraîneur PNCE",
+    "Pathway": "Parcours",
+    "Officials Certification Pathway": "Parcours de certification des officiels",
+    "My NCCP transcript": "Mon relevé PNCE",
+    "Transcript": "Relevé",
+    "Request an evaluation": "Demander une évaluation",
+    "Request": "Demander",
+    "My evaluations": "Mes évaluations",
+    "Athlete health & readiness": "Santé et préparation des athlètes",
+    "Health & readiness": "Santé",
+    "Athlete readiness": "Préparation des athlètes",
+    "Coach credentials": "Qualifications des entraîneurs",
+    "Coach relationships": "Relations avec les entraîneurs",
+    "Sanction requests": "Demandes de sanction",
+    "Sanctions": "Sanctions",
+    "Part of this page": "Partie de cette page",
+    "Declarations": "Déclarations",
+    "Readiness to Box (Women)": "Aptitude à boxer (femmes)",
+    "COACHES": "ENTRAÎNEURS",
+    "Manage": "Gérer",
+    "Change": "Changer",
+    "View latest": "Voir le dernier",
+    "Showing": "Affichage",
+    "registered participants": "participants inscrits",
+    "Back to Canada": "Retour au Canada",
+    "Address copied.": "Adresse copiée.",
+    "Copy address": "Copier l’adresse",
+    "Clear filters": "Effacer les filtres",
+    "Sanction type": "Type de sanction",
+    "PTSO": "OPTS",
+    "PTSO (Provincial)": "OPTS (provinciale)",
+    "NSO": "ONS",
+    "NSO (Boxing Canada)": "ONS (Boxe Canada)",
+    "Show requests": "Afficher les demandes",
+    "All": "Toutes",
+    "Drafts": "Brouillons",
+    "Use my password instead": "Utiliser plutôt mon mot de passe",
+    "Not your card? Scan another": "Pas votre carte? Numérisez-en une autre",
+    "Forgot your password?": "Mot de passe oublié?",
+    "An International Travel Pass confirms that each traveller is a Boxing Canada registered participant in good standing and can compete safely abroad. It is approved by the PTSO and co-signed by Boxing Canada.": "Le laissez-passer de voyage international confirme que chaque voyageur est un participant inscrit en règle de Boxe Canada et peut compétitionner en sécurité à l’étranger. Il est approuvé par l’OPTS et cosigné par Boxe Canada.",
+    "Clear all": "Tout effacer",
+    "Select all": "Tout sélectionner",
+    "Category": "Catégorie",
+    "Hide completed": "Masquer les éléments terminés",
+    "Show completed": "Afficher les éléments terminés",
+    "Open in a new tab ↗": "Ouvrir dans un nouvel onglet ↗",
+    "Remove row": "Retirer la ligne",
+    "What’s been sent in": "Ce qui a été envoyé",
+    "Task": "Tâche",
+    "Sent in": "Envoyé",
+    "Evaluation tools": "Outils d’évaluation",
+    "Video file": "Fichier vidéo",
+    "Photo": "Photo",
+    "File": "Fichier",
+    "▶ watch": "▶ regarder",
+    "Online form filled in": "Formulaire en ligne rempli",
+    "Written answer": "Réponse écrite",
+    "Evaluator:": "Évaluateur :",
+    "being assigned by Boxing Canada": "en cours d’attribution par Boxe Canada",
+    "✓ Certified": "✓ Certifié",
+    "Not yet certified": "Pas encore certifié",
+    "Requested": "Demandée le",
+    "Everything listed is now on record. Tell your evaluator below.": "Tout ce qui est demandé est maintenant au dossier. Avisez votre évaluateur ci-dessous.",
+    "need more work": "à retravailler",
+    "Open the Boxing Canada store ↗": "Ouvrir la boutique de Boxe Canada ↗",
+    "All provinces": "Toutes les provinces",
+    "View full NCCP transcript": "Voir le relevé PNCE complet",
+    "Choose someone else": "Choisir une autre personne",
+    "Use the code from your welcome email.": "Utilisez le code reçu dans votre courriel de bienvenue.",
+    "Public sections": "Sections publiques",
+    "Upcoming livestreams": "Diffusions en direct à venir",
+    "Province or territory": "Province ou territoire",
+    "Programs offered": "Programmes offerts",
+    "Search coach name or club": "Nom de l’entraîneur ou du club",
+    "Search coaches": "Rechercher des entraîneurs",
+    "No coaches match.": "Aucun entraîneur ne correspond.",
+    "Because you’re under 18, your parent or guardian approves every coach change by email": "Comme vous avez moins de 18 ans, votre parent ou tuteur approuve par courriel chaque changement d’entraîneur",
+    ". They can also end a coach relationship immediately.": ". Il peut aussi mettre fin immédiatement à une relation avec un entraîneur.",
+    "Email them a link now": "Lui envoyer un lien maintenant",
+    "No parent or guardian email is on your membership record. Ask your PTSO to add one.": "Aucun courriel de parent ou tuteur ne figure à votre dossier d’adhésion. Demandez à votre OPTS d’en ajouter un.",
+    "End coaching": "Mettre fin à l’encadrement",
+    "Reason (optional, shared with the boxer)": "Raison (facultatif, communiquée au boxeur)",
+    "Reason": "Raison",
+    "Confirm end": "Confirmer la fin",
+    "Search name, club or participant ID": "Nom, club ou n° de participant",
+    "Search boxers": "Rechercher des boxeurs",
+    "Type at least two letters to search.": "Tapez au moins deux lettres pour chercher.",
+    "No boxers match.": "Aucun boxeur ne correspond.",
+    "Club Manager": "Gestion du club",
+    "Reason (required)": "Raison (obligatoire)",
+    "Confirm end now": "Confirmer la fin maintenant",
+    "Call 911. If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police.": "Composez le 911. Si une personne de moins de 18 ans peut être en danger, la loi vous oblige aussi à aviser les services de protection de l’enfance ou la police.",
+    "Young people can reach": "Les jeunes peuvent joindre",
+    "Kids Help Phone": "Jeunesse, J’écoute",
+    "any time at 1-800-668-6868 or by texting 686868.": "en tout temps au 1-800-668-6868 ou par texto au 686868.",
+    "Call 911": "Composer le 911",
+    "Call Kids Help Phone": "Appeler Jeunesse, J’écoute",
+    "Call or text:": "Appel ou texto :",
+    "Call the Helpline": "Appeler la ligne d’aide",
+    "Website and live chat ↗": "Site Web et clavardage ↗",
+    "Email:": "Courriel :",
+    "Call": "Appeler",
+    "Answer a few questions in the Safe Sport flagging tool from viaSport, Sport’Aide and Sport Nova Scotia. Issues that aren’t about safety may belong in a provincial or national dispute process instead.": "Répondez à quelques questions dans l’outil de signalement de viaSport, Sport’Aide et Sport Nova Scotia. Les problèmes qui ne concernent pas la sécurité peuvent plutôt relever d’un processus provincial ou national de règlement des différends.",
+    "Safe Sport flagging tool": "Outil de signalement Sport sécuritaire",
+    "Find more policies, including provincial ones, in Documents.": "Vous trouverez d’autres politiques, y compris provinciales, dans Documents.",
+    "Open Documents": "Ouvrir Documents",
+    "Safe Sport education (CCES)": "Formation sur le sport sécuritaire (CCES)",
+    "About the program": "À propos du programme",
+    "Para and adaptive boxing": "Boxe para et adaptée",
+    "Find a club": "Trouver un club",
+    "QR code that opens your card on your phone": "Code QR qui ouvre votre carte sur votre téléphone",
+    "Scan this with your phone’s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don’t share it.": "Numérisez ce code avec l’appareil photo de votre téléphone, puis ajoutez la carte à votre écran d’accueil. Elle s’ouvre comme une application, même sans connexion. Ce code est votre lien privé, pas le code de votre carte : ne le partagez pas.",
+    "Open it, then add it to your home screen. It works like an app, even without a connection. The link is private: don’t share it.": "Ouvrez-la, puis ajoutez-la à votre écran d’accueil. Elle fonctionne comme une application, même sans connexion. Le lien est privé : ne le partagez pas.",
+    "Open on this device": "Ouvrir sur cet appareil",
+    "Copy link": "Copier le lien",
+    "Card printer (PDF)": "Imprimante à cartes (PDF)",
+    "Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
+    "Nothing waiting for review.": "Rien à examiner.",
+    "© 2026 Boxing Canada": "© 2026 Boxe Canada",
+    "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
+    "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
@@ -17409,11 +17686,16 @@ function frText(t) {
             }
         }
     }
+    if (v === undefined) {
+        const m = k.match(/^(.+) \((\d+)\)$/);
+        if (m && FR_DICT[m[1]])
+            v = `${FR_DICT[m[1]]} (${m[2]})`;
+    } // a tab or filter with its count
     return v === undefined ? null : String(t).replace(k, v);
 }
 function makeTranslator(root) {
     const recs = new Map(), attrRecs = new Map();
-    const ATTRS = ['placeholder', 'title', 'aria-label'];
+    const ATTRS = ['placeholder', 'title', 'aria-label', 'data-label'];
     let lang = 'en', obs = null;
     const skipEl = el => !el || el.nodeName === 'SCRIPT' || el.nodeName === 'STYLE' || el.nodeName === 'TEXTAREA' || el.nodeName === 'IFRAME' || (el.hasAttribute && el.hasAttribute('data-i18n-skip'));
     const skipped = n => { let e = n.nodeType === 1 ? n : n.parentElement; while (e && e !== root) {
@@ -17641,12 +17923,12 @@ function CoachPickerBody({ boxerId }) {
                 React.createElement(Btn, { size: "xs", variant: "danger", className: "ml-auto", onClick: () => remove(c) }, "Remove")))) : React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted" }, "No coach selected yet.")),
         React.createElement("section", null,
             React.createElement("h4", { className: "mb-2 font-display text-base font-bold" }, "Add a coach"),
-            React.createElement("div", { className: "mb-2 flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Search coach name or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search coaches" }),
-                React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
+            React.createElement("div", { className: "mb-2 flex gap-2 md:flex-wrap" },
+                React.createElement("input", { className: "field min-w-0 max-w-xs max-md:flex-1", placeholder: "Search coach name or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search coaches" }),
+                React.createElement("select", { className: "field w-auto max-md:max-w-[40%]", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
-            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" },
+            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]" },
                 pool.slice(0, 60).map(c => React.createElement("li", { key: c.id, className: "flex flex-wrap items-center gap-2 px-3 py-2 text-sm" },
                     React.createElement("span", { className: "font-semibold" }, fullName(c)),
                     React.createElement("span", { className: "text-xs text-muted" },
@@ -17860,7 +18142,7 @@ function BoxerCoachesView({ boxerId }) {
             ". They can also end a coach relationship immediately.",
             gEmail ? React.createElement(React.Fragment, null,
                 " ",
-                React.createElement("button", { type: "button", className: "font-semibold underline", onClick: askGuardian }, "Email them a link now"),
+                React.createElement("button", { type: "button", className: QUIET, onClick: askGuardian }, "Email them a link now"),
                 ".") : ' No parent or guardian email is on your membership record. Ask your PTSO to add one.'),
         React.createElement(Section, { title: "Current coaches", sub: "Coaches can see your Record Book, co-sign your pre-bout forms, enter you in events and request your move to Open." }, coaches.length ? React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, coaches.map(c => {
             const pr = openFor(c);
@@ -17933,12 +18215,12 @@ function BoxerCoachesView({ boxerId }) {
                     r.type === 'end' && r.status === 'pending_coach' ? `; ends automatically on ${fmtDate(crAutoDate(r))} if the coach doesn’t respond` : ''),
                 r.requestedBy === viewer.id && React.createElement(Btn, { size: "xs", variant: "ghost", className: "ml-auto", onClick: () => cancel(r) }, "Cancel request")); }))),
         React.createElement(Section, { title: "Request a coach", sub: "Search for the coach you train with and send them a request. Coaches from other provinces are fine, for example a provincial or national team coach on an international tour." },
-            React.createElement("div", { className: "mb-2 flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Search coach name or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search coaches" }),
-                React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
+            React.createElement("div", { className: "mb-2 flex gap-2 md:flex-wrap" },
+                React.createElement("input", { className: "field min-w-0 max-w-xs max-md:flex-1", placeholder: "Search coach name or club", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search coaches" }),
+                React.createElement("select", { className: "field w-auto max-md:max-w-[40%]", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
-            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" },
+            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]" },
                 pool.slice(0, 60).map(c => React.createElement("li", { key: c.id, className: "flex flex-wrap items-center gap-2 px-3 py-2 text-sm" },
                     React.createElement("span", { className: "font-semibold" }, fullName(c)),
                     React.createElement("span", { className: "text-xs text-muted" },
@@ -18252,9 +18534,9 @@ function CoachEndButton({ b }) {
     const [open, setOpen] = useState(false);
     const [why, setWhy] = useState('');
     if (!open)
-        return React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setOpen(true); setWhy(''); } }, "End coaching");
+        return React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => { setOpen(true); setWhy(''); } }, "End coaching");
     return React.createElement("div", { className: "flex w-full flex-wrap items-center justify-end gap-1.5 rounded-md border border-maple bg-maplesoft p-2" },
-        React.createElement("input", { className: "field min-w-[180px] flex-1 py-1 text-sm", placeholder: "Reason (optional, shared with the boxer)", value: why, onChange: e => setWhy(e.target.value), "aria-label": "Reason" }),
+        React.createElement("input", { className: "field min-w-[180px] flex-1 py-1 text-sm max-md:basis-full", placeholder: "Reason (optional, shared with the boxer)", value: why, onChange: e => setWhy(e.target.value), "aria-label": "Reason" }),
         React.createElement(Btn, { size: "sm", onClick: () => setOpen(false) }, "Cancel"),
         React.createElement(Btn, { size: "sm", variant: "danger", onClick: () => { update(d => coachEndsRelationship(d, viewer.id, b.id, why.trim())); notify(`You’re no longer ${b.firstName}’s coach. ${b.firstName} has been notified${isMinorBoxer(b) ? ', and so has their parent or guardian' : ''}.`, 'info'); setOpen(false); } }, "Confirm end"));
 }
@@ -18307,10 +18589,9 @@ function CoachBoxersView() {
                         ", ",
                         b.province),
                     React.createElement(Badge, { tone: el.tone }, el.label),
-                    React.createElement(ScatBadge, { u: b }),
-                    React.createElement("span", { className: "ml-auto flex flex-wrap gap-1.5" },
-                        React.createElement(Btn, { size: "xs", variant: "rope", onClick: () => setRecordId(b.id) }, "Open Record Book"))),
-                React.createElement("div", { className: "mt-1 flex justify-end" },
+                    React.createElement(ScatBadge, { u: b })),
+                React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5 md:justify-end" },
+                    React.createElement(Btn, { size: "sm", variant: "rope", className: "max-md:flex-1", onClick: () => setRecordId(b.id) }, "Open Record Book"),
                     React.createElement(CoachEndButton, { b: b })));
         })) : React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted" }, "No boxers yet. Accept a boxer\u2019s request or send one below.")),
         compose && React.createElement(Section, { title: `Ask ${fullName(compose)} to train with you`, sub: `${isMinorBoxer(compose) && guardianEmailOf(compose) ? `${compose.firstName} is under 18, so a parent or guardian approves first. Then ` : ''}${compose.firstName} accepts or declines on their My Coaches tab.` },
@@ -18331,12 +18612,12 @@ function CoachBoxersView() {
                     fmtDate(r.at.slice(0, 10))),
                 React.createElement(Btn, { size: "xs", variant: "ghost", className: "ml-auto", onClick: () => cancel(r) }, "Cancel request"))))),
         React.createElement(Section, { title: "Request a boxer", sub: "Find a boxer who trains with you and invite them to add you as their coach." },
-            React.createElement("div", { className: "mb-2 flex flex-wrap gap-2" },
-                React.createElement("input", { className: "field max-w-xs", placeholder: "Search name, club or participant ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers" }),
-                React.createElement("select", { className: "field w-auto", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
+            React.createElement("div", { className: "mb-2 flex gap-2 md:flex-wrap" },
+                React.createElement("input", { className: "field min-w-0 max-w-xs max-md:flex-1", placeholder: "Search name, club or participant ID", value: q, onChange: e => setQ(e.target.value), "aria-label": "Search boxers" }),
+                React.createElement("select", { className: "field w-auto max-md:max-w-[40%]", value: prov, onChange: e => setProv(e.target.value), "aria-label": "Province" },
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(c => React.createElement("option", { key: c, value: c }, PROVINCE_INFO[c].name)))),
-            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line" },
+            React.createElement("ul", { className: "max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line max-md:max-h-[60dvh]" },
                 pool.slice(0, 60).map(b => React.createElement("li", { key: b.id, className: "flex flex-wrap items-center gap-2 px-3 py-2 text-sm" },
                     React.createElement("span", { className: "font-semibold" }, fullName(b)),
                     React.createElement(ClassBadge, { u: b }),
@@ -18569,201 +18850,205 @@ function ClubManagerView() {
     const proposeEnd = (b, c) => { update(d => crCreate(d, { boxerId: b.id, coachId: c.id, type: 'end', by: viewer.id, note: '', viaClub: true, clubName: club })); notify(`Proposal to end sent. ${b.firstName} and ${c.firstName} both need to accept.`); };
     const coachPool = data.users.filter(u => hasRole(u, 'coach') && u.status === 'approved').sort((a, b) => (b.club === club) - (a.club === club) || a.lastName.localeCompare(b.lastName));
     const listing = (data.clubs || []).find(c => runsClub(viewer, c) && sameClubName(c.name, club));
-    return React.createElement("div", { className: "space-y-4" },
-        React.createElement(Section, { logo: true, title: club, actions: listing ? React.createElement(React.Fragment, null,
-                React.createElement(CertifiedClubBadge, { club: listing }),
-                React.createElement(ClubCertificateButton, { club: listing }),
-                !tabHidden(viewer, 'AUDITS') && React.createElement(Btn, { size: "sm", onClick: () => go('AUDITS') }, "Club audits")) : null, sub: `Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.` },
-            React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-4" }, tiles.map(([l, v, k]) => React.createElement("button", { key: l, type: "button", onClick: () => setSub(k), className: "rounded-md border border-line bg-surface p-3 text-left hover:border-rope hover:bg-ropesoft" },
-                React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, v),
-                React.createElement("div", { className: "text-sm font-semibold leading-tight" }, l)))),
-            flagged > 0 && React.createElement(Banner, { tone: "bad", className: "mt-3" },
-                flagged,
-                " boxer",
-                flagged === 1 ? ' has' : 's have',
-                " an open SCAT6 flag needing a practitioner.")),
-        React.createElement("div", { role: "tablist", className: "flex flex-wrap gap-1 border-b border-line" }, SUBS.map(([k, l]) => React.createElement("button", { key: k, role: "tab", type: "button", "aria-selected": sub === k, onClick: () => setSub(k), className: cx('-mb-px border-b-[3px] px-3 py-2 text-sm font-semibold', sub === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
-            l,
-            k === 'relationships' && clubReqs.filter(crOpen).length > 0 && React.createElement("span", { className: "ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white" }, clubReqs.filter(crOpen).length)))),
-        sub === 'athletes' && React.createElement(Section, { title: "Athlete health & readiness", sub: "Readiness statuses for the club\u2019s boxers. Medical details stay private: only a boxer\u2019s own coaches, medical officials and administrators can open the full Record Book." },
-            React.createElement(Table, { head: ['Boxer', 'Coaches', 'Eligibility', 'Annual Medical', 'Rest', 'Next event'], isEmpty: !boxers.length, empty: "No boxers are registered with this club." }, boxers.map(b => {
-                const el = eligibility(data, b), m = latestMedical(data, b.id), ms = m ? medState(m) : null, rest = restOf(data, b.id).filter(restOpen);
-                const next = data.events.filter(ev => isUpcoming(ev) && ev.registeredBoxerIds.includes(b.id)).sort((x, y) => x.date.localeCompare(y.date))[0];
-                const qs = next ? qStatus(data, next, b) : null;
-                return React.createElement("tr", { key: b.id },
-                    React.createElement(Td, { className: "font-semibold" },
-                        fullName(b),
-                        " ",
-                        React.createElement(ClassBadge, { u: b }),
-                        " ",
-                        React.createElement(NationalTeamBadge, { user: b }),
-                        React.createElement("div", { className: "text-xs font-normal text-muted" },
-                            "age ",
-                            ageOn(b.dob, REF_DATE),
-                            ", ",
-                            b.membershipId)),
-                    React.createElement(Td, { className: "text-xs" }, (b.selectedCoachIds || []).map(id => nameOf(data, id)).join(', ') || React.createElement("span", { className: "text-warn" }, "No coach")),
-                    React.createElement(Td, null,
-                        React.createElement(Badge, { tone: el.tone }, el.label),
-                        React.createElement("div", { className: "mt-1" },
-                            React.createElement(ScatBadge, { u: b }))),
-                    React.createElement(Td, { className: "whitespace-nowrap text-xs" }, m ? React.createElement(React.Fragment, null,
-                        fmtDate(m.examDate),
-                        React.createElement("div", { className: "mt-0.5" },
-                            React.createElement(Badge, { tone: ms.tone }, ms.label))) : React.createElement(Badge, { tone: "bad" }, "None on file")),
-                    React.createElement(Td, null, rest.length ? React.createElement(Badge, { tone: "bad" }, "Rest active") : React.createElement("span", { className: "text-xs text-muted" }, "None")),
-                    React.createElement(Td, { className: "text-xs" }, next ? React.createElement(React.Fragment, null,
-                        next.name,
-                        React.createElement("div", { className: "text-muted" }, fmtDate(next.date)),
-                        React.createElement("div", { className: "mt-0.5" }, qs.complete ? React.createElement(Badge, { tone: "ok" }, "Forms done") : React.createElement(Badge, { tone: "warn" }, "Forms pending"))) : React.createElement("span", { className: "text-muted" }, "None")));
-            }))),
-        sub === 'coaches' && React.createElement(Section, { title: "Coach credentials", sub: "Coaches registered with the club, and coaches from elsewhere who coach the club\u2019s boxers." },
-            React.createElement(Table, { head: ['Coach', 'Link to the club', 'NCCP', 'Portal certification', 'Safe Sport (The Locker)', 'Membership'], isEmpty: !coaches.length, empty: "No coaches linked to this club." }, coaches.map(c => {
-                const no = nccpOf(c);
-                const ss = safeSportOf(data, c);
-                const lv = (c.certs || {})['prog-coach'];
-                const exp = trackieOf(c)['NSO EXPIRY'];
-                const nB = boxers.filter(b => (b.selectedCoachIds || []).includes(c.id)).length;
-                return React.createElement("tr", { key: c.id },
-                    React.createElement(Td, { className: "font-semibold" },
-                        fullName(c),
-                        React.createElement("div", { className: "text-xs font-normal text-muted" },
-                            c.club || '—',
-                            ", ",
-                            c.province)),
-                    React.createElement(Td, { className: "text-xs" },
-                        c.club === club ? React.createElement(Badge, { tone: "info" }, "Club coach") : React.createElement(Badge, null, "Coaches club boxers"),
-                        React.createElement("div", { className: "mt-0.5 text-muted" },
-                            nB,
-                            " club boxer",
-                            nB === 1 ? '' : 's')),
-                    React.createElement(Td, { className: "text-xs" },
-                        React.createElement("div", null, no ? `#${no}` : React.createElement(Badge, { tone: "warn" }, "No NCCP #")),
-                        React.createElement("div", { className: "mt-0.5" },
-                            React.createElement(CoachLevelBadge, { u: c }))),
-                    React.createElement(Td, { className: "text-xs" },
-                        lv ? levelName(data, 'prog-coach', lv) : React.createElement("span", { className: "text-muted" }, "Not certified"),
-                        (c.evaluatorPrograms || []).length > 0 && React.createElement("div", { className: "mt-0.5" },
-                            React.createElement(Badge, { tone: "ok" }, "Evaluator"))),
-                    React.createElement(Td, { className: "text-xs" }, ss ? React.createElement(React.Fragment, null,
-                        ss.level,
-                        React.createElement("div", { className: "text-muted" }, fmtDate(ss.date))) : React.createElement(Badge, { tone: "warn" }, "None on record")),
-                    React.createElement(Td, { className: "whitespace-nowrap text-xs" }, exp ? React.createElement(React.Fragment, null,
-                        React.createElement(Badge, { tone: exp < REF_DATE ? 'bad' : daysBetween(REF_DATE, exp) <= 60 ? 'warn' : 'ok' }, exp < REF_DATE ? 'Expired' : 'Current'),
-                        React.createElement("div", { className: "text-muted" },
-                            "to ",
-                            fmtDate(exp))) : React.createElement("span", { className: "text-muted" }, "\u2014")));
-            }))),
-        sub === 'relationships' && React.createElement(React.Fragment, null,
-            err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-            React.createElement(Section, { title: "Coach relationships", sub: "Propose a coach for a boxer, or end a relationship. Proposals need both the boxer and the coach to accept (and a parent or guardian first for boxers under 18). Ending immediately needs a reason, which is kept in the boxer\u2019s history." },
-                React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" },
-                    boxers.map(b => React.createElement("li", { key: b.id, className: "px-3 py-2.5 text-sm" },
-                        React.createElement("div", { className: "font-semibold" },
+    // one page: the club's numbers, then the part chosen in the switch below them
+    const show = k => { setSub(k); if (PHONE())
+        setTimeout(() => { const el = document.getElementById('club-parts'); if (el)
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); };
+    return React.createElement(SubTabCtx.Provider, { value: null },
+        React.createElement("div", { className: "space-y-4 max-md:space-y-2.5" },
+            React.createElement(Section, { logo: true, title: club, actions: listing ? React.createElement(React.Fragment, null,
+                    React.createElement(CertifiedClubBadge, { club: listing }),
+                    React.createElement(ClubCertificateButton, { club: listing }),
+                    !tabHidden(viewer, 'AUDITS') && React.createElement(Btn, { size: "sm", onClick: () => go('AUDITS') }, "Club audits")) : null, sub: `Club Manager view for ${PROVINCE_INFO[viewer.province] ? PROVINCE_INFO[viewer.province].name : viewer.province}. Shows boxers registered with the club and every coach linked to them.` },
+                React.createElement("div", { className: "grid grid-cols-2 gap-2 lg:grid-cols-4" }, tiles.map(([l, v, k]) => React.createElement("button", { key: l, type: "button", onClick: () => show(k), className: "rounded-md border border-edge bg-surface p-3 text-left shadow-sm hover:border-rope hover:bg-ropesoft max-md:flex max-md:items-center max-md:gap-2 max-md:p-2" },
+                    React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums max-md:whitespace-nowrap max-md:text-xl" }, v),
+                    React.createElement("div", { className: "text-sm font-semibold leading-tight" }, l)))),
+                flagged > 0 && React.createElement(Banner, { tone: "bad", className: "mt-3" },
+                    flagged,
+                    " boxer",
+                    flagged === 1 ? ' has' : 's have',
+                    " an open SCAT6 flag needing a practitioner.")),
+            React.createElement("div", { id: "club-parts", className: "scroll-mt-20" },
+                React.createElement(Seg, { label: "Club Manager", value: sub, onChange: setSub, options: SUBS.map(([k, l]) => [k, l, k === 'relationships' ? clubReqs.filter(crOpen).length : 0]) })),
+            sub === 'athletes' && React.createElement(Section, { title: "Athlete health & readiness", sub: "Readiness statuses for the club\u2019s boxers. Medical details stay private: only a boxer\u2019s own coaches, medical officials and administrators can open the full Record Book." },
+                React.createElement(Table, { head: ['Boxer', 'Coaches', 'Eligibility', 'Annual Medical', 'Rest', 'Next event'], isEmpty: !boxers.length, empty: "No boxers are registered with this club." }, boxers.map(b => {
+                    const el = eligibility(data, b), m = latestMedical(data, b.id), ms = m ? medState(m) : null, rest = restOf(data, b.id).filter(restOpen);
+                    const next = data.events.filter(ev => isUpcoming(ev) && ev.registeredBoxerIds.includes(b.id)).sort((x, y) => x.date.localeCompare(y.date))[0];
+                    const qs = next ? qStatus(data, next, b) : null;
+                    return React.createElement("tr", { key: b.id },
+                        React.createElement(Td, { className: "font-semibold" },
                             fullName(b),
                             " ",
-                            React.createElement("span", { className: "text-xs font-normal text-muted" },
+                            React.createElement(ClassBadge, { u: b }),
+                            " ",
+                            React.createElement(NationalTeamBadge, { user: b }),
+                            React.createElement("div", { className: "text-xs font-normal text-muted" },
                                 "age ",
-                                ageOn(b.dob, REF_DATE))),
-                        (b.selectedCoachIds || []).length ? React.createElement("ul", { className: "mt-1 space-y-1" }, (b.selectedCoachIds || []).map(id => {
-                            const c = getUser(data, id);
-                            if (!c)
-                                return null;
-                            const pend = clubReqs.find(r => crOpen(r) && r.boxerId === b.id && r.coachId === id);
-                            return React.createElement("li", { key: id, className: "flex flex-wrap items-center gap-2 pl-3" },
-                                React.createElement("span", null, fullName(c)),
-                                React.createElement("span", { className: "text-xs text-muted" },
-                                    c.club || '—',
-                                    ", ",
-                                    c.province),
-                                React.createElement(ProvBadge, { prov: c.province, home: b.province }),
-                                React.createElement("span", { className: "ml-auto flex flex-wrap gap-1.5" }, pend ? React.createElement(Badge, { tone: CR_STATUS[pend.status].tone },
-                                    CR_TYPE[pend.type],
-                                    ": ",
-                                    CR_STATUS[pend.status].label) : ending && ending.b === b.id && ending.c === id ? null : React.createElement(React.Fragment, null,
-                                    React.createElement(Btn, { size: "xs", onClick: () => proposeEnd(b, c) }, "Propose ending"),
-                                    React.createElement(Btn, { size: "xs", variant: "danger", onClick: () => { setEnding({ b: b.id, c: id }); setWhy(''); } }, "End now"))),
-                                ending && ending.b === b.id && ending.c === id && React.createElement("div", { className: "flex w-full flex-wrap items-center gap-1.5 rounded-md border border-maple bg-maplesoft p-2" },
-                                    React.createElement("input", { className: "field min-w-[200px] flex-1 py-1 text-sm", placeholder: "Reason (required)", value: why, onChange: e => setWhy(e.target.value), "aria-label": "Reason" }),
-                                    React.createElement(Btn, { size: "xs", onClick: () => setEnding(null) }, "Cancel"),
-                                    React.createElement(Btn, { size: "xs", variant: "danger", onClick: () => endNow(b, c) }, "Confirm end now")));
-                        })) : React.createElement("p", { className: "pl-3 text-xs text-warn" }, "No coach"))),
-                    !boxers.length && React.createElement("li", { className: "px-3 py-4 text-center text-sm text-muted" }, "No boxers are registered with this club."))),
-            React.createElement(Section, { title: "Propose a new coach for a boxer" },
-                React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
-                    React.createElement(Field, { label: "Boxer" },
-                        React.createElement("select", { className: "field", value: propose.boxerId, onChange: e => setPropose(p => ({ ...p, boxerId: e.target.value })) },
-                            React.createElement("option", { value: "" }, "Choose a boxer\u2026"),
-                            boxers.map(b => React.createElement("option", { key: b.id, value: b.id }, fullName(b))))),
-                    React.createElement(Field, { label: "Coach", hint: "Club coaches are listed first. Coaches from other clubs or provinces are allowed." },
-                        React.createElement("select", { className: "field", value: propose.coachId, onChange: e => setPropose(p => ({ ...p, coachId: e.target.value })) },
-                            React.createElement("option", { value: "" }, "Choose a coach\u2026"),
-                            coachPool.filter(c => !propose.boxerId || !((getUser(data, propose.boxerId) || {}).selectedCoachIds || []).includes(c.id)).slice(0, 300).map(c => React.createElement("option", { key: c.id, value: c.id },
-                                fullName(c),
-                                " (",
-                                c.club || 'no club',
+                                ageOn(b.dob, REF_DATE),
                                 ", ",
-                                c.province,
-                                ")")))),
-                    React.createElement(Field, { label: "Message (optional, shared with the boxer and coach)", className: "sm:col-span-2" },
-                        React.createElement("input", { className: "field", value: propose.note, onChange: e => setPropose(p => ({ ...p, note: e.target.value })) }))),
-                React.createElement("div", { className: "mt-2 flex justify-end" },
-                    React.createElement(Btn, { variant: "primary", onClick: () => sendProposal('start') }, "Send proposal"))),
-            clubReqs.length > 0 && React.createElement(Section, { title: "Club proposals" },
-                React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line text-sm" }, clubReqs.slice(0, 40).map(r => React.createElement("li", { key: r.id, className: "flex flex-wrap items-center gap-2 px-3 py-2" },
-                    React.createElement("span", null,
-                        r.immediate ? 'Ended immediately' : CR_TYPE[r.type],
-                        ": ",
-                        React.createElement("b", null, nameOf(data, r.boxerId)),
-                        " and ",
-                        nameOf(data, r.coachId)),
-                    React.createElement(Badge, { tone: CR_STATUS[r.status].tone }, CR_STATUS[r.status].label),
-                    r.status === 'pending_both' && React.createElement("span", { className: "text-xs text-muted" },
-                        "Boxer ",
-                        r.accepts && r.accepts.boxer ? '✓' : '…',
-                        " \u00B7 Coach ",
-                        r.accepts && r.accepts.coach ? '✓' : '…'),
-                    React.createElement("span", { className: "ml-auto text-xs text-muted" }, fmtDate((r.decidedAt || r.at).slice(0, 10))),
-                    crOpen(r) && r.requestedBy === viewer.id && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => update(d => { const x = d.coachRequests.find(y => y.id === r.id); x.status = 'cancelled'; x.history.push({ at: nowIso(), by: viewer.id, text: 'Cancelled by the club manager' }); }) }, "Cancel")))))),
-        sub === 'sanctions' && React.createElement(Section, { title: "Event sanction requests", sub: "Requests for events hosted by the club or submitted by its registered participants.", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS') }, "New sanction request") },
-            React.createElement(Table, { head: ['Event', 'Date', 'Type', 'Status', 'Submitted by'], isEmpty: !sanctions.length, empty: "No sanction requests for this club yet." }, sanctions.map(s => { const st = SAN_ST[s.status] || ['neutral', s.status]; return React.createElement("tr", { key: s.id },
-                React.createElement(Td, { className: "font-semibold" },
-                    (s.info && s.info.eventName) || 'Untitled event',
-                    React.createElement("div", { className: "text-xs font-normal text-muted" }, s.info && s.info.venueName)),
-                React.createElement(Td, { className: "whitespace-nowrap" }, s.info && s.info.date ? fmtDate(s.info.date) : '—'),
-                React.createElement(Td, null, s.type),
-                React.createElement(Td, null,
-                    React.createElement(Badge, { tone: st[0] }, st[1])),
-                React.createElement(Td, { className: "text-xs" }, nameOf(data, s.requestedByUserId))); }))),
-        sub === 'events' && React.createElement(Section, { title: "Events associated with the club", sub: "Events the club\u2019s boxers are entered in, and events the club hosts.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('EVENTS') }, isAdmin(viewer) ? 'Open Competition Events' : 'Open My Competitions') },
-            React.createElement(Table, { head: ['Event', 'Date', 'Club boxers', 'Pre-bout forms', 'SCAT6'], isEmpty: !events.length, empty: "No events yet." }, events.map(ev => { const mine = ev.registeredBoxerIds.filter(id => bIds.has(id)).map(id => getUser(data, id)); const done = mine.filter(b => qStatus(data, ev, b).complete).length; const scatNeed = ev.scatRequired ? mine.filter(b => { const s2 = scatForEvent(data, ev, b.id); return s2 && s2.state !== 'ok'; }).length : 0; return React.createElement("tr", { key: ev.id },
-                React.createElement(Td, { className: "font-semibold" },
-                    ev.name,
-                    React.createElement("div", { className: "text-xs font-normal text-muted" }, ev.location)),
-                React.createElement(Td, { className: "whitespace-nowrap" },
-                    fmtDate(ev.date),
-                    isUpcoming(ev) ? React.createElement("div", null,
-                        React.createElement(Badge, { tone: "info" }, "Upcoming")) : null),
-                React.createElement(Td, { className: "text-xs" }, mine.length ? mine.map(b => b.firstName + ' ' + b.lastName).join(', ') : React.createElement("span", { className: "text-muted" }, "Host only")),
-                React.createElement(Td, null, mine.length ? React.createElement(Badge, { tone: done === mine.length ? 'ok' : 'warn' },
-                    done,
-                    " / ",
-                    mine.length,
-                    " complete") : '—'),
-                React.createElement(Td, null, ev.scatRequired ? (scatNeed ? React.createElement(Badge, { tone: "warn" },
-                    scatNeed,
-                    " needed") : React.createElement(Badge, { tone: "ok" }, "All set")) : React.createElement("span", { className: "text-xs text-muted" }, "Not required"))); }))),
-        sub === 'travel' && React.createElement(Section, { title: "International travel passes", sub: "Passes that include the club\u2019s registered participants.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('TRAVEL') }, "Open travel passes") },
-            React.createElement(Table, { head: ['Competition', 'Destination', 'Dates', 'Club travellers', 'Status'], isEmpty: !itps.length, empty: "No travel passes include this club\u2019s registered participants." }, itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return React.createElement("tr", { key: p.id },
-                React.createElement(Td, { className: "font-semibold" }, p.competitionName || 'Untitled'),
-                React.createElement(Td, null, [p.city, p.country].filter(Boolean).join(', ')),
-                React.createElement(Td, { className: "whitespace-nowrap text-xs" },
-                    p.departureDate ? fmtDate(p.departureDate) : '—',
-                    " to ",
-                    p.returnDate ? fmtDate(p.returnDate) : '—'),
-                React.createElement(Td, { className: "text-xs" }, mine.map(m => `${m.name} (${m.role})`).join(', ')),
-                React.createElement(Td, null,
-                    React.createElement(Badge, { tone: st[0] }, st[1]))); }))));
+                                b.membershipId)),
+                        React.createElement(Td, { className: "text-xs" }, (b.selectedCoachIds || []).map(id => nameOf(data, id)).join(', ') || React.createElement("span", { className: "text-warn" }, "No coach")),
+                        React.createElement(Td, null,
+                            React.createElement(Badge, { tone: el.tone }, el.label),
+                            React.createElement("div", { className: "mt-1" },
+                                React.createElement(ScatBadge, { u: b }))),
+                        React.createElement(Td, { className: "whitespace-nowrap text-xs" }, m ? React.createElement(React.Fragment, null,
+                            fmtDate(m.examDate),
+                            React.createElement("div", { className: "mt-0.5" },
+                                React.createElement(Badge, { tone: ms.tone }, ms.label))) : React.createElement(Badge, { tone: "bad" }, "None on file")),
+                        React.createElement(Td, null, rest.length ? React.createElement(Badge, { tone: "bad" }, "Rest active") : React.createElement("span", { className: "text-xs text-muted" }, "None")),
+                        React.createElement(Td, { className: "text-xs" }, next ? React.createElement(React.Fragment, null,
+                            next.name,
+                            React.createElement("div", { className: "text-muted" }, fmtDate(next.date)),
+                            React.createElement("div", { className: "mt-0.5" }, qs.complete ? React.createElement(Badge, { tone: "ok" }, "Forms done") : React.createElement(Badge, { tone: "warn" }, "Forms pending"))) : React.createElement("span", { className: "text-muted" }, "None")));
+                }))),
+            sub === 'coaches' && React.createElement(Section, { title: "Coach credentials", sub: "Coaches registered with the club, and coaches from elsewhere who coach the club\u2019s boxers." },
+                React.createElement(Table, { head: ['Coach', 'Link to the club', 'NCCP', 'Portal certification', 'Safe Sport (The Locker)', 'Membership'], isEmpty: !coaches.length, empty: "No coaches linked to this club." }, coaches.map(c => {
+                    const no = nccpOf(c);
+                    const ss = safeSportOf(data, c);
+                    const lv = (c.certs || {})['prog-coach'];
+                    const exp = trackieOf(c)['NSO EXPIRY'];
+                    const nB = boxers.filter(b => (b.selectedCoachIds || []).includes(c.id)).length;
+                    return React.createElement("tr", { key: c.id },
+                        React.createElement(Td, { className: "font-semibold" },
+                            fullName(c),
+                            React.createElement("div", { className: "text-xs font-normal text-muted" },
+                                c.club || '—',
+                                ", ",
+                                c.province)),
+                        React.createElement(Td, { className: "text-xs" },
+                            c.club === club ? React.createElement(Badge, { tone: "info" }, "Club coach") : React.createElement(Badge, null, "Coaches club boxers"),
+                            React.createElement("div", { className: "mt-0.5 text-muted" },
+                                nB,
+                                " club boxer",
+                                nB === 1 ? '' : 's')),
+                        React.createElement(Td, { className: "text-xs" },
+                            React.createElement("div", null, no ? `#${no}` : React.createElement(Badge, { tone: "warn" }, "No NCCP #")),
+                            React.createElement("div", { className: "mt-0.5" },
+                                React.createElement(CoachLevelBadge, { u: c }))),
+                        React.createElement(Td, { className: "text-xs" },
+                            lv ? levelName(data, 'prog-coach', lv) : React.createElement("span", { className: "text-muted" }, "Not certified"),
+                            (c.evaluatorPrograms || []).length > 0 && React.createElement("div", { className: "mt-0.5" },
+                                React.createElement(Badge, { tone: "ok" }, "Evaluator"))),
+                        React.createElement(Td, { className: "text-xs" }, ss ? React.createElement(React.Fragment, null,
+                            ss.level,
+                            React.createElement("div", { className: "text-muted" }, fmtDate(ss.date))) : React.createElement(Badge, { tone: "warn" }, "None on record")),
+                        React.createElement(Td, { className: "whitespace-nowrap text-xs" }, exp ? React.createElement(React.Fragment, null,
+                            React.createElement(Badge, { tone: exp < REF_DATE ? 'bad' : daysBetween(REF_DATE, exp) <= 60 ? 'warn' : 'ok' }, exp < REF_DATE ? 'Expired' : 'Current'),
+                            React.createElement("div", { className: "text-muted" },
+                                "to ",
+                                fmtDate(exp))) : React.createElement("span", { className: "text-muted" }, "\u2014")));
+                }))),
+            sub === 'relationships' && React.createElement(React.Fragment, null,
+                err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
+                React.createElement(Section, { title: "Coach relationships", sub: "Propose a coach for a boxer, or end a relationship. Proposals need both the boxer and the coach to accept (and a parent or guardian first for boxers under 18). Ending immediately needs a reason, which is kept in the boxer\u2019s history." },
+                    React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" },
+                        boxers.map(b => React.createElement("li", { key: b.id, className: "px-3 py-2.5 text-sm" },
+                            React.createElement("div", { className: "font-semibold" },
+                                fullName(b),
+                                " ",
+                                React.createElement("span", { className: "text-xs font-normal text-muted" },
+                                    "age ",
+                                    ageOn(b.dob, REF_DATE))),
+                            (b.selectedCoachIds || []).length ? React.createElement("ul", { className: "mt-1 space-y-1" }, (b.selectedCoachIds || []).map(id => {
+                                const c = getUser(data, id);
+                                if (!c)
+                                    return null;
+                                const pend = clubReqs.find(r => crOpen(r) && r.boxerId === b.id && r.coachId === id);
+                                return React.createElement("li", { key: id, className: "flex flex-wrap items-center gap-2 pl-3" },
+                                    React.createElement("span", null, fullName(c)),
+                                    React.createElement("span", { className: "text-xs text-muted" },
+                                        c.club || '—',
+                                        ", ",
+                                        c.province),
+                                    React.createElement(ProvBadge, { prov: c.province, home: b.province }),
+                                    React.createElement("span", { className: "ml-auto flex flex-wrap gap-1.5" }, pend ? React.createElement(Badge, { tone: CR_STATUS[pend.status].tone },
+                                        CR_TYPE[pend.type],
+                                        ": ",
+                                        CR_STATUS[pend.status].label) : ending && ending.b === b.id && ending.c === id ? null : React.createElement(React.Fragment, null,
+                                        React.createElement(Btn, { size: "xs", onClick: () => proposeEnd(b, c) }, "Propose ending"),
+                                        React.createElement(Btn, { size: "xs", variant: "danger", onClick: () => { setEnding({ b: b.id, c: id }); setWhy(''); } }, "End now"))),
+                                    ending && ending.b === b.id && ending.c === id && React.createElement("div", { className: "flex w-full flex-wrap items-center gap-1.5 rounded-md border border-maple bg-maplesoft p-2" },
+                                        React.createElement("input", { className: "field min-w-[200px] flex-1 py-1 text-sm max-md:basis-full", placeholder: "Reason (required)", value: why, onChange: e => setWhy(e.target.value), "aria-label": "Reason" }),
+                                        React.createElement(Btn, { size: "xs", onClick: () => setEnding(null) }, "Cancel"),
+                                        React.createElement(Btn, { size: "xs", variant: "danger", onClick: () => endNow(b, c) }, "Confirm end now")));
+                            })) : React.createElement("p", { className: "pl-3 text-xs text-warn" }, "No coach"))),
+                        !boxers.length && React.createElement("li", { className: "px-3 py-4 text-center text-sm text-muted" }, "No boxers are registered with this club."))),
+                React.createElement(Section, { title: "Propose a new coach for a boxer" },
+                    React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
+                        React.createElement(Field, { label: "Boxer" },
+                            React.createElement("select", { className: "field", value: propose.boxerId, onChange: e => setPropose(p => ({ ...p, boxerId: e.target.value })) },
+                                React.createElement("option", { value: "" }, "Choose a boxer\u2026"),
+                                boxers.map(b => React.createElement("option", { key: b.id, value: b.id }, fullName(b))))),
+                        React.createElement(Field, { label: "Coach", hint: "Club coaches are listed first. Coaches from other clubs or provinces are allowed." },
+                            React.createElement("select", { className: "field", value: propose.coachId, onChange: e => setPropose(p => ({ ...p, coachId: e.target.value })) },
+                                React.createElement("option", { value: "" }, "Choose a coach\u2026"),
+                                coachPool.filter(c => !propose.boxerId || !((getUser(data, propose.boxerId) || {}).selectedCoachIds || []).includes(c.id)).slice(0, 300).map(c => React.createElement("option", { key: c.id, value: c.id },
+                                    fullName(c),
+                                    " (",
+                                    c.club || 'no club',
+                                    ", ",
+                                    c.province,
+                                    ")")))),
+                        React.createElement(Field, { label: "Message (optional, shared with the boxer and coach)", className: "sm:col-span-2" },
+                            React.createElement("input", { className: "field", value: propose.note, onChange: e => setPropose(p => ({ ...p, note: e.target.value })) }))),
+                    React.createElement("div", { className: "mt-2 flex justify-end" },
+                        React.createElement(Btn, { variant: "primary", onClick: () => sendProposal('start') }, "Send proposal"))),
+                clubReqs.length > 0 && React.createElement(Section, { title: "Club proposals" },
+                    React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line text-sm" }, clubReqs.slice(0, 40).map(r => React.createElement("li", { key: r.id, className: "flex flex-wrap items-center gap-2 px-3 py-2" },
+                        React.createElement("span", null,
+                            r.immediate ? 'Ended immediately' : CR_TYPE[r.type],
+                            ": ",
+                            React.createElement("b", null, nameOf(data, r.boxerId)),
+                            " and ",
+                            nameOf(data, r.coachId)),
+                        React.createElement(Badge, { tone: CR_STATUS[r.status].tone }, CR_STATUS[r.status].label),
+                        r.status === 'pending_both' && React.createElement("span", { className: "text-xs text-muted" },
+                            "Boxer ",
+                            r.accepts && r.accepts.boxer ? '✓' : '…',
+                            " \u00B7 Coach ",
+                            r.accepts && r.accepts.coach ? '✓' : '…'),
+                        React.createElement("span", { className: "ml-auto text-xs text-muted" }, fmtDate((r.decidedAt || r.at).slice(0, 10))),
+                        crOpen(r) && r.requestedBy === viewer.id && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => update(d => { const x = d.coachRequests.find(y => y.id === r.id); x.status = 'cancelled'; x.history.push({ at: nowIso(), by: viewer.id, text: 'Cancelled by the club manager' }); }) }, "Cancel")))))),
+            sub === 'sanctions' && React.createElement(Section, { title: "Event sanction requests", sub: "Requests for events hosted by the club or submitted by its registered participants.", actions: React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => go('SANCTIONS') }, "New sanction request") },
+                React.createElement(Table, { head: ['Event', 'Date', 'Type', 'Status', 'Submitted by'], isEmpty: !sanctions.length, empty: "No sanction requests for this club yet." }, sanctions.map(s => { const st = SAN_ST[s.status] || ['neutral', s.status]; return React.createElement("tr", { key: s.id },
+                    React.createElement(Td, { className: "font-semibold" },
+                        (s.info && s.info.eventName) || 'Untitled event',
+                        React.createElement("div", { className: "text-xs font-normal text-muted" }, s.info && s.info.venueName)),
+                    React.createElement(Td, { className: "whitespace-nowrap" }, s.info && s.info.date ? fmtDate(s.info.date) : '—'),
+                    React.createElement(Td, null, s.type),
+                    React.createElement(Td, null,
+                        React.createElement(Badge, { tone: st[0] }, st[1])),
+                    React.createElement(Td, { className: "text-xs" }, nameOf(data, s.requestedByUserId))); }))),
+            sub === 'events' && React.createElement(Section, { title: "Events associated with the club", sub: "Events the club\u2019s boxers are entered in, and events the club hosts.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('EVENTS') }, isAdmin(viewer) ? 'Open Competition Events' : 'Open My Competitions') },
+                React.createElement(Table, { head: ['Event', 'Date', 'Club boxers', 'Pre-bout forms', 'SCAT6'], isEmpty: !events.length, empty: "No events yet." }, events.map(ev => { const mine = ev.registeredBoxerIds.filter(id => bIds.has(id)).map(id => getUser(data, id)); const done = mine.filter(b => qStatus(data, ev, b).complete).length; const scatNeed = ev.scatRequired ? mine.filter(b => { const s2 = scatForEvent(data, ev, b.id); return s2 && s2.state !== 'ok'; }).length : 0; return React.createElement("tr", { key: ev.id },
+                    React.createElement(Td, { className: "font-semibold" },
+                        ev.name,
+                        React.createElement("div", { className: "text-xs font-normal text-muted" }, ev.location)),
+                    React.createElement(Td, { className: "whitespace-nowrap" },
+                        fmtDate(ev.date),
+                        isUpcoming(ev) ? React.createElement("div", null,
+                            React.createElement(Badge, { tone: "info" }, "Upcoming")) : null),
+                    React.createElement(Td, { className: "text-xs" }, mine.length ? mine.map(b => b.firstName + ' ' + b.lastName).join(', ') : React.createElement("span", { className: "text-muted" }, "Host only")),
+                    React.createElement(Td, null, mine.length ? React.createElement(Badge, { tone: done === mine.length ? 'ok' : 'warn' },
+                        done,
+                        " / ",
+                        mine.length,
+                        " complete") : '—'),
+                    React.createElement(Td, null, ev.scatRequired ? (scatNeed ? React.createElement(Badge, { tone: "warn" },
+                        scatNeed,
+                        " needed") : React.createElement(Badge, { tone: "ok" }, "All set")) : React.createElement("span", { className: "text-xs text-muted" }, "Not required"))); }))),
+            sub === 'travel' && React.createElement(Section, { title: "International travel passes", sub: "Passes that include the club\u2019s registered participants.", actions: React.createElement(Btn, { size: "sm", onClick: () => go('TRAVEL') }, "Open travel passes") },
+                React.createElement(Table, { head: ['Competition', 'Destination', 'Dates', 'Club travellers', 'Status'], isEmpty: !itps.length, empty: "No travel passes include this club\u2019s registered participants." }, itps.map(p => { const st = ITP_ST[p.status] || ['neutral', p.status]; const mine = (p.members || []).filter(m => m.club === club || memberIds.has(m.userId)); return React.createElement("tr", { key: p.id },
+                    React.createElement(Td, { className: "font-semibold" }, p.competitionName || 'Untitled'),
+                    React.createElement(Td, null, [p.city, p.country].filter(Boolean).join(', ')),
+                    React.createElement(Td, { className: "whitespace-nowrap text-xs" },
+                        p.departureDate ? fmtDate(p.departureDate) : '—',
+                        " to ",
+                        p.returnDate ? fmtDate(p.returnDate) : '—'),
+                    React.createElement(Td, { className: "text-xs" }, mine.map(m => `${m.name} (${m.role})`).join(', ')),
+                    React.createElement(Td, null,
+                        React.createElement(Badge, { tone: st[0] }, st[1]))); })))));
 }
 function AdminClubManagersSection() {
     const { data, update, viewer, notify } = useApp();
@@ -18820,7 +19105,7 @@ function AdminClubManagersSection() {
                         ", ",
                         pick.province),
                     " ",
-                    React.createElement("button", { type: "button", className: "text-xs text-rope underline", onClick: () => setPick(null) }, "change")),
+                    React.createElement("button", { type: "button", className: QUIET, onClick: () => setPick(null) }, "change")),
                 React.createElement(Field, { label: "Club" },
                     React.createElement("select", { className: "field w-auto", value: club, onChange: e => setClub(e.target.value) },
                         React.createElement("option", { value: "" }, "Choose a club\u2026"),
@@ -18876,38 +19161,35 @@ function SafeSportView() {
     const no = viewer.role !== 'public' ? nccpOf(viewer) : '';
     const ss = viewer.role !== 'public' ? safeSportOf(data, getUser(data, viewer.id) || viewer) : null;
     const cssp = viewer.role !== 'public' && ((viewer.role === 'boxer' && viewer.nationalTeam) || viewer.role === 'nsoadmin' || (viewer.role === 'coach' && /national|international/i.test(levelName(data, 'prog-coach', (viewer.certs || {})['prog-coach']) || '')));
-    const ext = (href, label, cls) => React.createElement("a", { href: href, target: "_blank", rel: "noopener noreferrer", className: cls || 'font-semibold text-rope underline' },
+    const ext = (href, label, variant) => React.createElement(LinkBtn, { href: href, target: "_blank", rel: "noopener noreferrer", size: variant ? 'md' : 'sm', variant: variant || 'secondary' },
         label,
         " \u2197");
+    const tel = n => 'tel:' + n.replace(/[^0-9]/g, '').slice(0, 11);
     const save = () => { update(d => { d.safeSport = { ...(d.safeSport || {}), ...edit, policies: edit.policiesText.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0] && x[1]) }; delete d.safeSport.policiesText; }); notify('Safe Sport information updated.'); setEdit(null); };
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { logo: true, title: "Safe Sport", sub: "Everyone in boxing, at every level, deserves to train, compete, coach, officiate and volunteer free from abuse, harassment, discrimination and fear.", actions: nso && !edit && React.createElement(Btn, { size: "sm", onClick: () => setEdit({ ...cfg, policiesText: cfg.policies.map(p => p.join(' | ')).join('\n') }) }, "Edit contacts & links") },
             React.createElement("div", { className: "grid gap-3 md:grid-cols-3" },
-                React.createElement("div", { className: "rounded-lg border-2 border-maple bg-maplesoft p-4 md:col-span-1" },
+                React.createElement("div", { className: "rounded-lg border-2 border-maple bg-maplesoft p-4 max-md:p-3 md:col-span-1" },
                     React.createElement("h4", { className: "font-display text-lg font-bold text-maple" }, "In danger right now?"),
-                    React.createElement("p", { className: "mt-1 text-sm" },
-                        "Call ",
-                        React.createElement("a", { href: "tel:911", className: "font-bold underline" }, "911"),
-                        ". If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police."),
+                    React.createElement("p", { className: "mt-1 text-sm" }, "Call 911. If someone under 18 may be at risk, you also have a legal duty to tell child protection services or police."),
                     React.createElement("p", { className: "mt-2 text-sm" },
                         "Young people can reach ",
                         React.createElement("b", null, "Kids Help Phone"),
-                        " any time at ",
-                        React.createElement("a", { href: "tel:18006686868", className: "font-semibold underline" }, "1-800-668-6868"),
-                        " or by texting 686868.")),
-                React.createElement("div", { className: "rounded-lg border border-line p-4 md:col-span-2" },
+                        " any time at 1-800-668-6868 or by texting 686868."),
+                    React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" },
+                        React.createElement(LinkBtn, { variant: "primary", size: "md", className: "max-md:flex-1", href: "tel:911" }, "Call 911"),
+                        React.createElement(LinkBtn, { size: "md", className: "max-md:flex-1", href: "tel:18006686868" }, "Call Kids Help Phone"))),
+                React.createElement("div", { className: "rounded-lg border border-line p-4 max-md:p-3 md:col-span-2" },
                     React.createElement("h4", { className: "font-display text-lg font-bold" }, "Talk to someone: Canadian Sport Helpline"),
                     React.createElement("p", { className: "mt-1 text-sm" }, "Free, confidential listening and referral for anyone who has experienced or witnessed harassment, abuse or discrimination in sport. You don\u2019t need to make a complaint to call."),
-                    React.createElement("p", { className: "mt-2 text-sm" },
+                    React.createElement("p", { className: "mt-1 text-sm" },
                         React.createElement("b", null, "Call or text:"),
                         " ",
-                        React.createElement("a", { href: 'tel:' + cfg.helplinePhone.replace(/[^0-9]/g, '').slice(0, 11), className: "font-semibold underline" }, cfg.helplinePhone),
-                        " \u00B7 ",
-                        React.createElement("b", null, "Email:"),
-                        " ",
-                        React.createElement("a", { href: 'mailto:' + cfg.helplineEmail, className: "underline" }, cfg.helplineEmail),
-                        " \u00B7 ",
-                        ext(cfg.helplineUrl, 'Website and live chat')),
+                        cfg.helplinePhone),
+                    React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" },
+                        React.createElement(LinkBtn, { variant: "rope", size: "md", href: tel(cfg.helplinePhone) }, "Call the Helpline"),
+                        React.createElement(LinkBtn, { size: "md", href: 'mailto:' + cfg.helplineEmail, title: cfg.helplineEmail }, "Email"),
+                        React.createElement(LinkBtn, { size: "md", href: cfg.helplineUrl, target: "_blank", rel: "noopener noreferrer" }, "Website and live chat \u2197")),
                     React.createElement("p", { className: "mt-1 text-xs text-muted" },
                         cfg.helplineHours,
                         ".")))),
@@ -18925,44 +19207,45 @@ function SafeSportView() {
                 React.createElement(Btn, { variant: "primary", onClick: save }, "Save"))),
         React.createElement(Section, { title: "Report a concern", sub: "Anyone involved in Canadian boxing can report misconduct or maltreatment: athletes, coaches, officials, volunteers and parents or guardians." },
             React.createElement("div", { className: "grid gap-3 md:grid-cols-2" },
-                React.createElement("div", { className: "rounded-lg border-2 border-rope p-4" },
+                React.createElement("div", { className: "rounded-lg border-2 border-rope p-4 max-md:p-3" },
                     React.createElement(Badge, { tone: "info" }, "Confidential and independent"),
                     React.createElement("h4", { className: "mt-2 font-display text-lg font-bold" }, cfg.itpName),
                     React.createElement("p", { className: "text-sm" }, "Boxing Canada\u2019s Independent Third Party for complaints."),
                     React.createElement("p", { className: "mt-1 text-sm text-muted" }, cfg.itpNote),
-                    React.createElement("div", { className: "mt-3" }, ext(cfg.itpReportUrl, 'Submit a report online', 'inline-flex items-center gap-2 rounded-md border border-rope bg-rope px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110'))),
-                React.createElement("div", { className: "rounded-lg border border-line p-4" },
+                    React.createElement("div", { className: "mt-3" }, ext(cfg.itpReportUrl, 'Submit a report online', 'primary'))),
+                React.createElement("div", { className: "rounded-lg border border-line p-4 max-md:p-3" },
                     React.createElement("h4", { className: "font-display text-lg font-bold" }, "Or report to Boxing Canada directly"),
                     React.createElement("p", { className: "mt-1 text-sm" },
                         React.createElement("b", null, "Email:"),
                         " ",
-                        React.createElement("a", { href: 'mailto:' + cfg.bcEmail, className: "underline" }, cfg.bcEmail)),
+                        cfg.bcEmail),
                     React.createElement("p", { className: "text-sm" },
                         React.createElement("b", null, "Phone:"),
                         " ",
                         cfg.bcPhone),
+                    React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" },
+                        React.createElement(LinkBtn, { href: 'mailto:' + cfg.bcEmail }, "Email"),
+                        React.createElement(LinkBtn, { href: 'tel:' + cfg.bcPhone.replace(/,?\s*ext\.?\s*/i, ',').replace(/[^0-9+,]/g, '') }, "Call")),
                     React.createElement("h5", { className: "mt-3 text-sm font-semibold" }, "Not sure if it\u2019s a Safe Sport issue?"),
-                    React.createElement("p", { className: "text-sm" },
-                        "Answer a few questions in the ",
-                        ext('https://flagtool.viasport.ca', 'Safe Sport flagging tool'),
-                        " from viaSport, Sport\u2019Aide and Sport Nova Scotia. Issues that aren\u2019t about safety may belong in a provincial or national dispute process instead."))),
+                    React.createElement("p", { className: "text-sm" }, "Answer a few questions in the Safe Sport flagging tool from viaSport, Sport\u2019Aide and Sport Nova Scotia. Issues that aren\u2019t about safety may belong in a provincial or national dispute process instead."),
+                    React.createElement("div", { className: "mt-2" }, ext('https://flagtool.viasport.ca', 'Safe Sport flagging tool')))),
             React.createElement("p", { className: "mt-3 text-xs text-muted" }, "Reporting in good faith is protected. Retaliating against anyone who reports or takes part in a process is itself a violation of the Code of Conduct.")),
         React.createElement(Section, { title: "Policies", sub: "The rules everyone in Boxing Canada agrees to follow." },
-            React.createElement("ul", { className: "grid gap-2 sm:grid-cols-2" }, cfg.policies.map(([t, u]) => React.createElement("li", { key: t, className: "rounded-md border border-line px-3 py-2 text-sm" },
-                "\uD83D\uDCC4 ",
-                ext(u, t)))),
-            viewer.role !== 'public' && React.createElement("p", { className: "mt-2 text-sm" },
-                "More policies, including provincial ones, are in ",
-                React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => go('DOCS') }, "Documents"),
-                " under \u201CPolicies and Governance.\u201D")),
+            React.createElement("ul", { className: "grid gap-2 sm:grid-cols-2" }, cfg.policies.map(([t, u]) => React.createElement("li", { key: t, className: "flex" },
+                React.createElement(LinkBtn, { className: "w-full !justify-start !text-left", href: u, target: "_blank", rel: "noopener noreferrer" },
+                    React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCC4"),
+                    React.createElement("span", { className: "min-w-0 flex-1 whitespace-normal" }, t),
+                    React.createElement("span", { "aria-hidden": "true" }, "\u2197"))))),
+            viewer.role !== 'public' && React.createElement("div", { className: "mt-3 flex flex-wrap items-center justify-between gap-2 text-sm" },
+                React.createElement("p", { className: "min-w-0 flex-1" }, "Find more policies, including provincial ones, in Documents."),
+                React.createElement(Btn, { size: "sm", onClick: () => go('DOCS') }, "Open Documents"))),
         React.createElement(Section, { title: "Canadian Safe Sport Program", sub: "As a federally funded national sport organization, Boxing Canada is adopting the Canadian Safe Sport Program rules." },
             React.createElement("p", { className: "text-sm" },
                 "Some participants must complete the ",
                 React.createElement("b", null, "Safe Sport 2025"),
                 " e-learning course and sign a participant consent form. This includes athletes on the nationally identified athlete list; Boxing Canada employees, board and committee members; national-level coaches and athlete support personnel; and officials at level 4 and above. People who need to complete it are contacted directly."),
-            React.createElement("p", { className: "mt-2 text-sm" },
+            React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" },
                 ext('https://cces.ca/safe-sport-education', 'Safe Sport education (CCES)'),
-                " \u00B7 ",
                 ext('https://cces.ca/canadian-safe-sport-program', 'About the program')),
             viewer.role !== 'public' && React.createElement("div", { className: "mt-3 rounded-md bg-sunk px-3 py-2 text-sm" },
                 cssp ? React.createElement(React.Fragment, null,
@@ -18976,19 +19259,16 @@ function SafeSportView() {
                         fmtDate(ss.date)) : React.createElement("span", { className: "font-semibold text-warn" }, "none on record"),
                     "."))),
         React.createElement(Section, { tab: "No barriers", title: "Taking part without barriers or stress", sub: "What you can expect, and what you can ask for, wherever you box." },
-            React.createElement("div", { className: "grid gap-3 md:grid-cols-2" }, [
+            React.createElement("div", { className: "grid gap-3 max-md:gap-1.5 md:grid-cols-2" }, [
                 ['Know your rights', 'You have the right to a safe, respectful environment, to say no, to ask questions and to speak up without punishment. Coaches and officials are held to the Code of Conduct and the Universal Code of Conduct to Prevent and Address Maltreatment in Sport.'],
                 ['Rule of Two and clear boundaries', 'Interactions between minors and adults in positions of trust should be in open, observable settings with another screened adult present. Messages to minors should include a parent or a second adult. Ask your club how it applies the Rule of Two.'],
                 ['Weight, health and recovery', 'Making weight should never put you at risk. Severe dehydration and extreme weight cutting are unsafe. Speak to your coach or a medical official, and never return after a head injury until you’re cleared.'],
                 ['Mental health matters', 'Pressure, setbacks and injuries affect everyone. Talking to someone early helps. The Canadian Sport Helpline can listen and refer you to support, and young people can contact Kids Help Phone at any hour.'],
                 ['Inclusion and belonging', 'Boxing is for everyone, regardless of gender, gender identity, race, religion, disability, age, language or background. Discrimination and harassment are violations. Ask your PTSO about para and adaptive boxing and other options to take part.'],
                 ['Parents and guardians', 'Stay involved: know your child’s coaches, use the Parents & Guardians page to approve coach changes for boxers under 18, and report anything that worries you. You don’t need proof to raise a concern.']
-            ].map(([t, x]) => React.createElement("div", { key: t, className: "rounded-md border border-line p-3" },
-                React.createElement("h4", { className: "font-display text-base font-bold" }, t),
-                React.createElement("p", { className: "mt-1 text-sm" }, x)))),
-            React.createElement("p", { className: "mt-3 text-sm" },
+            ].map(([t, x]) => React.createElement(Fold, { key: t, title: t }, x))),
+            React.createElement("div", { className: "mt-3 flex flex-wrap gap-2" },
                 ext('https://boxingcanada.org/para-and-adaptive-boxing/', 'Para and adaptive boxing'),
-                " \u00B7 ",
                 ext('https://boxingcanada.org/find-a-boxing-club/', 'Find a club'))));
 }
 /* =========================================================
@@ -19624,15 +19904,16 @@ function PhoneCardLink({ url }) {
     catch (e) {
         notify('Couldn’t copy the link.', 'warn');
     } };
-    return React.createElement("div", { className: "flex flex-wrap items-center gap-4 rounded-lg border border-line bg-sunk p-3" },
-        qr && React.createElement("svg", { viewBox: `-2 -2 ${qr.n + 4} ${qr.n + 4}`, className: "h-28 w-28 shrink-0 rounded bg-white", shapeRendering: "crispEdges", role: "img", "aria-label": "QR code that opens your card on your phone" },
+    return React.createElement("div", { className: "flex items-center gap-4 rounded-lg border border-line bg-sunk p-3" },
+        qr && React.createElement("svg", { viewBox: `-2 -2 ${qr.n + 4} ${qr.n + 4}`, className: "hidden h-28 w-28 shrink-0 rounded bg-white md:block", shapeRendering: "crispEdges", role: "img", "aria-label": "QR code that opens your card on your phone" },
             React.createElement("path", { d: qr.d, fill: "#000" })),
-        React.createElement("div", { className: "min-w-[12rem] flex-1 text-sm" },
+        React.createElement("div", { className: "min-w-0 flex-1 text-sm" },
             React.createElement("div", { className: "font-semibold" }, "Put your card on your phone"),
-            React.createElement("p", { className: "mt-1 text-muted" }, "Scan this with your phone\u2019s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don\u2019t share it."),
+            React.createElement("p", { className: "mt-1 text-muted max-md:hidden" }, "Scan this with your phone\u2019s camera, then add the card to your home screen. It opens like an app, even without a connection. This code is your private link, not the code on your card: don\u2019t share it."),
+            React.createElement("p", { className: "mt-1 text-muted md:hidden" }, "Open it, then add it to your home screen. It works like an app, even without a connection. The link is private: don\u2019t share it."),
             React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" },
-                React.createElement("a", { className: "inline-flex items-center rounded-md border border-maple bg-maple px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open on this device"),
-                React.createElement(Btn, { size: "sm", variant: "ghost", onClick: copy }, "Copy link"))));
+                React.createElement(LinkBtn, { variant: "rope", className: "max-md:flex-1", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open on this device"),
+                React.createElement(Btn, { size: "sm", onClick: copy }, "Copy link"))));
 }
 function MyCardModal({ onClose }) {
     const { data, viewer, notify } = useApp();
@@ -19671,7 +19952,7 @@ function MyCardModal({ onClose }) {
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
-                React.createElement(Btn, { onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
+                React.createElement(Btn, { className: "max-md:hidden", onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
                 React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : err ? React.createElement(Banner, { tone: "bad" }, err)
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
@@ -20137,12 +20418,12 @@ function ScreeningReqCard({ r, sc, user, mine, admin, onReview }) {
         (links.length > 0 && r.state !== 'approved' && r.state !== 'waived') && React.createElement("div", { className: "mt-2 flex flex-wrap gap-2" }, links.map((l, i) => l.form ? React.createElement(Btn, { key: i, size: "sm", onClick: () => { if (!openScreeningForm(l.form, user, (sc.answers && sc.answers.position) || ''))
                 notify('Your browser blocked the new window. Allow pop-ups for this site and try again.', 'warn'); } },
             "\uD83D\uDDA8 ",
-            l.label) : React.createElement("a", { key: i, href: l.url, target: "_blank", rel: "noopener", className: "inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk" },
+            l.label) : React.createElement("a", { key: i, href: l.url, target: "_blank", rel: "noopener", className: btnClass('secondary', 'sm') },
             "\u2197 ",
             l.label))),
         subs.length > 0 && React.createElement("ul", { className: "mt-2 space-y-1 text-sm" }, subs.map(s => React.createElement("li", { key: s.id, className: "flex flex-wrap items-center gap-2" },
             React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCC4"),
-            React.createElement("a", { className: "font-semibold text-rope underline", href: fileHref(s), target: "_blank", rel: "noopener" }, s.name),
+            React.createElement("a", { className: btnClass('secondary', 'xs', 'break-all'), href: fileHref(s), target: "_blank", rel: "noopener" }, s.name),
             React.createElement("span", { className: "text-xs text-muted" },
                 "sent ",
                 fmtStamp(s.at),
@@ -20274,7 +20555,7 @@ function ScreeningMemberView({ userId, admin }) {
             React.createElement("ul", { className: "space-y-2" }, s.reqs.map(r => React.createElement(ScreeningReqCard, { key: r.key, r: r, sc: sc, user: user, mine: mine, admin: admin, onReview: admin ? review : null }))),
             rec.length > 0 && React.createElement("div", { className: "mt-3 rounded-md border border-line bg-sunk p-3 text-sm" },
                 React.createElement("div", { className: "font-semibold" }, "Recommended training (not required)"),
-                React.createElement("div", { className: "mt-1 flex flex-wrap gap-2" }, rec.map(k => { const l = screenLink(data, k); return l.url ? React.createElement("a", { key: k, href: l.url, target: "_blank", rel: "noopener", className: "inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-rope hover:bg-sunk" },
+                React.createElement("div", { className: "mt-1 flex flex-wrap gap-2" }, rec.map(k => { const l = screenLink(data, k); return l.url ? React.createElement("a", { key: k, href: l.url, target: "_blank", rel: "noopener", className: btnClass('secondary', 'sm') },
                     "\u2197 ",
                     l.label) : null; }))),
             !admin && React.createElement("p", { className: "mt-3 text-xs text-muted" }, "If you are charged with, convicted of or found guilty of an offence, or anything changes that would alter your answers on your Screening Disclosure Form, you must tell Boxing Canada immediately (Screening Policy, section 17 d). Your documents are kept confidential: only you and Boxing Canada\u2019s screening administrators can open them.")));
@@ -20284,7 +20565,7 @@ function MyScreeningView() {
     const l = screenLink(data, 'policy');
     return React.createElement(Section, { logo: true, title: "My Screening", sub: React.createElement(React.Fragment, null,
             "Boxing Canada\u2019s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs. ",
-            l.url && React.createElement("a", { className: "underline", href: l.url, target: "_blank", rel: "noopener" }, "Read the policy")) },
+            l.url && React.createElement(LinkBtn, { size: "xs", href: l.url, target: "_blank", rel: "noopener" }, "Read the policy")) },
         React.createElement(ScreeningMemberView, { userId: viewer.id }));
 }
 /* Shown once each time a member signs in while something is outstanding. */
@@ -20489,7 +20770,7 @@ function ScreeningAdminView() {
             React.createElement("div", { className: "grid gap-3 md:grid-cols-2 xl:grid-cols-4" }, [3, 2, 1, 0].map(levelCard)),
             React.createElement("h4", { className: "mb-2 mt-5 font-display text-base font-bold" }, "Requirements across everyone"),
             React.createElement("div", { className: "overflow-x-auto rounded-md border border-line" },
-                React.createElement("table", { className: "w-full text-sm" },
+                React.createElement(RawTable, null,
                     React.createElement("thead", { className: "bg-sunk text-left text-xs text-muted" },
                         React.createElement("tr", null,
                             React.createElement("th", { className: "px-3 py-2" }, "Requirement"),
@@ -20518,7 +20799,7 @@ function ScreeningAdminView() {
                     })))))),
         React.createElement(Section, { title: `Review queue${queue.length ? ` (${queue.length})` : ''}`, tab: `Review queue${queue.length ? ` (${queue.length})` : ''}`, id: "s-review", sub: "Documents registered participants have sent, oldest first. Open each file, then approve it or return it with a note." }, !queue.length ? React.createElement("p", { className: "text-sm text-muted" }, "Nothing waiting for review.") : React.createElement("ul", { className: "space-y-2" }, queue.map(x => React.createElement("li", { key: x.u.id + x.r.key },
             React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-2 text-sm" },
-                React.createElement("button", { type: "button", className: "font-semibold text-rope underline", onClick: () => setOpenId(x.u.id) }, fullName(x.u)),
+                React.createElement("button", { type: "button", className: QUIET, onClick: () => setOpenId(x.u.id) }, fullName(x.u)),
                 x.s.level && React.createElement(Badge, { tone: SCREEN_LEVELS[x.s.level].tone }, SCREEN_LEVELS[x.s.level].short),
                 React.createElement("span", { className: "text-xs text-muted" },
                     "sent ",
@@ -20549,7 +20830,7 @@ function ScreeningAdminView() {
                         ['questions', 'todo', 'review', 'complete'].map(k => React.createElement("option", { key: k, value: k }, SCREEN_STATUS[k].label))),
                     React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setAdding(true) }, "Add people")),
                 React.createElement("div", { className: "overflow-x-auto" },
-                    React.createElement("table", { className: "w-full text-sm" },
+                    React.createElement(RawTable, null,
                         React.createElement("thead", { className: "bg-sunk text-left text-xs text-muted" },
                             React.createElement("tr", null,
                                 React.createElement("th", { className: "px-3 py-2" }, "Registered Participant"),
@@ -21758,7 +22039,7 @@ function App() {
         main = React.createElement(DocumentLibraryView, null);
     if (tab === 'CALENDAR')
         main = CAL_APP ? React.createElement("p", null,
-            React.createElement("a", { className: "font-semibold text-rope underline", href: CAL_APP.url }, "Open the calendar")) : React.createElement(CalendarView, null);
+            React.createElement("a", { className: btnClass('primary'), href: CAL_APP.url }, "Open the calendar")) : React.createElement(CalendarView, null);
     if (tab === 'ORGS')
         main = React.createElement(OrgDirectoryView, null);
     if (tab === 'CLUBS')
@@ -21803,18 +22084,15 @@ function App() {
                     React.createElement(AppBar, null),
                     React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
                         !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
-                        React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-wrap" },
+                        React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 max-md:gap-x-2 max-md:px-3 max-md:py-1.5 md:flex-wrap" },
                             !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "md" }),
                             React.createElement("h1", { className: "sr-only" }, role.title),
-                            React.createElement("div", { className: "min-w-0 flex-1 md:flex-none", "data-testid": "user-identity" },
+                            React.createElement(MobileSectionMenu, { items: navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) })), current: curGroup && curGroup.key, onPick: pickGroup }),
+                            React.createElement("div", { className: "hidden min-w-0 md:block", "data-testid": "user-identity" },
                                 React.createElement("div", { className: "flex min-w-0 items-center gap-1.5" },
                                     React.createElement("span", { className: "truncate font-display text-base font-bold leading-tight sm:text-lg" }, nameOf(data, viewer.id)),
                                     React.createElement(NationalTeamBadge, { user: viewer })),
-                                React.createElement("div", { className: "truncate text-xs text-muted" }, [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · ')),
-                                React.createElement("div", { className: "truncate text-xs font-semibold md:hidden" },
-                                    role.emoji,
-                                    " ",
-                                    role.label)),
+                                React.createElement("div", { className: "truncate text-xs text-muted" }, [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · '))),
                             rolesOf(member).length > 1
                                 ? React.createElement("div", { className: "hidden flex-wrap items-center gap-1 rounded-full border border-line bg-sunk p-0.5 md:flex", role: "group", "aria-label": "Use the portal as" }, rolesOf(member).filter(r => ROLES[r]).map(r => React.createElement("button", { key: r, type: "button", "aria-pressed": viewer.role === r, onClick: () => viewer.role !== r && switchRole(r), className: cx('rounded-full px-2.5 py-1 text-xs font-semibold', viewer.role === r ? 'bg-ink text-white' : 'text-muted hover:text-ink'), title: viewer.role === r ? `You’re using the portal as a ${ROLES[r].label}` : `Switch to your ${ROLES[r].label} view` },
                                     ROLES[r].emoji,
@@ -21837,14 +22115,13 @@ function App() {
                                     React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
                                     !SITE_HEADER && React.createElement(LangToggle, null),
                                     React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out")),
-                                React.createElement(AccountMenu, { roles: rolesOf(member).filter(r => ROLES[r]), role: viewer.role, onRole: switchRole, scan: CARD_SCANNER_ROLES.includes(viewer.role), card: !isNonMember(viewer), onCard: () => setCardOpen(true), onProfile: () => setProfileOpen(true), onSignOut: signOut }))),
-                        React.createElement(MobileSectionMenu, { items: navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) })), current: curGroup && curGroup.key, onPick: pickGroup }),
+                                React.createElement(AccountMenu, { who: { name: nameOf(data, viewer.id), initials: ((viewer.firstName || '').slice(0, 1) + (viewer.lastName || '').slice(0, 1)).toUpperCase(), line: [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · '), badge: React.createElement(NationalTeamBadge, { user: viewer }) }, roles: rolesOf(member).filter(r => ROLES[r]), role: viewer.role, onRole: switchRole, scan: CARD_SCANNER_ROLES.includes(viewer.role), card: !isNonMember(viewer), onCard: () => setCardOpen(true), onProfile: () => setProfileOpen(true), onSignOut: signOut }))),
                         React.createElement("nav", { "aria-label": "Sections" },
                             React.createElement("div", { className: "mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex" }, navGroups.map(g => { const on = curGroup === g; const n = groupCount(g); return React.createElement("button", { key: g.key, type: "button", onClick: () => pickGroup(g.key), "aria-current": on ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
                                 groupLabel(g),
                                 n ? React.createElement("span", { className: "ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white" }, n) : null); })),
                             curGroup && curGroup.tabs.length > 1 && React.createElement("div", { className: "border-t border-line bg-sunk", "data-testid": "group-sections" },
-                                React.createElement("div", { role: "group", "aria-label": groupLabel(curGroup), className: "mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 py-1.5" }, curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": on ? 'page' : undefined, className: cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink') },
+                                React.createElement("div", { role: "group", "aria-label": groupLabel(curGroup), className: "mx-auto flex max-w-7xl gap-1.5 px-4 py-1.5 max-md:flex-wrap max-md:px-3 md:overflow-x-auto" }, curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": on ? 'page' : undefined, className: cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors max-md:min-h-[36px] max-md:text-[13px]', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink') },
                                     tabLabel(t),
                                     n ? React.createElement("span", { className: cx('ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-white text-maple' : 'bg-maple text-white') }, n) : null); }))))),
                     (!WP || WP.testMode) && React.createElement("div", { className: "hidden border-b border-line bg-sunk md:block" },
@@ -21858,7 +22135,7 @@ function App() {
                             React.createElement(Badge, { tone: "neutral", className: "ml-auto" },
                                 "Reference date ",
                                 fmtDate(REF_DATE)))),
-                    React.createElement("main", { className: "mx-auto w-full max-w-7xl flex-1 px-4 py-5", key: viewer.id + tab },
+                    React.createElement("main", { className: "mx-auto w-full max-w-7xl flex-1 px-4 py-5 max-md:px-3 max-md:py-3", key: viewer.id + tab },
                         (store.failed || store.chars >= STORAGE_BUDGET * 0.85) && React.createElement(Banner, { tone: store.failed ? 'bad' : 'warn', className: "mb-4", dismissId: store.failed ? undefined : 'storage', action: viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", variant: "primary", onClick: () => setBackupOpen(true) }, "Data & backup") }, store.failed ? 'Your last change couldn’t be saved: this browser’s storage is full. Export a backup and remove large uploaded files before continuing.' : `Browser storage is ${Math.round(store.chars / STORAGE_BUDGET * 100)}% full. Export a backup and remove large uploaded files soon.`),
                         backupOpen && React.createElement(DataBackupModal, { store: store, onClose: () => setBackupOpen(false), onReset: resetDemo }),
                         React.createElement(ScreeningSignInReminder, { key: viewer.id }),
@@ -21868,9 +22145,11 @@ function App() {
                                         pickTab('USERS'); } }),
                                 tab !== 'SCREENING' && React.createElement(ScreeningBanner, null)) }, main)),
                     React.createElement("footer", { className: "border-t border-line bg-surface" },
-                        React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted" },
-                            React.createElement(BoxingCanadaLogo, { size: "xs" }),
-                            React.createElement("span", null, "\u00A9 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions."),
+                        React.createElement("div", { className: "mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted max-md:gap-2 max-md:px-3 max-md:py-2" },
+                            React.createElement("span", { className: "hidden md:contents" },
+                                React.createElement(BoxingCanadaLogo, { size: "xs" })),
+                            React.createElement("span", { className: "md:hidden" }, "\u00A9 2026 Boxing Canada"),
+                            React.createElement("span", { className: "hidden md:inline" }, "\u00A9 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions."),
                             !WP && React.createElement(React.Fragment, null,
                                 React.createElement(StorageMeter, { store: store, onOpen: viewer.role === 'nsoadmin' ? () => setBackupOpen(true) : null }),
                                 React.createElement(Btn, { size: "xs", variant: "ghost", onClick: resetDemo }, "Reset demo data")),

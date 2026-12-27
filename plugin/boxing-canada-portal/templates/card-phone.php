@@ -114,7 +114,7 @@ dd.num { font-variant-numeric:tabular-nums; letter-spacing:.03em; font-size:17px
 .box details { margin-top:10px; }
 .box summary { cursor:pointer; font-weight:600; color:#1D4E89; }
 .foot { margin-top:18px; text-align:center; font-size:14px; }
-.foot a { color:#1D4E89; font-weight:600; text-decoration:none; margin:0 8px; }
+.foot a { display:inline-flex; align-items:center; min-height:40px; padding:4px 14px; border:1px solid #AAB4C2; border-radius:6px; background:#fff; color:#172031; font-weight:600; text-decoration:none; margin:0 4px; }
 [hidden] { display:none !important; }
 </style>
 </head>

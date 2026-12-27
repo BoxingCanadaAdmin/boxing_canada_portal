@@ -119,7 +119,7 @@ textarea.bcu-field{resize:vertical}
 }
 
 /* files attached to a course */
-.bcl-files{margin:14px 0}.bcl-files h3{font-size:17px;margin-bottom:4px}.bcl-files ul{list-style:none;margin:0;padding:0}.bcl-files li{padding:8px 0;border-top:1px solid var(--bcu-line);overflow-wrap:anywhere}.bcl-files li > a{font-weight:600}.bcl-files li p{margin:2px 0 0;white-space:pre-line}
+.bcl-files{margin:14px 0}.bcl-files h3{font-size:17px;margin-bottom:4px}.bcl-files ul{list-style:none;margin:0;padding:0}.bcl-files li{padding:8px 0;border-top:1px solid var(--bcu-line);overflow-wrap:anywhere}.bcl-files li > a{max-width:100%;white-space:normal;text-align:left}.bcl-files li small{white-space:nowrap}.bcl-files li p{margin:2px 0 0;white-space:pre-line}
 .bcl-field > .bcl-row{margin:0}
 
 /* the French version */

@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.7.0
 License: GPL-2.0-or-later
 
 Online courses for coaches, judges and officials.
@@ -28,6 +28,9 @@ The app is at /learning/ on the website. NSO Administrators of the Member Portal
 Bundled: PDF.js (Apache 2.0), @aiden0z/pptx-renderer (Apache 2.0, with ECharts and JSZip), JSZip (MIT). Licences are in assets/vendor.
 
 == Changelog ==
+
+= 0.7.0 =
+* On a phone, buttons are easier to tap and fields no longer make the page zoom in. Course files are buttons.
 
 = 0.6.0 =
 * With the Boxing Canada Feedback plugin, the last page of a course has a button to give feedback about it.

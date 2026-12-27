@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.14.0
+Stable tag: 0.15.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.15.0 =
+* On a phone, every section fits the width of the screen: nothing scrolls sideways, and a field never makes the page zoom in. Tables become cards, the parts of a page share one compact switch, and long texts and finished items start closed.
+* Buttons look like buttons, in four levels: red for the main action of a screen, blue for the main action of a row, outlined for the others and grey for the smallest. Actions that were text links are now buttons.
+* On a phone, the name, participant number and access are in the account menu at the top right, and the sign-in form comes before the livestreams.
+* Windows open full screen on a phone, with their buttons always in reach.
+* More of the portal is in French.
 
 = 0.14.0 =
 * Works with the new Boxing Canada Feedback plugin: a notification can open a feedback form, and emails to coaches after an evaluation or a course can carry the link to it.
