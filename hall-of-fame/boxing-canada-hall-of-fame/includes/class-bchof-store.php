@@ -4,6 +4,7 @@
  *  members      one row per member: the whole profile (doc, JSON) and what the list needs (card, JSON)
  *  versions     every earlier version of a profile, to go back to
  *  suggestions  what people sent in, with the state of each part of it
+ *  champions    the national champions of one year (class-bchof-champions.php)
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -75,9 +76,11 @@ class BCHOF_Store {
 			PRIMARY KEY  (id),
 			KEY state (state)
 		) $c;",
+			BCHOF_Champions::table(),
 		) );
 		update_option( 'bchof_db_version', BCHOF_DB_VERSION );
 		self::load_starting_content();
+		BCHOF_Champions::load_starting_list();
 	}
 
 	/** The first time only: fills an empty Hall of Fame from data/members.php and data/photos, when the zip has them.
@@ -165,7 +168,7 @@ class BCHOF_Store {
 		$base = sanitize_title( ! empty( $in['slug'] ) ? $in['slug'] : str_replace( array( '’', "'" ), '', BCHOF_Member::name( $doc ) ) );
 		$base = substr( $base ? $base : 'member', 0, 120 );
 		$slug = $base;
-		for ( $n = 2; 'manage' === $slug || self::by_slug( $slug ); $n++ ) {
+		for ( $n = 2; 'manage' === $slug || isset( BCHOF_Champions::PAGES[ $slug ] ) || self::by_slug( $slug ); $n++ ) {
 			$slug = $base . '-' . $n;
 		}
 		$wpdb->insert( self::t( 'members' ), array( 'slug' => $slug, 'status' => 'hidden' === $status ? 'hidden' : 'shown', 'rev' => 1 ) + self::columns( $doc, $by ) );

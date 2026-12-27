@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.4.0
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -10,6 +10,7 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 == Description ==
 
 * A list with search and filters, and a profile for every member: headshot, boxing photo, more photos, biography, boxing record, clubs and links to other websites.
+* The national champions of every year in each weight class: Elite, U19 and U17, with a search by name, year or weight class.
 * Visitors suggest text, links and photos. Each part shows only after someone approves it.
 * The whole Hall of Fame in any page with the shortcode [boxing_canada_hall_of_fame], and on other websites with one line of code (Manage > Share).
 * Every change to a profile keeps the version before it.
@@ -17,6 +18,10 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.4.0 =
+* National champions: a page for Elite, U19 and U17 with the champion of each weight class, one year at a time, or every year of a weight class or a name. Champions who are members of the Hall of Fame link to their profile.
+* Manage > Champions adds and corrects a year, also by pasting rows from a spreadsheet. The published results come with this version and are read once.
 
 = 0.3.0 =
 * Manage > Suggestions can load prepared texts from a file. Each one shows with its sources, can be changed in both languages, and goes on the profile only after someone approves it.

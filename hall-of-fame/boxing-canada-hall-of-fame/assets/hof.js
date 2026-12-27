@@ -10,7 +10,7 @@
   }
 
   /* ---- the list ---- */
-  each('.bchof-find', function (form) {
+  each('.bchof-find:not([data-champions])', function (form) {
     var box = form.closest('.bchof'), f = form.elements;
     var years = [].slice.call(box.querySelectorAll('.bchof-year')), items = [].slice.call(box.querySelectorAll('.bchof-grid > li'));
     var none = box.querySelector('.bchof-none'), count = box.querySelector('.bchof-count'), parent = years.length ? years[0].parentNode : null;
@@ -45,6 +45,48 @@
       var nav = performance.getEntriesByType('navigation')[0], back = nav && nav.type === 'back_forward' || document.referrer.indexOf(location.origin + location.pathname) === 0;
       var old = back && JSON.parse(sessionStorage.getItem(key));
       if (old) ['q', 'cat', 'year', 'order'].forEach(function (k, i) { if (f[k]) f[k].value = old[i]; });
+    } catch (e) { /* no memory */ }
+    run();
+  });
+
+  /* ---- the national champions: one year at a time, or every year of a weight class or a name ---- */
+  each('.bchof-find[data-champions]', function (form) {
+    var box = form.closest('.bchof'), f = form.elements, years = [].slice.call(box.querySelectorAll('.bchof-champs')), none = box.querySelector('.bchof-none'), count = box.querySelector('.bchof-count');
+    if (!years.length) return;
+    var latest = years[0].dataset.year, key = 'bchof:' + location.pathname + location.search;
+    var plain = function (s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'"“”.]/g, '').replace(/-/g, ' ').trim(); };
+    function run() {
+      var words = plain(f.q.value).split(/\s+/), flat = !!(f.kg.value || words[0]), n = 0;
+      years.forEach(function (y) {
+        var inYear = !f.year.value || y.dataset.year === f.year.value, any = false;
+        each('li', function (li) {
+          var ok = inYear && (!f.kg.value || li.dataset.kg === f.kg.value) && words.every(function (w) { return (' ' + li.dataset.name).indexOf(' ' + w) >= 0 || !w; });
+          li.hidden = !ok;
+          if (ok) { any = true; if (li.dataset.name) n++; }
+        }, y);
+        y.hidden = !any;
+      });
+      box.classList.toggle('is-flat', flat);
+      none.hidden = years.some(function (y) { return !y.hidden; });
+      count.textContent = !flat ? '' : n === 1 ? count.dataset.one : count.dataset.many.replace('{n}', n);
+      try { sessionStorage.setItem(key, JSON.stringify([f.year.value, f.kg.value, f.q.value])); } catch (e) { /* private window */ }
+    }
+    form.hidden = false;
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    // a name or a weight class is looked up in every year, until someone picks a year too
+    var auto = true;
+    f.year.addEventListener('change', function () { auto = false; });
+    form.addEventListener('input', function (e) {
+      if (e.target !== f.year && auto) f.year.value = f.q.value.trim() || f.kg.value ? '' : latest;
+      run();
+    });
+    none.querySelector('button').onclick = function () { f.q.value = ''; f.kg.value = ''; f.year.value = latest; auto = true; run(); };
+    f.year.value = latest;
+    var asked = /^#y(\d{4})$/.exec(location.hash);
+    if (asked && box.querySelector('#y' + asked[1])) f.year.value = asked[1];
+    else try {   // coming back from a profile
+      var nav = performance.getEntriesByType('navigation')[0], old = nav && nav.type === 'back_forward' && JSON.parse(sessionStorage.getItem(key));
+      if (old) { f.year.value = old[0]; f.kg.value = old[1]; f.q.value = old[2]; }
     } catch (e) { /* no memory */ }
     run();
   });

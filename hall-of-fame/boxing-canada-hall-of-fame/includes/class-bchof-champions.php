@@ -1,0 +1,276 @@
+<?php
+/**
+ * The national champions: one row per level and year, with the champion of each weight class. The starting list is
+ * content/champions.json (published results), read once; after that the website is the source.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class BCHOF_Champions {
+
+	/** The page of each level. BCHOF_Store::add() keeps members away from these addresses. */
+	const PAGES  = array( 'champions' => 'elite', 'champions-u19' => 'u19', 'champions-u17' => 'u17' );
+	const LEVELS = array( 'elite' => 'Elite', 'u19' => 'U19', 'u17' => 'U17' );
+	const PROV   = array(
+		'BC' => array( 'British Columbia', 'Colombie-Britannique' ),
+		'AB' => array( 'Alberta', 'Alberta' ),
+		'SK' => array( 'Saskatchewan', 'Saskatchewan' ),
+		'MB' => array( 'Manitoba', 'Manitoba' ),
+		'ON' => array( 'Ontario', 'Ontario' ),
+		'QC' => array( 'Quebec', 'Québec' ),
+		'NB' => array( 'New Brunswick', 'Nouveau-Brunswick' ),
+		'NS' => array( 'Nova Scotia', 'Nouvelle-Écosse' ),
+		'PE' => array( 'Prince Edward Island', 'Île-du-Prince-Édouard' ),
+		'NL' => array( 'Newfoundland and Labrador', 'Terre-Neuve-et-Labrador' ),
+		'YT' => array( 'Yukon', 'Yukon' ),
+		'NT' => array( 'Northwest Territories', 'Territoires du Nord-Ouest' ),
+		'NU' => array( 'Nunavut', 'Nunavut' ),
+	);
+
+	/* ------------------------------------------------ data */
+
+	public static function table() {
+		return 'CREATE TABLE ' . BCHOF_Store::t( 'champions' ) . " (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			level varchar(20) NOT NULL,
+			year int(11) NOT NULL,
+			doc longtext NOT NULL,
+			rev int(11) NOT NULL DEFAULT 1,
+			updated_by varchar(190) NOT NULL DEFAULT '',
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY level_year (level,year)
+		) " . $GLOBALS['wpdb']->get_charset_collate() . ';';
+	}
+
+	/** Once per website, also when the plugin was already in use before it had champions. */
+	public static function load_starting_list() {
+		// add_option is false when it was done before, or another request is doing it
+		if ( ! add_option( 'bchof_champions_loaded', current_time( 'mysql', true ), '', false ) ) {
+			return;
+		}
+		foreach ( (array) json_decode( (string) file_get_contents( BCHOF_DIR . 'content/champions.json' ), true ) as $e ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+			self::save( 0, $e, 0, 'Published results' );
+		}
+	}
+
+	private static function row( $r ) {
+		return $r ? array( 'id' => (int) $r->id, 'level' => $r->level, 'year' => (int) $r->year, 'rev' => (int) $r->rev, 'updated_by' => $r->updated_by, 'updated_at' => $r->updated_at . 'Z', 'doc' => json_decode( $r->doc, true ) ) : null;
+	}
+
+	/** The newest year first. */
+	public static function all( $level = '' ) {
+		global $wpdb;
+		$where = isset( self::LEVELS[ $level ] ) ? $wpdb->prepare( ' WHERE level = %s', $level ) : '';
+		return array_map( array( __CLASS__, 'row' ), (array) $wpdb->get_results( 'SELECT * FROM ' . BCHOF_Store::t( 'champions' ) . $where . ' ORDER BY year DESC' ) ); // phpcs:ignore
+	}
+
+	public static function by_id( $id ) {
+		global $wpdb;
+		return self::row( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . BCHOF_Store::t( 'champions' ) . ' WHERE id = %d', $id ) ) ); // phpcs:ignore
+	}
+
+	/** The levels that have champions. */
+	private static function levels() {
+		global $wpdb;
+		return array_intersect_key( self::LEVELS, array_flip( (array) $wpdb->get_col( 'SELECT DISTINCT level FROM ' . BCHOF_Store::t( 'champions' ) ) ) ); // phpcs:ignore
+	}
+
+	/** What the management screens list. */
+	public static function summary() {
+		return array_map( function ( $e ) {
+			return array( 'id' => $e['id'], 'level' => $e['level'], 'year' => $e['year'], 'place' => $e['doc']['place'], 'n' => count( array_filter( array_column( $e['doc']['rows'], 'name' ) ) ), 'check' => count( array_filter( array_column( $e['doc']['rows'], 'check' ) ) ) );
+		}, self::all() );
+	}
+
+	/** '54', '+81' or '63.5' from what people write: 54kg, 81+, 63,5 kg. Empty when it isn't a weight. */
+	private static function kg( $s ) {
+		$s = str_replace( ',', '.', preg_replace( '/\s|kg/i', '', (string) $s ) );
+		return preg_match( '/^(\+?)(\d{2,3}(?:\.\d)?)(\+?)$/', $s, $x ) ? ( $x[1] . $x[3] ? '+' : '' ) . preg_replace( '/\.0$/', '', $x[2] ) : '';
+	}
+
+	private static function text( $s, $max ) {
+		return mb_substr( trim( sanitize_text_field( is_scalar( $s ) ? (string) $s : '' ) ), 0, $max );
+	}
+
+	/** @return array|WP_Error { place, place_fr, dates, dates_fr, rows: [{ sex, kg, name, prov, member, check }] }: men first, lightest first */
+	private static function clean( $in ) {
+		$d = array();
+		foreach ( array( 'place', 'place_fr', 'dates', 'dates_fr' ) as $k ) {
+			$d[ $k ] = self::text( $in[ $k ] ?? '', 150 );
+		}
+		$rows = array();
+		foreach ( array_slice( (array) ( $in['rows'] ?? array() ), 0, 200 ) as $r ) {
+			$r    = (array) $r;
+			$name = self::text( $r['name'] ?? '', 150 );
+			$kg   = self::kg( $r['kg'] ?? '' );
+			if ( '' === $name && '' === trim( (string) ( $r['kg'] ?? '' ) ) ) {
+				continue;
+			}
+			if ( '' === $kg ) {
+				return new WP_Error( 'kg', 'Write the weight class of every champion, such as 54 or +81.', array( 'status' => 400 ) );
+			}
+			$prov   = strtoupper( self::text( $r['prov'] ?? '', 5 ) );
+			$rows[] = array(
+				'sex'    => 'w' === ( $r['sex'] ?? '' ) ? 'w' : 'm',
+				'kg'     => $kg,
+				'name'   => $name,
+				'prov'   => '' !== $name && isset( self::PROV[ $prov ] ) ? $prov : '',
+				'member' => sanitize_title( self::text( $r['member'] ?? '', 150 ) ),
+				'check'  => self::text( $r['check'] ?? '', 500 ),
+			);
+		}
+		usort( $rows, function ( $a, $b ) {
+			return self::weight( $a ) <=> self::weight( $b );
+		} );
+		$d['rows'] = $rows;
+		return $d;
+	}
+
+	/** For the order: +81 comes after 81. */
+	private static function weight( $r ) {
+		return ( 'w' === $r['sex'] ? 1000 : 0 ) + (float) ltrim( $r['kg'], '+' ) + ( '+' === $r['kg'][0] ? .05 : 0 );
+	}
+
+	/** Adds a year (id 0) or saves one. Refuses when someone else saved in the meantime. */
+	public static function save( $id, $in, $rev, $by ) {
+		global $wpdb;
+		$level = (string) ( $in['level'] ?? '' );
+		$year  = (int) ( $in['year'] ?? 0 );
+		if ( ! isset( self::LEVELS[ $level ] ) || $year < 1880 || $year > (int) gmdate( 'Y' ) + 1 ) {
+			return new WP_Error( 'year', 'Write the year of the championships.', array( 'status' => 400 ) );
+		}
+		$doc = self::clean( $in );
+		if ( is_wp_error( $doc ) ) {
+			return $doc;
+		}
+		$twin = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . BCHOF_Store::t( 'champions' ) . ' WHERE level = %s AND year = %d', $level, $year ) ); // phpcs:ignore
+		if ( $twin && $twin !== (int) $id ) {
+			return new WP_Error( 'twin', 'This year is already in the list. Open it there.', array( 'status' => 409 ) );
+		}
+		$cols = array( 'level' => $level, 'year' => $year, 'doc' => wp_json_encode( $doc ), 'rev' => (int) $rev + 1, 'updated_by' => $by, 'updated_at' => current_time( 'mysql', true ) );
+		if ( ! $id ) {
+			return $wpdb->insert( BCHOF_Store::t( 'champions' ), $cols ) ? self::by_id( $wpdb->insert_id ) : new WP_Error( 'twin', 'This year is already in the list. Open it there.', array( 'status' => 409 ) );
+		}
+		if ( ! $wpdb->update( BCHOF_Store::t( 'champions' ), $cols, array( 'id' => $id, 'rev' => (int) $rev ) ) ) {
+			return new WP_Error( 'late', 'Someone else changed this year in the meantime. Reload the page to see their version.', array( 'status' => 409 ) );
+		}
+		return self::by_id( $id );
+	}
+
+	public static function remove( $id ) {
+		global $wpdb;
+		$wpdb->delete( BCHOF_Store::t( 'champions' ), array( 'id' => (int) $id ) );
+	}
+
+	/** For other websites and programs: without the notes. */
+	public static function open() {
+		return array_map( function ( $e ) {
+			$d         = $e['doc'];
+			$d['rows'] = array_map( function ( $r ) {
+				return array( 'division' => 'w' === $r['sex'] ? 'women' : 'men', 'weight' => $r['kg'], 'name' => $r['name'], 'province' => $r['prov'] );
+			}, $d['rows'] );
+			return array( 'level' => $e['level'], 'year' => $e['year'] ) + $d;
+		}, self::all() );
+	}
+
+	/* ------------------------------------------------ the public page */
+
+	/** The switch between the members and the champions. Empty while there are no champions. */
+	public static function tabs( $on, $url ) {
+		$levels = self::levels();
+		if ( ! $levels ) {
+			return '';
+		}
+		$first = array_search( key( $levels ), self::PAGES, true );
+		$out   = '<nav class="bchof-tabs" aria-label="' . esc_attr( BCHOF_Text::t( 'Hall of Fame' ) ) . '">';
+		foreach ( array( '' => 'Members', $first => 'National champions' ) as $slug => $label ) {
+			$out .= '<a href="' . $url( $slug ) . '"' . ( ( '' === $slug ) === ( '' === $on ) ? ' aria-current="page"' : '' ) . '>' . esc_html( BCHOF_Text::t( $label ) ) . '</a>';
+		}
+		return $out . '</nav>';
+	}
+
+	public static function kg_text( $kg ) {
+		return ( 'fr' === BCHOF_Text::lang() ? str_replace( '.', ',', $kg ) : $kg ) . ' kg';
+	}
+
+	public static function title( $slug ) {
+		return BCHOF_Text::t( 'National champions' ) . ', ' . BCHOF_Text::t( self::LEVELS[ self::PAGES[ $slug ] ] );
+	}
+
+	private static function plain( $s ) {
+		return strtolower( remove_accents( str_replace( array( '’', "'", '-', '.' ), array( '', '', ' ', '' ), $s ) ) );
+	}
+
+	/** Every year of one level. hof.js shows one year at a time and adds the search. */
+	public static function html( $slug, $url, $heading ) {
+		$t     = function ( $s, $v = array() ) {
+			return esc_html( BCHOF_Text::t( $s, $v ) );
+		};
+		$fr    = 'fr' === BCHOF_Text::lang();
+		$level = self::PAGES[ $slug ];
+		$all   = self::all( $level );
+		$out   = self::tabs( $slug, $url ) . '<div class="bchof-top"><h1' . ( $heading ? '' : ' class="bchof-sr"' ) . '>' . $t( 'National champions' ) . '</h1>';
+		$out  .= '<nav class="bchof-seg" aria-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '">';
+		foreach ( self::levels() as $k => $label ) {
+			$out .= '<a href="' . $url( array_search( $k, self::PAGES, true ) ) . '"' . ( $k === $level ? ' aria-current="page"' : '' ) . '>' . $t( $label ) . '</a>';
+		}
+		$out .= '</nav>';
+		$old  = array( 'u19' => 'U19 was called Youth before.', 'u17' => 'U17 was called Junior before.' );
+		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . '</div>';
+
+		// a champion who is in the Hall of Fame: a link to the profile
+		$slugs = array();
+		$names = array();
+		foreach ( BCHOF_Store::all() as $m ) {
+			$slugs[ $m['slug'] ] = true;
+			$names[ self::plain( $m['card']['first'] . ' ' . $m['card']['last'] ) ] = $m['slug'];
+		}
+		$kgs  = array( 'm' => array(), 'w' => array() );
+		$body = '';
+		foreach ( $all as $e ) {
+			$d     = $e['doc'];
+			$where = array_filter( array( $fr && $d['place_fr'] ? $d['place_fr'] : $d['place'], $fr && $d['dates_fr'] ? $d['dates_fr'] : $d['dates'] ) );
+			$body .= '<section class="bchof-champs" id="y' . $e['year'] . '" data-year="' . $e['year'] . '"><h2>' . $e['year'] . '</h2>' . ( $where ? '<p class="bchof-where">' . esc_html( implode( $fr ? ', ' : ' · ', $where ) ) . '</p>' : '' ) . '<div class="bchof-two">';
+			foreach ( array( 'm' => 'Men', 'w' => 'Women' ) as $sex => $label ) {
+				$rows = array_filter( $d['rows'], function ( $r ) use ( $sex ) {
+					return $sex === $r['sex'];
+				} );
+				if ( ! $rows ) {
+					continue;
+				}
+				$body .= '<div><h3>' . $t( $label ) . '</h3><ul>';
+				foreach ( $rows as $r ) {
+					$kgs[ $sex ][ $r['kg'] ] = self::weight( $r );
+					$who = '' === $r['name'] ? '<em>' . $t( 'Uncontested' ) . '</em>' : esc_html( $r['name'] );
+					$m   = $r['member'] && isset( $slugs[ $r['member'] ] ) ? $r['member'] : ( 'elite' === $level ? ( $names[ self::plain( $r['name'] ) ] ?? '' ) : '' );
+					if ( $m ) {
+						$who = '<a href="' . $url( $m ) . '" title="' . esc_attr( BCHOF_Text::t( 'In the Hall of Fame' ) ) . '">' . $who . '</a>';
+					}
+					$p     = self::PROV[ $r['prov'] ] ?? null;
+					$body .= '<li data-name="' . esc_attr( self::plain( $r['name'] ) ) . '" data-kg="' . $sex . esc_attr( $r['kg'] ) . '"><span class="bchof-yr">' . $e['year'] . '</span><span class="bchof-kg"><i>' . $t( $label ) . ' </i>' . esc_html( self::kg_text( $r['kg'] ) ) . '</span><strong>' . $who . '</strong><span class="bchof-prov">' . ( $p ? '<abbr title="' . esc_attr( $p[ $fr ? 1 : 0 ] ) . '">' . $r['prov'] . '</abbr>' : '' ) . '</span></li>';
+				}
+				$body .= '</ul></div>';
+			}
+			$body .= '</div></section>';
+		}
+
+		$out .= '<form class="bchof-find" data-champions role="search" hidden><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+		foreach ( $all as $e ) {
+			$out .= '<option>' . $e['year'] . '</option>';
+		}
+		$out .= '</select></label><label><span>' . $t( 'Weight class' ) . '</span><select name="kg"><option value="">' . $t( 'All weight classes' ) . '</option>';
+		foreach ( array( 'm' => 'Men', 'w' => 'Women' ) as $sex => $label ) {
+			asort( $kgs[ $sex ] );
+			$out .= $kgs[ $sex ] ? '<optgroup label="' . esc_attr( BCHOF_Text::t( $label ) ) . '">' : '';
+			foreach ( array_keys( $kgs[ $sex ] ) as $kg ) {
+				$out .= '<option value="' . $sex . esc_attr( $kg ) . '">' . $t( $label ) . ' ' . esc_html( self::kg_text( (string) $kg ) ) . '</option>';
+			}
+			$out .= $kgs[ $sex ] ? '</optgroup>' : '';
+		}
+		$out .= '</select></label><label class="bchof-q"><span>' . $t( 'Search by name' ) . '</span><input type="search" name="q" autocomplete="off"></label><p class="bchof-count" role="status" data-one="' . esc_attr( BCHOF_Text::t( '1 title' ) ) . '" data-many="' . esc_attr( BCHOF_Text::t( '{n} titles' ) ) . '"></p></form>';
+		return $out . $body . '<div class="bchof-none"' . ( $all ? ' hidden' : '' ) . '><p>' . $t( 'No champion matches.' ) . '</p>' . ( $all ? '<button type="button" class="bchof-btn">' . $t( 'Show the latest champions' ) . '</button>' : '' ) . '</div>';
+	}
+}

@@ -15,7 +15,7 @@ class BCHOF_View {
 
 	/**
 	 * @param array $o { slug, suggest, link: callable, only: { cat, year }, lang_link: callable|null, footer: bool }
-	 * @return array { html, title, status, member }
+	 * @return array { html, title, status, member, desc }
 	 */
 	public static function draw( $o ) {
 		self::$link = $o['link'];
@@ -24,7 +24,14 @@ class BCHOF_View {
 		$m          = $m && ( 'shown' === $m['status'] || BCHOF_Access::manages() ) ? $m : null;
 		$status     = 200;
 		$title      = BCHOF_Text::t( 'Hall of Fame' );
-		if ( '' !== $slug && ! $m ) {
+		$desc       = '';
+		if ( isset( BCHOF_Champions::PAGES[ $slug ] ) ) {
+			$title = BCHOF_Champions::title( $slug );
+			$desc  = BCHOF_Text::t( 'The Canadian boxing champions of every year, by weight class.' );
+			$body  = BCHOF_Champions::html( $slug, function ( $s ) {
+				return self::url( $s );
+			}, ! isset( $o['heading'] ) || $o['heading'] );
+		} elseif ( '' !== $slug && ! $m ) {
 			$status = 404;
 			$body   = '<p class="bchof-none">' . esc_html( BCHOF_Text::t( 'This profile doesn’t exist.' ) ) . '</p><p><a class="bchof-btn" href="' . self::url() . '">' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
 		} elseif ( $m ) {
@@ -41,7 +48,7 @@ class BCHOF_View {
 			$top   = '<p class="bchof-lang"><a href="' . esc_url( call_user_func( $o['lang_link'], $other ) ) . '" lang="' . $other . '" hreflang="' . $other . '">' . ( 'fr' === $other ? 'Français' : 'English' ) . '</a></p>';
 		}
 		$foot = empty( $o['footer'] ) ? '' : '<p class="bchof-from"><a href="' . esc_url( BCHOF_Page::url( $slug, array( 'lang' => $lang ) ) ) . '" target="_blank" rel="noopener">' . esc_html( BCHOF_Text::t( 'From Boxing Canada' ) ) . '</a></p>';
-		return array( 'html' => '<div class="bchof" lang="' . $lang . '">' . $top . $body . $foot . '</div>', 'title' => $title, 'status' => $status, 'member' => $m );
+		return array( 'html' => '<div class="bchof" lang="' . $lang . '">' . $top . $body . $foot . '</div>', 'title' => $title, 'status' => $status, 'member' => $m, 'desc' => $desc );
 	}
 
 	private static function url( $slug = '', $args = array() ) {
@@ -93,7 +100,10 @@ class BCHOF_View {
 			$cats += array_flip( $m['card']['cats'] );
 		}
 		$intro = $fr && $s['intro_fr'] ? $s['intro_fr'] : $s['intro'];
-		$out   = '<div class="bchof-top">' . ( $heading ? '<h1>' . esc_html( BCHOF_Text::t( 'Boxing Canada Hall of Fame' ) ) . '</h1>' : '' ) . ( $intro ? '<div class="bchof-intro">' . self::lines( $intro ) . '</div>' : '' ) . '</div>';
+		$tabs  = array_filter( $only ) ? '' : BCHOF_Champions::tabs( '', function ( $s ) {
+			return self::url( $s );
+		} );
+		$out   = $tabs . '<div class="bchof-top">' . ( $heading ? '<h1>' . esc_html( BCHOF_Text::t( 'Boxing Canada Hall of Fame' ) ) . '</h1>' : '' ) . ( $intro ? '<div class="bchof-intro">' . self::lines( $intro ) . '</div>' : '' ) . '</div>';
 		// filters work in the browser; hof.js shows them
 		$n    = count( $all );
 		$out .= '<form class="bchof-find" role="search" hidden><label class="bchof-q"><span>' . esc_html( BCHOF_Text::t( 'Search by name' ) ) . '</span><input type="search" name="q" autocomplete="off"></label>';
