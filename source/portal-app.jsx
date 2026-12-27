@@ -6241,6 +6241,32 @@ function EmailTemplatesModal({ prog, onClose }) {
     <div className="grid gap-3 lg:grid-cols-2" data-i18n-skip="">{['en', 'fr'].map(lg => <div key={lg} className="space-y-2"><div className="text-xs font-bold text-muted">{lg === 'en' ? 'English' : 'Français'}</div><input className="field font-semibold" value={(cur[lg] || {}).subject || ''} onChange={e => mut(t => { t[k] = t[k] || {}; t[k][lg] = { ...(t[k][lg] || {}), subject: e.target.value }; })} /><textarea rows={18} className="field font-mono text-xs" value={(cur[lg] || {}).body || ''} onChange={e => mut(t => { t[k] = t[k] || {}; t[k][lg] = { ...(t[k][lg] || {}), body: e.target.value }; })} /></div>)}</div>
   </Modal>;
 }
+/* Pass marks of the judge levels, for Judging practice in Competitions (BCP_Ring_Events::judging_marks reads l.marks).
+   They apply to all the training bouts of a level together, never to one bout. */
+const MARKS_USUAL = { pass: 80, strong: 90, high: 95 };
+const MARK_NAMES = [['pass', 'Pass'], ['strong', 'Strong Pass'], ['high', 'High Performance']];
+const judgeLevelNo = l => { const m = /^lv-l([1-4])j$/.exec(l.id); if (m) return +m[1]; const p = offLevelParts(l); return p && p.kind === 'judge' && p.n <= 4 ? p.n : 0; };
+const marksOf = l => ({ ...MARKS_USUAL, ...(l.marks || {}) });
+const marksOk = m => m.pass > 0 && m.pass < m.strong && m.strong < m.high && m.high <= 100;
+function PassMarkRow({ level, onSave }) {
+  const cur = marksOf(level);
+  const [draft, setDraft] = useState(null);
+  const v = draft || cur;
+  const num = Object.fromEntries(MARK_NAMES.map(([k]) => [k, String(v[k]).trim() === '' ? NaN : Number(v[k])]));
+  const ok = marksOk(num);
+  const commit = () => { if (!draft || !ok) return; if (MARK_NAMES.some(([k]) => num[k] !== cur[k])) onSave(num); setDraft(null); };
+  return <tr><Td className="font-semibold">{lvName(level)}{!ok && <div className="text-xs font-normal text-bad" role="alert">Not saved: each mark must be higher than the one before it, up to 100.</div>}</Td>
+    {MARK_NAMES.map(([k, lab]) => <Td key={k}><span className="inline-flex w-28 items-center gap-1"><input type="number" min="1" max="100" step="any" className="field w-20 py-1 tabular-nums" value={v[k]} aria-label={`${lvName(level)}: ${lab}`} onChange={e => setDraft({ ...v, [k]: e.target.value })} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />%</span></Td>)}</tr>;
+}
+function JudgePassMarks({ prog, onSave }) {
+  const levels = prog.kind === 'official' ? prog.levels.filter(judgeLevelNo) : [];
+  if (!levels.length) return null;
+  return <div className="border-t border-line px-3 py-3">
+    <h4 className="font-display text-base font-bold">Judging practice: pass marks</h4>
+    <p className="mb-2 max-w-prose text-xs text-muted">Percentage of rounds scored like the reference judges, over all the training bouts of the level together. A single bout is never passed or failed.</p>
+    <Table head={['Judge level', ...MARK_NAMES.map(([, lab]) => lab)]}>{levels.map(l => onSave ? <PassMarkRow key={l.id} level={l} onSave={m => onSave(l.id, m)} /> : <tr key={l.id}><Td className="font-semibold">{lvName(l)}</Td>{MARK_NAMES.map(([k]) => <Td key={k} className="tabular-nums">{marksOf(l)[k]}%</Td>)}</tr>)}</Table>
+  </div>;
+}
 function ProgramEditor({ prog }) {
   const { data, update, notify } = useApp();
   const [edit, setEdit] = useState(null); const [tpl, setTpl] = useState(false); const [centres, setCentres] = useState(false);
@@ -6263,6 +6289,7 @@ function ProgramEditor({ prog }) {
         <td className="whitespace-nowrap px-2 py-1.5 text-right"><Btn size="xs" variant="rope" onClick={() => setEdit(l.id)}>Edit</Btn><Btn size="xs" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</Btn><Btn size="xs" variant="ghost" disabled={i === prog.levels.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</Btn><Btn size="xs" variant="ghost" disabled={used(l.id)} title={used(l.id) ? 'In use by registered participants or requests' : 'Remove level'} onClick={() => mut(p => { p.levels = p.levels.filter(x => x.id !== l.id); })}>Remove</Btn></td>
       </tr>; })}</tbody></RawTable></div>
     <div className="px-3 py-2"><Btn size="sm" onClick={() => { const id = uid('lv'); mut(p => { p.levels.push({ id, code: '', name: 'New level', nameFr: '', fee: 0, description: '', renames: [], aliases: [], reqs: [], tasks: [], evaluated: true, offeredFrom: '' }); }); setEdit(id); }}>Add a level (new course)</Btn></div>
+    <JudgePassMarks prog={prog} onSave={(id, m) => { mut(p => { p.levels.find(x => x.id === id).marks = m; }); notify('Pass marks saved.'); }} />
     {edit && <LevelEditorModal prog={(data.programs || []).find(p => p.id === prog.id)} levelId={edit} onClose={() => setEdit(null)} />}
     {tpl && <EmailTemplatesModal prog={(data.programs || []).find(p => p.id === prog.id)} onClose={() => setTpl(false)} />}
     {centres && <CoachingCentresModal prog={(data.programs || []).find(p => p.id === prog.id)} onClose={() => setCentres(false)} />}
@@ -6341,6 +6368,7 @@ function ProgramReadOnly({ prog }) {
   return <div className="rounded-lg border border-line">
     <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2"><span className="font-semibold">{prog.name}</span><Badge tone={prog.evaluationsEnabled ? 'ok' : 'neutral'} className="ml-auto">{prog.evaluationsEnabled ? 'Evaluation requests open' : 'Evaluation requests not open yet'}</Badge></div>
     <Table head={['#', 'Level', 'Evaluation fee', 'Requirements', 'Evaluation tasks']}>{prog.levels.map((l, i) => <tr key={l.id}><Td className="tabular-nums text-muted">{lvCode(l) || i + 1}</Td><Td className="font-semibold">{lvName(l)}{lvFormer(l) && <div className="text-xs font-normal text-muted">formerly {lvFormer(l)}</div>}{lvUpcoming(l) && <div className="text-xs font-normal text-rope">“{lvUpcoming(l).name}” from {fmtDate(lvUpcoming(l).from)}</div>}{tr(l, 'description') && <div className="max-w-xs text-xs font-normal text-muted">{tr(l, 'description')}</div>}</Td><Td className="tabular-nums">{money(l.fee)}</Td><Td className="text-xs">{(l.reqs || []).filter(r => !r.optional).length ? <ul className="list-disc pl-4">{l.reqs.filter(r => !r.optional).map(r => <li key={r.id}>{tr(r, 'label')}</li>)}</ul> : <span className="text-muted">None set</span>}</Td><Td className="text-xs">{(l.tasks || []).length ? <ul className="list-disc pl-4">{l.tasks.map(t => <li key={t.id}>{t.step} {tr(t, 'title')}</li>)}</ul> : <span className="text-muted">{l.evaluated === false ? 'Online test' : '—'}</span>}</Td></tr>)}</Table>
+    <JudgePassMarks prog={prog} />
   </div>;
 }
 function EvalStats({ reqs }) {
@@ -10379,6 +10407,14 @@ const FR_DICT = {
 "Officials Programs": "Programmes des officiels",
 "Officials pathway": "Parcours des officiels",
 "Coaching pathway": "Parcours des entraîneurs",
+"Judging practice: pass marks": "Pratique du jugement : notes de passage",
+"Percentage of rounds scored like the reference judges, over all the training bouts of the level together. A single bout is never passed or failed.": "Pourcentage des reprises pointées comme les juges de référence, pour tous les combats de formation du niveau ensemble. Un combat seul n’est jamais réussi ni échoué.",
+"Judge level": "Niveau de juge",
+"Pass": "Réussite",
+"Strong Pass": "Réussite forte",
+"High Performance": "Haute performance",
+"Not saved: each mark must be higher than the one before it, up to 100.": "Non enregistré : chaque note doit être plus élevée que la précédente, jusqu’à 100.",
+"Pass marks saved.": "Notes de passage enregistrées.",
 "My officiating qualifications": "Mes qualifications d’officiel",
 "Recorded by Boxing Canada or your PTSO when you complete an officials course.": "Consignées par Boxe Canada ou votre OPTS lorsque vous réussissez un cours d’officiel.",
 "No officiating qualifications recorded yet.": "Aucune qualification d’officiel consignée pour l’instant.",
