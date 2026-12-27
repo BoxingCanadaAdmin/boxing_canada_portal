@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPL-2.0-or-later
 
 Feedback forms in English and French, with graphs of the answers for any page or plugin.
@@ -28,6 +28,9 @@ The app is at /feedback/ on the website. NSO Administrators of the Member Portal
 Bundled: qrcode-generator (MIT); its licence is in assets.
 
 == Changelog ==
+
+= 0.2.0 =
+* On a phone, buttons are easier to tap and fields no longer make the page zoom in.
 
 = 0.1.0 =
 * First version.

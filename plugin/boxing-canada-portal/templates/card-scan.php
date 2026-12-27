@@ -70,7 +70,8 @@ header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
 header img { width:48px; height:48px; border-radius:8px; background:#fff; border:1px solid var(--line); object-fit:contain; }
 header .t1 { font-weight:800; color:var(--maple); letter-spacing:.04em; font-size:13px; text-transform:uppercase; }
 header .t2 { font-weight:700; font-size:18px; }
-header a { margin-left:auto; font-size:13px; color:var(--muted); }
+header a, .foot a { display:inline-flex; align-items:center; min-height:40px; padding:4px 14px; border:1px solid #AAB4C2; border-radius:6px; background:#fff; color:#172031; font-size:14px; font-weight:600; text-decoration:none; }
+header a { margin-left:auto; }
 .status { border-radius:14px; padding:22px 18px; text-align:center; border:2px solid; }
 .status .icon { font-size:44px; line-height:1; font-weight:800; }
 .status .label { font-size:22px; font-weight:800; margin-top:8px; }
@@ -85,7 +86,7 @@ dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
 .big { font-size:24px; font-weight:800; padding:14px 14px 4px; }
 .pill { display:inline-block; border-radius:999px; padding:3px 10px; font-size:13px; font-weight:700; }
 .foot { margin-top:16px; font-size:13px; color:var(--muted); text-align:center; line-height:1.5; }
-.foot a { color:#1D4E89; font-weight:600; }
+.foot a { margin:6px 0; }
 </style>
 </head>
 <body>

@@ -182,11 +182,12 @@
       (canAdd() ? btn('add', 'bcu-btn-primary', L('Add event', 'Ajouter un événement')) : '') + '</div></div>' +
       '<div class="bccal-inbox"></div>' +
       '<div class="bccal-bar"><div class="bccal-nav">' + btn('prev', 'bcu-btn-sm" aria-label="' + L('Earlier', 'Précédent'), '‹') + btn('today', 'bcu-btn-sm', L('Today', 'Aujourd’hui')) + btn('next', 'bcu-btn-sm" aria-label="' + L('Later', 'Suivant'), '›') + '<h2 class="bccal-period" aria-live="polite"></h2></div>' +
-      '<div class="bcu-seg bccal-views" role="group" aria-label="' + L('View', 'Affichage') + '">' + [['month', L('Month', 'Mois')], ['week', L('Week', 'Semaine')], ['list', L('List', 'Liste')]].map(function (v) { return '<button type="button" data-act="view" data-v="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div></div>' +
-      '<div class="bccal-filters"><input type="search" class="bcu-field bccal-q" placeholder="' + L('Search events, places, clubs', 'Chercher un événement, un lieu, un club') + '" aria-label="' + L('Search', 'Chercher') + '">' +
+      '<div class="bcu-seg bccal-views" role="group" aria-label="' + L('View', 'Affichage') + '">' + [['month', L('Month', 'Mois')], ['week', L('Week', 'Semaine')], ['list', L('List', 'Liste')]].map(function (v) { return '<button type="button" data-act="view" data-v="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      '<button type="button" class="bcu-btn bccal-fbtn" data-act="filters" aria-expanded="false"></button></div>' +
+      '<div class="bccal-fbox"><div class="bccal-filters"><input type="search" class="bcu-field bccal-q" placeholder="' + L('Search events, places, clubs', 'Chercher un événement, un lieu, un club') + '" aria-label="' + L('Search', 'Chercher') + '">' +
       '<select class="bcu-field bccal-ptso" aria-label="PTSO"><option value="">' + L('All of Canada', 'Tout le Canada') + '</option><option value="NAT">' + L('National events only', 'Événements nationaux seulement') + '</option>' + provs.map(function (p) { return '<option value="' + p + '">' + esc(place(p)) + L(' and national', ' et nationaux') + '</option>'; }).join('') + '</select>' +
       (me.signed ? '<label class="bccal-check"><input type="checkbox" class="bccal-mine"> ' + L('Only mine', 'Les miens seulement') + '</label>' : '') + '</div>' +
-      '<div class="bccal-types" role="group" aria-label="' + L('Kinds of event', 'Types d’événements') + '"></div>' +
+      '<div class="bccal-types" role="group" aria-label="' + L('Kinds of event', 'Types d’événements') + '"></div></div>' +
       '<div class="bccal-body" aria-busy="true"></div><p class="bccal-foot">' + (C.embed && C.url ? '<a target="_blank" rel="noopener" href="' + esc(C.url) + '">' + L('Open the full Boxing Canada calendar', 'Ouvrir le calendrier complet de Boxe Canada') + '</a>' : '') + '</p>';
     root.querySelector('.bccal-ptso').value = S.ptso;
     root.querySelector('.bccal-q').addEventListener('input', function (ev) { S.q = ev.target.value; draw(); });
@@ -201,7 +202,12 @@
     root.querySelector('.bccal-types').innerHTML = C.types.map(function (t) {
       var on = S.types.indexOf(t.key) >= 0;
       return '<button type="button" class="bccal-type' + (on ? ' is-on' : S.types.length ? ' is-off' : '') + '" aria-pressed="' + on + '" data-act="type" data-k="' + t.key + '">' + dot(t.key) + esc(typeMany(t.key)) + '</button>';
-    }).join('') + (S.types.length ? '<button type="button" class="bccal-link" data-act="alltypes">' + L('Show all', 'Tout afficher') + '</button>' : '');
+    }).join('') + (S.types.length ? '<button type="button" class="bcu-btn bcu-btn-sm bcu-btn-quiet" data-act="alltypes">' + L('Show all', 'Tout afficher') + '</button>' : '');
+    // phones: the filters are behind one button that says how many are on
+    var nf = (S.q ? 1 : 0) + (S.types.length ? 1 : 0) + (S.mine ? 1 : 0) + (S.ptso ? 1 : 0), fb = root.querySelector('.bccal-fbtn');
+    fb.setAttribute('aria-expanded', S.filters ? 'true' : 'false'); fb.classList.toggle('is-on', !!S.filters);
+    fb.textContent = (S.filters ? L('Hide filters', 'Masquer les filtres') : L('Filters', 'Filtres')) + (nf && !S.filters ? ' (' + nf + ')' : '');
+    root.querySelector('.bccal-fbox').classList.toggle('is-open', !!S.filters);
     var ws = weekStart(S.date);
     root.querySelector('.bccal-period').textContent = S.view === 'week' ? range(ws, add(ws, 6)) : monthName(S.date);
     var n = S.inbox.approve.length, m = S.inbox.mine.length;
@@ -289,7 +295,7 @@
   }
   function empty() {
     var f = S.q || S.types.length || S.mine || S.ptso;
-    return '<p class="bccal-empty">' + (f ? L('No events match these filters.', 'Aucun événement ne correspond à ces filtres.') + ' <button type="button" class="bccal-link" data-act="clear">' + L('Clear the filters', 'Effacer les filtres') + '</button>' : L('No events in this period.', 'Aucun événement pour cette période.')) + '</p>';
+    return '<p class="bccal-empty">' + (f ? L('No events match these filters.', 'Aucun événement ne correspond à ces filtres.') + ' <button type="button" class="bcu-btn bcu-btn-sm bcu-btn-quiet" data-act="clear">' + L('Clear the filters', 'Effacer les filtres') + '</button>' : L('No events in this period.', 'Aucun événement pour cette période.')) + '</p>';
   }
 
   /* ---------- windows ---------- */
@@ -503,7 +509,7 @@
     if (C.feed) {
       h += feedBox(L('My events', 'Mes événements'), L('Competitions you take part in, your committees’ meetings and events you added.', 'Vos compétitions, les réunions de vos comités et les événements que vous avez ajoutés.'), feedUrl(true, true));
       h += feedBox(L('Everything I can see', 'Tout ce que je peux voir'), what, feedUrl(true));
-      h += '<p class="bccal-meta">' + L('These two links are private: anyone who has them sees what you see.', 'Ces deux liens sont privés : quiconque les possède voit ce que vous voyez.') + ' <button type="button" class="bccal-link" data-act="newkey">' + L('Replace my private links', 'Remplacer mes liens privés') + '</button></p>';
+      h += '<p class="bccal-meta">' + L('These two links are private: anyone who has them sees what you see.', 'Ces deux liens sont privés : quiconque les possède voit ce que vous voyez.') + ' <button type="button" class="bcu-btn bcu-btn-sm bcu-btn-quiet" data-act="newkey">' + L('Replace my private links', 'Remplacer mes liens privés') + '</button></p>';
     }
     h += feedBox(L('Public calendar', 'Calendrier public'), what, feedUrl(false));
     if (!C.embed) {
@@ -538,6 +544,7 @@
       case 'today': move(0); break;
       case 'view': S.view = d.v; remember(); load(); break;
       case 'type': S.types = S.types.indexOf(d.k) >= 0 ? S.types.filter(function (k) { return k !== d.k; }) : S.types.concat(d.k); remember(); draw(); break;
+      case 'filters': S.filters = !S.filters; draw(); break;
       case 'alltypes': S.types = []; remember(); draw(); break;
       case 'clear': S.types = []; S.q = ''; S.mine = false; S.ptso = ''; root.querySelector('.bccal-q').value = ''; root.querySelector('.bccal-ptso').value = ''; if (me.signed) root.querySelector('.bccal-mine').checked = false; remember(); draw(); break;
       case 'later': S.months = Math.min(18, S.months + 3); load(); break;

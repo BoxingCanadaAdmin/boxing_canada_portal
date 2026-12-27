@@ -29,8 +29,7 @@
 .bccal-type.is-on{border-color:var(--bcu-ink);box-shadow:inset 0 0 0 1px var(--bcu-ink)}
 .bccal-type.is-off{color:var(--bcu-muted)}
 .bccal-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
-.bccal-link{padding:0;border:0;background:none;color:var(--bcu-rope);font:600 14px/1.4 var(--bcu-font);text-decoration:underline;cursor:pointer}
-.bccal-link:hover{background:none;color:var(--bcu-ink)}
+.bccal-fbtn{display:none}
 .bccal button:focus-visible,.bccal a:focus-visible{outline:2px solid var(--bcu-rope);outline-offset:1px}
 
 /* month */
@@ -143,13 +142,30 @@
   .bccal .bccal-daycol.is-empty h3{margin:0}
 }
 @media (max-width:640px){
-  .bccal{padding:16px 12px 36px}
-  .bccal .bccal-ptso{flex:1 1 200px}
+  .bccal{padding:12px 12px 24px}
+  .bccal .bccal-ptso{flex:1 1 100%;width:100%;min-width:0}
   .bccal-nav{flex-wrap:wrap}
-  .bccal .bccal-period{flex:1 1 auto;font-size:21px}
-  /* chips scroll sideways instead of taking half the screen */
-  .bccal-types{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 12px;padding:2px 12px;scrollbar-width:none}
-  .bccal-type{flex:none;min-height:34px}
+  .bccal .bccal-period{flex:1 1 0;min-width:0;margin-left:4px;font-size:19px}
+  /* the menu above already says Calendar; the space goes to the events */
+  .bccal .bccal-h1,.bccal .bccal-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .bccal-head{display:block;margin-bottom:10px}
+  .bccal-actions .bcu-btn{flex:1 1 auto;padding:0 10px}
+  .bccal-bar{gap:8px}
+  .bccal-nav{flex:1 1 100%}
+  .bccal-nav .bcu-btn{min-width:42px}
+  .bccal .bccal-views{flex:1 1 auto;display:flex}
+  .bccal .bccal-views button{flex:1 1 auto;padding:6px 8px}
+  .bccal-fbtn{display:inline-flex}
+  .bccal-fbox{display:none}
+  .bccal-fbox.is-open{display:block}
+  .bccal .bccal-q{flex:1 1 100%}
+  .bccal-types{margin-bottom:12px}
+  .bccal-type{min-height:40px;font-size:14px}
+  .bccal-check{min-height:44px}
+  .bccal-check input{width:22px;height:22px}
+  .bccal-x{width:44px;height:44px;margin:-4px -8px 0 0;background:var(--bcu-quiet)}
+  .bccal-dlg,.bccal-dlg.is-form{width:100vw;max-width:100vw;max-height:100dvh}
+  .bccal-dlg.is-form{height:100dvh;border-radius:0}
   /* month on a phone: coloured lines; the day's number opens its events */
   .bccal-week{grid-template-rows:36px repeat(var(--lanes),9px) 16px}
   .bccal-num{min-width:34px;height:34px;margin:0 auto;justify-self:center;border-radius:17px;font-size:15px}

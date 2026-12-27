@@ -50,7 +50,7 @@
     return h('div.bcl-files', h('h3', t('Course files')), h('ul', files.map(function (f) {
       var l = fr && !f.same && (f.file_fr || f.link_fr) ? '_fr' : '', about = B.tx(f, 'about');
       var to = f['file' + l] ? B.fileUrl(course, f['file' + l]) : f['link' + l];
-      return h('li', h('a', { href: to, target: '_blank', rel: 'noopener' }, B.tx(f, 'title')), ' ', h('small', B.fileInfo(f, l)), about ? h('p', about) : null);
+      return h('li', h('a.bcu-btn', { href: to, target: '_blank', rel: 'noopener' }, B.tx(f, 'title')), ' ', h('small', B.fileInfo(f, l)), about ? h('p', about) : null);
     })));
   };
   B.fileUrl = function (course, file) { return C.page + (C.page.indexOf('?') < 0 ? '?' : '&') + 'file=' + course + '/' + file; };
