@@ -213,9 +213,31 @@ with sync_playwright() as pw:
     m = js('get_option("bcfb_test_mail")') or []
     ok('email in both languages when it isn’t known', [len(m), m and 'Your answers are anonymous' in m[-1]['message'] and 'Vos réponses sont anonymes' in m[-1]['message']], [1, True])
 
+    # ---- earlier answers, from a file (all made up)
+    q = lambda i, kind, **x: dict(id=i, kind=kind, text='Old ' + i, text_fr='Ancien ' + i, **x)
+    old = {'bcfb_import': 1, 'forms': [
+        {'template': 'camp', 'map': {'sections': [{'id': 's', 'items': [q('q13', 'para'), q('e-food', 'scale', min=1, max=5, measure='overall'), q('q1', 'scale', min=0, max=5)]}]}, 'subjects': [{'key': 'old-camp', 'en': 'Old camp', 'fr': 'Ancien camp'}],
+         'responses': [{'ref': f'x|{n}', 'about': 'old-camp', 'at': '2024-05-0%d' % (n + 1), 'lang': '', 'answers': {'e-food': n + 1, 'q1': 0, 'q13': 'Old words'}} for n in range(5)] + [{'ref': 'x|9', 'about': '', 'at': 'yesterday', 'answers': {'e-food': 1}}, {'ref': 'x|10', 'about': '', 'at': '2024-05-09', 'answers': {'e-food': 9}}]},
+        {'settings': {'title': 'Old survey', 'title_fr': 'Ancien sondage', 'program': 'other'}, 'map': {'sections': [{'id': 's', 'items': [q('q1', 'para')]}]}, 'responses': [{'ref': 'y', 'about': '', 'at': '2023-02-03', 'lang': 'fr', 'answers': {'q1': 'Bonjour'}}]}]}
+    a.goto('/feedback/#/forms'); a.get_by_text('Bring in earlier answers').click()
+    pick = lambda d: a.get_by_label('File with earlier answers').set_input_files({'name': 'old.json', 'mimeType': 'application/json', 'buffer': json.dumps(d).encode()})
+    pick({'no': 1}); a.get_by_role('button', name='Bring in the answers').click(); a.get_by_text('This is not a file with earlier answers.').first.wait_for()
+    pick(old); a.get_by_role('button', name='Bring in the answers').click(); a.get_by_text('5 added, 2 could not be read').wait_for(); shot(a, 'earlier')
+    a.get_by_role('button', name='Bring in the answers').click(); a.get_by_text('5 were there already').first.wait_for()
+    cf = form('training-camp-feedback')
+    ok('nobody is counted twice', [js('BCFB_DB::count(%s)' % cf['id']), js('BCFB_DB::count(%s,true)' % cf['id'])], [5, 0])
+    r = js('BCFB_DB::responses(%s)[0]' % cf['id'])
+    ok('an answer on another scale gets a question of its own', ['q1' in r['answers'], r['answers'].get('old-q1'), r['about'], r['at'][:4]], [False, 0, 'old-camp', '2024'])
+    ok('a form of its own is closed', form('old-survey')['status'], 'closed')
+    a.goto(f'/feedback/#/form/{cf["id"]}/settings'); a.get_by_role('radio', name='With names').wait_for(); ok('nobody was told about names yet', a.get_by_role('radio', name='With names').is_enabled())
+    ok('the starter form can still be published', api(a, 'POST', f'/forms/{cf["id"]}/publish', {}).get('ok', {}).get('status'), 'published')
+    ok('and does not ask the old questions', js('array_key_exists("e-food",BCFB_Form::items(BCFB_DB::map(BCFB_DB::form(%s),1)))' % cf['id']), False)
+    a.goto(f'/feedback/#/form/{cf["id"]}/results'); a.get_by_text('Old e-food').first.wait_for(); ok('old questions show in the results', a.get_by_text('Average: 3 of 5').count(), 1)
+    ok('only staff can bring in answers', api(ann, 'POST', '/import', old).get('status'), 403)
+
     # ---- the screens in French, for missing translations
     f = person('admin', 'fr')
-    for path in ['', f'#/form/{fid}', f'#/form/{fid}/french', f'#/form/{fid}/settings', f'#/form/{fid}/send', f'#/form/{fid}/results', f'#/form/{ev["id"]}/results', '#/graphs', f'#/graph/{key}', '#/graph/new']:
+    for path in ['', f'#/form/{fid}', f'#/form/{fid}/french', f'#/form/{fid}/settings', f'#/form/{fid}/send', f'#/form/{fid}/results', f'#/form/{ev["id"]}/results', f'#/form/{cf["id"]}/results', '#/graphs', f'#/graph/{key}', '#/graph/new']:
         f.goto('/feedback/' + path); f.wait_for_timeout(500)
         if path == f'#/form/{fid}':
             for i in range(f.locator('.bcfb-qcard').count()): f.locator('.bcfb-qcard .bcfb-qline').nth(i).click(); f.wait_for_timeout(40)

@@ -107,7 +107,7 @@ class BCFB_Graphs {
 			$sets = array();
 			$min  = 1;
 			foreach ( array_reverse( BCFB_DB::forms() ) as $f ) {
-				if ( $f->version && ( '' === $g['program'] || $g['program'] === $f->settings['program'] ) ) {
+				if ( ( $f->version || BCFB_DB::count( $f->id ) ) && ( '' === $g['program'] || $g['program'] === $f->settings['program'] ) ) {
 					$sets[] = array( array( 'en' => $f->settings['title'], 'fr' => $f->settings['title_fr'] ? $f->settings['title_fr'] : $f->settings['title'] ), BCFB_DB::items( $f ), BCFB_DB::responses( $f->id, $g ) );
 					$min    = max( $min, (int) $f->settings['min_public'] );
 				}

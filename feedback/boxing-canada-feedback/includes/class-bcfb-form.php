@@ -352,6 +352,13 @@ class BCFB_Form {
 		return $out;
 	}
 
+	/** Can the answers to these two forms of a question be added together? The kind and the scale have to be the same. */
+	public static function adds_up( $a, $b ) {
+		$pick = array( 'one', 'drop' );
+		$kind = $a['kind'] === $b['kind'] || ( in_array( $a['kind'], $pick, true ) && in_array( $b['kind'], $pick, true ) );
+		return $kind && ( $a['min'] ?? 0 ) === ( $b['min'] ?? 0 ) && ( ! isset( $b['min'] ) || $a['max'] === $b['max'] );
+	}
+
 	/**
 	 * A question whose kind or scale changed after people answered it is a new question: its answers can't be added to the
 	 * old ones. Gives such questions a new id. $new_id makes one.
@@ -361,7 +368,7 @@ class BCFB_Form {
 		foreach ( $map['sections'] as &$s ) {
 			foreach ( $s['items'] as &$i ) {
 				$o = $old[ $i['id'] ] ?? null;
-				if ( $o && ( $o['kind'] !== $i['kind'] && ! ( in_array( $o['kind'], array( 'one', 'drop' ), true ) && in_array( $i['kind'], array( 'one', 'drop' ), true ) ) || ( $o['min'] ?? 0 ) !== ( $i['min'] ?? 0 ) || ( isset( $i['min'] ) && $o['max'] !== $i['max'] ) ) ) {
+				if ( $o && ! self::adds_up( $o, $i ) ) {
 					$was     = $i['id'];
 					$i['id'] = $new_id();
 					foreach ( $map['mt'] as &$k ) {

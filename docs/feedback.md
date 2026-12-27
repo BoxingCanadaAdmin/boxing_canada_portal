@@ -44,3 +44,22 @@ do_action( 'bcfb_ask', 'club_audit',
 `key` is what the feedback is about: results can be filtered and compared by it. `once` keeps the same person from being asked twice about the same thing. `bcfb_ask( … )` as a function returns the person's own link, to put in an email of yours.
 
 A link to a form without inviting anyone: `bcfb_form_url( 'competition-feedback', array( 'key' => 'nationals-2026', 'en' => '…', 'fr' => '…' ) )`.
+
+## Earlier answers
+
+Answers collected elsewhere, for example with Google Forms, can be added to the results and graphs under **Feedback › Forms › Bring in earlier answers** (staff only). It takes one JSON file:
+
+```json
+{ "bcfb_import": 1,
+  "forms": [ {
+    "template": "event",
+    "map": { "sections": [ { "id": "s1", "title": "", "title_fr": "", "items": [ { "id": "q4", "kind": "scale", "text": "…", "text_fr": "…", "min": 1, "max": 5, "measure": "overall" } ] } ] },
+    "subjects": [ { "key": "cup-2024", "en": "2024 Cup", "fr": "Coupe 2024" } ],
+    "responses": [ { "ref": "sheet-1|0", "about": "cup-2024", "at": "2024-03-26", "lang": "", "answers": { "q4": 5 } } ]
+  } ] }
+```
+
+- `template` is the `key` of a starter form in `data/templates.json`; the answers go to that form. For anything else give `"settings": { "title", "title_fr", "program" }` instead: a closed form is made to hold the answers.
+- `map` holds the old questions, in the same shape as the starter forms. They are never asked again. An old question with the id of one of the form's own questions adds up with it, so give it that id only when it asks the same thing. If the kind or the scale differs, it is kept as a question of its own.
+- `ref` identifies an answer. Bringing in the same `ref` again changes nothing, so a file can be brought in twice.
+- Only the day is kept. Leave names and contact details out of the file. **Never put such a file in this repository: it is public.**
