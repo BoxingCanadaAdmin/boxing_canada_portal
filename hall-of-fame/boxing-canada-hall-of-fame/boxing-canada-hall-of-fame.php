@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Boxing Canada Hall of Fame
- * Description:       The Boxing Canada Hall of Fame in English and French: a list of its members, a full profile for each, suggestions from the public that are approved first, and a version other websites can show.
- * Version:           0.3.0
+ * Description:       The Boxing Canada Hall of Fame in English and French: a list of its members, a full profile for each, the national champions of every year, suggestions from the public that are approved first, and a version other websites can show.
+ * Version:           0.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,13 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCHOF_VERSION', '0.3.0' );
-define( 'BCHOF_DB_VERSION', '1' );
+define( 'BCHOF_VERSION', '0.4.0' );
+define( 'BCHOF_DB_VERSION', '2' );
 define( 'BCHOF_FILE', __FILE__ );
 define( 'BCHOF_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCHOF_URL', plugin_dir_url( __FILE__ ) );
 
-foreach ( array( 'text', 'member', 'store', 'photos', 'access', 'translate', 'suggest', 'view', 'page', 'rest', 'admin', 'updater' ) as $bchof_part ) {
+foreach ( array( 'text', 'member', 'store', 'champions', 'photos', 'access', 'translate', 'suggest', 'view', 'page', 'rest', 'admin', 'updater' ) as $bchof_part ) {
 	require_once BCHOF_DIR . 'includes/class-bchof-' . $bchof_part . '.php';
 }
 

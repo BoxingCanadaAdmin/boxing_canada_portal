@@ -2,6 +2,15 @@
 
 Public pages: `/hall-of-fame/` and `/hall-of-fame/<name>/`. Management: `/hall-of-fame/manage/`.
 
+## National champions
+
+`/hall-of-fame/champions/` (Elite), `/hall-of-fame/champions-u19/` and `/hall-of-fame/champions-u17/`; add `#y1988` for one year. They show wherever a
+profile can: use `champions`, `champions-u19` or `champions-u17` as the member in the shortcode or in `data-member`.
+
+`content/champions.json` holds the published results and is read once per website (option `bchof_champions_loaded`). After that the website is the
+source: Management > Champions. A `check` note only shows to the people who manage the Hall of Fame, but this repository is public: write nothing private in the file.
+A champion with the same name as a member links to the profile (Elite only); `member` names the profile when the names differ.
+
 ## In the Member Portal
 
 A section of its own, for the types of access ticked in wp-admin > Boxing Canada > Settings > Sections by type of access. The people who manage
@@ -31,7 +40,7 @@ Management > Share makes both codes. Settings can switch this off.
 
 ## Data for programs
 
-`GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show.
+`GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show; `/champions` gives the national champions.
 
 ## Suggestions from a file
 

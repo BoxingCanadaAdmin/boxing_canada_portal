@@ -73,7 +73,7 @@
   function copy(text) { return navigator.clipboard.writeText(text).then(function () { toast(t('Copied.')); }, function () { throw new Error(t('Select the text and copy it.')); }); }
 
   /* ---- frame ---- */
-  var TABS = [['members', 'Members'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']];
+  var TABS = [['members', 'Members'], ['champions', 'Champions'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']];
   function frame(tab, crumbs, title, body) {
     dirty = false;
     root.replaceChildren(
@@ -94,8 +94,8 @@
   function go() {
     var p = location.hash.slice(1).split('/'), me = ++seq;
     here = location.hash;
-    var show = { members: members, member: member, suggestions: suggestions, share: share, settings: settings }[p[0]] || members;
-    api('GET', '/manage').then(function (d) { data = d; if (me === seq) return show(p[1], function () { return me === seq; }); }).catch(oops).then(function () { if (me === seq) window.scrollTo(0, 0); });
+    var show = { members: members, member: member, champions: champions, champion: champion, suggestions: suggestions, share: share, settings: settings }[p[0]] || members;
+    api('GET', '/manage').then(function (d) { data = d; if (me === seq) return show(p[1], function () { return me === seq; }, p[2]); }).catch(oops).then(function () { if (me === seq) window.scrollTo(0, 0); });
   }
 
   /* ---- members ---- */
@@ -220,6 +220,73 @@
       h('div.m-three', field(t('First name'), input(d, 'first')), field(t('Last name'), input(d, 'last')), field(t('Year of induction'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))),
       h('p.m-hint', t('The profile starts hidden. Add the texts and photos, then show it to visitors.')),
       btn(t('Add'), 'bcu-btn-primary', function () { return api('POST', '/member', { doc: d }).then(function (m) { dirty = false; location.hash = '#member/' + m.id; }); })));
+  }
+
+  /* ---- the national champions ---- */
+  function champions(level) {
+    level = C.levels.filter(function (l) { return l[0] === level; })[0] || C.levels[0];
+    var of = function (k) { return data.champions.filter(function (e) { return e.level === k; }); }, list = of(level[0]);
+    frame('champions', [[t('Champions')]], t('National champions'), h('div', h('div.bcu-seg', C.levels.map(function (l) { return h('a', { href: '#champions/' + l[0], 'aria-current': l === level ? 'page' : null }, l[1] + ' (' + of(l[0]).length + ')'); })),
+      h('section.bcu-card', h('div.m-row.between', h('a', { href: profile(level[2]), target: '_blank' }, t('See the page')), h('a.bcu-btn.bcu-btn-primary', { href: '#champion/new/' + level[0] }, t('Add a year'))),
+        list.length ? h('table.m-table.m-years', h('thead', h('tr', h('th', t('Year')), h('th', t('Where')), h('th', t('Champions')))), h('tbody', list.map(function (e) {
+          return h('tr', h('td', h('a', { href: '#champion/' + e.id }, e.year)), h('td', e.place), h('td', e.n, ' ', e.check ? h('span.m-pill.warn', t('To check') + ': ' + e.check) : null));
+        }))) : h('p', t('No champions yet.')))));
+  }
+  /** Lines copied from a spreadsheet or typed: a weight class, a name and a province, in cells or with commas or spaces. */
+  function readLines(text, sex) {
+    var bad = [], rows = [];
+    text.split('\n').forEach(function (line) {
+      if (!line.trim()) return;
+      var r = { sex: sex, kg: '', name: '', prov: '', check: '' };
+      var rest = line.replace(/\t/g, ' , ').replace(/(^|[\s,;])(men|women|hommes?|femmes?)(?=[\s,;]|$)/i, function (all, a, w) { r.sex = /^[wf]/i.test(w) ? 'w' : 'm'; return a; });
+      var x = /^[\s,;]*(\+?\s?\d{2,3}(?:[.,]\d)?\s?\+?)\s*(?:kg)?\s*(?:\+)?[\s,;]+(.*)$/i.exec(rest + ' ');
+      if (!x) { bad.push(line.trim()); return; }
+      r.kg = x[1].replace(/\s/g, '') + (/kg\s*\+/i.test(rest) ? '+' : '');
+      var p = new RegExp('[\\s,;(]+(' + C.provinces.join('|') + ')\\)?[\\s,;]*$').exec(' ' + x[2]);
+      r.prov = p ? p[1] : '';
+      r.name = (p ? (' ' + x[2]).slice(0, p.index) : x[2]).replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/\s+/g, ' ');
+      rows.push(r);
+    });
+    return { rows: rows, bad: bad };
+  }
+  function champion(id, still, level) {
+    var get = id === 'new' ? Promise.resolve({ id: 0, rev: 0, level: level || 'elite', year: new Date().getFullYear(), doc: { place: '', place_fr: '', dates: '', dates_fr: '', rows: [] } }) : api('GET', '/champions/' + (+id));
+    return get.then(function (e) {
+      if (!still()) return;
+      var d = e.doc, l = C.levels.filter(function (x) { return x[0] === e.level; })[0] || C.levels[0], box = h('div'), paste = { text: '', sex: 'm' };
+      d.level = l[0]; d.year = String(e.year);
+      function pick(r, k, label, opts) { return h('select.bcu-field', { 'aria-label': label, value: r[k], onchange: function () { r[k] = this.value; dirty = true; } }, opts.map(function (x) { return h('option', { value: x[0] }, x[1]); })); }
+      function draw() {
+        box.replaceChildren.apply(box, d.rows.map(function (r) {
+          var name = input(r, 'name', { 'aria-label': t('Name'), placeholder: t('Uncontested') });
+          name.addEventListener('input', function () { r.member = ''; });
+          return h('div.m-champ' + (r.check ? '.warn' : ''), pick(r, 'sex', t('Men or women'), [['m', t('Men')], ['w', t('Women')]]), input(r, 'kg', { 'aria-label': t('Weight class'), placeholder: 'kg', maxlength: 8 }), name,
+            pick(r, 'prov', t('Province'), [['', '–']].concat(C.provinces.map(function (p) { return [p, p]; }))), input(r, 'check', { 'aria-label': t('To check'), placeholder: t('To check') }),
+            btn(t('Remove'), 'bcu-btn-quiet', function () { d.rows.splice(d.rows.indexOf(r), 1); dirty = true; draw(); }));
+        }));
+      }
+      draw();
+      var area = input(paste, 'text', { rows: 4, placeholder: '54, ' + t('First name') + ' ' + t('Last name') + ', ON' }, 'textarea');
+      var title = l[1] + ' ' + (e.id ? e.year : '– ' + t('Add a year'));
+      frame('champions', [[t('Champions'), '#champions/' + l[0]], [e.id ? title : t('Add a year')]], title, h('div',
+        h('section.bcu-card', h('div.m-short', field(t('Year'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))), pair(d, 'place', t('Where')), pair(d, 'dates', t('Dates'))),
+        h('section.bcu-card', h('h2', t('Champions')), h('p.m-hint', t('Leave the name empty when a weight class was uncontested. Visitors don’t see what is under To check. A champion with the same name as a member of the Hall of Fame gets a link to the profile.')), box,
+          btn(t('Add a champion'), '', function () { d.rows.push({ sex: d.rows.length ? d.rows[d.rows.length - 1].sex : 'm', kg: '', name: '', prov: '', check: '' }); dirty = true; draw(); box.lastChild.querySelectorAll('input')[0].focus(); })),
+        h('section.bcu-card', h('h2', t('Paste a list')), h('p.m-hint', t('Copy the rows from a spreadsheet, or write one champion per line: weight class, name, province.')),
+          h('div.m-short', field(t('Men or women'), pick(paste, 'sex', t('Men or women'), [['m', t('Men')], ['w', t('Women')]]))), area,
+          h('div.m-row', btn(t('Add these champions'), 'bcu-btn-rope', function () {
+            var r = readLines(paste.text, paste.sex);
+            d.rows = d.rows.concat(r.rows); paste.text = area.value = r.bad.join('\n'); dirty = true; draw();
+            toast(r.bad.length ? t('Some lines have no weight class. They are still in the box.') : t('Added: {n}. Read them before you save.', { n: r.rows.length }), !!r.bad.length);
+          }))),
+        e.id ? h('p.m-hint', t('Last change: {at}', { at: when(e.updated_at) + (e.updated_by ? ' – ' + e.updated_by : '') })) : null,
+        h('div.m-save', btn(t('Save'), 'bcu-btn-primary', function () {
+          return api('POST', '/champions/' + e.id, { doc: d, rev: e.rev }).then(function (x) { dirty = false; toast(t('Saved.')); if (e.id) go(); else location.hash = '#champion/' + x.id; });
+        }), e.id ? h('a.bcu-btn', { href: profile(l[2]) + '#y' + e.year, target: '_blank' }, t('See the page')) : null,
+          e.id && C.settings ? h('span.m-end', btn(t('Delete this year'), 'bcu-btn-danger', function () {
+            return ask(t('Delete the champions of {y}? This can’t be undone.', { y: l[1] + ' ' + e.year }), t('Delete'), true).then(function (y) { return y && api('DELETE', '/champions/' + e.id).then(function () { dirty = false; location.hash = '#champions/' + l[0]; }); });
+          })) : null)));
+    });
   }
 
   /* ---- suggestions ---- */
@@ -366,6 +433,7 @@
     frame('share', [[t('Share')]], t('Share'), h('div',
       data.settings.embed ? null : h('div.bcu-note.bcu-note-warn', t('Showing the Hall of Fame on other websites is switched off in Settings.')),
       h('section.bcu-card', h('div.m-pair', field(t('What to show'), h('select.bcu-field', { onchange: function () { o.what = this.value; draw(); } }, h('option', { value: '' }, t('The entire Hall of Fame')),
+        h('optgroup', { label: t('National champions') }, C.levels.map(function (l) { return h('option', { value: 'member=' + l[2] }, t('National champions') + ', ' + l[1]); })),
         h('optgroup', { label: t('Category') }, C.cats.map(function (c) { return h('option', { value: 'category=' + c[0] }, c[1]); })), h('optgroup', { label: t('One profile') }, data.members.filter(function (m) { return m.status === 'shown'; }).map(function (m) { return h('option', { value: 'member=' + m.slug }, nameOf(m.card)); })))),
         field(t('Language on other websites'), h('select.bcu-field', { onchange: function () { o.lang = this.value; draw(); } }, h('option', { value: 'en' }, t('English')), h('option', { value: 'fr' }, t('French')))))),
       h('section.bcu-card', h('h2', t('In a page of this website')), h('p', t('Paste this shortcode in the page. It follows the language of the page.')), short, h('div.m-row', btn(t('Copy'), '', function () { return copy(short.value); }))),

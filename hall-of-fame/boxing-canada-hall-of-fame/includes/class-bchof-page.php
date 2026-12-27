@@ -2,6 +2,7 @@
 /**
  * Where the Hall of Fame can be seen:
  *  - /hall-of-fame/ and /hall-of-fame/name-of-a-member/ on this website, and /hall-of-fame/manage/ for the people who run it
+ *  - /hall-of-fame/champions/, champions-u19/ and champions-u17/: the national champions, everywhere the profiles show too
  *  - in the Member Portal, as a section (portal_link(); ?portal=1 on the same addresses, without the site header)
  *  - in any page, with [boxing_canada_hall_of_fame]
  *  - on other websites: ?embed=1 on the same addresses, put there by assets/embed.js or in an iframe
@@ -157,6 +158,7 @@ class BCHOF_Page {
 		$m    = $r['member'];
 		$s    = BCHOF_Store::settings();
 		$desc = $m ? BCHOF_Member::text( $m['doc'], 'bio', $lang ) : ( 'fr' === $lang && $s['intro_fr'] ? $s['intro_fr'] : $s['intro'] );
+		$desc = $r['desc'] ? $r['desc'] : $desc;
 		$desc = wp_html_excerpt( preg_replace( '/\s+/', ' ', $desc ), 180, '…' );
 		$here = self::url( $slug );
 		$pic  = $m ? BCHOF_Member::card( $m['doc'] )['photo'] : null;
@@ -194,7 +196,7 @@ class BCHOF_Page {
 echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
 // (an NSO Administrator who views the Portal as someone else sees what that person sees)
 if ( ! $embed && '' === self::q( 'view_as' ) && BCHOF_Access::manages() ) {
-	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
+	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : ( isset( BCHOF_Champions::PAGES[ $slug ] ) ? '#champions/' . BCHOF_Champions::PAGES[ $slug ] : '' ) ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : ( isset( BCHOF_Champions::PAGES[ $slug ] ) ? 'Manage the champions' : 'Manage the Hall of Fame' ) ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
 ?>
@@ -239,6 +241,8 @@ echo '<main>' . $r['html'] . '</main>';
 			'script'    => BCHOF_URL . 'assets/embed.js',
 			'lang'      => $lang,
 			'cats'      => $cats,
+			'levels'    => array_map( null, array_keys( BCHOF_Champions::LEVELS ), array_map( array( 'BCHOF_Text', 't' ), array_values( BCHOF_Champions::LEVELS ) ), array_keys( BCHOF_Champions::PAGES ) ),
+			'provinces' => array_keys( BCHOF_Champions::PROV ),
 			'settings'  => BCHOF_Access::settings(),
 			'translate' => 'on' === BCHOF_Translate::state(),
 		);
