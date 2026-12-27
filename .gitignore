@@ -6,3 +6,4 @@ tests/screenshots/
 *.log
 .DS_Store
 __pycache__/
+hall-of-fame/boxing-canada-hall-of-fame/data/

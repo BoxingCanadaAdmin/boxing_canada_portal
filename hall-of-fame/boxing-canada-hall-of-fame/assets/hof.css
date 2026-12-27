@@ -1,0 +1,113 @@
+/* Boxing Canada Hall of Fame, the public pages. Everything is under .bchof, so it can sit inside any website's page. */
+.bchof{--hof-ink:#172031;--hof-muted:#576274;--hof-line:#D3DAE3;--hof-red:#C8102E;--hof-soft:#F4F6F9;--hof-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  color:var(--hof-ink);font:400 16px/1.6 Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left;container-type:inline-size}
+.bchof *,.bchof *::before,.bchof *::after{box-sizing:border-box}
+.bchof [hidden]{display:none !important}
+.bchof img{display:block;width:100%;height:100%;max-width:none;object-fit:cover;margin:0;border:0;border-radius:0;box-shadow:none}
+.bchof h1,.bchof h2{font-family:var(--hof-display);font-weight:700;line-height:1.05;letter-spacing:0;text-transform:none;color:var(--hof-ink);margin:0;padding:0;border:0}
+.bchof h1{font-size:42px}.bchof h2{font-size:26px}
+.bchof p{margin:0 0 12px}.bchof ul{margin:0;padding:0;list-style:none}.bchof li{margin:0;padding:0}
+.bchof a{color:#1D4E89}
+.bchof a:focus-visible,.bchof button:focus-visible,.bchof input:focus-visible,.bchof select:focus-visible,.bchof textarea:focus-visible{outline:3px solid #1D4E89;outline-offset:2px}
+.bchof-sr{position:absolute !important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bchof-small,.bchof small{color:var(--hof-muted);font-size:14px}
+.bchof-lang{text-align:right;font-weight:600;font-size:14px}
+.bchof-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--hof-line);border-radius:6px;background:#fff;color:var(--hof-ink) !important;font:600 15px/1.2 Barlow,system-ui,sans-serif;text-decoration:none !important;text-transform:none;letter-spacing:0;cursor:pointer;box-shadow:none}
+.bchof-btn:hover{background:var(--hof-soft)}
+.bchof-btn-main{background:var(--hof-red);border-color:var(--hof-red);color:#fff !important}.bchof-btn-main:hover{background:#A90D26}
+.bchof-btn:disabled{opacity:.55;cursor:default}
+
+/* on its own page */
+.bchof-page{margin:0;background:#fff}
+.bchof-page main{max-width:1200px;margin:0 auto;padding:32px 20px 64px}
+.bchof-page.is-embed main{max-width:none;padding:4px 4px 16px}
+.bchof-staff{max-width:1200px;margin:0 auto;padding:12px 20px 0;text-align:right}
+
+/* the list */
+.bchof-top{margin-bottom:20px}.bchof-top h1{font-size:clamp(34px,6cqi,54px);margin-bottom:12px}
+.bchof-intro{max-width:70ch;font-size:18px}
+.bchof-find{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 8px;padding:14px 0;border-top:1px solid var(--hof-line);border-bottom:1px solid var(--hof-line)}
+.bchof label > span{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.bchof-find .bchof-q{flex:1 1 220px}
+.bchof input[type=text],.bchof input[type=email],.bchof input[type=search],.bchof select,.bchof textarea{width:100%;min-height:44px;margin:0;padding:9px 12px;border:1px solid #9BA7B8;border-radius:6px;background:#fff;color:var(--hof-ink);font:400 16px/1.4 Barlow,system-ui,sans-serif;box-shadow:none;height:auto}
+.bchof-count{margin:0 0 10px !important;color:var(--hof-muted);font-weight:600;white-space:nowrap}
+.bchof-year{margin-top:30px}
+.bchof-year > h2{display:flex;align-items:center;gap:14px;margin-bottom:14px}.bchof-year > h2::after{content:"";flex:1;height:1px;background:var(--hof-line)}
+.bchof .bchof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px}
+.bchof-card{display:flex;flex-direction:column;height:100%;color:var(--hof-ink) !important;text-decoration:none !important;background:#fff;border:1px solid var(--hof-line);border-radius:8px;overflow:hidden}
+.bchof-card:hover{border-color:var(--hof-ink)}.bchof-card:hover strong{color:var(--hof-red)}
+.bchof-face{display:block;aspect-ratio:1/1.1;background:var(--hof-ink);overflow:hidden}
+.bchof-initials{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:var(--hof-ink);color:#8E9BB0;font:600 58px/1 var(--hof-display);letter-spacing:.04em}
+.bchof-who{display:block;padding:10px 12px 12px;border-top:3px solid var(--hof-red);flex:1}
+.bchof-first{display:block;font-size:15px;line-height:1.25}
+.bchof-who strong{display:block;font:700 23px/1.1 var(--hof-display)}
+.bchof-who small{display:flex;justify-content:space-between;gap:6px;margin-top:4px;line-height:1.3}
+.bchof-y{display:none}.bchof.by-name .bchof-y{display:inline}
+.bchof-none{padding:24px 0}
+
+/* a profile */
+.bchof-back{font-weight:600}.bchof-back a{text-decoration:none}.bchof-back a:hover{text-decoration:underline}
+.bchof-hero{display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--hof-ink);color:#fff;border-radius:8px;overflow:hidden;border-bottom:5px solid var(--hof-red)}
+.bchof-hero.has-boxing{grid-template-columns:auto minmax(0,1fr) minmax(0,38%)}
+.bchof-hero.has-boxing > .bchof-id:first-child{grid-column:1 / 3}
+.bchof figure{margin:0;padding:0;display:flex;flex-direction:column}
+.bchof-zoom{display:block;flex:1;min-height:0}
+.bchof-head{width:260px;min-height:310px}
+.bchof-head .bchof-zoom,.bchof-boxing .bchof-zoom{position:relative;min-height:310px}
+.bchof-head .bchof-zoom img,.bchof-boxing .bchof-zoom img{position:absolute;inset:0}
+.bchof-head > .bchof-initials{min-height:310px;font-size:110px;background:#26324A}
+.bchof figcaption{padding:8px 12px;font-size:13px;line-height:1.4;color:var(--hof-muted)}
+.bchof-hero figcaption{color:#C9D1DC;background:#0F1624}
+.bchof-credit{white-space:nowrap}
+.bchof-id{padding:30px 32px;align-self:center}
+.bchof-cats{margin:0 0 6px !important;font-weight:600;color:#C9D1DC}
+.bchof-id h1{color:#fff;font-size:clamp(38px,6cqi,60px);line-height:.98}.bchof-id h1 span{display:block;font-size:.56em;line-height:1.1;font-weight:600;color:#E7ECF3}
+.bchof-id dl{display:flex;flex-wrap:wrap;gap:12px 28px;margin:20px 0 0;padding:0}.bchof-id dl > div{min-width:0}
+.bchof-id dt{font-size:13px;color:#A9B4C4;font-weight:500}.bchof-id dd{margin:0;font-weight:600;line-height:1.35}
+.bchof-main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:44px;margin-top:32px}
+.bchof-main section + section{margin-top:30px}.bchof-main h2,.bchof-more h2{margin-bottom:12px}
+.bchof-text{font-size:17px;line-height:1.65;overflow-wrap:break-word}.bchof-text section{max-width:72ch}
+.bchof-text ul,.bchof-record ul{margin:0 0 12px;padding-left:20px;list-style:disc}
+.bchof-record p{margin:0;padding:7px 0;border-top:1px solid var(--hof-line);line-height:1.4}
+.bchof-links li{padding:8px 0;border-top:1px solid var(--hof-line);line-height:1.35}.bchof-links li a{font-weight:600}.bchof-links li small{display:block;overflow-wrap:anywhere}
+.bchof-ask{padding:18px;background:var(--hof-soft);border-radius:8px}.bchof-ask p:last-child{margin:0}
+.bchof-more{margin-top:36px}.bchof-more > div{display:flex;flex-wrap:wrap;gap:16px}
+.bchof-more figure{flex:0 1 auto;max-width:100%;width:min-content;min-width:min(240px,100%)}.bchof-more .bchof-zoom{flex:none;height:250px;background:var(--hof-soft)}.bchof-more .bchof-zoom img{width:auto;max-width:100%;object-fit:contain;margin:0 auto}.bchof-more figcaption{padding:8px 0}
+.bchof-next{display:flex;justify-content:space-between;gap:16px;margin-top:44px;padding-top:16px;border-top:1px solid var(--hof-line)}
+.bchof-next a{font-weight:600;text-decoration:none;line-height:1.3}.bchof-next a:last-child{text-align:right}.bchof-next small{display:block;font-weight:400}
+.bchof-from{margin:36px 0 0 !important;padding-top:12px;border-top:1px solid var(--hof-line);font-size:14px}
+.bchof-big{border:0;padding:0;max-width:min(1100px,94vw);max-height:92vh;background:#0F1624;color:#fff;border-radius:8px;overflow:auto}
+.bchof-big::backdrop{background:rgba(10,14,22,.8)}.bchof-big img{width:auto;height:auto;max-width:100%;max-height:78vh;min-width:min(420px,86vw);margin:0 auto;object-fit:contain}
+.bchof-big div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 14px;font-size:14px}
+
+/* the suggestion form */
+.bchof-lead{font-size:17px;margin:10px 0 20px !important}
+.bchof-form{max-width:760px}
+.bchof fieldset{margin:0 0 20px;padding:18px 20px 20px;border:1px solid var(--hof-line);border-radius:8px;min-width:0}
+.bchof legend{padding:0 8px;margin-left:-8px;font:700 22px/1.1 var(--hof-display);width:auto;color:var(--hof-ink)}
+.bchof-form label{display:block;margin-bottom:14px}.bchof-form label > small{display:block;margin:-2px 0 6px}
+.bchof-pair{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.bchof textarea{resize:vertical}
+.bchof-form .bchof-pick{display:inline-flex;margin-bottom:0;position:relative}.bchof-pick:focus-within{outline:3px solid #1D4E89;outline-offset:2px}
+.bchof-form .bchof-check{display:flex;gap:10px;align-items:flex-start;margin:16px 0 0}.bchof-check input{width:20px;height:20px;flex:none;margin:2px 0 0}
+.bchof-photo{display:grid;grid-template-columns:120px 1fr;gap:16px;margin-top:16px;padding-top:16px;border-top:1px solid var(--hof-line)}
+.bchof-photo img{height:130px;border-radius:6px}.bchof-photo .bchof-btn{min-height:36px}
+.bchof-err{padding:12px 14px;border-radius:6px;background:#FBE8EB;color:#A90D26;font-weight:600}
+.bchof-thanks{padding:32px;background:#E1F2E8;border-radius:8px}.bchof-thanks h2{margin-bottom:16px}
+
+@container (max-width:900px){
+  .bchof-main{grid-template-columns:minmax(0,1fr);gap:30px}
+  .bchof-hero.has-boxing{grid-template-columns:auto minmax(0,1fr)}
+  .bchof-boxing{grid-column:1 / -1}
+  .bchof-hero .bchof-boxing .bchof-zoom{min-height:340px}
+}
+@container (max-width:600px){
+  .bchof-hero,.bchof-hero.has-boxing{grid-template-columns:minmax(0,1fr)}
+  .bchof-head{width:auto}.bchof-head .bchof-zoom{min-height:340px}.bchof-head > .bchof-initials{min-height:160px;font-size:84px}
+  .bchof-hero.has-boxing > .bchof-id:first-child{grid-column:auto}
+  .bchof-id{padding:22px 20px}.bchof-hero .bchof-boxing .bchof-zoom{min-height:240px}
+  .bchof .bchof-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .bchof-find label{flex:1 1 40%}.bchof-find .bchof-q{flex-basis:100%}.bchof-pair{grid-template-columns:1fr}
+  .bchof-photo{grid-template-columns:84px 1fr}.bchof-photo img{height:96px}.bchof fieldset{padding:14px}
+}
+@media print{.bchof-find,.bchof-ask,.bchof-next,.bchof-back,.bchof-staff,.bcu-appbar{display:none !important}}

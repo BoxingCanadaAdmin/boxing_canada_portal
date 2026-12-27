@@ -1,0 +1,60 @@
+# Publishes the Boxing Canada Hall of Fame plugin (hall-of-fame/boxing-canada-hall-of-fame).
+# When its version changes on main, this creates release hall-of-fame-vX.Y.Z with boxing-canada-hall-of-fame.zip attached.
+# These releases are never marked "latest", so they don't affect the portal's own releases and updates.
+name: Hall of Fame release
+
+on:
+  push:
+    branches: [main]
+    paths: ['hall-of-fame/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hall-of-fame-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release
+        id: rel
+        run: |
+          F=hall-of-fame/boxing-canada-hall-of-fame/boxing-canada-hall-of-fame.php
+          V=$(grep -m1 -E '^\s*\*\s*Version:' $F | sed -E 's/.*Version:\s*//')
+          CONST=$(grep -m1 "define( 'BCHOF_VERSION'" $F | sed -E "s/.*'BCHOF_VERSION', '([^']+)'.*/\1/")
+          if [ "$V" != "$CONST" ]; then echo "::error::Hall of Fame header says $V but BCHOF_VERSION says $CONST."; exit 1; fi
+          TAG="hall-of-fame-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists: nothing to publish."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.rel.outputs.skip != 'true'
+        with:
+          php-version: '8.1'
+          tools: none
+
+      - name: Check PHP syntax
+        if: steps.rel.outputs.skip != 'true'
+        run: find hall-of-fame -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Build the zip
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          mkdir -p dist && cd hall-of-fame
+          zip -qr ../dist/boxing-canada-hall-of-fame.zip boxing-canada-hall-of-fame -x "*.DS_Store"
+
+      - name: Publish the release
+        if: steps.rel.outputs.skip != 'true'
+        run: |
+          TAG="${{ steps.rel.outputs.tag }}"
+          gh release create "$TAG" dist/boxing-canada-hall-of-fame.zip --target "$GITHUB_SHA" --title "Boxing Canada Hall of Fame ${TAG#hall-of-fame-}" --notes "The Boxing Canada Hall of Fame in English and French, with suggestions from the public. First install: Plugins › Add New › Upload Plugin. After that it updates by itself." --latest=false
