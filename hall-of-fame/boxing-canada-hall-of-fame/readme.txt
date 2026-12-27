@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.1.1
+Stable tag: 0.2.0
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -17,6 +17,9 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.2.0 =
+* The Hall of Fame is a section of the Member Portal (Portal 0.16.0 or later) and no longer in the site header. Who sees it is set in Boxing Canada > Settings > Sections by type of access.
 
 = 0.1.1 =
 * On a phone, buttons are easier to tap and fields no longer make the page zoom in.

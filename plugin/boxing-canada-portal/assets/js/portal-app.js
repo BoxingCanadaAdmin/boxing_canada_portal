@@ -101,7 +101,8 @@ const tabGroupsFor = (v, tabs) => {
     if (!v || !GROUPED_ROLES.includes(v.role))
         return tabs.map(t => ({ key: t, tabs: [t] }));
     const used = new Set();
-    const groups = TAB_GROUPS.map(g => ({ key: g.key, label: g.label, tabs: g.tabs.filter(t => tabs.includes(t) && !used.has(t) && !!used.add(t)) })).filter(g => g.tabs.length);
+    const hof = t => /^LINK\d+$/.test(t) && ((WP && WP.links || [])[Number(t.slice(4))] || {}).key === 'hall-of-fame'; // another plugin's page, but it belongs with the resources
+    const groups = TAB_GROUPS.map(g => ({ key: g.key, label: g.label, tabs: (g.key === 'G_RESOURCES' ? [...g.tabs, ...tabs.filter(hof)] : g.tabs).filter(t => tabs.includes(t) && !used.has(t) && !!used.add(t)) })).filter(g => g.tabs.length);
     return [...groups, ...tabs.filter(t => !used.has(t)).map(t => ({ key: t, tabs: [t] }))];
 };
 const isAdmin = u => u && (u.role === 'ptso' || u.role === 'nsoadmin');
@@ -753,7 +754,7 @@ function EmbeddedPage({ link, lang }) {
                 doc.head.appendChild(st);
             }
             // links that would leave the frame for the portal or the website open in the whole window
-            doc.querySelectorAll('a[href]').forEach(a => { if (!a.target && !/remote-judging|judging-analysis/.test(a.getAttribute('href') || ''))
+            doc.querySelectorAll('a[href]').forEach(a => { if (!a.target && !/^#|remote-judging|judging-analysis|hall-of-fame|[?&]bchof=/.test(a.getAttribute('href') || ''))
                 a.target = '_top'; });
         }
         catch (e) { }

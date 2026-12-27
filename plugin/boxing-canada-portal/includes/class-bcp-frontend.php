@@ -317,6 +317,10 @@ class BCP_Frontend {
 			$url     = BTM_Remote::url();
 			$links[] = array( 'key' => 'judging-practice', 'label' => 'Judging practice', 'labelFr' => 'Pratique du jugement', 'url' => $view ? add_query_arg( 'view_as', rawurlencode( $doc['id'] ), $url ) : $url );
 		}
+		// the Hall of Fame too; its page is public, so the grid only decides who has it in the menu
+		if ( class_exists( 'BCHOF_Page' ) && method_exists( 'BCHOF_Page', 'portal_link' ) && BCP_REST::grid_gives( $doc, 'HOF' ) ) {
+			$links[] = BCHOF_Page::portal_link( $view ? $doc['id'] : '' );
+		}
 		$out = array();
 		foreach ( $links as $l ) {
 			if ( ! is_array( $l ) || empty( $l['label'] ) || empty( $l['url'] ) ) {

@@ -77,7 +77,7 @@
   function frame(tab, crumbs, title, body) {
     dirty = false;
     root.replaceChildren(
-      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#members' }, t('Hall of Fame')), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', { href: C['public'], target: '_blank' }, t('See the Hall of Fame')))),
+      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#members' }, t('Hall of Fame')), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', C.portal ? { href: C.portal } : { href: C['public'], target: '_blank' }, t('See the Hall of Fame')))),
         h('nav.bcu-tabs', TABS.map(function (x) { return h('a', { href: '#' + x[0], 'aria-current': x[0] === tab ? 'page' : null }, t(x[1]), x[0] === 'suggestions' && data.waiting ? h('span.bcu-count', data.waiting) : null); }))),
       h('main.m-in', h('nav.bcu-crumbs', h('a', { href: '#members' }, t('Hall of Fame')), crumbs.map(function (c, i) { return [h('span.bcu-sep', '›'), i === crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : h('a', { href: c[1] }, c[0])]; })), h('h1.bcu-title', title), body));
     document.title = title + ' – ' + t('Hall of Fame');

@@ -2,6 +2,11 @@
 
 Public pages: `/hall-of-fame/` and `/hall-of-fame/<name>/`. Management: `/hall-of-fame/manage/`.
 
+## In the Member Portal
+
+A section of its own, for the types of access ticked in wp-admin > Boxing Canada > Settings > Sections by type of access. The people who manage
+the Hall of Fame find the management screens there too. The Portal gets the address from `BCHOF_Page::portal_link()`.
+
 ## In a page
 
 ```
