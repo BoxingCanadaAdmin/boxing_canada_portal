@@ -43,7 +43,8 @@ try:
         check(nso.locator('[data-m=pass]').count() == 0, 'a training video has no pass mark of its own')
         j = login(b, official); practice(j)
         t4 = lambda p: re.sub(r'\s+', ' ', p.inner_text('.rj-tile[data-level=L4]'))
-        check('Not started' in t4(j) and '0 of 5 bouts' in t4(j) and 'Pass 80% · Strong Pass 90% · High Performance 95%' in t4(j), 'usual marks, drafts not counted: ' + t4(j))
+        check('Not started' in t4(j) and '0 of 5 bouts' in t4(j) and 'Pass 80% Strong Pass 90% High Performance 95%' in t4(j), 'usual marks, drafts not counted: ' + t4(j))
+        tops = j.evaluate("[...document.querySelectorAll('.rj-tile[data-level=L4] .rj-mark')].map(e => [Math.round(e.getBoundingClientRect().top), e.getClientRects().length])"); check(len(tops) == 3 and len({t for t, n in tops}) == 3, 'each mark is on its own line ' + str(tops))
         score(j, v[0], 0); score(j, v[0], 3, 2)   # a first try all wrong, then a better one
         practice(j); check('100%' in t4(j) and 'High Performance so far' in t4(j) and '1 of 5' in t4(j), 'the latest attempt counts, "so far": ' + t4(j))
         score(j, v[1], 0); practice(j); check('50%' in t4(j) and 'Below the pass mark so far' in t4(j), t4(j))
@@ -64,7 +65,7 @@ try:
         if SHOTS: f('Pass').scroll_into_view_if_needed(); nso.screenshot(path=SHOTS + '/marks-pathway.png')
         got = json.loads(php('$p = BCP_Store::get("s_programs", "prog-official"); foreach ($p["levels"] as $l) if (!empty($l["marks"])) $o[$l["id"]] = $l["marks"]; echo wp_json_encode($o);'))
         check(got == {'lv-l4j': {'pass': 75, 'strong': 80, 'high': 95}}, 'saved for Level 4 only: ' + str(got))
-        practice(j); check('80% Strong Pass 5 of 5' in t4(j) and 'Pass 75% · Strong Pass 80%' in t4(j), 'the judge’s result follows the new marks: ' + t4(j))
+        practice(j); check('80% Strong Pass 5 of 5' in t4(j) and 'Pass 75% Strong Pass 80%' in t4(j), 'the judge’s result follows the new marks: ' + t4(j))
         check('Pass 80%' in j.inner_text('.rj-tile[data-level=L3]').replace('\n', ' '), 'Level 3 keeps its marks')
         practice(nso); row = nso.locator('.rj-levels tr', has_text='Level 4 course').first.locator('td').all_inner_texts(); check(row[3:6] == ['0', '1', '0'], 'NSO: judges at each mark ' + str(row))
         if SHOTS: nso.screenshot(path=SHOTS + '/marks-nso.png', full_page=True)
