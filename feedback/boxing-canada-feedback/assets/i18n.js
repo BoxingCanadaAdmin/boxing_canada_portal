@@ -496,5 +496,18 @@ window.BCFB_FR = {
   "{n} were there already": "{n} déjà présentes",
   "{n} could not be read": "{n} illisibles",
   "Bring in earlier answers": "Importer des réponses antérieures",
-  "Answers from forms you used before, in a file prepared for this. They are added to the results and graphs of the matching forms. Bringing in the same file again counts nobody twice.": "Des réponses à des formulaires que vous utilisiez auparavant, dans un fichier préparé à cette fin. Elles s’ajoutent aux résultats et aux graphiques des formulaires correspondants. Importer le même fichier une deuxième fois ne compte personne en double."
+  "Answers from forms you used before, in a file prepared for this. They are added to the results and graphs of the matching forms. Bringing in the same file again counts nobody twice.": "Des réponses à des formulaires que vous utilisiez auparavant, dans un fichier préparé à cette fin. Elles s’ajoutent aux résultats et aux graphiques des formulaires correspondants. Importer le même fichier une deuxième fois ne compte personne en double.",
+  "Average score over time, as a line": "Note moyenne au fil du temps, en ligne",
+  "Year": "Année",
+  "The answers to one or more questions": "Les réponses à une ou plusieurs questions",
+  "A point for each": "Un point pour chaque",
+  "The year is when people answered.": "L’année est celle où les gens ont répondu.",
+  "A colour for each question": "Une couleur pour chaque question",
+  "Otherwise each group has its colour, for example each year.": "Sinon, chaque groupe a sa couleur, par exemple chaque année.",
+  "Question {n}": "Question {n}",
+  "Take question {n} out of the graph": "Retirer la question {n} du graphique",
+  "Add a question to this graph": "Ajouter une question à ce graphique",
+  "Any scale or rating can be added. If the scales differ, the graph shows percentages of the best score.": "Vous pouvez ajouter toute échelle ou évaluation. Si les échelles diffèrent, le graphique montre des pourcentages de la meilleure note.",
+  "Questions with the same choices can be added.": "Vous pouvez ajouter les questions qui ont les mêmes choix.",
+  "Without a title, the graph shows the question itself, or the name of the form when there are several questions.": "Sans titre, le graphique affiche la question elle-même, ou le nom du formulaire s’il y a plusieurs questions."
 };

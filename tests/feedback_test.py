@@ -235,9 +235,27 @@ with sync_playwright() as pw:
     a.goto(f'/feedback/#/form/{cf["id"]}/results'); a.get_by_text('Old e-food').first.wait_for(); ok('old questions show in the results', a.get_by_text('Average: 3 of 5').count(), 1)
     ok('only staff can bring in answers', api(ann, 'POST', '/import', old).get('status'), 403)
 
+    # ---- several questions in one graph, and year over year
+    wp('global $wpdb; $wpdb->query("UPDATE {$wpdb->prefix}bcfb_responses SET submitted_at=REPLACE(submitted_at,\'2026-\',\'2025-\') WHERE form_id=%s AND id BETWEEN 1000 AND 1029");' % ev['id'])
+    a.goto(f'/feedback/#/graph/new/{ev["id"]}/q4'); a.get_by_role('combobox', name='Add a question to this graph').wait_for(); pick = lambda n, **k: a.get_by_role('combobox', name=n, exact=True).select_option(**k)
+    pick('Kind of graph', value='score'); pick('Add a question to this graph', value='q7'); pick('Add a question to this graph', value='q14'); pick('Groups', value='year'); a.locator('.bcfg-set').nth(2).wait_for(); a.wait_for_timeout(400)
+    ok('three questions, a bar for each year', [a.locator('.bcfg-set').count(), a.locator('.bcfg-key li').all_inner_texts()], [3, ['2025', '2026']]); shot(a, 'graph-years')
+    ok('the added questions fit in their box', a.evaluate('[...document.querySelectorAll(".bcfb-more")].every(r=>r.scrollWidth<=r.clientWidth&&r.offsetHeight<60)'))
+    a.get_by_text('A colour for each question').click(); a.wait_for_timeout(500); ok('or a colour for each question', [a.locator('.bcfg-set').count(), a.locator('.bcfg-key li').count()], [2, 3])
+    pick('Kind of graph', value='line'); a.wait_for_timeout(500); ok('or a line for each question', a.locator('.bcfg svg path').count(), 3)
+    a.locator('.bcfg svg g[tabindex]').first.hover(); ok('the pointer tells every number', a.locator('.bcfg-tip span span, .bcfg-tip span[style]').count() >= 3); shot(a, 'graph-lines')
+    a.get_by_role('button', name='Take question 3 out of the graph').click(); a.wait_for_timeout(500); ok('a question can be taken out', a.locator('.bcfg svg path').count(), 2)
+    a.locator('.bcfb-check input[type=checkbox]').last.check(); a.get_by_role('button', name='Save the graph').click(); a.get_by_text('On another website').wait_for()
+    k2 = re.search(r'graph/([a-f0-9]{12})', a.url).group(1); a.reload(); a.get_by_role('combobox', name='Question 2', exact=True).wait_for()
+    ok('it is kept', a.get_by_role('combobox', name='Question 2', exact=True).input_value(), 'q7')
+    d = out.request.get(f'/wp-json/bcfb/v1/graph/{k2}').json(); ok('open to websites', [d['type'], d['view'], len(d['series']), [r['label']['en'] for r in d['rows']]], ['multi', 'line', 2, ['2025', '2026']])
+    ok('as a spreadsheet too', len(out.request.get(f'/wp-json/bcfb/v1/graph/{k2}?format=csv&lang=en').text().split('\n')[0].split(',')) >= 5)
+    pick('Question', value='q1'); a.wait_for_timeout(300); pick('Kind of graph', value='bars'); pick('Groups', value='year'); a.locator('.bcfg-set').first.wait_for(); ok('the choices of a question, year by year', a.locator('.bcfg-key li').count(), 2)
+    pick('What to show', value='compare'); pick('Groups', value='year'); a.wait_for_timeout(600); ok('a theme in all forms, year by year', a.locator('.bcfg-set').count() >= 1)
+
     # ---- the screens in French, for missing translations
     f = person('admin', 'fr')
-    for path in ['', f'#/form/{fid}', f'#/form/{fid}/french', f'#/form/{fid}/settings', f'#/form/{fid}/send', f'#/form/{fid}/results', f'#/form/{ev["id"]}/results', f'#/form/{cf["id"]}/results', '#/graphs', f'#/graph/{key}', '#/graph/new']:
+    for path in ['', f'#/form/{fid}', f'#/form/{fid}/french', f'#/form/{fid}/settings', f'#/form/{fid}/send', f'#/form/{fid}/results', f'#/form/{ev["id"]}/results', f'#/form/{cf["id"]}/results', '#/graphs', f'#/graph/{key}', f'#/graph/{k2}', '#/graph/new']:
         f.goto('/feedback/' + path); f.wait_for_timeout(500)
         if path == f'#/form/{fid}':
             for i in range(f.locator('.bcfb-qcard').count()): f.locator('.bcfb-qcard .bcfb-qline').nth(i).click(); f.wait_for_timeout(40)

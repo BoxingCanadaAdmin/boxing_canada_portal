@@ -23,7 +23,10 @@ A graph has a key of 12 characters. Find it, with everything below ready to copy
 ```
 
 * `type`: `bars` (each answer: `value` in %), `score` (averages), `stack` (`cols` are the answers, `parts` how many people per row chose each), `count` (number of answers).
-* `label` is `null` when there is a single group. With `time: true` the labels are months (`2026-12`).
+* `multi`: several questions, or one question with groups side by side (for example years). `series` has the labels of the bars or lines, and each row has `cells`: one `{ n, value }` per series, or `null` when there are too few answers. `view` is `bars` or `line`. `unit` is `score`, or `percent` when the scales differ or shares are shown. Example: `"series": [ { "en": "2025", "fr": "2025" }, … ], "rows": [ { "label": …, "cells": [ { "n": 18, "value": 4.33 }, null ] } ]`.
+* In `stack`, rows can have a `group` label (the question) above their own label (the year).
+* `n` is `null` when a group was left out and the total would give it away.
+* `label` is `null` when there is a single group. With `time: true` the labels are months (`2026-12`) or years (`2026`).
 * `few`: there are fewer answers than the form's minimum (5 unless changed), so nothing is given. `left_out`: how many groups were too small to show.
 
 ## Asking for feedback when something happens

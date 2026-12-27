@@ -115,3 +115,4 @@ figure.bcfb-q{margin:0 0 14px;text-align:center}figure.bcfb-q img{border-radius:
   /* a grid becomes one list per row */
   .bcfb-grid,.bcfb-grid tbody,.bcfb-grid tr,.bcfb-grid th,.bcfb-grid td{display:block}.bcfb-grid thead{display:none}.bcfb-grid tbody tr{padding:10px 0}.bcfb-grid tbody th{padding:0 0 4px;font-weight:600}.bcfb-grid td label{justify-content:flex-start;gap:10px;padding:8px 4px}.bcfb-grid td label span{display:inline}
 }
+.bcfb-more{flex-wrap:nowrap;margin:0 0 8px}.bcfb-more .bcu-field{flex:1 1 0;width:auto;min-width:0}.bcfb-more .bcu-btn{flex:none}

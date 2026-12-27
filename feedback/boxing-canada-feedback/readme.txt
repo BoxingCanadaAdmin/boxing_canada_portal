@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.4.0
 License: GPL-2.0-or-later
 
 Feedback forms in English and French, with graphs of the answers for any page or plugin.
@@ -28,6 +28,10 @@ The app is at /feedback/ on the website. NSO Administrators of the Member Portal
 Bundled: qrcode-generator (MIT); its licence is in assets.
 
 == Changelog ==
+
+= 0.4.0 =
+* A graph can show several questions together, as bars side by side or as lines.
+* Results can be compared year over year, for one question, several questions, or one theme across all forms.
 
 = 0.3.0 =
 * Answers collected earlier with other forms can be brought in from a file. They count in the results and graphs of the matching form.

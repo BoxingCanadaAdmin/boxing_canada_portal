@@ -116,8 +116,9 @@
       var saved = r[0].filter(function (x) { return x.token === p[0]; })[0], forms = r[1].filter(function (f) { return f.version || f.answers; });
       if (p[0] !== 'new' && !saved) throw new Error(t('This graph no longer exists.'));
       if (!forms.length) { B.page({ tab: 'graphs', title: t('New graph'), body: h('div.bcu-note', t('Publish a form first. Then you can make graphs of its answers.')) }); return; }
-      var g = { title: '', title_fr: '', note: '', note_fr: '', type: 'bars', item: p[2] || '', by: '', about: '', from: '', to: '', measure: 'overall', program: '', 'public': false, form: +p[1] || forms[0].id };
+      var g = { title: '', title_fr: '', note: '', note_fr: '', type: 'bars', item: p[2] || '', more: [], by: '', swap: false, about: '', from: '', to: '', measure: 'overall', program: '', 'public': false, form: +p[1] || forms[0].id };
       if (saved) Object.keys(g).forEach(function (k) { g[k] = saved[k]; });
+      g.more = [].concat(g.more || []);
       if (g.type === 'compare' && !g.form) g.form = forms[0].id;
       var info = null, box = h('div'), view = h('div'), share = h('div'), turn = 0;
       function load() { return B.api('GET', '/forms/' + g.form + '/results').then(function (x) { info = x; }); }
@@ -125,16 +126,24 @@
       function item() { return info.items.filter(function (i) { return i.id === g.item; })[0]; }
       function kinds() {
         var i = item(), out = [];
-        if (i && i.max !== undefined) out = [['score', t('Average score')], ['bars', t('How many chose each number')], ['stack', t('Shares side by side')]];
+        if (i && i.max !== undefined) out = [['score', t('Average score')], ['line', t('Average score over time, as a line')], ['bars', t('How many chose each number')], ['stack', t('Shares side by side')]];
         else if (i) out = i.rows ? [['stack', t('Shares side by side')]] : [['bars', t('Bars')], ['stack', t('Shares side by side')]];
         return out;
       }
+      /** The questions that can be in one graph with the first: any scale for averages, the same choices for shares. The server checks it too. */
+      function mates() {
+        var i = item(), avg = g.type === 'score' || g.type === 'line';
+        function like(x) { return [x.max !== undefined, x.kind === 'many'].concat(choices(x).map(function (c) { return c[1].en.toLowerCase(); })).join('|'); }
+        return !i || i.rows ? [] : items().filter(function (x) { return x.id !== i.id && !x.rows && (avg ? x.max !== undefined : like(x) === like(i)); });
+      }
       function groups() {
-        var i = item(), out = [['', t('No groups')]];
-        if (i && (i.rows || g.type === 'bars')) return out;
+        var i = item(), several = g.more.length > 0, out = g.type === 'line' ? [] : [['', t('No groups')]];
+        out.push(['year', t('Year')]);
+        if (g.type === 'line') return out.concat([['month', t('Month')]]);
+        if (i && g.type === 'bars' && several) return [out[0]];
         if (Object.keys(info.subjects).length) out.push(['about', t('What it was about')]);
-        out.push(['month', t('Month')]);
-        info.items.forEach(function (x) { if (x.id !== g.item && x.options && !x.rows) out.push([x.id, t('Answers to: {x}', { x: tx(x, 'text').slice(0, 70) })]); });
+        if (what() === 'count' || i && !i.rows && g.type !== 'bars') out.push(['month', t('Month')]);
+        info.items.forEach(function (x) { if (x.id !== g.item && g.more.indexOf(x.id) < 0 && x.options && !x.rows) out.push([x.id, t('Answers to: {x}', { x: tx(x, 'text').slice(0, 70) })]); });
         return out;
       }
       function sel(label, k, list, then) { return h('label.bcfb-field', h('span', label), h('select.bcu-field', { value: g[k], onchange: function () { g[k] = this.value; (then || fill)(); } }, list.map(function (x) { return h('option', { value: x[0] }, x[1]); }))); }
@@ -146,24 +155,38 @@
         if (what() === 'item') {
           if (!item()) g.item = items().length ? items()[0].id : '';
           if (!kinds().some(function (x) { return x[0] === g.type; })) g.type = kinds().length ? kinds()[0][0] : 'count';
-        }
+          var ok = mates().map(function (x) { return x.id; });
+          g.more = g.more.filter(function (x, n, a) { return ok.indexOf(x) >= 0 && a.indexOf(x) === n; });
+        } else g.more = [];
         if (g.about && !info.subjects[g.about]) g.about = '';
-        if (what() !== 'compare' && !groups().some(function (x) { return x[0] === g.by; })) g.by = '';
+        if (what() === 'compare') g.by = g.by === 'year' ? 'year' : ''; else if (!groups().some(function (x) { return x[0] === g.by; })) g.by = groups()[0][0];
         var w = what();
         B.put(box, 
-          h('label.bcfb-field', h('span', t('What to show')), h('select.bcu-field', { value: w, onchange: function () { g.type = this.value === 'item' ? 'score' : this.value; g.by = ''; fill(); } }, h('option', { value: 'item' }, t('The answers to one question')), h('option', { value: 'count' }, t('How many people answered')), h('option', { value: 'compare' }, t('One theme across all forms')))),
-          w === 'compare' ? h('div', sel(t('Theme'), 'measure', Object.keys(B.MEASURES).map(function (k) { return [k, t(B.MEASURES[k])]; })), sel(t('Forms'), 'program', [['', t('All programs')]].concat(Object.keys(B.PROGRAMS).map(function (k) { return [k, t(B.PROGRAMS[k])]; }))), h('p.bcfb-hint', t('Every scale and rating with this theme counts, as a percentage of its best score.')))
-            : h('div', h('label.bcfb-field', h('span', t('Form')), h('select.bcu-field', { value: g.form, onchange: function () { g.form = +this.value; g.item = g.by = g.about = ''; load().then(fill).catch(B.oops); } }, forms.map(function (f) { return h('option', { value: f.id }, tx(f, 'title')); }))),
-              w === 'item' ? sel(t('Question'), 'item', items().map(function (i) { return [i.id, tx(i, 'text')]; })) : null, w === 'item' ? sel(t('Kind of graph'), 'type', kinds()) : null, groups().length > 1 ? sel(t('Groups'), 'by', groups()) : null,
+          h('label.bcfb-field', h('span', t('What to show')), h('select.bcu-field', { value: w, onchange: function () { g.type = this.value === 'item' ? 'score' : this.value; g.by = ''; fill(); } }, h('option', { value: 'item' }, t('The answers to one or more questions')), h('option', { value: 'count' }, t('How many people answered')), h('option', { value: 'compare' }, t('One theme across all forms')))),
+          w === 'compare' ? h('div', sel(t('Theme'), 'measure', Object.keys(B.MEASURES).map(function (k) { return [k, t(B.MEASURES[k])]; })), sel(t('Forms'), 'program', [['', t('All programs')]].concat(Object.keys(B.PROGRAMS).map(function (k) { return [k, t(B.PROGRAMS[k])]; }))), sel(t('Groups'), 'by', [['', t('No groups')], ['year', t('Year')]]), h('p.bcfb-hint', t('Every scale and rating with this theme counts, as a percentage of its best score.')))
+            : h('div', h('label.bcfb-field', h('span', t('Form')), h('select.bcu-field', { value: g.form, onchange: function () { g.form = +this.value; g.item = g.by = g.about = ''; g.more = []; load().then(fill).catch(B.oops); } }, forms.map(function (f) { return h('option', { value: f.id }, tx(f, 'title')); }))),
+              w === 'item' ? sel(t('Question'), 'item', items().map(function (i) { return [i.id, tx(i, 'text')]; })) : null, w === 'item' ? others() : null, w === 'item' ? sel(t('Kind of graph'), 'type', kinds()) : null, groups().length > 1 ? sel(g.type === 'line' ? t('A point for each') : t('Groups'), 'by', groups()) : null,
+              g.by === 'year' ? h('p.bcfb-hint', t('The year is when people answered.')) : null,
+              g.type === 'score' && g.more.length && g.by && g.by !== 'month' ? h('label.bcfb-check', h('input', { type: 'checkbox', checked: g.swap, onchange: function () { g.swap = this.checked; show(); } }), h('span', t('A colour for each question'), h('small', t('Otherwise each group has its colour, for example each year.')))) : null,
               Object.keys(info.subjects).length ? sel(t('Only answers about'), 'about', [['', t('Everything')]].concat(Object.keys(info.subjects).map(function (k) { return [k, info.subjects[k][B.cfg.lang]]; }))) : null),
           h('div.bcfb-pair', inp(t('From (optional)'), 'from', 'date'), inp(t('To (optional)'), 'to', 'date')),
           h('div.bcfb-pair', inp(t('Title (English)'), 'title'), inp(t('Title (French)'), 'title_fr'), inp(t('Note under the title (English)'), 'note', 'long'), inp(t('Note under the title (French)'), 'note_fr', 'long')),
-          h('p.bcfb-hint', t('Without a title, the graph shows the question itself.')),
+          h('p.bcfb-hint', t('Without a title, the graph shows the question itself, or the name of the form when there are several questions.')),
           h('label.bcfb-check', h('input', { type: 'checkbox', checked: g['public'], onchange: function () { g['public'] = this.checked; show(); } }), h('span', t('Public'), h('small', t('Anyone may see this graph, and it can be placed on websites. It never has names or written answers, and small groups are left out.')))),
           h('div.bcfb-row', B.btn(saved ? t('Save') : t('Save the graph'), 'bcu-btn-primary', function () {
             return B.api('POST', '/graphs', Object.assign({ token: saved ? saved.token : '' }, g)).then(function (x) { B.toast(t('Saved')); if (saved) { saved = x; sharing(); } else location.hash = '#/graph/' + x.token; });
           }), saved ? B.btn(t('Delete'), 'bcu-btn-danger', function () { return B.ask(t('Delete this graph? It disappears from every page that shows it.'), t('Delete')).then(function (y) { return y && B.api('DELETE', '/graphs/' + saved.token).then(function () { location.hash = '#/graphs'; }); }); }) : null));
         show();
+      }
+      /** The other questions in the graph, each with its own list, and one more to add. */
+      function others() {
+        var can = mates();
+        if (!can.length) return null;
+        function free(own) { return can.filter(function (x) { return x.id === own || g.more.indexOf(x.id) < 0; }).map(function (x) { return h('option', { value: x.id }, tx(x, 'text')); }); }
+        return h('div.bcfb-field', g.more.map(function (id, n) {
+          return h('div.bcfb-row.bcfb-more', h('select.bcu-field', { 'aria-label': t('Question {n}', { n: n + 2 }), value: id, onchange: function () { g.more[n] = this.value; fill(); } }, free(id)), h('button.bcu-btn', { type: 'button', 'aria-label': t('Take question {n} out of the graph', { n: n + 2 }), onclick: function () { g.more.splice(n, 1); fill(); } }, '×'));
+        }), g.more.length < Math.min(7, can.length) ? h('select.bcu-field', { 'aria-label': t('Add a question to this graph'), value: '', onchange: function () { if (this.value) { g.more.push(this.value); fill(); } } }, h('option', { value: '' }, '+ ' + t('Add a question to this graph')), free('')) : null,
+          h('small', g.type === 'score' || g.type === 'line' ? t('Any scale or rating can be added. If the scales differ, the graph shows percentages of the best score.') : t('Questions with the same choices can be added.')));
       }
       function show() {
         var n = ++turn;
