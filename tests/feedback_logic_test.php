@@ -91,6 +91,12 @@ $ids = array_keys( BCFB_Form::items( BCFB_Form::renew( $new, $old, function () {
 ok( 'renewed', $ids, array( 'new', 'l' ) );
 ok( 'both in the results', array_map( function ( $i ) { return $i['gone']; }, BCFB_Form::merged( array( BCFB_Form::renew( $new, $old, function () { return 'new'; } ), $old ) ) ), array( 'new' => false, 'l' => false, 'k' => true ) );
 
+/* ---- answers from before ---- */
+$sc = function ( $min, $max ) use ( $q ) { return array_values( BCFB_Form::items( BCFB_Form::clean( array( 'sections' => array( array( 'id' => 's', 'items' => array( $q( 'a', 'scale', array( 'min' => $min, 'max' => $max ) ) ) ) ) ) ) ) )[0]; };
+ok( 'the same scale adds up', BCFB_Form::adds_up( $sc( 1, 5 ), $sc( 1, 5 ) ) );
+ok( 'another scale does not', array( BCFB_Form::adds_up( $sc( 1, 5 ), $sc( 0, 5 ) ), BCFB_Form::adds_up( $sc( 1, 5 ), $sc( 1, 10 ) ) ), array( false, false ) );
+ok( 'one answer and a drop-down add up', BCFB_Form::adds_up( array( 'kind' => 'one' ), array( 'kind' => 'drop' ) ) );
+
 /* ---- numbers in graphs ---- */
 $items = BCFB_Form::items( BCFB_Form::clean( array( 'sections' => array( array( 'id' => 's', 'items' => array(
 	$q( 'sc', 'scale', array( 'max' => 5, 'measure' => 'overall' ) ), $q( 'ro', 'one', array( 'options' => $o( 'co', 'at' ), 'other' => true ) ), $q( 'mu', 'many', array( 'options' => $o( 'p', 'q' ) ) ), $q( 'gr', 'grid', array( 'rows' => $o( 'r1' ), 'options' => $o( 'p', 'q' ) ) ),

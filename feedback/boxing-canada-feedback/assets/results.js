@@ -83,7 +83,7 @@
           if (!on()) return;
           x = x[0]; if (!x) return together();
           B.put(body, h('div.bcu-card.bcfb-one', h('div.bcfb-row.between', h('button.bcu-btn', { type: 'button', disabled: !at, onclick: function () { single(at - 1).catch(B.oops); } }, t('Previous')), h('b', t('{a} of {b}', { a: at + 1, b: r.n })), h('button.bcu-btn', { type: 'button', disabled: at + 1 >= r.n, onclick: function () { single(at + 1).catch(B.oops); } }, t('Next'))),
-            h('p.bcfb-hint', [r.form.anonymous ? B.date(x.at.slice(0, 10) + 'T12:00:00') : B.date(x.at.replace(' ', 'T') + 'Z', true), about(x.about), x.lang === 'fr' ? t('Answered in French') : t('Answered in English'), x.name || x.email ? x.name + (x.email ? ' <' + x.email + '>' : '') : ''].filter(Boolean).join(' · ')),
+            h('p.bcfb-hint', [r.form.anonymous ? B.date(x.at.slice(0, 10) + 'T12:00:00') : B.date(x.at.replace(' ', 'T') + 'Z', true), about(x.about), x.lang === 'fr' ? t('Answered in French') : x.lang ? t('Answered in English') : '', x.name || x.email ? x.name + (x.email ? ' <' + x.email + '>' : '') : ''].filter(Boolean).join(' · ')),
             h('dl', r.items.filter(function (i) { return x.answers[i.id] !== undefined; }).map(function (i) { return [h('dt', tx(i, 'text')), h('dd', i.kind === 'file' ? fileLinks(id, x.answers[i.id]) : words(i, x.answers))]; })),
             B.cfg.manages ? h('div.bcfb-row.bcfb-tools', B.btn(t('Delete this answer'), 'bcu-btn-sm.bcu-btn-danger', function () { return B.ask(t('Delete everything this person answered? This can’t be undone.'), t('Delete')).then(function (y) { return y && B.api('DELETE', '/forms/' + id + '/responses/' + x.id).then(function () { return B.resultsPage(id, on, f, true); }); }); })) : null));
         });
@@ -113,7 +113,7 @@
     if (!B.cfg.manages) return B.screens.graphs(p, on);
     return Promise.all([B.api('GET', '/graphs'), B.api('GET', '/forms')]).then(function (r) {
       if (!on()) return;
-      var saved = r[0].filter(function (x) { return x.token === p[0]; })[0], forms = r[1].filter(function (f) { return f.version; });
+      var saved = r[0].filter(function (x) { return x.token === p[0]; })[0], forms = r[1].filter(function (f) { return f.version || f.answers; });
       if (p[0] !== 'new' && !saved) throw new Error(t('This graph no longer exists.'));
       if (!forms.length) { B.page({ tab: 'graphs', title: t('New graph'), body: h('div.bcu-note', t('Publish a form first. Then you can make graphs of its answers.')) }); return; }
       var g = { title: '', title_fr: '', note: '', note_fr: '', type: 'bars', item: p[2] || '', by: '', about: '', from: '', to: '', measure: 'overall', program: '', 'public': false, form: +p[1] || forms[0].id };

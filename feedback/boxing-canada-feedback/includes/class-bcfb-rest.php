@@ -106,6 +106,9 @@ class BCFB_REST {
 		self::route( 'DELETE', '/forms/{f}', 'staff', function ( $req, $f ) {
 			return self::delete( $f );
 		} );
+		self::route( 'POST', '/import', 'staff', function ( $req ) {
+			return BCFB_Import::run( self::body( $req ) );
+		} );
 		self::route( 'POST', '/pictures', 'staff', function ( $req ) {
 			$n = BCFB_Files::picture( $req->get_file_params()['file'] ?? null );
 			return is_wp_error( $n ) ? $n : array( 'file' => $n );
@@ -370,7 +373,7 @@ class BCFB_REST {
 		$draft = BCFB_DB::map( $f, 0 );
 		$out   = $draft;
 		$out['copied'] = (object) $out['copied'];
-		return self::names( $f ) + array( 'rev' => $f->rev, 'changed' => $f->version && ! self::unchanged( $draft, BCFB_DB::map( $f, $f->version ) ), 'settings' => $f->settings, 'map' => $out, 'problems' => BCFB_Form::problems( $draft, $f->settings ), 'french' => BCFB_Form::french( $draft, $f->settings ), 'translator' => BCFB_Translate::state(), 'answers' => BCFB_DB::count( $f->id ) );
+		return self::names( $f ) + array( 'rev' => $f->rev, 'changed' => $f->version && ! self::unchanged( $draft, BCFB_DB::map( $f, $f->version ) ), 'settings' => $f->settings, 'map' => $out, 'problems' => BCFB_Form::problems( $draft, $f->settings ), 'french' => BCFB_Form::french( $draft, $f->settings ), 'translator' => BCFB_Translate::state(), 'answers' => BCFB_DB::count( $f->id ), 'told' => BCFB_DB::count( $f->id, true ) > 0 );
 	}
 
 	private static function save( $f, $d ) {
@@ -394,7 +397,7 @@ class BCFB_REST {
 			$s[ $k ] = (bool) ( $n[ $k ] ?? $s[ $k ] );
 		}
 		$anon = (bool) ( $n['anonymous'] ?? $s['anonymous'] );
-		if ( $anon !== (bool) $s['anonymous'] && BCFB_DB::count( $f->id ) ) {
+		if ( $anon !== (bool) $s['anonymous'] && BCFB_DB::count( $f->id, true ) ) {
 			return self::no( 'People already answered, and were told whether their answers are anonymous. Copy the form to change this.', 409 );
 		}
 		$s['anonymous'] = $anon;
@@ -446,8 +449,8 @@ class BCFB_REST {
 			return self::no( 'The French version has to be complete before the form can be published.', 409 );
 		}
 		$v = $f->version;
-		if ( $v ) {
-			$draft = BCFB_Form::clean( BCFB_Form::renew( $draft, BCFB_DB::map( $f, $v ), function () { return 'q' . BCFB_DB::token( 5 ); } ) );
+		foreach ( BCFB_DB::maps( $f->id ) as $before ) {
+			$draft = BCFB_Form::clean( BCFB_Form::renew( $draft, $before, function () { return 'q' . BCFB_DB::token( 5 ); } ) );
 		}
 		if ( ! $v || ! self::unchanged( $draft, BCFB_DB::map( $f, $v ) ) ) {
 			++$v;

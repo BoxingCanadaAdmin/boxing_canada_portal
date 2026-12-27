@@ -2,7 +2,7 @@
 /**
  * Tables:
  *  forms      one row per form: its settings, and the draft of its questions (draft, JSON)
- *  versions   what was published, one row each time; an answer belongs to the version it was given to
+ *  versions   what was published, one row each time; an answer belongs to the version it was given to. Below zero: brought in
  *  subjects   what a form can be about (an event, a course, a level): each has its own link and can be shown apart
  *  invites    a person who was asked, with their own link. On an anonymous form it only says that they answered
  *  responses  the answers (JSON). On an anonymous form nothing says whose they are, and only the day is kept
@@ -235,12 +235,17 @@ class BCFB_DB {
 		return BCFB_Form::clean( self::json( $wpdb->get_var( $wpdb->prepare( 'SELECT map FROM ' . self::t( 'versions' ) . ' WHERE form_id = %d AND version = %d', $form->id, $version ) ) ) ); // phpcs:ignore
 	}
 
-	/** Every question ever published in the form. */
-	public static function items( $form ) {
+	/** The questions of every version, newest first; versions below zero hold the questions of earlier answers (BCFB_Import). */
+	public static function maps( $form_id, $asked = false ) {
 		global $wpdb;
-		return BCFB_Form::merged( array_map( function ( $m ) {
+		return array_map( function ( $m ) {
 			return BCFB_Form::clean( self::json( $m ) );
-		}, $wpdb->get_col( $wpdb->prepare( 'SELECT map FROM ' . self::t( 'versions' ) . ' WHERE form_id = %d ORDER BY version DESC', $form->id ) ) ) ); // phpcs:ignore
+		}, $wpdb->get_col( $wpdb->prepare( 'SELECT map FROM ' . self::t( 'versions' ) . ' WHERE form_id = %d AND version > %d ORDER BY version DESC', $form_id, $asked ? 0 : -1000000 ) ) ); // phpcs:ignore
+	}
+
+	/** Every question ever published in the form, and those of earlier answers. */
+	public static function items( $form ) {
+		return BCFB_Form::merged( self::maps( $form->id ) );
 	}
 
 	/** Can it be answered now? '' or why not, in English (translated in the browser). */
@@ -306,8 +311,9 @@ class BCFB_DB {
 		);
 	}
 
-	public static function count( $form_id ) {
+	/** $asked: only answers given to this form, without earlier ones that were brought in. */
+	public static function count( $form_id, $asked = false ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'responses' ) . ' WHERE form_id = %d', $form_id ) ); // phpcs:ignore
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'responses' ) . ' WHERE form_id = %d AND version > %d', $form_id, $asked ? 0 : -1000000 ) ); // phpcs:ignore
 	}
 }

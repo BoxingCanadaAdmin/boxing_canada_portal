@@ -43,7 +43,7 @@
               return h('tr', h('td', h('a', { href: '#/form/' + f.id + (C.manages ? '' : '/results') }, h('b', tx(f, 'title'))), auto.length ? h('small', t('Sent when: {x}', { x: auto.map(function (x) { return tx(x, 'text'); }).join('; ') })) : null), h('td', B.pill(f)), h('td', String(f.answers)), h('td', B.date(f.last)),
                 h('td.end', f.answers ? h('a.bcu-btn.bcu-btn-sm', { href: '#/form/' + f.id + '/results' }, t('Results')) : null, C.manages && f.status === 'published' ? h('a.bcu-btn.bcu-btn-sm', { href: '#/form/' + f.id + '/send' }, t('Send')) : null));
             }));
-          }))) : h('p.bcfb-hint', t('There are no forms yet.'))) });
+          }))) : h('p.bcfb-hint', t('There are no forms yet.')), C.manages ? earlier() : null) });
     });
   };
   function maker(list) {
@@ -56,6 +56,21 @@
       return B.api('POST', '/forms', { title: en.value, title_fr: fr.value, template: v[0] === 't' ? v.slice(1) : '', copy: v[0] === 'c' ? +v.slice(1) : 0 }).then(function (f) { location.hash = '#/form/' + f.id; });
     });
     return h('div.bcu-card.bcfb-new', en, fr, from, go);
+  }
+  /** Answers collected before, for example with Google Forms, from a file made for it (docs/feedback.md). */
+  function earlier() {
+    var file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': t('File with earlier answers') }), said = h('div', { role: 'status' });
+    var go = B.btn(t('Bring in the answers'), '', function () {
+      if (!file.files[0]) return B.toast(t('Choose the file first.'), true);
+      return file.files[0].text().then(function (x) {
+        try { return JSON.parse(x); } catch (e) { throw new Error(t('This is not a file with earlier answers.')); }
+      }).then(function (d) { return B.api('POST', '/import', d); }).then(function (r) {
+        B.put(said, h('div.bcu-note', h('b', t('Done.')), h('ul', r.forms.map(function (f) {
+          return h('li', h('a', { href: '#/form/' + f.id + '/results' }, tx(f, 'title')), ': ', [t('{n} added', { n: f.added }), f.before ? t('{n} were there already', { n: f.before }) : '', f.bad ? t('{n} could not be read', { n: f.bad }) : ''].filter(Boolean).join(', '));
+        }))));
+      });
+    });
+    return h('details.bcu-card', h('summary', t('Bring in earlier answers')), h('p.bcfb-hint', t('Answers from forms you used before, in a file prepared for this. They are added to the results and graphs of the matching forms. Bringing in the same file again counts nobody twice.')), h('div.bcfb-row', file, go), said);
   }
   function mailNote() {
     var m = B.cfg.mail;
@@ -106,7 +121,7 @@
       });
       return saving;
     }
-    function take(r) { ['rev', 'changed', 'problems', 'french', 'version', 'status', 'answers'].forEach(function (k) { c[k] = r[k]; }); }
+    function take(r) { ['rev', 'changed', 'problems', 'french', 'version', 'status', 'answers', 'told'].forEach(function (k) { c[k] = r[k]; }); }
     function warn(e) { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } }
     window.addEventListener('beforeunload', warn);
     B.onLeave(function () { window.removeEventListener('beforeunload', warn); return save().catch(function () {}); });
@@ -331,7 +346,7 @@
 
     /* ---- settings ---- */
     function settings() {
-      var C = B.cfg, locked = c.answers > 0;
+      var C = B.cfg, locked = c.told;
       function radio(k, v, label, hint, off) { return h('label.bcfb-check', h('input', { type: 'radio', name: 's-' + k, checked: set[k] === v, disabled: off, onchange: function () { set[k] = v; changed(); settings(); } }), h('span', label, hint ? h('small', hint) : null)); }
       B.put(pane, 
         h('section.bcu-card', h('h2', t('Who can answer')), radio('who', 'anyone', t('Anyone with the link'), t('For events and the website. Nobody has to sign in.')), radio('who', 'signed', t('People who are signed in'), t('Everyone with a Member Portal account.')), radio('who', 'invited', t('Only people who were invited'), t('Each person gets a link of their own.')),

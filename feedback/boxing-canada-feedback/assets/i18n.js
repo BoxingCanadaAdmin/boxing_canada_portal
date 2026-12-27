@@ -486,5 +486,15 @@ window.BCFB_FR = {
   "The file did not arrive. Add it again.": "Le fichier n’est pas arrivé. Ajoutez-le de nouveau.",
   "The file did not arrive. It may be too large for this website.": "Le fichier n’est pas arrivé. Il est peut-être trop volumineux pour ce site Web.",
   "This file is too large.": "Ce fichier est trop volumineux.",
-  "The website could not save the file.": "Le site Web n’a pas pu enregistrer le fichier."
+  "The website could not save the file.": "Le site Web n’a pas pu enregistrer le fichier.",
+  "File with earlier answers": "Fichier des réponses antérieures",
+  "Bring in the answers": "Importer les réponses",
+  "Choose the file first.": "Choisissez d’abord le fichier.",
+  "This is not a file with earlier answers.": "Ce fichier ne contient pas de réponses antérieures.",
+  "Done.": "Terminé.",
+  "{n} added": "{n} ajoutées",
+  "{n} were there already": "{n} déjà présentes",
+  "{n} could not be read": "{n} illisibles",
+  "Bring in earlier answers": "Importer des réponses antérieures",
+  "Answers from forms you used before, in a file prepared for this. They are added to the results and graphs of the matching forms. Bringing in the same file again counts nobody twice.": "Des réponses à des formulaires que vous utilisiez auparavant, dans un fichier préparé à cette fin. Elles s’ajoutent aux résultats et aux graphiques des formulaires correspondants. Importer le même fichier une deuxième fois ne compte personne en double."
 };
