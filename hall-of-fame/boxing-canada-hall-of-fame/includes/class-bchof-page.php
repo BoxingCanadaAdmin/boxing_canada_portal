@@ -2,6 +2,7 @@
 /**
  * Where the Hall of Fame can be seen:
  *  - /hall-of-fame/ and /hall-of-fame/name-of-a-member/ on this website, and /hall-of-fame/manage/ for the people who run it
+ *  - in the Member Portal, as a section (portal_link(); ?portal=1 on the same addresses, without the site header)
  *  - in any page, with [boxing_canada_hall_of_fame]
  *  - on other websites: ?embed=1 on the same addresses, put there by assets/embed.js or in an iframe
  */
@@ -17,7 +18,6 @@ class BCHOF_Page {
 
 	public static function init() {
 		add_action( 'template_redirect', array( __CLASS__, 'show' ), 0 );
-		add_filter( 'bcu_apps', array( __CLASS__, 'app' ), 10, 2 );
 		add_shortcode( 'boxing_canada_hall_of_fame', array( __CLASS__, 'shortcode' ) );
 		add_action( 'wp_enqueue_scripts', function () {
 			global $post;
@@ -51,12 +51,9 @@ class BCHOF_Page {
 		return 0 === strpos( $path, $home . '/' ) ? sanitize_title( substr( $path, strlen( $home ) + 1 ) ) : null;
 	}
 
-	/** In the shared header for the people who run the Hall of Fame. */
-	public static function app( $apps, $lang = 'en' ) {
-		if ( BCHOF_Access::manages() ) {
-			$apps[] = array( 'key' => 'hall-of-fame', 'label' => 'fr' === $lang ? 'Panthéon' : 'Hall of Fame', 'url' => self::url( 'manage' ), 'order' => 35 );
-		}
-		return $apps;
+	/** The section of the Member Portal. The Portal calls this, and decides who sees it (Sections by type of access). */
+	public static function portal_link( $view_as = '' ) {
+		return array( 'key' => 'hall-of-fame', 'label' => 'Hall of Fame', 'labelFr' => 'Panthéon', 'url' => self::url( '', array( 'portal' => 1 ) + ( $view_as ? array( 'view_as' => rawurlencode( $view_as ) ) : array() ) ) );
 	}
 
 	private static function ver() {
@@ -114,9 +111,10 @@ class BCHOF_Page {
 			self::manage();
 			exit;
 		}
-		$embed = '' !== self::q( 'embed' );
+		$portal = '' !== self::q( 'portal' );
+		$embed  = ! $portal && '' !== self::q( 'embed' );   // the Portal's frame adds embed=1 too
 		$lang  = BCHOF_Text::lang();
-		if ( ! $embed && '' !== self::q( 'lang' ) && ! headers_sent() && ! function_exists( 'btm_request_lang' ) ) {
+		if ( ! $embed && ! $portal && '' !== self::q( 'lang' ) && ! headers_sent() && ! function_exists( 'btm_request_lang' ) ) {
 			setcookie( 'btm_lang', $lang, time() + YEAR_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false );
 		}
 		if ( $embed && ! BCHOF_Store::settings()['embed'] ) {
@@ -124,11 +122,11 @@ class BCHOF_Page {
 			exit;
 		}
 		// inside another website there are no cookies of ours: the language travels in the address
-		$keep = $embed ? array_filter( array( 'embed' => 1, 'lang' => $lang, 'cat' => sanitize_key( self::q( 'cat' ) ), 'year' => (int) self::q( 'year' ) ) ) : array();
+		$keep = $embed ? array_filter( array( 'embed' => 1, 'lang' => $lang, 'cat' => sanitize_key( self::q( 'cat' ) ), 'year' => (int) self::q( 'year' ) ) ) : ( $portal ? self::portal_args( $lang ) : array() );
 		$r    = BCHOF_View::draw( array(
 			'slug'      => $slug,
 			'suggest'   => '' !== self::q( 'suggest' ),
-			'heading'   => true,
+			'heading'   => ! $portal,   // the Portal names the section itself
 			'footer'    => $embed,
 			'link'      => function ( $slug, $args = array() ) use ( $keep ) {
 				return self::url( $slug, $args + $keep );
@@ -145,11 +143,16 @@ class BCHOF_Page {
 		} else {
 			nocache_headers();   // the language comes from a cookie
 		}
-		self::html( $r, $slug, $lang, $embed );
+		self::html( $r, $slug, $lang, $embed, $portal );
 		exit;
 	}
 
-	private static function html( $r, $slug, $lang, $embed ) {
+	/** What the addresses carry while someone moves around inside the Portal's frame. */
+	private static function portal_args( $lang ) {
+		return array_filter( array( 'portal' => 1, 'lang' => $lang, 'view_as' => rawurlencode( self::q( 'view_as' ) ) ) );
+	}
+
+	private static function html( $r, $slug, $lang, $embed, $portal ) {
 		$name = 'fr' === $lang ? 'Panthéon de Boxe Canada' : 'Boxing Canada Hall of Fame';
 		$m    = $r['member'];
 		$s    = BCHOF_Store::settings();
@@ -168,7 +171,7 @@ class BCHOF_Page {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo esc_html( $slug ? $r['title'] . ' – ' . $name : $name ); ?></title>
-<?php if ( $embed || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) ) : ?>
+<?php if ( $embed || $portal || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) ) : ?>
 <meta name="robots" content="noindex">
 <?php endif; ?>
 <link rel="canonical" href="<?php echo esc_url( $here ); ?>">
@@ -188,9 +191,10 @@ class BCHOF_Page {
 </head>
 <body class="bchof-page<?php echo $embed ? ' is-embed' : ''; ?>">
 <?php
-echo $embed ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ), false );
-if ( ! $embed && BCHOF_Access::manages() ) {
-	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage' ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
+echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
+// (an NSO Administrator who views the Portal as someone else sees what that person sees)
+if ( ! $embed && '' === self::q( 'view_as' ) && BCHOF_Access::manages() ) {
+	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
 ?>
@@ -222,11 +226,13 @@ echo '<main>' . $r['html'] . '</main>';
 		foreach ( BCHOF_Text::CATS as $k => $x ) {
 			$cats[] = array( $k, $x[ 'fr' === $lang ? 1 : 0 ] );
 		}
-		$cfg = array(
+		$portal = '' !== self::q( 'portal' );
+		$cfg    = array(
 			'rest'      => esc_url_raw( rest_url( BCHOF_REST::NS ) ),
 			'nonce'     => wp_create_nonce( 'wp_rest' ),
 			'page'      => self::url( 'manage' ),
 			'public'    => self::url(),
+			'portal'    => $portal ? self::url( '', self::portal_args( $lang ) ) : '',
 			'photo'     => self::url( 'manage', array( 'photo' => 'FILE' ) ),
 			'profile'   => self::url( 'member-name' ),
 			'embed'     => self::url( '', array( 'embed' => 1 ) ),
@@ -246,7 +252,7 @@ echo '<main>' . $r['html'] . '</main>';
 <title><?php echo esc_html( BCHOF_Text::t( 'Manage the Hall of Fame' ) ); ?></title>
 <link rel="stylesheet" href="<?php echo esc_url( self::FONTS ); ?>"><link rel="stylesheet" href="<?php echo $at( 'bcu.css' ); ?>"><link rel="stylesheet" href="<?php echo $at( 'manage.css' ); ?>"></head>
 <body>
-<?php echo self::appbar( $lang, self::url( 'manage' ), true ); ?>
+<?php echo $portal ? '' : self::appbar( $lang, self::url( 'manage' ) ); ?>
 <?php if ( $ok ) : ?>
 <div id="bchof-app"></div>
 <script>window.BCHOF_CFG=<?php echo wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP ); ?>;</script>
@@ -261,7 +267,7 @@ echo '<main>' . $r['html'] . '</main>';
 	}
 
 	/** The dark site header, the same as in the Portal, Competitions and Governance. */
-	private static function appbar( $lang, $here, $current ) {
+	private static function appbar( $lang, $here ) {
 		$fr   = 'fr' === $lang;
 		$list = array();
 		foreach ( (array) apply_filters( 'bcu_apps', array(), $lang ) as $a ) {
@@ -276,8 +282,8 @@ echo '<main>' . $r['html'] . '</main>';
 		$home = $fr ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
 		$out  = '<div class="bcu-appbar" role="banner"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCHOF_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . ( $fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps' ) . '">';
-		foreach ( $list as $k => $a ) {
-			$out .= '<a href="' . esc_url( $a['url'] ) . '"' . ( $current && 'hall-of-fame' === $k ? ' aria-current="page"' : '' ) . '>' . esc_html( $a['label'] ) . '</a>';
+		foreach ( $list as $a ) {
+			$out .= '<a href="' . esc_url( $a['url'] ) . '">' . esc_html( $a['label'] ) . '</a>';
 		}
 		return $out . '</nav>' . self::switcher( $lang, $here ) . '</div>';
 	}

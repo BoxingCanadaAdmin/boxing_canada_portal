@@ -53,6 +53,7 @@ python3 tests/learning_test.py   # needs Playwright: Learning, from import to a 
 php tests/feedback_logic_test.php  # Feedback: form rules and the numbers in graphs (no site needed)
 python3 tests/feedback_test.py   # needs Playwright: Feedback, from making a form to a graph on another website
 python3 tests/hall_of_fame_test.py   # needs Playwright: Hall of Fame, from the list to suggestions, approval and another website
+python3 tests/hof_portal_test.py      # needs Playwright: the Hall of Fame as a section of the portal, and the access grid
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
 
