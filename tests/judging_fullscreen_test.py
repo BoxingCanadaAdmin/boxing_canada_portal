@@ -69,13 +69,16 @@ try:
                 p.set_viewport_size({'width': w, 'height': h}); p.wait_for_timeout(250); o = f.evaluate(OVER); v = f.evaluate('Math.round(document.querySelector(".rj-video").offsetWidth)')
                 (check if (w, h) in SIZES or 'scoring' in state else lambda ok, m: print(('ok   ' if ok else 'note ') + m))(not o, '%s at %dx%d: nothing scrolls (video %d wide) %s' % (state, w, h, v, o or ''))
                 if SHOTS: p.screenshot(path='%s/%s-%dx%d.png' % (SHOTS, state.replace(' ', '-'), w, h))
+        label = lambda: f.inner_text('.rj-fbar .rj-back').replace('←', '').strip(); lab0 = label()
         sizes('watching')
         for r, end in ((1, 190), (2, 430), (3, 670)):
             f.evaluate('t => { TP.t = t; TP.st = 1; }', end); f.wait_for_selector('.rj-padon')
             f.locator('.lv-pick[data-c=red][data-v="10"]').click(); f.locator('.lv-pick[data-c=blue][data-v="9"]').click()
             if r == 1: sizes('scoring'); p.set_viewport_size({'width': 1470, 'height': 810})
-            f.locator('.lv-confirm-btn').click(); f.wait_for_selector('.rj-padon', state='detached'); p.wait_for_timeout(300)
+            lab2 = label(); f.locator('.lv-confirm-btn').click(); f.wait_for_selector('.rj-padon', state='detached'); p.wait_for_timeout(300)
             if r == 1: sizes('after round 1')
+        check(lab0 == lab2 == 'Back to web view' and label() == 'Back to List of Bouts', 'the button: "%s", then "%s" once finished' % (lab2, label()))
+        done = f.evaluate('location.hash').split('/')[1]
         check(f.locator('.rj-done').count() == 1 and f.locator('.rj-passline').count() == 1, 'the result shows after the last round')
         sizes('result')
         for name in ('Tracking the panel', 'Your history'):
@@ -85,6 +88,7 @@ try:
         check(f.locator('.rj-full').count() == 0 and p.locator('header.sticky').is_visible() and abs(y1 - y0) < 60, 'one button goes back to the same place in the list (%s, %s)' % (y0, y1))
         check(p.evaluate('getComputedStyle(document.documentElement).overflowY') != 'hidden', 'and the page scrolls again')
         wheel('the list after a video'); f.locator('a[href^="#manage/"]').nth(3).click(); f.wait_for_selector('[data-a=msave]'); p.wait_for_timeout(600); wheel('Edit training video after a video')
+        f.evaluate("location.hash = '#video/%s'" % done); f.wait_for_selector('.rj-done'); f.evaluate("BTMI18n.setLang('fr')"); p.wait_for_timeout(500); check(label() == 'Retour à la liste des combats', 'in French: ' + label())
         q = ctx.new_page(); q.on('pageerror', lambda e: errs.append(str(e))); q.goto(BASE + '/remote-judging/?lang=fr#video/%s' % vid); q.wait_for_selector('#rj-player'); q.wait_for_timeout(500)
         check('Retour à la vue Web' in q.inner_text('.rj-fbar') and 'dans la vidéo' in q.inner_text('#rj-vpad') and not q.evaluate(OVER) and q.evaluate('document.elementFromPoint(5, 5).closest(".rj-full") !== null'), 'in its own window, in French: full screen too')
         if SHOTS: q.screenshot(path=SHOTS + '/own-window-fr.png')
