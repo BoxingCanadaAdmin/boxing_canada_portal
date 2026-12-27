@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.16.1
+Stable tag: 0.16.2
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.16.2 =
+* Registered Participants directory: the "Card printer (PDF)" button on a participant's card shows only for NSO Administrators. PTSO Administrators still have Save image and Print on paper.
 
 = 0.16.1 =
 * My card: the "Card printer (PDF)" button shows only for NSO Administrators. Everyone else still has Save image and Print.

@@ -19845,7 +19845,8 @@ function PrintMaterialsModal({ userId, onClose }) {
         cardOpen && React.createElement(MemberCardModal, { userId: u.id, onClose: () => setCardOpen(false) }));
 }
 function MemberCardModal({ userId, onClose }) {
-    const { data, notify } = useApp();
+    const { data, viewer, notify } = useApp();
+    const nso = viewer.role === 'nsoadmin';
     const u = getUser(data, userId);
     const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
     const [busy, setBusy] = useState(false);
@@ -19882,8 +19883,8 @@ function MemberCardModal({ userId, onClose }) {
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
-                React.createElement(Btn, { onClick: () => printed('sheet8') }, "Print on paper"),
-                React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
+                React.createElement(Btn, { variant: nso ? 'secondary' : 'primary', onClick: () => printed('sheet8') }, "Print on paper"),
+                nso && React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : face ? React.createElement(React.Fragment, null,
             React.createElement(MemberCardView, { face: face }),
             React.createElement("p", { className: "mt-3 text-xs text-muted" }, "To replace a lost card or see its scans, use Participant cards \u203A Manage cards."))
