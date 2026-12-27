@@ -19953,7 +19953,7 @@ function MyCardModal({ onClose }) {
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: savePng }, "Save image"),
-                React.createElement(Btn, { className: "max-md:hidden", onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
+                viewer.role === 'nsoadmin' && React.createElement(Btn, { className: "max-md:hidden", onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
                 React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : err ? React.createElement(Banner, { tone: "bad" }, err)
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
