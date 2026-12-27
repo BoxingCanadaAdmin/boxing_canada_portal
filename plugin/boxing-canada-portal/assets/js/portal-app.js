@@ -723,7 +723,6 @@ function openSubTab(tabKey, sectionId) { subTabStore.set(tabKey, sectionId); win
    whole window, covering the portal's header (a training video in Judging practice). It does so with a message
    { btmPage: 1, height, full, view }. Other pages fill the window under the header and scroll inside the frame. */
 const EMBED_CSS = `
-html{overscroll-behavior:contain}
 html,body{background:#F5F6F8 !important;font-family:Barlow,"Helvetica Neue",Arial,sans-serif !important;color:#1B1F27}
 .btm-app-bar{display:none !important}
 h1,h2,h3,.rj-title,.btm-app h1,.btm-app h2{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif !important;font-weight:700 !important;letter-spacing:0}
@@ -734,14 +733,16 @@ function EmbeddedPage({ link, lang }) {
     const [ready, setReady] = useState(false);
     const [page, setPage] = useState({ height: 0, full: false });
     const back = useRef(null);
-    const last = useRef({ full: false, view: '' });
+    const last = useRef({ full: false, view: '', tall: false });
+    const hold = useRef(() => { });
     useEffect(() => {
         const onMsg = e => {
             const m = e.data;
             if (!ref.current || e.source !== ref.current.contentWindow || e.origin !== window.location.origin || !m || !m.btmPage)
                 return;
             const full = !!m.full, was = last.current;
-            last.current = { full, view: m.view };
+            last.current = { full, view: m.view, tall: true };
+            hold.current();
             if (full && !was.full)
                 back.current = { y: window.scrollY, until: 0 }; // to come back to the same place in the list
             else if (!full && was.full && back.current)
@@ -804,6 +805,14 @@ function EmbeddedPage({ link, lang }) {
             // links that would leave the frame for the portal or the website open in the whole window
             doc.querySelectorAll('a[href]').forEach(a => { if (!a.target && !/^#|remote-judging|judging-analysis|hall-of-fame|[?&]bchof=/.test(a.getAttribute('href') || ''))
                 a.target = '_top'; });
+            // A page that scrolls inside its frame keeps the wheel at its end, so the footer isn't pulled into view. Never on a
+            // frame as tall as its page (or a short page): it has nothing to scroll, and the wheel would do nothing at all.
+            const el = doc.documentElement;
+            hold.current = () => { const v = !last.current.tall && el.scrollHeight > el.clientHeight + 1 ? 'contain' : ''; if (el.style.overscrollBehaviorY !== v)
+                el.style.overscrollBehaviorY = v; };
+            hold.current();
+            if (doc.body && doc.defaultView.ResizeObserver)
+                new doc.defaultView.ResizeObserver(() => hold.current()).observe(doc.body);
         }
         catch (e) { }
         setReady(true);
