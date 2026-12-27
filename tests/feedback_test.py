@@ -240,6 +240,7 @@ with sync_playwright() as pw:
     a.goto(f'/feedback/#/graph/new/{ev["id"]}/q4'); a.get_by_role('combobox', name='Add a question to this graph').wait_for(); pick = lambda n, **k: a.get_by_role('combobox', name=n, exact=True).select_option(**k)
     pick('Kind of graph', value='score'); pick('Add a question to this graph', value='q7'); pick('Add a question to this graph', value='q14'); pick('Groups', value='year'); a.locator('.bcfg-set').nth(2).wait_for(); a.wait_for_timeout(400)
     ok('three questions, a bar for each year', [a.locator('.bcfg-set').count(), a.locator('.bcfg-key li').all_inner_texts()], [3, ['2025', '2026']]); shot(a, 'graph-years')
+    ok('the added questions fit in their box', a.evaluate('[...document.querySelectorAll(".bcfb-more")].every(r=>r.scrollWidth<=r.clientWidth&&r.offsetHeight<60)'))
     a.get_by_text('A colour for each question').click(); a.wait_for_timeout(500); ok('or a colour for each question', [a.locator('.bcfg-set').count(), a.locator('.bcfg-key li').count()], [2, 3])
     pick('Kind of graph', value='line'); a.wait_for_timeout(500); ok('or a line for each question', a.locator('.bcfg svg path').count(), 3)
     a.locator('.bcfg svg g[tabindex]').first.hover(); ok('the pointer tells every number', a.locator('.bcfg-tip span span, .bcfg-tip span[style]').count() >= 3); shot(a, 'graph-lines')

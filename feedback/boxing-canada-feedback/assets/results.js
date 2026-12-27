@@ -184,7 +184,7 @@
         if (!can.length) return null;
         function free(own) { return can.filter(function (x) { return x.id === own || g.more.indexOf(x.id) < 0; }).map(function (x) { return h('option', { value: x.id }, tx(x, 'text')); }); }
         return h('div.bcfb-field', g.more.map(function (id, n) {
-          return h('div.bcfb-row', h('select.bcu-field.bcfb-grow', { 'aria-label': t('Question {n}', { n: n + 2 }), value: id, onchange: function () { g.more[n] = this.value; fill(); } }, free(id)), h('button.bcu-btn', { type: 'button', 'aria-label': t('Take question {n} out of the graph', { n: n + 2 }), onclick: function () { g.more.splice(n, 1); fill(); } }, '×'));
+          return h('div.bcfb-row.bcfb-more', h('select.bcu-field', { 'aria-label': t('Question {n}', { n: n + 2 }), value: id, onchange: function () { g.more[n] = this.value; fill(); } }, free(id)), h('button.bcu-btn', { type: 'button', 'aria-label': t('Take question {n} out of the graph', { n: n + 2 }), onclick: function () { g.more.splice(n, 1); fill(); } }, '×'));
         }), g.more.length < Math.min(7, can.length) ? h('select.bcu-field', { 'aria-label': t('Add a question to this graph'), value: '', onchange: function () { if (this.value) { g.more.push(this.value); fill(); } } }, h('option', { value: '' }, '+ ' + t('Add a question to this graph')), free('')) : null,
           h('small', g.type === 'score' || g.type === 'line' ? t('Any scale or rating can be added. If the scales differ, the graph shows percentages of the best score.') : t('Questions with the same choices can be added.')));
       }
