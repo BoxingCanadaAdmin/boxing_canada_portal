@@ -1,3 +1,4 @@
+<?php exit; ?>
 [
 {"level": "elite", "year": 2026, "place": "Membertou (Cape Breton), NS", "place_fr": "Membertou (Cape Breton), NS", "dates": "November 17–21, 2026", "dates_fr": "17–21 novembre 2026", "rows": [
 {"sex": "m", "kg": "50", "name": "Victor Cheung", "prov": "MB"},
@@ -44,7 +45,7 @@
 {"sex": "w", "kg": "+80", "name": "Kiona Greene", "prov": "ON"}
 ]},
 {"level": "elite", "year": 2024, "place": "Sarnia, ON", "place_fr": "Sarnia (ON)", "dates": "November 19–23, 2024", "dates_fr": "19–23 novembre 2024", "rows": [
-{"sex": "m", "kg": "50", "name": "", "prov": "", "check": "The list says uncontested; the sheet of the Sarnia championships names Elias Siaca (QC)"},
+{"sex": "m", "kg": "50", "name": "Elias Siaca", "prov": "QC"},
 {"sex": "m", "kg": "55", "name": "Karan Sembhi", "prov": "ON"},
 {"sex": "m", "kg": "60", "name": "Keoma-Ali Al-Ahmadieh", "prov": "QC"},
 {"sex": "m", "kg": "65", "name": "Mohamed Milad", "prov": "NS"},

@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -18,6 +18,10 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.4.1 =
+* The U19 and U17 champions are hidden from visitors until someone shows them under Manage > Champions. The people who manage the Hall of Fame can already read and correct them.
+* Elias Siaca (QC) is the 2024 Elite champion, men 50 kg.
 
 = 0.4.0 =
 * National champions: a page for Elite, U19 and U17 with the champion of each weight class, one year at a time, or every year of a weight class or a name. Champions who are members of the Hall of Fame link to their profile.

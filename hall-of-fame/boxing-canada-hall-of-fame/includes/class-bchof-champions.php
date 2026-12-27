@@ -1,7 +1,8 @@
 <?php
 /**
  * The national champions: one row per level and year, with the champion of each weight class. The starting list is
- * content/champions.json (published results), read once; after that the website is the source.
+ * content/champions.php (published results; a line that stops PHP and then JSON, so its web address shows nothing), read once.
+ * After that the website is the source. Levels that are not verified yet are hidden from visitors (setting hidden_levels).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -51,8 +52,20 @@ class BCHOF_Champions {
 		if ( ! add_option( 'bchof_champions_loaded', current_time( 'mysql', true ), '', false ) ) {
 			return;
 		}
-		foreach ( (array) json_decode( (string) file_get_contents( BCHOF_DIR . 'content/champions.json' ), true ) as $e ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+		foreach ( (array) json_decode( (string) preg_replace( '/^.*\n/', '', (string) file_get_contents( BCHOF_DIR . 'content/champions.php' ), 1 ), true ) as $e ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
 			self::save( 0, $e, 0, 'Published results' );
+		}
+	}
+
+	/** Corrections for websites that read the starting list before it was corrected. Changes nothing that someone edited. */
+	public static function correct_starting_list() {
+		foreach ( self::all( 'elite' ) as $e ) {
+			foreach ( 2024 === $e['year'] ? $e['doc']['rows'] : array() as $i => $r ) {
+				if ( 'm' === $r['sex'] && '50' === $r['kg'] && '' === $r['name'] ) {   // confirmed by Boxing Canada
+					$e['doc']['rows'][ $i ] = array( 'name' => 'Elias Siaca', 'prov' => 'QC', 'check' => '' ) + $r;
+					self::save( $e['id'], array( 'level' => 'elite', 'year' => 2024 ) + $e['doc'], $e['rev'], 'Boxing Canada' );
+				}
+			}
 		}
 	}
 
@@ -72,10 +85,20 @@ class BCHOF_Champions {
 		return self::row( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . BCHOF_Store::t( 'champions' ) . ' WHERE id = %d', $id ) ) ); // phpcs:ignore
 	}
 
-	/** The levels that have champions. */
+	public static function hidden( $level ) {
+		return in_array( $level, (array) BCHOF_Store::settings()['hidden_levels'], true );
+	}
+
+	/** Who runs the Hall of Fame sees hidden levels too, except when viewing the Portal as someone else. */
+	public static function may_see( $level ) {
+		return ! self::hidden( $level ) || ( ! isset( $_GET['view_as'] ) && BCHOF_Access::manages() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	/** The levels that have champions and that this person may see. */
 	private static function levels() {
 		global $wpdb;
-		return array_intersect_key( self::LEVELS, array_flip( (array) $wpdb->get_col( 'SELECT DISTINCT level FROM ' . BCHOF_Store::t( 'champions' ) ) ) ); // phpcs:ignore
+		$levels = array_filter( self::LEVELS, array( __CLASS__, 'may_see' ), ARRAY_FILTER_USE_KEY );
+		return array_intersect_key( $levels, array_flip( (array) $wpdb->get_col( 'SELECT DISTINCT level FROM ' . BCHOF_Store::t( 'champions' ) ) ) ); // phpcs:ignore
 	}
 
 	/** What the management screens list. */
@@ -165,7 +188,7 @@ class BCHOF_Champions {
 		$wpdb->delete( BCHOF_Store::t( 'champions' ), array( 'id' => (int) $id ) );
 	}
 
-	/** For other websites and programs: without the notes. */
+	/** For other websites and programs: without the notes and the hidden levels. */
 	public static function open() {
 		return array_map( function ( $e ) {
 			$d         = $e['doc'];
@@ -173,7 +196,9 @@ class BCHOF_Champions {
 				return array( 'division' => 'w' === $r['sex'] ? 'women' : 'men', 'weight' => $r['kg'], 'name' => $r['name'], 'province' => $r['prov'] );
 			}, $d['rows'] );
 			return array( 'level' => $e['level'], 'year' => $e['year'] ) + $d;
-		}, self::all() );
+		}, array_values( array_filter( self::all(), function ( $e ) {
+			return ! self::hidden( $e['level'] );
+		} ) ) );
 	}
 
 	/* ------------------------------------------------ the public page */
@@ -219,7 +244,7 @@ class BCHOF_Champions {
 		}
 		$out .= '</nav>';
 		$old  = array( 'u19' => 'U19 was called Youth before.', 'u17' => 'U17 was called Junior before.' );
-		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . '</div>';
+		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . ( self::hidden( $level ) ? '<p class="bchof-err">' . $t( 'Hidden: only the people who manage the Hall of Fame see this page.' ) . '</p>' : '' ) . '</div>';
 
 		// a champion who is in the Hall of Fame: a link to the profile
 		$slugs = array();
