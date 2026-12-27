@@ -33,6 +33,21 @@ Management > Share makes both codes. Settings can switch this off.
 
 `GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show.
 
+## Suggestions from a file
+
+Management > Suggestions > Load suggestions from a file takes a JSON file. Each entry becomes a suggestion that waits for approval; nothing
+goes on a profile by itself. The same part is never loaded twice.
+
+```json
+{ "hall_of_fame": "suggestions", "from": "Who prepared it",
+  "suggestions": [ { "member": "test-boxer",
+    "fields": { "bio": "…", "bio_fr": "…", "born": "May 1, 1950", "born_fr": "1er mai 1950", "cats": ["athlete"] },
+    "links": [ { "url": "https://…", "title": "…", "title_fr": "…" } ],
+    "sources": ["https://…"], "check": "A note for the person who approves; it is not published." } ] }
+```
+
+`member` is the last part of the profile's address. `fields` may hold first, last, cats, clubs, born, died, bio and record (the last four also with `_fr`).
+
 ## Profiles and photos
 
 They live in the website's database and in `uploads/boxing-canada-hall-of-fame/`, not in this public repository. A zip may carry a `data/`

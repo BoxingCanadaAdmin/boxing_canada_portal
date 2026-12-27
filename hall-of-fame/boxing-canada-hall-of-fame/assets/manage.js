@@ -265,8 +265,43 @@
         return decide(s, n, true, { rev: m.rev, fields: fields });
       }), btn(t('Decline'), '', function () { return decide(s, n, false); })));
   }
+  var KINDS = { text: 'Text', link: 'Link', photo: 'Photo', profile: 'Profile' };
+  /* A prepared text from a file: everything can be changed before it goes on the profile. */
+  function profileItem(s, x, n, m) {
+    var o = Object.assign({}, x.fields), has = function (k) { return k in x.fields; };
+    function now(k) { var v = k === 'cats' ? catNames(m.doc.cats) : m.doc[k]; return v && v !== (k === 'cats' ? catNames(o.cats) : o[k]) ? t('On the profile now: ') + v : null; }
+    function both(k, label, big) {
+      if (!has(k) && !has(k + '_fr')) return null;
+      return [pair(o, k, label, big), [k, k + '_fr'].map(function (f) { return has(f) && now(f) ? h('p.m-hint.m-now', now(f)) : null; })];
+    }
+    return h('div.m-item.m-prepared', h('h3', t('Profile')), h('p.m-hint', t('Read it and change anything you like, in both languages. It shows to visitors once you approve it.')),
+      x.check ? h('p.m-verify', h('strong', t('To check') + ': '), x.check) : null,
+      has('first') || has('last') ? h('div.m-pair', has('first') ? field(t('First name'), input(o, 'first'), now('first')) : null, has('last') ? field(t('Last name'), input(o, 'last'), now('last')) : null) : null,
+      has('cats') ? [h('div.m-checks', { role: 'group', 'aria-label': t('Category') }, C.cats.map(function (c) { return h('label', h('input', { type: 'checkbox', checked: o.cats.indexOf(c[0]) >= 0, onchange: function () { dirty = true; o.cats = o.cats.filter(function (y) { return y !== c[0]; }).concat(this.checked ? [c[0]] : []); } }), ' ' + c[1]); })), now('cats') ? h('p.m-hint', now('cats')) : null] : null,
+      both('born', t('Born')), both('died', t('Died')), both('bio', t(PARTS.bio), true), both('record', t(PARTS.record), true),
+      has('clubs') ? field(t('Boxing clubs, one per line'), input(o, 'clubs', { rows: 2 }, 'textarea'), now('clubs')) : null,
+      x.sources.length ? h('div', h('strong', t('Where this comes from')), h('ul.m-sources', x.sources.map(function (u) { return h('li', /^https?:\/\//.test(u) ? h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, u) : u); }))) : null,
+      h('div.m-row', btn(t('Approve and add to the profile'), 'bcu-btn-primary', function () { return decide(s, n, true, { rev: m.rev, fields: o }); }), btn(t('Decline'), '', function () { return decide(s, n, false); })));
+  }
+  function catNames(l) { return C.cats.filter(function (c) { return l.indexOf(c[0]) >= 0; }).map(function (c) { return c[1]; }).join(', '); }
+  function loader() {
+    var pick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': t('Load suggestions from a file') }), out = h('p.m-hint', { role: 'status' }), b;
+    pick.onchange = function () {
+      var f = pick.files[0]; pick.value = '';
+      if (!f) return;
+      b.disabled = true;
+      f.text().then(function (s) { try { return JSON.parse(s); } catch (e) { throw new Error(t('This is not a file with Hall of Fame suggestions.')); } }).then(function (d) { return api('POST', '/suggestions/load', d); }).then(function (r) {
+        loaded = [t('Suggestions added: {n}.', { n: r.added }), r.again ? t('Already here before: {n}.', { n: r.again }) : '', r.unknown.length ? t('No profile found for: {n}.', { n: r.unknown.join(', ') }) : ''].join(' ').trim();
+        return go();
+      }).catch(oops).then(function () { b.disabled = false; });
+    };
+    b = btn(t('Load suggestions from a file'), '', function () { pick.click(); });
+    out.textContent = loaded || t('For texts that were prepared in a file. Each one waits here until you approve it.'); loaded = '';
+    return h('div.m-load', b, pick, out);
+  }
+  var loaded = '';
   function linkItem(s, x, n, m) {
-    var l = { url: x.url, title: s.lang === 'fr' ? '' : x.title, title_fr: s.lang === 'fr' ? x.title : '' };
+    var l = { url: x.url, title: s.lang === 'fr' ? '' : x.title, title_fr: x.title_fr || (s.lang === 'fr' ? x.title : '') };
     return h('div.m-item', h('h3', t('Link')), h('p', h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, x.url), h('br'), h('small', t('Opens in a new tab. Check where it goes before you add it.'))),
       h('div.m-pair', field(t('Name, English'), input(l, 'title')), field(t('Name, French'), input(l, 'title_fr'))),
       h('div.m-row', btn(t('Approve and add to the profile'), 'bcu-btn-primary', function () { return decide(s, n, true, { rev: m.rev, link: l }); }), btn(t('Decline'), '', function () { return decide(s, n, false); })));
@@ -293,9 +328,9 @@
             s.items.forEach(function (x) { kinds[x.type] = (kinds[x.type] || 0) + 1; });
             return h('tr', h('td', m && m.card.photo ? h('img.m-face', { src: pic(m.card.photo.file), alt: '', style: 'object-position:' + m.card.photo.pos }) : h('span.m-face')),
               h('td', done ? h('strong', m ? nameOf(m.card) : '') : h('a', { href: '#suggestions/' + s.id }, m ? nameOf(m.card) : ''), h('div', h('small', t('From {n}', { n: s.name }) + ', ' + when(s.sent_at)))),
-              h('td', done ? s.items.map(function (x) { return h('span.m-pill.' + (x.state === 'added' ? 'ok' : 'bad'), t({ text: 'Text', link: 'Link', photo: 'Photo' }[x.type]) + ': ' + t(x.state === 'added' ? 'added' : 'declined')); }) : [kinds.text ? h('span.m-pill', t('Text')) : null, kinds.link ? h('span.m-pill', t('Links') + ': ' + kinds.link) : null, kinds.photo ? h('span.m-pill', t('Photos') + ': ' + kinds.photo) : null]),
+              h('td', done ? s.items.map(function (x) { return h('span.m-pill.' + (x.state === 'added' ? 'ok' : 'bad'), t(KINDS[x.type]) + ': ' + t(x.state === 'added' ? 'added' : 'declined')); }) : [kinds.profile ? h('span.m-pill', t('Profile')) : null, kinds.text ? h('span.m-pill', t('Text')) : null, kinds.link ? h('span.m-pill', t('Links') + ': ' + kinds.link) : null, kinds.photo ? h('span.m-pill', t('Photos') + ': ' + kinds.photo) : null]),
               h('td.m-wide', done ? [h('small', s.done_by + ', ' + when(s.done_at) + ' '), btn(t('Delete'), 'bcu-btn-sm', function () { return ask(t('Delete this suggestion with the sender’s name and email? What was added to the profile stays.'), t('Delete'), true).then(function (y) { return y && api('DELETE', '/suggestion/' + s.id).then(go); }); })] : null));
-          })))) : h('p', t(done ? 'Nothing was decided yet.' : 'No suggestions are waiting.')))));
+          })))) : h('p', t(done ? 'Nothing was decided yet.' : 'No suggestions are waiting.'))), done ? null : loader()));
         return;
       }
       var s = list.filter(function (x) { return x.id === open; })[0];
@@ -303,12 +338,12 @@
       return api('GET', '/member/' + s.member_id).then(function (m) {
         if (!still()) return;
         frame('suggestions', [[t('Suggestions'), '#suggestions'], [nameOf(m.doc)]], t('Suggestion for {n}', { n: nameOf(m.doc) }), h('section.bcu-card',
-          h('p', h('strong', s.name), ' ', h('a', { href: 'mailto:' + s.email }, s.email), h('br'), h('small', when(s.sent_at) + ' – ' + t(s.lang === 'fr' ? 'Written in French' : 'Written in English'))),
+          h('p', h('strong', s.name), ' ', s.email ? h('a', { href: 'mailto:' + s.email }, s.email) : null, h('br'), h('small', when(s.sent_at) + (s.email ? ' – ' + t(s.lang === 'fr' ? 'Written in French' : 'Written in English') : ''))),
           s.source ? h('p', h('strong', t('How they know: ')), s.source) : null,
           h('p', h('a', { href: profile(m.slug), target: '_blank' }, t('See the profile as it is now'))),
           s.items.map(function (x, n) {
-            if (x.state !== 'waiting') return h('div.m-item', h('span.m-pill.' + (x.state === 'added' ? 'ok' : 'bad'), t({ text: 'Text', link: 'Link', photo: 'Photo' }[x.type]) + ': ' + t(x.state === 'added' ? 'added' : 'declined')));
-            return { text: textItem, link: linkItem, photo: photoItem }[x.type](s, x, n, m);
+            if (x.state !== 'waiting') return h('div.m-item', h('span.m-pill.' + (x.state === 'added' ? 'ok' : 'bad'), t(KINDS[x.type]) + ': ' + t(x.state === 'added' ? 'added' : 'declined')));
+            return { text: textItem, link: linkItem, photo: photoItem, profile: profileItem }[x.type](s, x, n, m);
           })));
       });
     });

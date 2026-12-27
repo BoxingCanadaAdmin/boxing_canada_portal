@@ -14,6 +14,7 @@ class BCHOF_Suggest {
 	const LINKS  = 5;
 	const PHOTOS = 5;
 	const HOURLY = 8;
+	const FIELDS = array( 'first', 'last', 'cats', 'clubs', 'born', 'born_fr', 'died', 'died_fr', 'bio', 'bio_fr', 'record', 'record_fr' );
 
 	/** Proof that the form was open on this website, without a cookie: it also has to work inside other websites. */
 	public static function token() {
@@ -120,6 +121,71 @@ class BCHOF_Suggest {
 		return true;
 	}
 
+	/**
+	 * Suggestions prepared in a file (docs/hall-of-fame.md has the format): texts in both languages for many profiles at once,
+	 * with their sources. They wait for approval like any other. What was loaded before, or is on the profile already, is left out.
+	 *
+	 * @return array|WP_Error { added, again, unknown: names without a profile }
+	 */
+	public static function load( $in ) {
+		global $wpdb;
+		$list = is_array( $in ) && 'suggestions' === ( $in['hall_of_fame'] ?? '' ) && is_array( $in['suggestions'] ?? null ) ? $in['suggestions'] : array();
+		if ( ! $list || count( $list ) > 500 ) {
+			return new WP_Error( 'file', 'This is not a file with Hall of Fame suggestions.', array( 'status' => 400 ) );
+		}
+		$line = function ( $v, $max ) {
+			return mb_substr( sanitize_text_field( is_string( $v ) ? $v : '' ), 0, $max );
+		};
+		$from = $line( $in['from'] ?? '', 150 );
+		$out  = array( 'added' => 0, 'again' => 0, 'unknown' => array() );
+		foreach ( $list as $x ) {
+			$slug = is_array( $x ) && is_string( $x['member'] ?? null ) ? sanitize_title( $x['member'] ) : '';
+			$m    = $slug ? BCHOF_Store::by_slug( $slug ) : null;
+			if ( ! $m ) {
+				$out['unknown'][] = $slug ? $slug : '?';
+				continue;
+			}
+			$items  = array();
+			$sent   = array_intersect_key( is_array( $x['fields'] ?? null ) ? $x['fields'] : array(), array_flip( self::FIELDS ) );
+			$fields = array_intersect_key( BCHOF_Member::clean( $sent ), $sent );
+			if ( $fields && BCHOF_Member::clean( $fields, $m['doc'] ) !== $m['doc'] ) {
+				$sources = array_map( function ( $s ) use ( $line ) {
+					return $line( $s, 1000 );
+				}, array_slice( array_values( (array) ( $x['sources'] ?? array() ) ), 0, 20 ) );
+				$items[] = array( 'type' => 'profile', 'fields' => $fields, 'sources' => array_values( array_filter( $sources ) ), 'check' => $line( $x['check'] ?? '', 2000 ) );
+			}
+			$have = array_column( $m['doc']['links'], 'url' );
+			foreach ( array_slice( array_filter( (array) ( $x['links'] ?? array() ), 'is_array' ), 0, 20 ) as $l ) {
+				$l = BCHOF_Member::link( $l );
+				if ( $l && ! in_array( $l['url'], $have, true ) ) {
+					$have[]  = $l['url'];
+					$items[] = array( 'type' => 'link' ) + $l;
+				}
+			}
+			foreach ( self::for_member( $m['id'] ) as $s ) {   // the same part, whatever was decided about it
+				foreach ( $s['items'] as $old ) {
+					unset( $old['state'] );
+					$items = array_filter( $items, function ( $i ) use ( $old ) {
+						return $i != $old; // phpcs:ignore
+					} );
+				}
+			}
+			if ( ! $items ) {
+				++$out['again'];
+				continue;
+			}
+			foreach ( $items as $n => $i ) {
+				$items[ $n ]['state'] = 'waiting';
+			}
+			$ok = $wpdb->insert( BCHOF_Store::t( 'suggestions' ), array( 'member_id' => $m['id'], 'state' => 'waiting', 'items' => wp_json_encode( array_values( $items ) ), 'name' => $from, 'email' => '', 'source' => '', 'lang' => 'en', 'sent_at' => current_time( 'mysql', true ) ) );
+			if ( ! $ok ) {
+				return new WP_Error( 'save', 'Something went wrong on the website. Try again.', array( 'status' => 500 ) );
+			}
+			++$out['added'];
+		}
+		return $out;
+	}
+
 	/** An email to the addresses in the settings (none to start with). Only says that there is something to read. */
 	private static function tell( $m ) {
 		$to = BCHOF_Store::settings()['notify'];
@@ -159,7 +225,7 @@ class BCHOF_Suggest {
 	/**
 	 * Adds one part to the profile, or declines it.
 	 *
-	 * @param array $change for a yes: { rev, fields: { bio, bio_fr, … } } for a text, { rev, link } or { rev, photo }
+	 * @param array $change for a yes: { rev, fields: { bio, bio_fr, … } } for a text or a profile, { rev, link } or { rev, photo }
 	 * @return array|WP_Error { suggestion, member }
 	 */
 	public static function decide( $s, $n, $yes, $change, $by ) {
@@ -174,8 +240,12 @@ class BCHOF_Suggest {
 		}
 		if ( $yes ) {
 			$doc = $m['doc'];
-			if ( 'text' === $item['type'] ) {
-				$doc = array_merge( $doc, array_intersect_key( (array) ( $change['fields'] ?? array() ), array_flip( array( 'clubs', 'born', 'born_fr', 'died', 'died_fr', 'bio', 'bio_fr', 'record', 'record_fr' ) ) ) );
+			if ( 'text' === $item['type'] || 'profile' === $item['type'] ) {
+				$may = 'text' === $item['type'] ? array_diff( self::FIELDS, array( 'first', 'last', 'cats' ) ) : array_keys( $item['fields'] );
+				$doc = array_merge( $doc, array_intersect_key( (array) ( $change['fields'] ?? array() ), array_flip( $may ) ) );
+				if ( '' === BCHOF_Member::name( BCHOF_Member::clean( $doc ) ) ) {
+					return new WP_Error( 'name', 'Write the member’s name.', array( 'status' => 400 ) );
+				}
 				if ( BCHOF_Member::clean( $doc ) === $m['doc'] ) {
 					return new WP_Error( 'same', 'The profile already says this. Change the text first, or decline the suggestion.', array( 'status' => 400 ) );
 				}
