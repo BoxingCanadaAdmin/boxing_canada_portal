@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Feedback
  * Description:       Feedback forms in English and French for courses, evaluations, events, camps, tours, governance and the Member Portal, sent by link, email or portal message, with graphs that can be shown on any website.
- * Version:           0.3.0
+ * Version:           0.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCFB_VERSION', '0.3.0' );
+define( 'BCFB_VERSION', '0.4.0' );
 define( 'BCFB_DB_VERSION', '1' );
 define( 'BCFB_FILE', __FILE__ );
 define( 'BCFB_DIR', plugin_dir_path( __FILE__ ) );

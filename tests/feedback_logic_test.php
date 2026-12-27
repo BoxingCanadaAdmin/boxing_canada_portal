@@ -117,6 +117,29 @@ ok( 'by subject', array_column( $g( 'count', '', 'about' )['rows'], 'n' ), array
 ok( 'grid', $g( 'stack', 'gr', '' )['rows'][0]['parts'], array( 5, 0 ) );
 ok( 'a graph that does not fit', $g( 'score', 'ro', '' )['type'], 'bars' );
 ok( 'compare', array_column( BCFB_Stats::compare( 'overall', array( array( array( 'en' => 'A', 'fr' => 'A' ), $items, $res ) ), 5 )['rows'], 'value' ), array( 50.0 ) );
+
+/* ---- several questions, and year over year ---- */
+$it = BCFB_Form::items( BCFB_Form::clean( array( 'sections' => array( array( 'id' => 's', 'items' => array(
+	$q( 'a', 'scale', array( 'min' => 1, 'max' => 5 ) ), $q( 'b', 'scale', array( 'min' => 1, 'max' => 5 ) ), $q( 'z', 'scale', array( 'min' => 0, 'max' => 5 ) ), $q( 'y1', 'one', array( 'options' => $o( 'p', 'q' ) ) ), $q( 'y2', 'one', array( 'options' => $o( 'p', 'q' ) ) ), $q( 'y3', 'one', array( 'options' => $o( 'p', 'r' ) ) ),
+) ) ) ) ) );
+$rs = array();
+foreach ( array( array( '2024', 2, 4, 'p' ), array( '2024', 4, 4, 'q' ), array( '2025', 5, 3, 'p' ), array( '2025', 5, 3, 'p' ), array( '2026', 1, null, 'q' ) ) as $k => $x ) {
+	$rs[] = array( 'id' => $k, 'about' => '', 'at' => $x[0] . '-05-01 00:00:00', 'answers' => array_filter( array( 'a' => $x[1], 'b' => $x[2], 'z' => $x[1], 'y1' => $x[3], 'y2' => 'p' ), function ( $v ) { return null !== $v; } ) );
+}
+$mu = function ( $type, $ids, $by, $min = 1, $swap = false ) use ( $it, $rs ) { return BCFB_Stats::multi( $type, array_map( function ( $i ) use ( $it ) { return $it[ $i ]; }, $ids ), $rs, $by, $it, array(), $min, $swap ); };
+$v  = function ( $d ) { return array_map( function ( $r ) { return array_map( function ( $c ) { return $c ? $c['value'] : null; }, $r['cells'] ); }, $d['rows'] ); };
+ok( 'questions by year', array( array_column( $mu( 'score', array( 'a', 'b' ), 'year' )['series'], 'en' ), $v( $mu( 'score', array( 'a', 'b' ), 'year' ) ) ), array( array( '2024', '2025', '2026' ), array( array( 3.0, 5.0, 1.0 ), array( 4.0, 3.0, null ) ) ) );
+ok( 'years by question', $v( $mu( 'score', array( 'a', 'b' ), 'year', 1, true ) ), array( array( 3.0, 4.0 ), array( 5.0, 3.0 ), array( 1.0, null ) ) );
+ok( 'lines', array( $mu( 'line', array( 'a', 'b' ), '' )['view'], count( $mu( 'line', array( 'a', 'b' ), '' )['rows'] ) ), array( 'line', 3 ) );
+ok( 'small years stay out, and so does the total', array( $v( $mu( 'score', array( 'a', 'b' ), 'year', 2 ) ), $mu( 'score', array( 'a', 'b' ), 'year', 2 )['n'], $mu( 'score', array( 'a', 'b' ), 'year', 2 )['left_out'] ), array( array( array( 3.0, 5.0 ), array( 4.0, 3.0 ) ), null, 1 ) );
+ok( 'without groups', array_column( $mu( 'score', array( 'a', 'b' ), '' )['rows'], 'value' ), array( 3.4, 3.5 ) );
+ok( 'different scales become percentages', array( $mu( 'score', array( 'a', 'z' ), '' )['unit'], array_column( $mu( 'score', array( 'a', 'z' ), '' )['rows'], 'value' ) ), array( 'percent', array( 60.0, 68.0 ) ) );
+ok( 'choices by year', $v( $mu( 'bars', array( 'y1' ), 'year' ) ), array( array( 50.0, 100.0, 0.0 ), array( 50.0, 0.0, 100.0 ) ) );
+ok( 'choices of two questions', $v( $mu( 'bars', array( 'y1', 'y2' ), '' ) ), array( array( 60.0, 100.0 ), array( 40.0, 0.0 ) ) );
+ok( 'shares under each other', array_column( $mu( 'stack', array( 'y1', 'y2' ), 'year' )['rows'], 'parts' )[1], array( 2, 0 ) );
+ok( 'what goes together', array( BCFB_Stats::together( $it['y1'], $it['y2'], 'bars' ), BCFB_Stats::together( $it['y1'], $it['y3'], 'bars' ), BCFB_Stats::together( $it['a'], $it['z'], 'score' ), BCFB_Stats::together( $it['a'], $it['z'], 'stack' ), BCFB_Stats::together( $it['a'], $it['y1'], 'score' ) ), array( true, false, true, false, false ) );
+ok( 'one question by year', array_column( BCFB_Stats::graph( 'score', $it['a'], $rs, 'year', $it, array(), 1 )['rows'], 'value' ), array( 3.0, 5.0, 1.0 ) );
+
 $sum = BCFB_Stats::summary( $items, $res );
 ok( 'summary', array( $sum['sc']['avg'], $sum['ro']['n'] ), array( 3.0, 5 ) );
 

@@ -16,9 +16,11 @@ class BCFB_Graphs {
 		'title_fr' => '',
 		'note'     => '',
 		'note_fr'  => '',
-		'type'     => 'bars',     // bars | stack | score | count | compare
+		'type'     => 'bars',     // bars | stack | score | line | count | compare
 		'item'     => '',         // the question
-		'by'       => '',         // '' | about | month | another question
+		'more'     => array(),    // other questions in the same graph
+		'by'       => '',         // '' | about | year | month | another question; compare: '' | year
+		'swap'     => false,      // colours stand for the questions instead of the groups
 		'about'    => '',         // only answers about this
 		'from'     => '',
 		'to'       => '',
@@ -88,9 +90,11 @@ class BCFB_Graphs {
 		foreach ( array( 'note', 'note_fr' ) as $k ) {
 			$out[ $k ] = BCFB_Form::text( $in[ $k ] ?? '', true, 2000 );
 		}
-		$out['type']    = in_array( $in['type'] ?? '', array( 'bars', 'stack', 'score', 'count', 'compare' ), true ) ? $in['type'] : 'bars';
+		$out['type']    = in_array( $in['type'] ?? '', array( 'bars', 'stack', 'score', 'line', 'count', 'compare' ), true ) ? $in['type'] : 'bars';
 		$out['item']    = BCFB_Form::id( $in['item'] ?? '' );
+		$out['more']    = array_slice( array_values( array_unique( array_diff( array_filter( array_map( array( 'BCFB_Form', 'id' ), array_values( (array) ( $in['more'] ?? array() ) ) ) ), array( $out['item'] ) ) ) ), 0, BCFB_Stats::COLOURS - 1 );
 		$out['by']      = BCFB_Form::id( $in['by'] ?? '' );
+		$out['swap']    = ! empty( $in['swap'] );
 		$out['about']   = substr( sanitize_title( $in['about'] ?? '' ), 0, 60 );
 		$out['measure'] = in_array( $in['measure'] ?? '', BCFB_Form::MEASURES, true ) ? $in['measure'] : 'overall';
 		$out['program'] = in_array( $in['program'] ?? '', BCFB_DB::PROGRAMS, true ) ? $in['program'] : '';
@@ -112,7 +116,7 @@ class BCFB_Graphs {
 					$min    = max( $min, (int) $f->settings['min_public'] );
 				}
 			}
-			$d     = BCFB_Stats::compare( $g['measure'], $sets, $open ? $min : 1 );
+			$d     = BCFB_Stats::compare( $g['measure'], $sets, $open ? $min : 1, 'year' === $g['by'] );
 			$title = array_combine( array( 'en', 'fr' ), self::THEMES[ $g['measure'] ] );
 		} else {
 			$f = BCFB_DB::form( $form_id );
@@ -121,8 +125,23 @@ class BCFB_Graphs {
 			}
 			$items = BCFB_DB::items( $f );
 			$item  = 'count' === $g['type'] ? null : ( $items[ $g['item'] ] ?? null );
-			$d     = BCFB_Stats::graph( $g['type'], $item, BCFB_DB::responses( $f->id, $g ), $g['by'], $items, BCFB_DB::subjects( $f->id ), $open ? (int) $f->settings['min_public'] : 1 );
-			$title = $item ? array( 'en' => $item['text'], 'fr' => $item['text_fr'] ? $item['text_fr'] : $item['text'] ) : array( 'en' => $f->settings['title'], 'fr' => $f->settings['title_fr'] ? $f->settings['title_fr'] : $f->settings['title'] );
+			$list  = $item ? array( $item ) : array();
+			foreach ( $item ? $g['more'] : array() as $id ) {
+				if ( isset( $items[ $id ] ) && BCFB_Stats::together( $item, $items[ $id ], $g['type'] ) ) {
+					$list[] = $items[ $id ];
+				}
+			}
+			$given = BCFB_DB::responses( $f->id, $g );
+			$subs  = BCFB_DB::subjects( $f->id );
+			$min   = $open ? (int) $f->settings['min_public'] : 1;
+			$d     = null;
+			if ( count( $list ) > 1 || ( $item && 'bars' === $g['type'] && '' !== $g['by'] && ! isset( $item['rows'] ) ) ) {
+				$d = BCFB_Stats::multi( 'bars' === $g['type'] && count( $list ) > 1 && '' !== $g['by'] ? 'stack' : $g['type'], $list, $given, $g['by'], $items, $subs, $min, $g['swap'] );
+			}
+			if ( ! $d || count( $d['series'] ?? array() ) > BCFB_Stats::COLOURS ) {   // more groups than colours: below each other
+				$d = BCFB_Stats::graph( $d && 1 === count( $list ) ? 'stack' : $g['type'], $item, $given, $g['by'], $items, $subs, $min );
+			}
+			$title = 1 === count( $list ) ? array( 'en' => $item['text'], 'fr' => $item['text_fr'] ? $item['text_fr'] : $item['text'] ) : array( 'en' => $f->settings['title'], 'fr' => $f->settings['title_fr'] ? $f->settings['title_fr'] : $f->settings['title'] );
 		}
 		$own          = function ( $k ) use ( $g ) {
 			return array( 'en' => $g[ $k ], 'fr' => '' !== $g[ $k . '_fr' ] ? $g[ $k . '_fr' ] : $g[ $k ] );
@@ -158,9 +177,24 @@ class BCFB_Graphs {
 		if ( ! $d['cols'] ) {
 			$head[] = 'percent' === $d['unit'] ? '%' : ( 'score' === $d['unit'] ? ( $fr ? 'Moyenne' : 'Average' ) : ( $fr ? 'Nombre' : 'Number' ) );
 		}
+		if ( 'multi' === $d['type'] ) {
+			$head = array( $head[0] );
+			foreach ( $d['series'] as $s ) {
+				array_push( $head, $s[ $lang ], $s[ $lang ] . ' (' . ( $fr ? 'réponses' : 'answers' ) . ')' );
+			}
+			$rows = array( $head );
+			foreach ( $d['rows'] as $r ) {
+				$line = array( $r['label'][ $lang ] );
+				foreach ( $r['cells'] as $c ) {
+					array_push( $line, $c['value'] ?? '', $c['n'] ?? '' );
+				}
+				$rows[] = $line;
+			}
+			return $rows;
+		}
 		$rows = array( $head );
 		foreach ( $d['rows'] as $r ) {
-			$rows[] = array_merge( array( $r['label'] ? $r['label'][ $lang ] : ( $fr ? 'Toutes les réponses' : 'All answers' ), $r['n'] ), $r['parts'] ?? array( $r['value'] ) );
+			$rows[] = array_merge( array( ( isset( $r['group'] ) ? $r['group'][ $lang ] . ' · ' : '' ) . ( $r['label'] ? $r['label'][ $lang ] : ( $fr ? 'Toutes les réponses' : 'All answers' ) ), $r['n'] ), $r['parts'] ?? array( $r['value'] ) );
 		}
 		return $rows;
 	}
