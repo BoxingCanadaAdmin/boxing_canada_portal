@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.16.4
+Stable tag: 0.17.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.17.0 =
+* Officials Programs, Officials pathway: the pass marks of Judging practice are set here for each judge level: Pass (80%), Strong Pass (90%) and High Performance (95%) at first. They apply to all the training bouts of a level together, not to single bouts (needs Competitions 1.347.0).
 
 = 0.16.4 =
 * Fixed: Judging practice (the list, Edit training video, My scores, All judges) did not scroll when the mouse was over it. Other short pages of another app shown in the portal had the same problem.

@@ -1,7 +1,7 @@
 """Judging practice in the portal: one page scroll with the footer last; a training video covers the whole window, nothing
 scrolls on a laptop, one button goes back to the same place in the list.
 RING_PLUGIN_DIR=/path/to/boxing-tournament-manager python3 tests/judging_fullscreen_test.py"""
-import json, os, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 RING = os.environ.get('RING_PLUGIN_DIR')
@@ -79,7 +79,7 @@ try:
             if r == 1: sizes('after round 1')
         check(lab0 == lab2 == 'Back to web view' and label() == 'Back to List of Bouts', 'the button: "%s", then "%s" once finished' % (lab2, label()))
         done = f.evaluate('location.hash').split('/')[1]
-        check(f.locator('.rj-done').count() == 1 and f.locator('.rj-passline').count() == 1, 'the result shows after the last round')
+        check(f.locator('.rj-done').count() == 1 and f.locator('.rj-dec').count() == 1 and not re.search(r'pass', f.inner_text('.rj-full'), re.I), 'the result shows after the last round, with no pass or fail')
         sizes('result')
         for name in ('Tracking the panel', 'Your history'):
             p.set_viewport_size({'width': 1470, 'height': 810}); f.get_by_role('button', name=name, exact=True).click(); sizes(name)

@@ -18,6 +18,27 @@ class BCP_Ring_Events {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'btm_tournament_saved', array( __CLASS__, 'saved' ) );
 		add_action( 'bcp_ring_schedule', array( __CLASS__, 'notify_changes' ) );
+		add_filter( 'btm_judging_marks', array( __CLASS__, 'judging_marks' ) );
+	}
+
+	/**
+	 * Filter btm_judging_marks (Judging practice): the pass marks set for each judge level under Officials Programs ›
+	 * Officials pathway. $marks: { L1..L4: { pass, strong, high } } in percent; a level nobody changed keeps the usual ones.
+	 * Finds the levels like judgeLevelNo() in portal-app.jsx.
+	 */
+	public static function judging_marks( $marks ) {
+		foreach ( BCP_Store::all( 's_programs' ) as $p ) {
+			if ( ! isset( $p['kind'] ) || 'official' !== $p['kind'] ) {
+				continue;
+			}
+			foreach ( isset( $p['levels'] ) ? (array) $p['levels'] : array() as $l ) {
+				$n = preg_match( '/^lv-l([1-4])j$/', isset( $l['id'] ) ? $l['id'] : '', $m ) || preg_match( '/level\s*([1-4])\s*judge/i', isset( $l['name'] ) ? $l['name'] : '', $m ) ? $m[1] : 0;
+				if ( $n && ! empty( $l['marks'] ) && is_array( $l['marks'] ) ) {
+					$marks[ 'L' . $n ] = $l['marks'];
+				}
+			}
+		}
+		return $marks;
 	}
 
 	public static function routes() {
