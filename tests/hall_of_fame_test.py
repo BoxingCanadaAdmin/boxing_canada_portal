@@ -99,6 +99,27 @@ with sync_playwright() as pw:
     ok('the approved photo shows', p.evaluate("document.querySelector('.bchof-head img').decode().then(()=>true)"))
     ok('the sender stays private', 'dana@example.org' in p.content(), False)
 
+    # prepared texts from a file
+    before = doc()
+    entry = lambda member, **f: {'member': member, 'fields': f, 'links': [{'url': 'https://example.org/prepared', 'title': 'Prepared', 'title_fr': 'Préparé'}, {'url': 'https://example.org/x', 'title': 'Here already'}], 'sources': ['https://example.org/source', 'A book', 'javascript:alert(1)'], 'check': 'Is this right?'}
+    prepared = lambda *l: {'name': 'texts.json', 'mimeType': 'application/json', 'buffer': json.dumps({'hall_of_fame': 'suggestions', 'from': 'Research', 'suggestions': list(l)}).encode()}
+    good = prepared(entry('test-boxer', bio='A new life.', bio_fr='Une nouvelle vie.', last='Boxeur', cats=['coach', 'nonsense'], notes='not allowed'), entry('nobody-here', bio='x'))
+    m.goto('/hall-of-fame/manage/#suggestions'); m.reload(); m.wait_for_selector('.m-load')
+    m.set_input_files('.m-load input', {'name': 'x.json', 'mimeType': 'application/json', 'buffer': b'{"a":1}'}); m.wait_for_selector('.m-toast.bad'); ok('another file is refused', js('BCHOF_Suggest::waiting()'), 0)
+    m.set_input_files('.m-load input', good); m.wait_for_selector('text=Suggestions added: 1. No profile found for: nobody-here.')
+    s = js('BCHOF_Suggest::all("waiting")')
+    ok('one suggestion, without the link that is there already', [x['type'] for x in s[0]['items']], ['profile', 'link'])
+    ok('and only fields a file may change', s[0]['items'][0]['fields'], {'last': 'Boxeur', 'cats': ['coach'], 'bio': 'A new life.', 'bio_fr': 'Une nouvelle vie.'})
+    ok('the profile has not changed', doc() == before)
+    m.set_input_files('.m-load input', good); m.wait_for_selector('text=Already here before: 1.'); ok('the same file adds nothing twice', js('BCHOF_Suggest::waiting()'), 1)
+    m.click('.m-table a'); m.wait_for_selector('.m-prepared'); ok('sources are links only for web addresses', m.locator('.m-sources a').count(), 1)
+    ok('what is on the profile now shows beside it', 'On the profile now: First line.' in m.locator('.m-prepared').inner_text())
+    m.locator('.m-prepared textarea').first.fill('A new life, edited.'); after(step('Profile', yes)); after(step('Link', no)); m.wait_for_selector('text=No suggestions are waiting.')
+    d = doc(); ok('approved with the change', (d['bio'], d['bio_fr'], d['last'], d['cats'], d['notes'], len(d['links'])), ('A new life, edited.', 'Une nouvelle vie.', 'Boxeur', ['coach'], 'secret note', 2))
+    m.set_input_files('.m-load input', good); m.wait_for_selector('text=Already here before: 1.'); ok('nor after a decision', js('BCHOF_Suggest::waiting()'), 0)
+    wp('$x=BCHOF_Store::by_slug("test-boxer"); BCHOF_Store::save($x["id"],["last"=>"Boxer","cats"=>["athlete"]],$x["rev"],"test"); BCHOF_Suggest::load(json_decode(\'{"hall_of_fame":"suggestions","from":"R","suggestions":[{"member":"test-boxer","fields":{"born":"1950","born_fr":"1950","clubs":"A"}}]}\',true));')
+    waits = js('BCHOF_Suggest::all("waiting")[0]["id"]')
+
     # editing by hand, earlier versions, two people at once, a new member
     i = js('BCHOF_Store::by_slug("test-boxer")["id"]')
     m.goto('/hall-of-fame/manage/#member/%d' % i); m.reload(); m.wait_for_selector('.m-save')
@@ -117,7 +138,7 @@ with sync_playwright() as pw:
 
     # all management screens in French
     g = open_as('admin', 'fr')
-    for tab in ['members', 'suggestions', 'suggestions/done', 'share', 'settings', 'member/%d' % i, 'member/new']:
+    for tab in ['members', 'suggestions', 'suggestions/%d' % waits, 'suggestions/done', 'share', 'settings', 'member/%d' % i, 'member/new']:
         g.goto('/hall-of-fame/manage/#' + tab); g.reload(); g.wait_for_selector('h1.bcu-title'); g.wait_for_timeout(300)
 
     # who may do what

@@ -99,6 +99,9 @@ class BCHOF_REST {
 		self::add( 'GET', '/suggestions', function ( $r ) {
 			return BCHOF_Suggest::all( 'done' === $r['state'] ? 'done' : 'waiting' );
 		} );
+		self::add( 'POST', '/suggestions/load', function ( $r ) {
+			return BCHOF_Suggest::load( $r->get_json_params() );
+		} );
 		self::add( 'POST', '/suggestion/(?P<id>\d+)', function ( $r ) {
 			$s = BCHOF_Suggest::by_id( $r['id'] );
 			return $s ? BCHOF_Suggest::decide( $s, (int) $r['item'], (bool) $r['yes'], $r->get_json_params(), self::by() ) : self::gone();

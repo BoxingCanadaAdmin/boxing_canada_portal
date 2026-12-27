@@ -49,5 +49,9 @@ window.BCHOF_FR = {
   'Waiting': 'En attente', 'Web address': 'Adresse Web', 'What to show': 'Quoi afficher', 'Where it goes': 'Emplacement', 'Where it shows': 'Emplacement', 'Who': 'Identité', 'Who may approve and edit': 'Qui peut approuver et modifier',
   'Write the dates in the profile’s own words, then add them.': 'Écrivez les dates dans le style du profil, puis ajoutez-les.', 'Write the member’s name.': 'Inscrivez le nom du membre.', 'Written in English': 'Écrit en anglais', 'Written in French': 'Écrit en français',
   'Year of induction': 'Année d’intronisation', 'You have been signed out. Reload the page to sign in again.': 'Votre session a pris fin. Rechargez la page pour vous reconnecter.', 'Your changes on this page are not saved.': 'Vos changements sur cette page ne sont pas enregistrés.',
-  'added': 'ajouté', 'declined': 'refusé', '{n} members': '{n} membres'
+  'added': 'ajouté', 'declined': 'refusé', '{n} members': '{n} membres',
+  'Already here before: {n}.': 'Déjà présentes : {n}.', 'For texts that were prepared in a file. Each one waits here until you approve it.': 'Pour des textes préparés dans un fichier. Chacun attend ici votre approbation.',
+  'Load suggestions from a file': 'Charger des suggestions à partir d’un fichier', 'No profile found for: {n}.': 'Aucun profil trouvé pour : {n}.', 'On the profile now: ': 'Dans le profil actuel : ', 'Profile': 'Profil',
+  'Read it and change anything you like, in both languages. It shows to visitors once you approve it.': 'Lisez-le et modifiez ce que vous voulez, dans les deux langues. Les visiteurs le verront une fois que vous l’aurez approuvé.',
+  'Suggestions added: {n}.': 'Suggestions ajoutées : {n}.', 'This is not a file with Hall of Fame suggestions.': 'Ce fichier ne contient pas de suggestions pour le Panthéon.', 'Where this comes from': 'Sources'
 };
