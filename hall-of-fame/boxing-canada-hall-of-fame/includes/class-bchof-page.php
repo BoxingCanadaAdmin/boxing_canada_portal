@@ -173,7 +173,7 @@ class BCHOF_Page {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo esc_html( $slug ? $r['title'] . ' – ' . $name : $name ); ?></title>
-<?php if ( $embed || $portal || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) ) : ?>
+<?php if ( $embed || $portal || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) || ( isset( BCHOF_Champions::PAGES[ $slug ] ) && BCHOF_Champions::hidden( BCHOF_Champions::PAGES[ $slug ] ) ) ) : ?>
 <meta name="robots" content="noindex">
 <?php endif; ?>
 <link rel="canonical" href="<?php echo esc_url( $here ); ?>">

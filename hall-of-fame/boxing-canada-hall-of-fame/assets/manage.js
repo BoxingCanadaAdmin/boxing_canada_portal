@@ -225,12 +225,20 @@
   /* ---- the national champions ---- */
   function champions(level) {
     level = C.levels.filter(function (l) { return l[0] === level; })[0] || C.levels[0];
+    function hide(yes) {
+      var l = data.settings.hidden_levels.filter(function (k) { return k !== level[0]; }).concat(yes ? [level[0]] : []);
+      return api('POST', '/settings', { hidden_levels: l }).then(function () { toast(t('Saved.')); go(); });
+    }
     var of = function (k) { return data.champions.filter(function (e) { return e.level === k; }); }, list = of(level[0]);
     frame('champions', [[t('Champions')]], t('National champions'), h('div', h('div.bcu-seg', C.levels.map(function (l) { return h('a', { href: '#champions/' + l[0], 'aria-current': l === level ? 'page' : null }, l[1] + ' (' + of(l[0]).length + ')'); })),
+      data.settings.hidden_levels.indexOf(level[0]) >= 0 ? h('div.bcu-note.bcu-note-warn', h('p', t('{l} is hidden: visitors don’t see these champions yet. Check them here first.', { l: level[1] })), C.settings ? btn(t('Show {l} to visitors', { l: level[1] }), '', function () {
+        return ask(t('Show the {l} champions to visitors, with name and province?', { l: level[1] }), t('Show')).then(function (y) { return y && hide(false); });
+      }) : null) : null,
       h('section.bcu-card', h('div.m-row.between', h('a', { href: profile(level[2]), target: '_blank' }, t('See the page')), h('a.bcu-btn.bcu-btn-primary', { href: '#champion/new/' + level[0] }, t('Add a year'))),
         list.length ? h('table.m-table.m-years', h('thead', h('tr', h('th', t('Year')), h('th', t('Where')), h('th', t('Champions')))), h('tbody', list.map(function (e) {
           return h('tr', h('td', h('a', { href: '#champion/' + e.id }, e.year)), h('td', e.place), h('td', e.n, ' ', e.check ? h('span.m-pill.warn', t('To check') + ': ' + e.check) : null));
-        }))) : h('p', t('No champions yet.')))));
+        }))) : h('p', t('No champions yet.'))),
+      C.settings && data.settings.hidden_levels.indexOf(level[0]) < 0 ? btn(t('Hide {l} from visitors', { l: level[1] }), 'bcu-btn-quiet', function () { return hide(true); }) : null));
   }
   /** Lines copied from a spreadsheet or typed: a weight class, a name and a province, in cells or with commas or spaces. */
   function readLines(text, sex) {
@@ -433,7 +441,7 @@
     frame('share', [[t('Share')]], t('Share'), h('div',
       data.settings.embed ? null : h('div.bcu-note.bcu-note-warn', t('Showing the Hall of Fame on other websites is switched off in Settings.')),
       h('section.bcu-card', h('div.m-pair', field(t('What to show'), h('select.bcu-field', { onchange: function () { o.what = this.value; draw(); } }, h('option', { value: '' }, t('The entire Hall of Fame')),
-        h('optgroup', { label: t('National champions') }, C.levels.map(function (l) { return h('option', { value: 'member=' + l[2] }, t('National champions') + ', ' + l[1]); })),
+        h('optgroup', { label: t('National champions') }, C.levels.filter(function (l) { return data.settings.hidden_levels.indexOf(l[0]) < 0; }).map(function (l) { return h('option', { value: 'member=' + l[2] }, t('National champions') + ', ' + l[1]); })),
         h('optgroup', { label: t('Category') }, C.cats.map(function (c) { return h('option', { value: 'category=' + c[0] }, c[1]); })), h('optgroup', { label: t('One profile') }, data.members.filter(function (m) { return m.status === 'shown'; }).map(function (m) { return h('option', { value: 'member=' + m.slug }, nameOf(m.card)); })))),
         field(t('Language on other websites'), h('select.bcu-field', { onchange: function () { o.lang = this.value; draw(); } }, h('option', { value: 'en' }, t('English')), h('option', { value: 'fr' }, t('French')))))),
       h('section.bcu-card', h('h2', t('In a page of this website')), h('p', t('Paste this shortcode in the page. It follows the language of the page.')), short, h('div.m-row', btn(t('Copy'), '', function () { return copy(short.value); }))),

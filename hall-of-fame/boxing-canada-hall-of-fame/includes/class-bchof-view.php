@@ -25,7 +25,7 @@ class BCHOF_View {
 		$status     = 200;
 		$title      = BCHOF_Text::t( 'Hall of Fame' );
 		$desc       = '';
-		if ( isset( BCHOF_Champions::PAGES[ $slug ] ) ) {
+		if ( isset( BCHOF_Champions::PAGES[ $slug ] ) && BCHOF_Champions::may_see( BCHOF_Champions::PAGES[ $slug ] ) ) {
 			$title = BCHOF_Champions::title( $slug );
 			$desc  = BCHOF_Text::t( 'The Canadian boxing champions of every year, by weight class.' );
 			$body  = BCHOF_Champions::html( $slug, function ( $s ) {
@@ -33,7 +33,7 @@ class BCHOF_View {
 			}, ! isset( $o['heading'] ) || $o['heading'] );
 		} elseif ( '' !== $slug && ! $m ) {
 			$status = 404;
-			$body   = '<p class="bchof-none">' . esc_html( BCHOF_Text::t( 'This profile doesn’t exist.' ) ) . '</p><p><a class="bchof-btn" href="' . self::url() . '">' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
+			$body   = '<p class="bchof-none">' . esc_html( BCHOF_Text::t( isset( BCHOF_Champions::PAGES[ $slug ] ) ? 'This page doesn’t exist.' : 'This profile doesn’t exist.' ) ) . '</p><p><a class="bchof-btn" href="' . self::url() . '">' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
 		} elseif ( $m ) {
 			$form  = ! empty( $o['suggest'] ) && BCHOF_Store::settings()['suggest'] && 'shown' === $m['status'];
 			$title = BCHOF_Member::name( $m['doc'] );

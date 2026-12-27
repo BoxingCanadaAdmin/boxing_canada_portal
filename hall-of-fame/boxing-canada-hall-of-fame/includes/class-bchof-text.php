@@ -51,6 +51,8 @@ class BCHOF_Text {
 		'Previous'                     => 'Précédent',
 		'Next'                         => 'Suivant',
 		'opens in a new tab'           => 'ouvre un nouvel onglet',
+		'This page doesn’t exist.'     => 'Cette page n’existe pas.',
+		'Hidden: only the people who manage the Hall of Fame see this page.' => 'Masqué : seules les personnes qui gèrent le Panthéon voient cette page.',
 		'This profile doesn’t exist.'  => 'Ce profil n’existe pas.',
 		'From Boxing Canada'           => 'Une présentation de Boxe Canada',
 		'Manage the Hall of Fame'      => 'Gérer le Panthéon',
