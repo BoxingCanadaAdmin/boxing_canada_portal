@@ -12183,7 +12183,8 @@ function PrintMaterialsModal({ userId, onClose }) {
   </Modal>;
 }
 function MemberCardModal({ userId, onClose }) {
-  const { data, notify } = useApp();
+  const { data, viewer, notify } = useApp();
+  const nso = viewer.role === 'nsoadmin';
   const u = getUser(data, userId);
   const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
   const [busy, setBusy] = useState(false);
@@ -12194,7 +12195,7 @@ function MemberCardModal({ userId, onClose }) {
   const printed = async layout => { try { await printCards([face], layout); await wpApi('cards/printed', { cardIds: [card.id] }); resync(); } catch (e) { notify(e.message, 'bad'); } };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title={`${fullName(u)}’s participant card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.'} onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn onClick={() => printed('sheet8')}>Print on paper</Btn><Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn></>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn variant={nso ? 'secondary' : 'primary'} onClick={() => printed('sheet8')}>Print on paper</Btn>{nso && <Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn>}</>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Participant cards › Manage cards.</p></>
       : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
