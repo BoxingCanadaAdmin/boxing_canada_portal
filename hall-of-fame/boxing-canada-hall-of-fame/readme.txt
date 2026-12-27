@@ -1,0 +1,22 @@
+=== Boxing Canada Hall of Fame ===
+Contributors: boxingcanada
+Requires at least: 6.0
+Requires PHP: 7.4
+Stable tag: 0.1.0
+License: GPL-2.0-or-later
+
+The members of the Boxing Canada Hall of Fame, in English and French.
+
+== Description ==
+
+* A list with search and filters, and a profile for every member: headshot, boxing photo, more photos, biography, boxing record, clubs and links to other websites.
+* Visitors suggest text, links and photos. Each part shows only after someone approves it.
+* The whole Hall of Fame in any page with the shortcode [boxing_canada_hall_of_fame], and on other websites with one line of code (Manage > Share).
+* Every change to a profile keeps the version before it.
+
+The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
+
+== Changelog ==
+
+= 0.1.0 =
+* First version.

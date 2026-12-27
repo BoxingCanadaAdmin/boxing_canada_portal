@@ -15,3 +15,7 @@ cp -R "$REPO/learning/boxing-canada-learning" "$REPO/tests/.wordpress/site/wp-co
 # Boxing Canada Feedback, a plugin of its own
 rm -rf "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-feedback"
 cp -R "$REPO/feedback/boxing-canada-feedback" "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-feedback"
+
+# Boxing Canada Hall of Fame, a plugin of its own
+rm -rf "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-hall-of-fame"
+cp -R "$REPO/hall-of-fame/boxing-canada-hall-of-fame" "$REPO/tests/.wordpress/site/wp-content/plugins/boxing-canada-hall-of-fame"

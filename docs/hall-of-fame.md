@@ -1,0 +1,35 @@
+# Boxing Canada Hall of Fame
+
+Public pages: `/hall-of-fame/` and `/hall-of-fame/<name>/`. Management: `/hall-of-fame/manage/`.
+
+## In a page
+
+```
+[boxing_canada_hall_of_fame]
+[boxing_canada_hall_of_fame category="coach"]      athlete, coach, official, builder or administrator
+[boxing_canada_hall_of_fame year="2023"]
+[boxing_canada_hall_of_fame member="lennox-lewis" lang="fr"]
+```
+
+Without `lang` it follows the language of the website.
+
+## On another website
+
+```html
+<script async src="https://SITE/wp-content/plugins/boxing-canada-hall-of-fame/assets/embed.js"
+        data-src="https://SITE/hall-of-fame/?embed=1" data-lang="en"></script>
+```
+
+It puts the Hall of Fame in a frame that takes the height of its content. Optional: `data-member`, `data-category`, `data-year`.
+Where scripts are not accepted: `<iframe src="https://SITE/hall-of-fame/?embed=1&lang=en" style="width:100%;height:1200px;border:0"></iframe>`.
+Management > Share makes both codes. Settings can switch this off.
+
+## Data for programs
+
+`GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show.
+
+## Profiles and photos
+
+They live in the website's database and in `uploads/boxing-canada-hall-of-fame/`, not in this public repository. A zip may carry a `data/`
+folder (`members.php`: a first line `<?php exit; ?>`, then JSON; and `photos/`): it is read once, on activation, when the Hall of Fame is empty. Never commit that folder.
+Photos of hidden profiles and of waiting suggestions are kept in a private folder and only open for the people who manage the Hall of Fame.
