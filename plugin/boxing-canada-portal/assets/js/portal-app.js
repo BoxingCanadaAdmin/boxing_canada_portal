@@ -353,6 +353,7 @@ function makeSeed() {
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
     out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
     out.offCourses = []; // officials courses (recorded by administrators)
+    out.courseLeads = []; // who facilitated each Locker course (s_courseLeads: administrators read, NSO only changes)
     out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
     out.clubAudits = []; // club audits (s_clubAudits: the auditor, NSO, the club's PTSO, and the club's manager and contacts)
     out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
@@ -7052,6 +7053,7 @@ function MembershipProfileModal({ userId, onClose }) {
     const [showEmpty, setShowEmpty] = useState(false);
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState({});
+    const [chart, setChart] = useState(false);
     const canEditT = viewer.role === 'nsoadmin';
     const saveT = () => {
         update(d => {
@@ -7109,7 +7111,9 @@ function MembershipProfileModal({ userId, onClose }) {
                     "Show empty fields"),
                 canEditT && (editing ? React.createElement(React.Fragment, null,
                     React.createElement(Btn, { size: "sm", onClick: () => { setEditing(false); setDraft({}); } }, "Cancel"),
-                    React.createElement(Btn, { size: "sm", variant: "primary", onClick: saveT }, "Save record")) : React.createElement(Btn, { size: "sm", onClick: () => setEditing(true) }, "Edit record"))),
+                    React.createElement(Btn, { size: "sm", variant: "primary", onClick: saveT }, "Save record")) : React.createElement(Btn, { size: "sm", onClick: () => setEditing(true) }, "Edit record")),
+                adminHere && (hasRole(u, 'coach') || hasRole(u, 'official') || nccpOf(u)) && React.createElement(Btn, { size: "sm", onClick: () => setChart(true) }, "Connections")),
+            chart && React.createElement(ConnectionsModal, { start: { type: 'person', key: u.id }, kinds: ['coach', 'official'], province: viewer.role === 'ptso' ? viewer.province : null, onClose: () => setChart(false) }),
             self && WP && WP.passkeys && WP.passkeys.on && React.createElement(PasskeySettings, null),
             (self || adminHere) && (() => { const ss = safeSportOf(data, u); const c = u.cssp; return React.createElement("div", { className: cx('flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ss ? 'border-ok bg-oksoft' : 'border-line') },
                 React.createElement("b", null, "Safe Sport education:"),
@@ -11110,6 +11114,371 @@ function OfficialsProgramsView() {
         React.createElement(Section, { title: "Officials pathway", sub: "Levels, names, requirements and evaluation tasks set by Boxing Canada." },
             React.createElement(ProgramReadOnly, { prog: prog })));
 }
+/* =========================================================
+   Connections: who facilitated each course a participant took and who evaluated them, as a flow chart.
+   Coaches' courses come from The Locker, whose report doesn't say who facilitated, so Boxing Canada records
+   that once per course (courseLeads: { id, eventId, leads: [{ userId } or { name }], by, at }). Evaluations
+   done in the portal and officials courses already know their evaluator or instructor.
+   ========================================================= */
+const CONN_NONE = 'none'; // where a course with nobody recorded points
+const leadKeyOf = l => l.userId ? 'u:' + l.userId : 'n:' + nameKey(l.name);
+/* Every workshop and evaluation event in the Locker records, once, with the NCCP numbers of its coaches. */
+function lockerEventList(d) {
+    const by = new Map(), leads = new Map((d.courseLeads || []).map(x => [String(x.eventId), x]));
+    Object.values((d.nccp || {}).records || {}).forEach(r => (r.events || []).forEach(e => {
+        const id = String(e.eventId || '');
+        if (!id)
+            return;
+        if (!by.has(id))
+            by.set(id, { eventId: id, event: e.event, context: e.context, date: String(e.date || '').slice(0, 10), region: e.region || '', isEval: isEvalEvent(e.event), nos: [], leads: (leads.get(id) || {}).leads || [] });
+        by.get(id).nos.push(String(r.no));
+    }));
+    return [...by.values()].sort((a, b) => b.date.localeCompare(a.date) || a.event.localeCompare(b.event));
+}
+/* One line per participant and course or evaluation: { person, lead(s), what, when }. kinds: 'coach', 'official' or both. */
+function buildConnections(d, kinds, province) {
+    const users = new Map(d.users.map(u => [u.id, u])), people = new Map(), leads = new Map(), items = [];
+    const person = (key, u, r) => { if (!people.has(key))
+        people.set(key, { key, name: u ? fullName(u) : `${r.firstName} ${r.lastName}`.trim(), province: (u && u.province) || (r && r.region) || '', number: u ? u.membershipId || '' : '', items: [] }); return people.get(key); };
+    const lead = l => { const key = leadKeyOf(l), u = l.userId ? users.get(l.userId) : null; if (!leads.has(key))
+        leads.set(key, { key, name: u ? fullName(u) : l.name || 'Unknown', province: (u && u.province) || '', items: [] }); return key; };
+    const add = (p, it, ls) => {
+        if (province && p.province !== province)
+            return;
+        const own = 'u:' + p.key; // nobody is their own facilitator: they were on the list of a course they led
+        const keys = [...new Set((ls || []).filter(l => l && (l.userId || l.name)).map(lead))];
+        if (keys.includes(own))
+            return;
+        const item = { ...it, person: p.key, leads: keys };
+        items.push(item);
+        p.items.push(item);
+        keys.forEach(k => leads.get(k).items.push(item));
+    };
+    const done = []; // portal evaluations, so the same evaluation entered later in The Locker isn't counted twice
+    (d.evalRequests || []).forEach(r => {
+        const prog = (d.programs || []).find(p => p.id === r.programId), u = users.get(r.requesterId);
+        if (r.test || r.status !== 'completed' || !prog || !kinds.includes(prog.kind) || !u)
+            return;
+        const lv = prog.levels.find(l => l.id === r.levelId), date = String((r.outcome && (r.outcome.date || r.outcome.at)) || r.createdAt || '').slice(0, 10), by = r.assignedEvaluatorId || (r.outcome && r.outcome.by);
+        if (lv && lv.lockerContext)
+            done.push({ person: u.id, context: lv.lockerContext, at: Date.parse(date) });
+        add(person(u.id, u), { id: 'er|' + r.id, session: 'er|' + r.id, type: 'eval', title: lvName(lv), date }, by ? [{ userId: by }] : r.evaluatorContact && r.evaluatorContact.name ? [{ name: r.evaluatorContact.name }] : []);
+    });
+    if (kinds.includes('official'))
+        (d.offCourses || []).filter(c => c.status === 'recorded').forEach(c => (c.officials || []).filter(o => o.result !== 'incomplete').forEach(o => {
+            const u = users.get(o.userId);
+            if (!u)
+                return;
+            add(person(u.id, u), { id: 'oc|' + c.id + '|' + u.id, session: 'oc|' + c.id, type: 'course', title: c.name, date: c.date || '' }, c.instructorId ? [{ userId: c.instructorId }] : [{ name: c.instructorName }]);
+        }));
+    if (kinds.includes('coach')) {
+        const byNo = new Map();
+        d.users.forEach(u => { const n = nccpOf(u); if (n)
+            byNo.set(String(n).trim(), u); });
+        const recs = (d.nccp || {}).records || {};
+        lockerEventList(d).forEach(e => [...new Set(e.nos)].forEach(no => {
+            const u = byNo.get(no), key = u ? u.id : 'nccp:' + no;
+            if (e.isEval && done.some(x => x.person === key && x.context === e.context && Math.abs(x.at - Date.parse(e.date)) <= 120 * DAY))
+                return;
+            add(person(key, u, recs[no]), { id: 'lk|' + e.eventId + '|' + no, session: 'lk|' + e.eventId, type: e.isEval ? 'eval' : 'course', title: e.event, date: e.date }, e.leads);
+        }));
+    }
+    [...people.values(), ...leads.values()].forEach(x => x.items.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')));
+    people.forEach((p, k) => { if (!p.items.length)
+        people.delete(k); });
+    leads.forEach((l, k) => { if (!l.items.length)
+        leads.delete(k); });
+    return { items, people, leads };
+}
+/* How much one participant depends on one person. min: how many courses and evaluations with the same person is a lot. */
+function connSummary(conn, p, min) {
+    const n = new Map();
+    const known = p.items.filter(i => i.leads.length);
+    known.forEach(i => i.leads.forEach(k => { const x = n.get(k) || { key: k, count: 0, course: 0, eval: 0 }; x.count++; x[i.type]++; n.set(k, x); }));
+    const list = [...n.values()].sort((a, b) => b.count - a.count || conn.leads.get(a.key).name.localeCompare(conn.leads.get(b.key).name)), top = list[0] || null;
+    return { list, top, known: known.length, missing: p.items.length - known.length, heavy: !!top && top.count >= min && top.count * 2 > known.length, both: list.filter(x => x.course && x.eval) };
+}
+/* Two columns of boxes joined by lines. Lines are drawn behind from where the boxes really are, at any width. */
+function FlowChart({ left, right, links, leftTitle, rightTitle, label }) {
+    const box = useRef(null);
+    const [geo, setGeo] = useState({ w: 0, h: 0, paths: [] });
+    const [hover, setHover] = useState(null);
+    const [pinned, setPinned] = useState(null);
+    const sig = left.map(x => x.id).join() + '|' + right.map(x => x.id).join() + '|' + links.length;
+    useEffect(() => { setHover(null); setPinned(null); }, [sig]);
+    useLayoutEffect(() => {
+        const el = box.current;
+        if (!el)
+            return;
+        const draw = () => {
+            const o = el.getBoundingClientRect(), at = {};
+            el.querySelectorAll('[data-node]').forEach(n => { at[n.getAttribute('data-node')] = n.getBoundingClientRect(); });
+            const paths = links.map(l => { const a = at[l.from], b = at[l.to]; if (!a || !b)
+                return null; const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, x2 = b.left - o.left, y2 = b.top + b.height / 2 - o.top, m = (x1 + x2) / 2; return { ...l, x2, y2, d: `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}` }; }).filter(Boolean);
+            setGeo({ w: o.width, h: o.height, paths });
+        };
+        draw();
+        if (typeof ResizeObserver === 'undefined')
+            return;
+        const ro = new ResizeObserver(draw);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [sig]); // eslint-disable-line
+    const hot = hover || pinned, near = hot ? new Set([hot, ...links.filter(l => l.from === hot || l.to === hot).flatMap(l => [l.from, l.to])]) : null;
+    const color = l => l.type === 'none' ? 'var(--edge)' : l.type === 'eval' ? 'var(--flow-eval)' : 'var(--flow-course)';
+    const node = x => React.createElement("li", { key: x.id },
+        React.createElement("button", { type: "button", "data-node": x.id, title: x.hint, "aria-pressed": x.onOpen ? undefined : pinned === x.id, onClick: () => { if (x.onOpen)
+                x.onOpen();
+            else
+                setPinned(v => v === x.id ? null : x.id); }, onMouseEnter: () => setHover(x.id), onMouseLeave: () => setHover(null), onFocus: () => setHover(x.id), onBlur: () => setHover(null), style: x.type && x.type !== 'none' ? { borderLeft: `4px solid ${color(x)}` } : undefined, className: cx('block w-full rounded-md border bg-surface px-2.5 py-1.5 text-left text-sm leading-tight transition-opacity [overflow-wrap:anywhere] max-md:min-h-[44px] max-md:px-2 max-md:text-[13px]', x.type === 'none' ? 'border-dashed border-edge text-muted' : x.strong ? 'border-warn' : 'border-line', near && !near.has(x.id) && 'opacity-40') },
+            React.createElement("span", { className: "block font-semibold", "data-i18n-skip": x.type === 'none' ? undefined : '' }, x.title),
+            x.sub && React.createElement("span", { className: "block text-xs text-muted" }, x.sub),
+            x.badge && React.createElement("span", { className: "mt-1 block" },
+                React.createElement(Badge, { tone: "warn" }, x.badge))));
+    const cols = 'grid grid-cols-[minmax(0,1fr)_clamp(36px,16%,170px)_minmax(0,1fr)]';
+    return React.createElement("div", { role: "group", "aria-label": label },
+        React.createElement("div", { className: cx(cols, 'mb-1.5 text-xs font-semibold text-muted') },
+            React.createElement("span", null, leftTitle),
+            React.createElement("span", null),
+            React.createElement("span", null, rightTitle)),
+        React.createElement("div", { ref: box, className: cx(cols, 'relative') },
+            React.createElement("svg", { "aria-hidden": "true", width: geo.w, height: geo.h, className: "pointer-events-none absolute left-0 top-0" }, geo.paths.map(l => { const off = hot && l.from !== hot && l.to !== hot; return React.createElement("g", { key: l.id, opacity: off ? 0.12 : 0.9 },
+                React.createElement("path", { d: l.d, fill: "none", stroke: color(l), strokeWidth: "2", strokeDasharray: l.type === 'eval' ? '7 4' : l.type === 'none' ? '2 4' : undefined }),
+                React.createElement("circle", { cx: l.x2, cy: l.y2, r: "4", fill: color(l) })); })),
+            React.createElement("ul", { className: "relative flex flex-col justify-around gap-2" }, left.map(node)),
+            React.createElement("span", null),
+            React.createElement("ul", { className: "relative flex flex-col justify-around gap-2" }, right.map(node))));
+}
+function FlowLegend({ missing }) {
+    const line = (c, dash) => React.createElement("svg", { width: "30", height: "10", "aria-hidden": "true" },
+        React.createElement("path", { d: "M0,5 H30", stroke: c, strokeWidth: "2", strokeDasharray: dash }));
+    return React.createElement("div", { className: "flex flex-wrap gap-x-4 gap-y-1 text-xs" },
+        React.createElement("span", { className: "flex items-center gap-1.5" },
+            line('var(--flow-course)'),
+            React.createElement("span", null, "Course")),
+        React.createElement("span", { className: "flex items-center gap-1.5" },
+            line('var(--flow-eval)', '7 4'),
+            React.createElement("span", null, "Evaluation")),
+        missing && React.createElement("span", { className: "flex items-center gap-1.5" },
+            line('var(--edge)', '2 4'),
+            React.createElement("span", null, "Nobody recorded")));
+}
+/* The chart of one participant (what they took → who led it) or of one facilitator or evaluator (who they led → at what). */
+function ConnectionsModal({ start, kinds, province, min = 3, onClose }) {
+    const { data } = useApp();
+    const conn = useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
+    const [trail, setTrail] = useState([start]);
+    const [all, setAll] = useState(false);
+    const cur = trail[trail.length - 1], isLead = cur.type === 'lead', x = (isLead ? conn.leads : conn.people).get(cur.key);
+    const open = (type, key) => { setAll(false); setTrail(t => [...t, { type, key }]); };
+    const back = trail.length > 1 && React.createElement(Btn, { size: "sm", onClick: () => { setAll(false); setTrail(t => t.slice(0, -1)); } }, "\u2190 Back");
+    const when = i => i.date ? fmtDate(i.date) : 'No date';
+    const typeSub = i => React.createElement(React.Fragment, null,
+        React.createElement("span", null, i.type === 'eval' ? 'Evaluation' : 'Course'),
+        " \u00B7 ",
+        React.createElement("span", { className: "whitespace-nowrap" }, when(i)));
+    const counts = c => React.createElement(React.Fragment, null,
+        c.course > 0 && React.createElement("span", { className: "block" }, `${c.course} course${c.course === 1 ? '' : 's'}`),
+        c.eval > 0 && React.createElement("span", { className: "block" }, `${c.eval} evaluation${c.eval === 1 ? '' : 's'}`));
+    let body;
+    if (!x)
+        body = React.createElement(Banner, { tone: "info" }, "No courses or evaluations on record.");
+    else if (!isLead) {
+        const s = connSummary(conn, x, min), CAP = 20, items = all ? x.items : x.items.slice(-CAP);
+        // each person sits near the middle of what they led, so lines cross as little as possible
+        const spot = new Map();
+        items.forEach((i, n) => (i.leads.length ? i.leads : [CONN_NONE]).forEach(k => spot.set(k, [...(spot.get(k) || []), n])));
+        const order = [...spot.keys()].sort((a, b) => { const m = k => spot.get(k).reduce((t, n) => t + n, 0) / spot.get(k).length; return m(a) - m(b); });
+        const right = order.map(k => { if (k === CONN_NONE)
+            return { id: 'L' + k, type: 'none', title: 'Nobody recorded' }; const c = s.list.find(y => y.key === k), heavy = s.heavy && s.top.count === c.count; return { id: 'L' + k, title: conn.leads.get(k).name, sub: counts(c), strong: heavy || (c.course > 0 && c.eval > 0), badge: heavy ? `⚠ ${c.count} of ${s.known}` : null, hint: 'See everyone this person has led', onOpen: () => open('lead', k) }; });
+        body = React.createElement("div", { className: "space-y-4" },
+            s.heavy && React.createElement(Banner, { tone: "warn" },
+                React.createElement("span", { "data-i18n-skip": "" }, conn.leads.get(s.top.key).name),
+                " ",
+                React.createElement("span", null, `led ${s.top.count} of the ${s.known} courses and evaluations that have a name recorded.`)),
+            s.both.length > 0 && React.createElement(Banner, { tone: "warn" },
+                React.createElement("span", null, "Trained and evaluated by the same person:"),
+                " ",
+                React.createElement("span", { "data-i18n-skip": "" }, s.both.map(b => conn.leads.get(b.key).name).join(', '))),
+            React.createElement(FlowLegend, { missing: s.missing > 0 }),
+            React.createElement(FlowChart, { label: "Courses and evaluations, and who led each one", leftTitle: "Courses and evaluations, oldest first", rightTitle: "Facilitators and evaluators", left: items.map(i => ({ id: 'I' + i.id, type: i.type, title: i.title, sub: typeSub(i) })), right: right, links: items.flatMap(i => (i.leads.length ? i.leads : [CONN_NONE]).map(k => ({ id: i.id + '>' + k, from: 'I' + i.id, to: 'L' + k, type: k === CONN_NONE ? 'none' : i.type }))) }),
+            x.items.length > items.length && React.createElement(Btn, { size: "sm", onClick: () => setAll(true) },
+                "Show all ",
+                x.items.length,
+                ", not only the latest ",
+                CAP));
+    }
+    else {
+        const per = new Map();
+        x.items.forEach(i => { const c = per.get(i.person) || { key: i.person, count: 0, course: 0, eval: 0 }; c.count++; c[i.type]++; per.set(i.person, c); });
+        const list = [...per.values()].sort((a, b) => b.count - a.count || conn.people.get(a.key).name.localeCompare(conn.people.get(b.key).name)), CAP = 25, shown = all ? list : list.slice(0, CAP), on = new Set(shown.map(c => c.key));
+        const items = x.items.filter(i => on.has(i.person)), sessions = [...new Map(items.map(i => [i.session, i])).values()];
+        body = React.createElement("div", { className: "space-y-4" },
+            React.createElement("p", { className: "text-sm text-muted" }, "Participants who were with this person most often come first."),
+            React.createElement(FlowLegend, null),
+            React.createElement(FlowChart, { label: "Participants, and the courses and evaluations this person led", leftTitle: "Participants", rightTitle: "Courses and evaluations, oldest first", left: shown.map(c => ({ id: 'P' + c.key, title: conn.people.get(c.key).name, sub: counts(c), strong: c.count >= min, badge: c.count >= min ? `⚠ ${c.count} together` : null, hint: 'See this participant’s chart', onOpen: () => open('person', c.key) })), right: sessions.map(i => ({ id: 'S' + i.session, type: i.type, title: i.title, sub: typeSub(i) })), links: items.map(i => ({ id: i.id, from: 'P' + i.person, to: 'S' + i.session, type: i.type })) }),
+            list.length > shown.length && React.createElement(Btn, { size: "sm", onClick: () => setAll(true) },
+                "Show all ",
+                list.length,
+                " participants"));
+    }
+    return React.createElement(Modal, { size: "xl", title: x ? x.name : 'Connections', subtitle: isLead ? 'Everyone they facilitated or evaluated' : 'Who facilitated their courses and who evaluated them', onClose: onClose, footer: React.createElement(React.Fragment, null,
+            back,
+            React.createElement(Btn, { variant: "primary", onClick: onClose }, "Done")) }, body);
+}
+/* Who led one or several Locker courses: people looked up in the portal, or a name. */
+function CourseLeadModal({ events, onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const one = events.length === 1 ? events[0] : null, evals = events.every(e => e.isEval);
+    const [leads, setLeads] = useState(one ? one.leads : []);
+    const [name, setName] = useState('');
+    const nm = l => l.userId ? fullName(getUser(data, l.userId) || { firstName: 'Unknown', lastName: '' }) : l.name;
+    const has = l => leads.some(y => leadKeyOf(y) === leadKeyOf(l)), add = l => { if (!has(l))
+        setLeads(x => [...x, l]); };
+    const used = useMemo(() => { const m = new Map(); (data.courseLeads || []).forEach(x => (x.leads || []).forEach(l => { const k = leadKeyOf(l); m.set(k, { l, n: ((m.get(k) || {}).n || 0) + 1 }); })); return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 8).map(x => x.l); }, [data.courseLeads]);
+    const typed = name.trim() ? { name: name.trim() } : null;
+    const save = () => {
+        const final = typed && !has(typed) ? [...leads, typed] : leads;
+        update(d => { const ids = new Set(events.map(e => e.eventId)); d.courseLeads = (d.courseLeads || []).filter(x => !ids.has(String(x.eventId))); if (final.length)
+            events.forEach(e => d.courseLeads.push({ id: 'cl-' + e.eventId, eventId: e.eventId, leads: final, by: viewer.id, at: nowIso() })); }, ['courseLeads']);
+        notify(final.length ? `Saved for ${events.length} course${events.length === 1 ? '' : 's'}.` : 'Cleared.');
+        onClose();
+    };
+    return React.createElement(Modal, { size: "lg", title: evals ? 'Who Evaluated?' : 'Who Facilitated?', subtitle: one ? `${one.event}${one.date ? ', ' + fmtDate(one.date) : ''}` : `${events.length} courses selected. What you save replaces who is recorded on them now.`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "primary", onClick: save, disabled: !leads.length && !typed && !(one && one.leads.length) }, "Save")) },
+        React.createElement("div", { className: "space-y-4" },
+            leads.length > 0 && React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line text-sm", "aria-label": "People chosen" }, leads.map(l => React.createElement("li", { key: leadKeyOf(l), className: "flex items-center gap-3 px-3 py-2" },
+                React.createElement("span", { className: "min-w-0 flex-1 font-semibold", "data-i18n-skip": "" }, nm(l)),
+                React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setLeads(x => x.filter(y => y !== l)) }, "Remove")))),
+            used.some(l => !has(l)) && React.createElement("div", null,
+                React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Used before"),
+                React.createElement("div", { className: "flex flex-wrap gap-1.5" }, used.filter(l => !has(l)).map(l => React.createElement(Btn, { key: leadKeyOf(l), size: "sm", onClick: () => add(l) },
+                    React.createElement("span", { "data-i18n-skip": "" },
+                        "+ ",
+                        nm(l)))))),
+            React.createElement("div", null,
+                React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Find a registered participant"),
+                React.createElement(MemberLookup, { onPick: u => add({ userId: u.id }), exclude: leads.map(l => l.userId).filter(Boolean), rank: u => (u.evaluatorPrograms || []).length ? 1 : 0 })),
+            React.createElement(Field, { label: "Or type the name of someone who isn\u2019t in the portal" },
+                React.createElement("div", { className: "flex gap-2" },
+                    React.createElement("input", { className: "field", value: name, onChange: e => setName(e.target.value), placeholder: "First and last name" }),
+                    React.createElement(Btn, { disabled: !typed, onClick: () => { add(typed); setName(''); } }, "Add name")))));
+}
+function CourseLeadsPanel({ events }) {
+    const { data } = useApp();
+    const [show, setShow] = useState('missing');
+    const [q, setQ] = useState('');
+    const [sel, setSel] = useState([]);
+    const [edit, setEdit] = useState(null);
+    const [limit, setLimit] = useState(50);
+    const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+    const words = foldText(q).trim().split(/\s+/).filter(Boolean);
+    const rows = events.filter(e => (show === 'all' || (show === 'missing') === !e.leads.length) && words.every(w => foldText(`${e.event} ${e.region} ${e.date} ${e.leads.map(nm).join(' ')}`).includes(w)));
+    const shown = rows.slice(0, limit), chosen = events.filter(e => sel.includes(e.eventId));
+    const toggle = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
+    return React.createElement("div", { className: "space-y-3" },
+        React.createElement("p", { className: "max-w-prose text-sm text-muted" }, "The Locker\u2019s report doesn\u2019t say who facilitated a course. Record it here once per course and it counts for every coach who took it. Evaluations done in the portal are already known."),
+        React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
+            React.createElement(Field, { label: "Show", className: "max-md:w-full" },
+                React.createElement("select", { className: "field", value: show, onChange: e => { setShow(e.target.value); setLimit(50); } },
+                    React.createElement("option", { value: "missing" }, "Nobody recorded yet"),
+                    React.createElement("option", { value: "done" }, "Recorded"),
+                    React.createElement("option", { value: "all" }, "All courses"))),
+            React.createElement(Field, { label: "Search", className: "min-w-0 flex-1" },
+                React.createElement("input", { className: "field", value: q, onChange: e => { setQ(e.target.value); setLimit(50); }, placeholder: "Course, province, year or facilitator" })),
+            chosen.length > 0 && React.createElement(React.Fragment, null,
+                React.createElement(Btn, { variant: "primary", onClick: () => setEdit(chosen) }, `Set who led the ${chosen.length} selected`),
+                React.createElement(Btn, { variant: "ghost", onClick: () => setSel([]) }, "Clear selection"))),
+        React.createElement(Table, { head: ['Course', 'Date', 'Province', 'Coaches', 'Facilitators and evaluators', ''], isEmpty: !rows.length, empty: events.length ? 'No courses here.' : 'No courses imported from The Locker yet.' }, shown.map(e => React.createElement("tr", { key: e.eventId },
+            React.createElement(Td, null,
+                React.createElement("label", { className: "flex cursor-pointer items-start gap-2" },
+                    React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4 shrink-0", checked: sel.includes(e.eventId), onChange: () => toggle(e.eventId), "aria-label": `Select ${e.event}, ${e.date}` }),
+                    React.createElement("span", null,
+                        React.createElement("span", { className: "font-semibold", "data-i18n-skip": "" }, e.event),
+                        e.isEval && React.createElement(Badge, { className: "ml-1" }, "Evaluation")))),
+            React.createElement(Td, { className: "whitespace-nowrap" }, e.date ? fmtDate(e.date) : '—'),
+            React.createElement(Td, null, e.region || '—'),
+            React.createElement(Td, { className: "tabular-nums" }, new Set(e.nos).size),
+            React.createElement(Td, null, e.leads.length ? React.createElement("span", { "data-i18n-skip": "" }, e.leads.map(nm).join(', ')) : React.createElement("span", { className: "text-muted" }, "Nobody recorded")),
+            React.createElement(Td, { className: "text-right" },
+                React.createElement(Btn, { size: "sm", variant: e.leads.length ? 'ghost' : 'secondary', onClick: () => setEdit([e]) }, e.leads.length ? 'Change' : 'Add who led it'))))),
+        rows.length > shown.length && React.createElement(Btn, { size: "sm", onClick: () => setLimit(l => l + 100) },
+            "Show more (",
+            rows.length - shown.length,
+            " left)"),
+        edit && React.createElement(CourseLeadModal, { events: edit, onClose: () => { setEdit(null); setSel([]); } }));
+}
+function ConnectionsSection({ kind, province }) {
+    const { data, viewer } = useApp();
+    const conn = useMemo(() => buildConnections(data, [kind], province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kind, province]);
+    const canRecord = kind === 'coach' && viewer.role === 'nsoadmin';
+    const events = useMemo(() => canRecord ? lockerEventList(data) : [], [canRecord, data.nccp, data.courseLeads]);
+    const [view, setView] = useState('people');
+    const [q, setQ] = useState('');
+    const [min, setMin] = useState(3);
+    const [only, setOnly] = useState('');
+    const [limit, setLimit] = useState(25);
+    const [chart, setChart] = useState(null);
+    const people = useMemo(() => [...conn.people.values()].map(p => ({ p, s: connSummary(conn, p, min) })).sort((a, b) => (b.s.heavy - a.s.heavy) || ((b.s.both.length > 0) - (a.s.both.length > 0)) || ((b.s.top || { count: 0 }).count - (a.s.top || { count: 0 }).count) || a.p.name.localeCompare(b.p.name)), [conn, min]);
+    const leads = useMemo(() => [...conn.leads.values()].map(l => { const n = new Map(); l.items.forEach(i => n.set(i.person, (n.get(i.person) || 0) + 1)); return { l, courses: new Set(l.items.filter(i => i.type === 'course').map(i => i.session)).size, evals: new Set(l.items.filter(i => i.type === 'eval').map(i => i.session)).size, people: n.size, often: [...n.values()].filter(c => c >= min).length }; }).sort((a, b) => b.often - a.often || b.people - a.people || a.l.name.localeCompare(b.l.name)), [conn, min]);
+    const heavy = people.filter(x => x.s.heavy).length, both = people.filter(x => x.s.both.length).length, missing = events.filter(e => !e.leads.length).length;
+    const hit = t => foldText(q).trim().split(/\s+/).every(w => foldText(t).includes(w));
+    const rows = view === 'people' ? people.filter(x => (only === 'heavy' ? x.s.heavy : only === 'both' ? x.s.both.length : true) && hit(x.p.name + ' ' + x.p.number)) : leads.filter(x => hit(x.l.name));
+    const go = v => { setView(v); setQ(''); setLimit(25); };
+    return React.createElement(Section, { title: "Connections", sub: kind === 'coach' ? 'Who facilitated each coach’s courses and who evaluated them, and where one person did most of it.' : 'Who instructed each official’s courses and who evaluated them, and where one person did most of it.' },
+        React.createElement("div", { className: "space-y-4" },
+            React.createElement(Seg, { label: "Connections", value: view, onChange: go, options: [['people', kind === 'coach' ? 'Coaches' : 'Officials'], ['leads', kind === 'coach' ? 'Facilitators and evaluators' : 'Instructors and evaluators'], ...(canRecord ? [['record', 'Record facilitators', missing]] : [])] }),
+            view === 'record' ? React.createElement(CourseLeadsPanel, { events: events }) : React.createElement(React.Fragment, null,
+                canRecord && missing > 0 && React.createElement(Banner, { tone: "info", action: React.createElement(Btn, { size: "sm", onClick: () => go('record') }, "Record facilitators") }, `Courses from The Locker with nobody recorded as facilitator: ${missing}. Until they’re filled in, the charts are incomplete.`),
+                React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
+                    React.createElement(Field, { label: "Search", className: "min-w-0 flex-1 max-md:w-full max-md:flex-none" },
+                        React.createElement("input", { className: "field", value: q, onChange: e => { setQ(e.target.value); setLimit(25); }, placeholder: view === 'people' ? 'Name or participant #' : 'Name' })),
+                    view === 'people' && React.createElement(Field, { label: "Show", className: "max-md:w-full" },
+                        React.createElement("select", { className: "field", value: only, onChange: e => { setOnly(e.target.value); setLimit(25); } },
+                            React.createElement("option", { value: "" }, "Everyone"),
+                            React.createElement("option", { value: "heavy" },
+                                "Mostly one person (",
+                                heavy,
+                                ")"),
+                            React.createElement("option", { value: "both" },
+                                "Trained and evaluated by the same person (",
+                                both,
+                                ")"))),
+                    React.createElement(Field, { label: "Flag from", className: "max-md:w-full" },
+                        React.createElement("select", { className: "field", value: min, onChange: e => setMin(+e.target.value) }, [2, 3, 4, 5, 6].map(n => React.createElement("option", { key: n, value: n }, `${n} with the same person`))))),
+                view === 'people' ? React.createElement(Table, { head: [kind === 'coach' ? 'Coach' : 'Official', 'Province', 'Courses', 'Evaluations', 'Different people', 'Most often with', ''], isEmpty: !rows.length, empty: "Nobody here." }, rows.slice(0, limit).map(({ p, s }) => React.createElement("tr", { key: p.key },
+                    React.createElement(Td, { className: "font-semibold" },
+                        React.createElement("span", { "data-i18n-skip": "" }, p.name),
+                        (s.heavy || s.both.length > 0) && React.createElement("div", { className: "mt-0.5 flex flex-wrap gap-1" },
+                            s.heavy && React.createElement(Badge, { tone: "warn" }, "\u26A0 Mostly one person"),
+                            s.both.length > 0 && React.createElement(Badge, { tone: "warn" }, "\u26A0 Trained and evaluated by the same person"))),
+                    React.createElement(Td, null, p.province || '—'),
+                    React.createElement(Td, { className: "tabular-nums" }, p.items.filter(i => i.type === 'course').length),
+                    React.createElement(Td, { className: "tabular-nums" }, p.items.filter(i => i.type === 'eval').length),
+                    React.createElement(Td, { className: "tabular-nums" }, s.list.length),
+                    React.createElement(Td, null, s.top ? React.createElement(React.Fragment, null,
+                        React.createElement("span", { "data-i18n-skip": "" }, conn.leads.get(s.top.key).name),
+                        React.createElement("div", { className: "text-xs text-muted" }, `${s.top.count} of ${s.known}`)) : React.createElement("span", { className: "text-muted" }, "Nobody recorded")),
+                    React.createElement(Td, { className: "text-right" },
+                        React.createElement(Btn, { size: "sm", variant: "rope", "aria-label": `See chart: ${p.name}`, onClick: () => setChart({ type: 'person', key: p.key }) }, "See chart"))))) : React.createElement(Table, { head: ['Name', 'Province', 'Courses', 'Evaluations', 'Participants', `With them ${min} times or more`, ''], isEmpty: !rows.length, empty: "Nobody recorded yet." }, rows.slice(0, limit).map(x => React.createElement("tr", { key: x.l.key },
+                    React.createElement(Td, { className: "font-semibold" },
+                        React.createElement("span", { "data-i18n-skip": "" }, x.l.name)),
+                    React.createElement(Td, null, x.l.province || '—'),
+                    React.createElement(Td, { className: "tabular-nums" }, x.courses),
+                    React.createElement(Td, { className: "tabular-nums" }, x.evals),
+                    React.createElement(Td, { className: "tabular-nums" }, x.people),
+                    React.createElement(Td, { className: "tabular-nums" }, x.often ? React.createElement(Badge, { tone: "warn" },
+                        "\u26A0 ",
+                        x.often) : 0),
+                    React.createElement(Td, { className: "text-right" },
+                        React.createElement(Btn, { size: "sm", variant: "rope", "aria-label": `See chart: ${x.l.name}`, onClick: () => setChart({ type: 'lead', key: x.l.key }) }, "See chart"))))),
+                rows.length > limit && React.createElement(Btn, { size: "sm", onClick: () => setLimit(l => l + 50) },
+                    "Show more (",
+                    rows.length - limit,
+                    " left)"))),
+        chart && React.createElement(ConnectionsModal, { start: chart, kinds: [kind], province: province, min: min, onClose: () => setChart(null) }));
+}
 function EvalAdminView({ kind = 'coach' }) {
     const { data, update, notify, viewer, nav } = useApp();
     const [review, setReview] = useState(null);
@@ -11234,6 +11603,7 @@ function EvalAdminView({ kind = 'coach' }) {
                     })));
             })),
             !ro && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "To change someone\u2019s certified level, use Edit account in Registered Participants.")),
+        React.createElement(ConnectionsSection, { kind: kind, province: prov }),
         kind === 'coach' && React.createElement(NccpAdminSection, { province: prov }),
         kind === 'coach' && !ro && React.createElement(CourseEmailsSection, null),
         React.createElement(Section, { title: kind === 'coach' ? 'Coaching pathway' : 'Officials pathway', sub: ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.' },
@@ -16317,6 +16687,8 @@ function migrateData(d) {
         d.screening = [];
     if (!Array.isArray(d.clubAudits))
         d.clubAudits = [];
+    if (!Array.isArray(d.courseLeads))
+        d.courseLeads = [];
     return d;
 }
 // The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
@@ -16720,6 +17092,49 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+    "Connections": "Liens",
+    "Record facilitators": "Inscrire les animateurs",
+    "Facilitators and evaluators": "Animateurs et évaluateurs",
+    "Instructors and evaluators": "Instructeurs et évaluateurs",
+    "Who facilitated each coach’s courses and who evaluated them, and where one person did most of it.": "Qui a animé les cours de chaque entraîneur et qui l’a évalué, et où une seule personne en a fait la plus grande partie.",
+    "Who instructed each official’s courses and who evaluated them, and where one person did most of it.": "Qui a donné les cours de chaque officiel et qui l’a évalué, et où une seule personne en a fait la plus grande partie.",
+    "Nobody recorded": "Personne d’inscrit",
+    "Not recorded": "Non inscrit",
+    "Nobody recorded yet": "Personne d’inscrit pour l’instant",
+    "Nobody recorded yet.": "Personne d’inscrit pour l’instant.",
+    "Nobody here.": "Personne ici.",
+    "Different people": "Personnes différentes",
+    "Most often with": "Le plus souvent avec",
+    "⚠ Mostly one person": "⚠ Surtout une personne",
+    "⚠ Trained and evaluated by the same person": "⚠ Formé et évalué par la même personne",
+    "Trained and evaluated by the same person:": "Formé et évalué par la même personne :",
+    "See chart": "Voir le schéma",
+    "Flag from": "Signaler à partir de",
+    "No courses or evaluations on record.": "Aucun cours ni évaluation au dossier.",
+    "No date": "Sans date",
+    "Courses and evaluations, oldest first": "Cours et évaluations, du plus ancien au plus récent",
+    "Everyone they facilitated or evaluated": "Toutes les personnes animées ou évaluées",
+    "Who facilitated their courses and who evaluated them": "Qui a animé ses cours et qui l’a évalué",
+    "Participants who were with this person most often come first.": "Les participants qui ont été le plus souvent avec cette personne viennent en premier.",
+    "Who Facilitated?": "Qui a animé?",
+    "Who Evaluated?": "Qui a évalué?",
+    "Used before": "Déjà utilisés",
+    "Find a registered participant": "Trouver un participant inscrit",
+    "Or type the name of someone who isn’t in the portal": "Ou écrire le nom d’une personne qui n’est pas dans le portail",
+    "Add name": "Ajouter le nom",
+    "Add who led it": "Ajouter la personne",
+    "Clear selection": "Effacer la sélection",
+    "No courses here.": "Aucun cours ici.",
+    "No courses imported from The Locker yet.": "Aucun cours importé du Casier pour l’instant.",
+    "Recorded": "Inscrit",
+    "All courses": "Tous les cours",
+    "The Locker’s report doesn’t say who facilitated a course. Record it here once per course and it counts for every coach who took it. Evaluations done in the portal are already known.": "Le rapport du Casier n’indique pas qui a animé un cours. Inscrivez-le ici une fois par cours et cela compte pour tous les entraîneurs qui l’ont suivi. Les évaluations faites dans le portail sont déjà connues.",
+    "Course": "Cours",
+    "Evaluation": "Évaluation",
+    "Courses": "Cours",
+    "Evaluations": "Évaluations",
+    "Everyone": "Tous",
+    "← Back": "← Retour",
     "See all": "Tout voir",
     "Your events": "Vos événements",
     "Show empty fields": "Afficher les champs vides",
@@ -17778,7 +18193,7 @@ const FR_DICT = {
     "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
     "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();

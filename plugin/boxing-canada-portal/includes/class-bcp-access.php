@@ -761,6 +761,9 @@ class BCP_Access {
 			$now = $new && isset( $new['province'] ) ? $new['province'] : $was;
 			return ( $was === $c['province'] && $now === $c['province'] ) ? $ok( $new ) : $deny( 'You can only change clubs in your own province.' );
 		}
+		if ( 's_courseLeads' === $coll ) {
+			return $deny( 'Only Boxing Canada administrators record who facilitated a course.' );
+		}
 		if ( 's_importReview' === $coll || 's_seasons' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators match imported records.' );
 		}
