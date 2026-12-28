@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.18.1
+Stable tag: 0.19.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.19.0 =
+* Coach Programs, Connections, Record facilitators: Fill in from a spreadsheet. An NSO Administrator chooses an Excel or CSV file with one row per coach (Course Date, Course Name, LF/E, NCCP#), and each course from The Locker gets its facilitator from the coaches the two lists have in common. Matches that are uncertain are marked and not selected, names can be linked to registered participants, and nothing is saved before it is checked. Courses that already have somebody recorded are left as they are. The file itself isn't uploaded or kept.
 
 = 0.18.1 =
 * My connections: coaches and officials see their own chart of who facilitated their courses and who evaluated them, from My profile, and in the pathway page when they have it. They only receive their own records. PTSO Administrators (own province) and NSO Administrators see everyone's as before.
