@@ -1,5 +1,5 @@
 """Coach and Officials Programs › Connections: who facilitated each course and who evaluated whom, as a flow chart; recording
-who facilitated a Locker course; the flags for one person doing most of it; who may read and change it; phones."""
+who facilitated a Locker course; the flags for one person doing most of it; members seeing only their own chart; who may read and change it; phones."""
 import json, os, re, subprocess
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
@@ -22,7 +22,7 @@ check(rule('ptso', 'ON', 'echo BCP_Access::read("s_courseLeads","cl-d-101",$d,$c
 for r, want in [('ptso', 'deny'), ('coach', 'deny'), ('nsoadmin', 'ok')]:
     check(rule(r, 'ON', '$w=BCP_Access::write("s_courseLeads","cl-d-101",$d,$d,$c); echo $w[0];') == want, f'{r} changing it: {want}')
 def start(b, login, **kw):
-    ctx = b.new_context(**kw); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    ctx = b.new_context(**kw); ctx.set_default_timeout(8000); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); p.errs = []; p.on('pageerror', lambda e: p.errs.append(str(e)))
     p.goto(BASE + '/portal/'); return p
 sec_of = lambda p: p.locator('section', has=p.get_by_role('heading', name='Connections', exact=True))
@@ -82,6 +82,28 @@ with sync_playwright() as pw:
     sec_of(m).get_by_role('button', name=re.compile('See chart: Marc')).click(); m.wait_for_timeout(500)
     check(wide() <= 390 and joined(m.get_by_role('dialog')) and m.evaluate("[...document.querySelectorAll('[role=dialog] *')].every(e => e.scrollWidth <= e.clientWidth + 2 || getComputedStyle(e).overflowX === 'visible')"), 'phone: the chart fits'); m.screenshot(path=SHOTS + 'connections-phone-chart.png')
     m.evaluate("document.querySelector('[role=dialog]').parentElement.scrollTop = 0")
+    # members: their own chart, and nothing about anyone else
+    for login, who, tab, lead_name in [('marc.belanger@example.ca', 'Marc Bélanger', 'coach', 'Kevin MacDonald'), ('jeanluc.picard@example.ca', 'Jean-Luc Picard', 'official', 'Grace Okafor')]:
+        o = start(b, login, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+        o.wait_for_selector('[data-testid=section-menu]', timeout=20000); o.wait_for_timeout(1000)
+        got = o.evaluate('''async () => { const r = await fetch(BCP_WP.rest.replace(/\\/$/, '') + '/sync?since=0&scope=x', { headers: { 'X-WP-Nonce': BCP_WP.nonce } }); return (await r.json()).docs.filter(d => ['s_courseLeads', 's_offCourses'].includes(d.c)); }''')
+        ids = sorted(d['id'] for d in got); print(login, ids); print(json.dumps(got[:1])[:400])
+        if tab == 'coach':
+            check(ids == ['cl-d-101', 'cl-d-103', 'cl-d-105', 'cl-d-106'], 'a coach is only sent who led their own courses')
+        else:
+            check(ids == ['oc-a', 'oc-b', 'oc-c'] and all(len(d['data']['officials']) == 1 and 'createdBy' not in d['data'] for d in got), 'an official is only sent their own courses, without the other people on them')
+        o.get_by_role('button', name='Account menu').click(); o.wait_for_timeout(300); o.get_by_role('menuitem', name='My profile').click(); o.wait_for_timeout(400)
+        o.get_by_role('button', name='My connections').click(); o.wait_for_timeout(500); d2 = o.get_by_role('dialog').last
+        check(lead_name in d2.inner_text() and joined(d2) and d2.get_by_role('heading', name=who).count() == 1, f'{tab}: their own chart opens from their profile')
+        d2.get_by_role('button', name=re.compile(lead_name)).click(); o.wait_for_timeout(300)
+        check(d2.get_by_role('heading', name=who).count() == 1, f'{tab}: the facilitator’s own chart doesn’t open for members')
+        check(o.evaluate('document.documentElement.scrollWidth') <= 390, f'{tab}: fits a phone'); o.screenshot(path=SHOTS + f'connections-own-{tab}.png')
+        check(not o.errs, f'{tab}: no page errors {o.errs[:2]}')
+    o = start(b, 'marc.belanger@example.ca', viewport={'width': 1200, 'height': 1000}); o.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); o.wait_for_timeout(800)
+    for t in o.locator('nav[aria-label="Sections"] button').all_inner_texts():
+        o.locator('nav[aria-label="Sections"]').get_by_role('button', name=t.split('\n')[0]).first.click(); o.wait_for_timeout(250)
+        if o.get_by_role('tab', name='My connections').count(): break
+    check(o.get_by_role('tab', name='My connections').count() == 1, 'a coach also has it as a part of their coaching page: ' + t); o.get_by_role('tab', name='My connections').click(); o.wait_for_timeout(400); o.screenshot(path=SHOTS + 'connections-own-page.png')
     # French
     p.get_by_role('button', name='Done').click(); p.get_by_role('button', name='FR', exact=True).first.click(); p.wait_for_timeout(600); check('Surtout une personne' in sec_of_fr.inner_text() if (sec_of_fr := p.locator('section', has=p.get_by_role('heading', name='Liens', exact=True))).count() else False, 'French'); p.screenshot(path=SHOTS + 'connections-fr.png')
     b.close()

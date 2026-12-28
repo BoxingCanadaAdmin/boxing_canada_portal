@@ -353,7 +353,7 @@ function makeSeed() {
     const out = upgradeTo26(upgradeTo25(upgradeTo24(upgradeTo23(upgradeTo22(upgradeTo21(upgradeTo20(upgradeTo19(upgradeTo18(upgradeTo17(upgradeTo16(upgradeTo15(upgradeTo14(upgradeTo13(upgradeTo12(upgradeTo11(upgradeTo10(upgradeTo9(upgradeTo8(seed)))))))))))))))))));
     out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
     out.offCourses = []; // officials courses (recorded by administrators)
-    out.courseLeads = []; // who facilitated each Locker course (s_courseLeads: administrators read, NSO only changes)
+    out.courseLeads = []; // who facilitated each Locker course (s_courseLeads: administrators, and each member for their own courses; NSO only changes)
     out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
     out.clubAudits = []; // club audits (s_clubAudits: the auditor, NSO, the club's PTSO, and the club's manager and contacts)
     out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
@@ -7112,7 +7112,7 @@ function MembershipProfileModal({ userId, onClose }) {
                 canEditT && (editing ? React.createElement(React.Fragment, null,
                     React.createElement(Btn, { size: "sm", onClick: () => { setEditing(false); setDraft({}); } }, "Cancel"),
                     React.createElement(Btn, { size: "sm", variant: "primary", onClick: saveT }, "Save record")) : React.createElement(Btn, { size: "sm", onClick: () => setEditing(true) }, "Edit record")),
-                adminHere && (hasRole(u, 'coach') || hasRole(u, 'official') || nccpOf(u)) && React.createElement(Btn, { size: "sm", onClick: () => setChart(true) }, "Connections")),
+                (self || adminHere) && (hasRole(u, 'coach') || hasRole(u, 'official') || nccpOf(u)) && React.createElement(Btn, { size: "sm", onClick: () => setChart(true) }, self ? 'My connections' : 'Connections')),
             chart && React.createElement(ConnectionsModal, { start: { type: 'person', key: u.id }, kinds: ['coach', 'official'], province: viewer.role === 'ptso' ? viewer.province : null, onClose: () => setChart(false) }),
             self && WP && WP.passkeys && WP.passkeys.on && React.createElement(PasskeySettings, null),
             (self || adminHere) && (() => { const ss = safeSportOf(data, u); const c = u.cssp; return React.createElement("div", { className: cx('flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ss ? 'border-ok bg-oksoft' : 'border-line') },
@@ -9183,6 +9183,7 @@ function MyEvaluationsView() {
                     nccpOf(viewer) || 'find it in The Locker',
                     ") and the level. Your request appears here within minutes, and an evaluator will email you."))) : !prog.evaluationsEnabled && React.createElement(Section, { title: "Evaluations", sub: "Coming soon." },
             React.createElement(Banner, { tone: "info" }, "Evaluations for this pathway aren\u2019t open yet.")),
+        React.createElement(MyConnectionsSection, { kinds: [prog.kind] }),
         React.createElement(Section, { title: "My evaluations" },
             React.createElement(Table, { head: ['Level', 'Status', 'Tasks', 'Requested', ''], isEmpty: !mine.length, empty: "No evaluation requests yet." }, mine.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "coach" })))));
 }
@@ -11111,6 +11112,7 @@ function OfficialsProgramsView() {
             React.createElement(Table, { head: ['Qualification', 'Date'], isEmpty: !held.length, empty: "No officiating qualifications recorded yet." }, held.map(l => React.createElement("tr", { key: l.id },
                 React.createElement(Td, { className: "font-semibold" }, lvName(l)),
                 React.createElement(Td, { className: "whitespace-nowrap" }, q[l.id].at ? fmtDate(q[l.id].at) : '—'))))),
+        React.createElement(MyConnectionsSection, { kinds: ['official'] }),
         React.createElement(Section, { title: "Officials pathway", sub: "Levels, names, requirements and evaluation tasks set by Boxing Canada." },
             React.createElement(ProgramReadOnly, { prog: prog })));
 }
@@ -11162,14 +11164,14 @@ function buildConnections(d, kinds, province) {
         const lv = prog.levels.find(l => l.id === r.levelId), date = String((r.outcome && (r.outcome.date || r.outcome.at)) || r.createdAt || '').slice(0, 10), by = r.assignedEvaluatorId || (r.outcome && r.outcome.by);
         if (lv && lv.lockerContext)
             done.push({ person: u.id, context: lv.lockerContext, at: Date.parse(date) });
-        add(person(u.id, u), { id: 'er|' + r.id, session: 'er|' + r.id, type: 'eval', title: lvName(lv), date }, by ? [{ userId: by }] : r.evaluatorContact && r.evaluatorContact.name ? [{ name: r.evaluatorContact.name }] : []);
+        add(person(u.id, u), { id: 'er|' + r.id, session: 'er|' + r.id, type: 'eval', title: lvName(lv), date }, by ? [{ userId: by, name: (r.evaluatorContact || {}).name }] : r.evaluatorContact && r.evaluatorContact.name ? [{ name: r.evaluatorContact.name }] : []);
     });
     if (kinds.includes('official'))
         (d.offCourses || []).filter(c => c.status === 'recorded').forEach(c => (c.officials || []).filter(o => o.result !== 'incomplete').forEach(o => {
             const u = users.get(o.userId);
             if (!u)
                 return;
-            add(person(u.id, u), { id: 'oc|' + c.id + '|' + u.id, session: 'oc|' + c.id, type: 'course', title: c.name, date: c.date || '' }, c.instructorId ? [{ userId: c.instructorId }] : [{ name: c.instructorName }]);
+            add(person(u.id, u), { id: 'oc|' + c.id + '|' + u.id, session: 'oc|' + c.id, type: 'course', title: c.name, date: c.date || '' }, c.instructorId ? [{ userId: c.instructorId, name: c.instructorName }] : [{ name: c.instructorName }]);
         }));
     if (kinds.includes('coach')) {
         const byNo = new Map();
@@ -11263,50 +11265,63 @@ function FlowLegend({ missing }) {
             line('var(--edge)', '2 4'),
             React.createElement("span", null, "Nobody recorded")));
 }
+const connWhen = i => i.date ? fmtDate(i.date) : 'No date';
+const connSub = i => React.createElement(React.Fragment, null,
+    React.createElement("span", null, i.type === 'eval' ? 'Evaluation' : 'Course'),
+    " \u00B7 ",
+    React.createElement("span", { className: "whitespace-nowrap" }, connWhen(i)));
+const connCounts = c => React.createElement(React.Fragment, null,
+    c.course > 0 && React.createElement("span", { className: "block" }, `${c.course} course${c.course === 1 ? '' : 's'}`),
+    c.eval > 0 && React.createElement("span", { className: "block" }, `${c.eval} evaluation${c.eval === 1 ? '' : 's'}`));
+/* One participant's courses and evaluations, and who led each. Members see their own; only administrators can go on to a facilitator's chart (onLead). */
+function PersonFlow({ conn, person, min = 3, onLead }) {
+    const [all, setAll] = useState(false);
+    const s = connSummary(conn, person, min), CAP = 20, items = all ? person.items : person.items.slice(-CAP);
+    // each person sits near the middle of what they led, so lines cross as little as possible
+    const spot = new Map();
+    items.forEach((i, n) => (i.leads.length ? i.leads : [CONN_NONE]).forEach(k => spot.set(k, [...(spot.get(k) || []), n])));
+    const order = [...spot.keys()].sort((a, b) => { const m = k => spot.get(k).reduce((t, n) => t + n, 0) / spot.get(k).length; return m(a) - m(b); });
+    const right = order.map(k => { if (k === CONN_NONE)
+        return { id: 'L' + k, type: 'none', title: 'Nobody recorded' }; const c = s.list.find(y => y.key === k), heavy = s.heavy && s.top.count === c.count; return { id: 'L' + k, title: conn.leads.get(k).name, sub: connCounts(c), strong: heavy || (c.course > 0 && c.eval > 0), badge: heavy ? `⚠ ${c.count} of ${s.known}` : null, ...(onLead ? { hint: 'See everyone this person has led', onOpen: () => onLead(k) } : {}) }; });
+    return React.createElement("div", { className: "space-y-4" },
+        s.heavy && React.createElement(Banner, { tone: "warn" },
+            React.createElement("span", { "data-i18n-skip": "" }, conn.leads.get(s.top.key).name),
+            " ",
+            React.createElement("span", null, `led ${s.top.count} of the ${s.known} courses and evaluations that have a name recorded.`)),
+        s.both.length > 0 && React.createElement(Banner, { tone: "warn" },
+            React.createElement("span", null, "Trained and evaluated by the same person:"),
+            " ",
+            React.createElement("span", { "data-i18n-skip": "" }, s.both.map(b => conn.leads.get(b.key).name).join(', '))),
+        React.createElement(FlowLegend, { missing: s.missing > 0 }),
+        React.createElement(FlowChart, { label: "Courses and evaluations, and who led each one", leftTitle: "Courses and evaluations, oldest first", rightTitle: "Facilitators and evaluators", left: items.map(i => ({ id: 'I' + i.id, type: i.type, title: i.title, sub: connSub(i) })), right: right, links: items.flatMap(i => (i.leads.length ? i.leads : [CONN_NONE]).map(k => ({ id: i.id + '>' + k, from: 'I' + i.id, to: 'L' + k, type: k === CONN_NONE ? 'none' : i.type }))) }),
+        person.items.length > items.length && React.createElement(Btn, { size: "sm", onClick: () => setAll(true) },
+            "Show all ",
+            person.items.length,
+            ", not only the latest ",
+            CAP));
+}
+const useConnections = (data, kinds, province) => useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
+/* A member's own chart, as a part of a page. Nothing is shown until they have a course or an evaluation. */
+function MyConnectionsSection({ kinds }) {
+    const { data, viewer } = useApp();
+    const conn = useConnections(data, kinds), me = conn.people.get(viewer.id);
+    return me ? React.createElement(Section, { title: "My connections", sub: "Who facilitated your courses and who evaluated you." },
+        React.createElement(PersonFlow, { conn: conn, person: me })) : null;
+}
 /* The chart of one participant (what they took → who led it) or of one facilitator or evaluator (who they led → at what). */
 function ConnectionsModal({ start, kinds, province, min = 3, onClose }) {
-    const { data } = useApp();
-    const conn = useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
+    const { data, viewer } = useApp();
+    const conn = useConnections(data, kinds, province);
     const [trail, setTrail] = useState([start]);
     const [all, setAll] = useState(false);
     const cur = trail[trail.length - 1], isLead = cur.type === 'lead', x = (isLead ? conn.leads : conn.people).get(cur.key);
     const open = (type, key) => { setAll(false); setTrail(t => [...t, { type, key }]); };
     const back = trail.length > 1 && React.createElement(Btn, { size: "sm", onClick: () => { setAll(false); setTrail(t => t.slice(0, -1)); } }, "\u2190 Back");
-    const when = i => i.date ? fmtDate(i.date) : 'No date';
-    const typeSub = i => React.createElement(React.Fragment, null,
-        React.createElement("span", null, i.type === 'eval' ? 'Evaluation' : 'Course'),
-        " \u00B7 ",
-        React.createElement("span", { className: "whitespace-nowrap" }, when(i)));
-    const counts = c => React.createElement(React.Fragment, null,
-        c.course > 0 && React.createElement("span", { className: "block" }, `${c.course} course${c.course === 1 ? '' : 's'}`),
-        c.eval > 0 && React.createElement("span", { className: "block" }, `${c.eval} evaluation${c.eval === 1 ? '' : 's'}`));
     let body;
     if (!x)
         body = React.createElement(Banner, { tone: "info" }, "No courses or evaluations on record.");
     else if (!isLead) {
-        const s = connSummary(conn, x, min), CAP = 20, items = all ? x.items : x.items.slice(-CAP);
-        // each person sits near the middle of what they led, so lines cross as little as possible
-        const spot = new Map();
-        items.forEach((i, n) => (i.leads.length ? i.leads : [CONN_NONE]).forEach(k => spot.set(k, [...(spot.get(k) || []), n])));
-        const order = [...spot.keys()].sort((a, b) => { const m = k => spot.get(k).reduce((t, n) => t + n, 0) / spot.get(k).length; return m(a) - m(b); });
-        const right = order.map(k => { if (k === CONN_NONE)
-            return { id: 'L' + k, type: 'none', title: 'Nobody recorded' }; const c = s.list.find(y => y.key === k), heavy = s.heavy && s.top.count === c.count; return { id: 'L' + k, title: conn.leads.get(k).name, sub: counts(c), strong: heavy || (c.course > 0 && c.eval > 0), badge: heavy ? `⚠ ${c.count} of ${s.known}` : null, hint: 'See everyone this person has led', onOpen: () => open('lead', k) }; });
-        body = React.createElement("div", { className: "space-y-4" },
-            s.heavy && React.createElement(Banner, { tone: "warn" },
-                React.createElement("span", { "data-i18n-skip": "" }, conn.leads.get(s.top.key).name),
-                " ",
-                React.createElement("span", null, `led ${s.top.count} of the ${s.known} courses and evaluations that have a name recorded.`)),
-            s.both.length > 0 && React.createElement(Banner, { tone: "warn" },
-                React.createElement("span", null, "Trained and evaluated by the same person:"),
-                " ",
-                React.createElement("span", { "data-i18n-skip": "" }, s.both.map(b => conn.leads.get(b.key).name).join(', '))),
-            React.createElement(FlowLegend, { missing: s.missing > 0 }),
-            React.createElement(FlowChart, { label: "Courses and evaluations, and who led each one", leftTitle: "Courses and evaluations, oldest first", rightTitle: "Facilitators and evaluators", left: items.map(i => ({ id: 'I' + i.id, type: i.type, title: i.title, sub: typeSub(i) })), right: right, links: items.flatMap(i => (i.leads.length ? i.leads : [CONN_NONE]).map(k => ({ id: i.id + '>' + k, from: 'I' + i.id, to: 'L' + k, type: k === CONN_NONE ? 'none' : i.type }))) }),
-            x.items.length > items.length && React.createElement(Btn, { size: "sm", onClick: () => setAll(true) },
-                "Show all ",
-                x.items.length,
-                ", not only the latest ",
-                CAP));
+        body = React.createElement(PersonFlow, { conn: conn, person: x, min: min, onLead: isAdmin(viewer) ? k => open('lead', k) : null });
     }
     else {
         const per = new Map();
@@ -11316,7 +11331,7 @@ function ConnectionsModal({ start, kinds, province, min = 3, onClose }) {
         body = React.createElement("div", { className: "space-y-4" },
             React.createElement("p", { className: "text-sm text-muted" }, "Participants who were with this person most often come first."),
             React.createElement(FlowLegend, null),
-            React.createElement(FlowChart, { label: "Participants, and the courses and evaluations this person led", leftTitle: "Participants", rightTitle: "Courses and evaluations, oldest first", left: shown.map(c => ({ id: 'P' + c.key, title: conn.people.get(c.key).name, sub: counts(c), strong: c.count >= min, badge: c.count >= min ? `⚠ ${c.count} together` : null, hint: 'See this participant’s chart', onOpen: () => open('person', c.key) })), right: sessions.map(i => ({ id: 'S' + i.session, type: i.type, title: i.title, sub: typeSub(i) })), links: items.map(i => ({ id: i.id, from: 'P' + i.person, to: 'S' + i.session, type: i.type })) }),
+            React.createElement(FlowChart, { label: "Participants, and the courses and evaluations this person led", leftTitle: "Participants", rightTitle: "Courses and evaluations, oldest first", left: shown.map(c => ({ id: 'P' + c.key, title: conn.people.get(c.key).name, sub: connCounts(c), strong: c.count >= min, badge: c.count >= min ? `⚠ ${c.count} together` : null, hint: 'See this participant’s chart', onOpen: () => open('person', c.key) })), right: sessions.map(i => ({ id: 'S' + i.session, type: i.type, title: i.title, sub: connSub(i) })), links: items.map(i => ({ id: i.id, from: 'P' + i.person, to: 'S' + i.session, type: i.type })) }),
             list.length > shown.length && React.createElement(Btn, { size: "sm", onClick: () => setAll(true) },
                 "Show all ",
                 list.length,
@@ -17092,6 +17107,8 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+    "My connections": "Mes liens",
+    "Who facilitated your courses and who evaluated you.": "Qui a animé vos cours et qui vous a évalué.",
     "Connections": "Liens",
     "Record facilitators": "Inscrire les animateurs",
     "Facilitators and evaluators": "Animateurs et évaluateurs",

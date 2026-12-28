@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.18.0
+Stable tag: 0.18.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.18.1 =
+* My connections: coaches and officials see their own chart of who facilitated their courses and who evaluated them, from My profile, and in the pathway page when they have it. They only receive their own records. PTSO Administrators (own province) and NSO Administrators see everyone's as before.
 
 = 0.18.0 =
 * Coach Programs and Officials Programs have a new Connections part: a flow chart for each participant showing their courses and evaluations and who facilitated or evaluated each one, and the same chart from the facilitator's or evaluator's side. Participants who had most of their courses and evaluations with one person are flagged, and so are those trained and evaluated by the same person. PTSO Administrators see their own province. The chart also opens from a participant's membership record.
