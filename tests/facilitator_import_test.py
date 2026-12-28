@@ -1,0 +1,77 @@
+"""Coach Programs › Connections › Record facilitators › Fill in from a spreadsheet: finding the right sheet, matching courses by
+the coaches in common, what has to be checked, linking names, nothing overwritten, nothing else in the file kept."""
+import datetime, json, os, re, subprocess, tempfile
+import openpyxl
+from playwright.sync_api import sync_playwright
+from navhelp import open_section
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
+SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
+def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
+def lead(eid, *leads): return f'BCP_Store::put("s_courseLeads","cl-{eid}",json_decode(\'{json.dumps(dict(id="cl-" + eid, eventId=eid, leads=list(leads)))}\', true));'
+K = {'userId': 'u-c3'}
+# made-up coaches 9000001-9000012; Locker courses with the coaches who took them
+EV = {'x-1': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-05-10', [1, 2, 3]),      # same date, clear
+      'x-2': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-05-10', [4, 5]),          # same date, other facilitator
+      'x-3': ('Boxing Introduction to Competition Module', 'Comp-Int', '2025-06-01', [1, 2, 4]),    # two facilitators
+      'x-4': ('Boxing Introduction to Competition Module', 'Comp-Int', '2025-08-01', [6, 7]),       # 20 days apart
+      'x-5': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-09-01', [8, 9, 10, 11]),   # one coach in common
+      'x-6': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-10-01', [12]),             # already recorded
+      'x-7': ('Boxing Instruction - Beginners Evaluation', 'Inst-Beg', '2025-05-12', [1])}          # an evaluation: not the facilitator
+no = lambda i: str(9000000 + i)
+recs = {no(i): dict(no=no(i), firstName=f'Coach{i}', lastName='Madeup', region='ON', modules=[], events=[dict(eventId=k, event=e[0], context=e[1], date=e[2], region='ON') for k, e in EV.items() if i in e[3]]) for i in range(1, 13)}
+php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); $s=json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true); $s["nccp"]["records"] = $s["nccp"]["records"] + json_decode(\'' + json.dumps(recs) + '\', true); BCP_Store::import_dataset($s); BCP_Coach_Eval::migrate(); BCP_Accounts::create_demo_logins();' + lead('x-6', K))
+wb = openpyxl.Workbook(); wb.active.title = 'Other'; wb.active.append(['Evaluator', 'CC#']); wb.active.append(['x', 'SECRET-1'])
+ws = wb.create_sheet('Event Attendees'); ws.append(['Course Date', 'Course Name', 'Column 1', 'LF/E', 'NCCP#', 'First Name', 'Last Name', 'Birthday', 'Email'])
+def row(d, course, lf, i): ws.append([datetime.date.fromisoformat(d), course, '', lf, 9000000 + i, f'Coach{i}', 'Madeup', '1-Jan-1990', f'secret{i}@example.org'])
+IB, CI = 'Instruction-Beginners', 'Competition-Introduction'
+for i in (1, 2, 3): row('2025-05-11', IB, 'Kevin MacDonald', i)
+for i in (4, 5): row('2025-05-11', IB, 'Pat Visitor', i)
+row('2025-06-01', CI, 'Kevin MacDonald', 1); row('2025-06-01', CI, 'Kevin MacDonald', 2); row('2025-06-01', CI, 'Pat  VISITOR', 4)
+for i in (6, 7): row('2025-07-12', CI, 'Kev Macdonald', i)
+row('2025-09-01', IB, 'Pat Visitor', 8); row('2025-10-01', IB, 'Pat Visitor', 12)
+row('2025-11-20', IB, 'Pat Visitor', 1); row('2025-11-20', IB, '', 2); ws.append(['soon', IB, '', 'Pat Visitor', 9000003])
+XLSX = os.path.join(tempfile.mkdtemp(), 'attendees.xlsx'); wb.save(XLSX); CSV = XLSX.replace('.xlsx', '.csv'); open(CSV, 'w').write('Name,Date\nA,2025-01-01\n')
+fails = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok: fails.append(msg)
+def start(b, login, **kw):
+    ctx = b.new_context(**kw); ctx.set_default_timeout(8000); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    p = ctx.new_page(); p.errs = []; p.on('pageerror', lambda e: p.errs.append(str(e))); p.goto(BASE + '/portal/'); return p
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    p = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 1300, 'height': 1000}); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000)
+    open_section(p, 'Coach Programs'); p.wait_for_timeout(600); p.get_by_role('tab', name='Connections', exact=True).click(); p.wait_for_timeout(400)
+    p.get_by_role('tab', name=re.compile('Record facilitators')).click(); p.wait_for_timeout(300); p.screenshot(path=SHOTS + 'facilitators-panel.png')
+    up = p.locator('input[aria-label="Spreadsheet of facilitators"]')
+    up.set_input_files(CSV); p.wait_for_timeout(400); check(p.get_by_role('dialog').count() == 0 and 'No sheet with the columns' in p.locator('body').inner_text(), 'a file without the columns is refused, with the reason')
+    up.set_input_files(XLSX); p.wait_for_timeout(700); dlg = p.get_by_role('dialog'); t = dlg.inner_text(); print(t)
+    check('matched: 5.' in t and 'left as they are: 1.' in t and 'not found in The Locker’s records: 1.' in t and 'Rows without a facilitator, skipped: 1.' in t and 'couldn’t be read: 1.' in t, 'the counts')
+    r = lambda txt, d: dlg.locator('tbody tr', has_text=txt).filter(has_text=d)
+    row_of = lambda eid: dlg.locator(f'tbody tr:has(input[aria-label="Select {EV[eid][0]}, {EV[eid][2]}"])')
+    same = row_of('x-1'); texts = [same.nth(i).inner_text() for i in range(same.count())]
+    check(same.count() == 2 and any('3 of 3' in x and 'Kevin MacDonald' in x for x in texts) and any('2 of 2' in x and 'Pat Visitor' in x for x in texts), 'two courses on the same day are told apart by who attended')
+    for e, w in [('x-3', 'More than one facilitator'), ('x-4', 'Dates differ'), ('x-5', 'Few coaches in common')]: check(w in row_of(e).inner_text() and not row_of(e).get_by_role('checkbox').is_checked(), f'{e}: {w}, not selected')
+    check(dlg.get_by_role('button', name='Save 2 courses').count() == 1, 'only the clear ones are selected')
+    names = dlg.get_by_role('list', name='Facilitators in the spreadsheet'); li = names.locator('li', has_text='Kev Macdonald')
+    check('→ Kevin MacDonald' in names.inner_text() and 'Not linked' in li.inner_text(), 'exact names are linked, others are not')
+    p.screenshot(path=SHOTS + 'facilitators-check.png')
+    li.get_by_role('button', name='Find Kev Macdonald').click(); li.get_by_placeholder(re.compile('Search by name')).fill('kevin macd'); li.get_by_role('button', name='Add', exact=True).first.click(); p.wait_for_timeout(200)
+    check('Kevin MacDonald' in row_of('x-4').inner_text(), 'linking another spelling'); row_of('x-4').get_by_role('checkbox').check(); row_of('x-3').get_by_role('checkbox').check()
+    dlg.get_by_role('button', name='Save 4 courses').click(); p.wait_for_timeout(2500)
+    raw = php('echo wp_json_encode(array_values(BCP_Store::all("s_courseLeads")));'); got = {x['eventId']: x for x in json.loads(raw)}; V = {'name': 'Pat Visitor'}
+    check({k: v['leads'] for k, v in got.items()} == {'x-1': [K], 'x-2': [V], 'x-3': [K, V], 'x-4': [K], 'x-6': [K]}, f'saved: {sorted((k, v["leads"]) for k, v in got.items())}')
+    check('secret' not in raw.lower() and all(set(v) <= {'id', 'eventId', 'leads', 'by', 'at', '_o'} for v in got.values()), 'nothing else from the file is kept')
+    up.set_input_files(XLSX); p.wait_for_timeout(700); check('matched: 1.' in dlg.inner_text() and 'left as they are: 5.' in dlg.inner_text(), 'the same file again: only what is left'); dlg.get_by_role('button', name='Cancel').click()
+    p.get_by_role('button', name='FR', exact=True).first.click(); p.wait_for_timeout(600); up2 = p.locator('input[type=file][accept=".xlsx,.csv"]').last; up2.set_input_files(XLSX); p.wait_for_timeout(700)
+    fr = dlg.inner_text(); print(fr); check('Cours du Casier associés : 1.' in fr and 'Animateurs à partir' in fr and 'Rows' not in fr and 'Courses' not in fr, 'French')
+    check(not p.errs, f'no page errors {p.errs[:2]}')
+    m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('[data-testid=section-menu]', timeout=20000); m.wait_for_timeout(800)
+    m.locator('[data-testid=section-menu]').click(); m.locator('[role=menuitem]', has_text='Programs').click(); m.wait_for_timeout(500)
+    pill = m.locator('[data-testid="group-sections"]').get_by_role('button', name='Coach Programs')
+    if pill.count(): pill.click(); m.wait_for_timeout(400)
+    m.locator('select[aria-label="Part of this page"]:visible').select_option(label='Connections'); m.wait_for_timeout(400)
+    m.get_by_role('tab', name=re.compile('Record facilitators')).click(); m.locator('input[aria-label="Spreadsheet of facilitators"]').set_input_files(XLSX); m.wait_for_timeout(700)
+    check(m.get_by_role('dialog').count() == 1 and m.evaluate('document.documentElement.scrollWidth') <= 390, 'fits a phone'); m.screenshot(path=SHOTS + 'facilitators-phone.png')
+    b.close()
+print('ALL PASSED' if not fails else f'{len(fails)} FAILED'); raise SystemExit(1 if fails else 0)
