@@ -47,6 +47,7 @@ python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera 
 python3 tests/screening_test.py  # Screening Policy: who sees records and files, what members may change
 python3 tests/screening_ui_test.py  # needs Playwright: sign-in reminder, uploading a document, approving it
 python3 tests/club_audits_test.py  # needs Playwright: Club Audits: auditors, filling in, review, certification, who can read
+python3 tests/connections_test.py  # needs Playwright: Connections: the flow chart, recording facilitators, the flags
 python3 tests/passkeys_test.py   # needs Playwright: Face ID and passkeys: adding, signing in, removing, what is refused
 php tests/learning_logic_test.php  # Learning: paths, quizzes and scores (no site needed)
 python3 tests/learning_test.py   # needs Playwright: Learning, from import to a live class

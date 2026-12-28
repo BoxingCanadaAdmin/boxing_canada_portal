@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.17.0
+Stable tag: 0.18.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.18.0 =
+* Coach Programs and Officials Programs have a new Connections part: a flow chart for each participant showing their courses and evaluations and who facilitated or evaluated each one, and the same chart from the facilitator's or evaluator's side. Participants who had most of their courses and evaluations with one person are flagged, and so are those trained and evaluated by the same person. PTSO Administrators see their own province. The chart also opens from a participant's membership record.
+* Coach Programs, Connections, Record facilitators: The Locker's report doesn't say who facilitated a course, so NSO Administrators record it here, once per course or for several courses at once.
 
 = 0.17.0 =
 * Officials Programs, Officials pathway: the pass marks of Judging practice are set here for each judge level: Pass (80%), Strong Pass (90%) and High Performance (95%) at first. They apply to all the training bouts of a level together, not to single bouts (needs Competitions 1.347.0).
