@@ -11671,8 +11671,172 @@ function CourseLeadModal({ events, onClose }) {
                     React.createElement("input", { className: "field", value: name, onChange: e => setName(e.target.value), placeholder: "First and last name" }),
                     React.createElement(Btn, { disabled: !typed, onClick: () => { add(typed); setName(''); } }, "Add name")))));
 }
+/* ---------- Facilitators from a spreadsheet: one row per coach who attended, with the course date, course name,
+   facilitator (column LF/E, LF or Facilitator) and NCCP #. Everything else in the file is ignored, and the file is
+   only read in the browser. ---------- */
+const LEAD_DAYS = 30; // the sheet's date and The Locker's date for the same course can differ by a few weeks
+function leadSheetCols(rows) {
+    for (let i = 0; i < Math.min(rows.length, 15); i++) {
+        const h = rows[i].map(x => String(x || '').trim().toLowerCase()), ix = re => h.findIndex(x => re.test(x));
+        const c = { row: i, date: ix(/^(course |event )?date$/), course: ix(/^(course|event)( name)?$/), lead: ix(/^(lf ?\/ ?e|lf|(learning )?facilitators?)$/), no: ix(/^nccp ?(#|no\.?|number)$/) };
+        if (c.date >= 0 && c.course >= 0 && c.lead >= 0 && c.no >= 0)
+            return c;
+    }
+    return null;
+}
+const courseContext = s => /beginner|débutant/i.test(s) ? 'Inst-Beg' : /introduction/i.test(s) && /comp/i.test(s) ? 'Comp-Int' : /development|développement/i.test(s) ? 'Comp-Dev' : '';
+const isAssessed = s => isEvalEvent(s) || /challenge|défi/i.test(s || ''); // led by an evaluator, not a facilitator
+function readLeadSheet(rows) {
+    const c = leadSheetCols(rows);
+    if (!c)
+        return null;
+    const out = { rows: [], noName: 0, unread: 0 };
+    rows.slice(c.row + 1).forEach(r => {
+        const g = i => String(r[i] || '').trim();
+        if (!g(c.no) && !g(c.lead) && !g(c.course))
+            return;
+        // Excel keeps dates as a number of days since 1899-12-30
+        const raw = g(c.date), date = /^\d{5}(\.\d+)?$/.test(raw) ? new Date(Date.UTC(1899, 11, 30) + Math.floor(+raw) * 864e5).toISOString().slice(0, 10) : pdDate(raw);
+        const row = { date, context: courseContext(g(c.course)), assessed: isAssessed(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
+        if (!row.date || !row.context || !/^\d+$/.test(row.no))
+            out.unread++;
+        else if (!nameKey(row.lead))
+            out.noName++;
+        else
+            out.rows.push(row);
+    });
+    return out;
+}
+/* Which of the sheet's names led each Locker course: decided by the coaches the two lists have in common. */
+function matchLeadSheet(events, rows) {
+    const byNo = new Map();
+    rows.forEach((r, i) => { if (!byNo.has(r.no))
+        byNo.set(r.no, []); byNo.get(r.no).push({ ...r, i }); });
+    const used = new Set(), found = [];
+    events.forEach(e => {
+        const at = Date.parse(e.date), votes = new Map(), nos = new Set(e.nos);
+        if (isNaN(at))
+            return;
+        let n = 0, gap = 0;
+        nos.forEach(no => {
+            const near = (byNo.get(no) || []).filter(r => r.context === e.context && r.assessed === isAssessed(e.event)).map(r => ({ r, days: Math.round(Math.abs(Date.parse(r.date) - at) / 864e5) })).filter(x => x.days <= LEAD_DAYS).sort((a, b) => a.days - b.days)[0];
+            if (!near)
+                return;
+            n++;
+            gap = Math.max(gap, near.days);
+            used.add(near.r.i);
+            const k = nameKey(near.r.lead);
+            votes.set(k, (votes.get(k) || 0) + 1);
+        });
+        if (!n)
+            return;
+        const names = [...votes].sort((a, b) => b[1] - a[1]);
+        const why = names.length > 1 ? 'names' : n * 2 < nos.size ? 'few' : gap > 7 ? 'date' : '';
+        found.push({ e, names: names.map(x => x[0]), n, of: nos.size, gap, why });
+    });
+    return { found, unused: rows.filter((r, i) => !used.has(i)) };
+}
+const LEAD_WHY = { names: 'More than one facilitator', few: 'Few coaches in common', date: 'Dates differ' };
+function LeadSheetModal({ sheet, events, onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const { found, unused, people } = useMemo(() => {
+        const m = matchLeadSheet(events, sheet.rows), users = new Map(), people = new Map();
+        data.users.forEach(u => { const k = nameKey(fullName(u)); users.set(k, users.has(k) ? null : u.id); });
+        sheet.rows.forEach(r => { const k = nameKey(r.lead); if (!people.has(k))
+            people.set(k, { key: k, name: r.lead, userId: users.get(k) || '' }); });
+        return { ...m, people };
+    }, []); // read once: the list must not move while it is being checked
+    const fresh = found.filter(x => !x.e.leads.length), kept = found.length - fresh.length;
+    const [on, setOn] = useState(() => fresh.filter(x => !x.why).map(x => x.e.eventId));
+    const [link, setLink] = useState(() => Object.fromEntries([...people.values()].map(p => [p.key, p.userId])));
+    const [pick, setPick] = useState('');
+    const leadOf = k => link[k] ? { userId: link[k] } : { name: people.get(k).name };
+    const leadsOf = x => { const seen = new Set(); return x.names.map(leadOf).filter(l => { const k = leadKeyOf(l); return !seen.has(k) && seen.add(k); }); };
+    const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+    const shownNames = [...new Set(fresh.flatMap(x => x.names))].map(k => people.get(k)).sort((a, b) => a.name.localeCompare(b.name));
+    const missed = new Set(unused.map(r => `${r.date}|${r.context}|${nameKey(r.lead)}`)).size;
+    const order = [...fresh].sort((a, b) => !!b.why - !!a.why || b.e.date.localeCompare(a.e.date));
+    const save = () => {
+        const rows = fresh.filter(x => on.includes(x.e.eventId));
+        let n = 0;
+        update(d => {
+            n = 0;
+            d.courseLeads = d.courseLeads || [];
+            const has = new Set(d.courseLeads.filter(x => (x.leads || []).length).map(x => String(x.eventId)));
+            rows.forEach(x => { const id = x.e.eventId; if (has.has(id))
+                return; d.courseLeads = d.courseLeads.filter(y => String(y.eventId) !== id); d.courseLeads.push({ id: 'cl-' + id, eventId: id, leads: leadsOf(x), by: viewer.id, at: nowIso() }); n++; });
+        }, ['courseLeads']);
+        notify(`Saved for ${rows.length} course${rows.length === 1 ? '' : 's'}.`);
+        onClose();
+    };
+    return React.createElement(Modal, { size: "xl", title: "Facilitators from a Spreadsheet", subtitle: sheet.fileName, onClose: onClose, footer: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: onClose }, "Cancel"),
+            React.createElement(Btn, { variant: "primary", onClick: save, disabled: !on.length }, `Save ${on.length} course${on.length === 1 ? '' : 's'}`)) },
+        React.createElement("div", { className: "space-y-4" },
+            React.createElement("ul", { className: "list-disc space-y-0.5 pl-5 text-sm" },
+                React.createElement("li", null, `Courses from The Locker matched: ${fresh.length}.`),
+                kept > 0 && React.createElement("li", null, `Already have somebody recorded, left as they are: ${kept}.`),
+                missed > 0 && React.createElement("li", null, `Courses in the spreadsheet not found in The Locker’s records: ${missed}.`),
+                sheet.noName > 0 && React.createElement("li", null, `Rows without a facilitator, skipped: ${sheet.noName}.`),
+                sheet.unread > 0 && React.createElement("li", null, `Rows skipped because the date, course or NCCP # couldn’t be read: ${sheet.unread}.`)),
+            !fresh.length ? React.createElement(Banner, { tone: "info" }, "Nothing new to save. Courses are matched by the NCCP #s of the coaches who took them, so The Locker\u2019s report must be uploaded first.") : React.createElement(React.Fragment, null,
+                React.createElement("div", null,
+                    React.createElement("h4", { className: "mb-1 font-display text-base font-bold" }, "Who they are"),
+                    React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together."),
+                    React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line text-sm", "aria-label": "Facilitators in the spreadsheet" }, shownNames.map(p => {
+                        const u = link[p.key] && getUser(data, link[p.key]);
+                        return React.createElement("li", { key: p.key, className: "px-3 py-2" },
+                            React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1" },
+                                React.createElement("div", { className: "min-w-0 flex-1" },
+                                    React.createElement("span", { className: "font-semibold", "data-i18n-skip": "" }, p.name),
+                                    React.createElement("div", { className: "text-xs text-muted" }, u ? React.createElement("span", { "data-i18n-skip": "" },
+                                        "\u2192 ",
+                                        [fullName(u), u.membershipId, u.province].filter(Boolean).join(' · ')) : 'Not linked: only the name is kept')),
+                                u && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setLink(l => ({ ...l, [p.key]: '' })) }, "Unlink"),
+                                React.createElement(Btn, { size: "xs", "aria-label": `Find ${p.name}`, onClick: () => setPick(x => x === p.key ? '' : p.key) }, u ? 'Change' : 'Find')),
+                            pick === p.key && React.createElement("div", { className: "mt-2" },
+                                React.createElement(MemberLookup, { onPick: u2 => { setLink(l => ({ ...l, [p.key]: u2.id })); setPick(''); }, exclude: [] })));
+                    }))),
+                React.createElement("div", null,
+                    React.createElement("div", { className: "mb-1 flex flex-wrap items-center gap-2" },
+                        React.createElement("h4", { className: "flex-1 font-display text-base font-bold" }, "Courses"),
+                        React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setOn(on.length === fresh.length ? [] : fresh.map(x => x.e.eventId)) }, on.length === fresh.length ? 'Clear selection' : 'Select all')),
+                    fresh.some(x => x.why) && React.createElement("p", { className: "mb-2 text-sm text-muted" }, "The ones to check come first and aren\u2019t selected. Only selected courses are saved."),
+                    React.createElement(Table, { head: ['Course', 'Date', 'Province', 'Coaches in both lists', 'Facilitators and evaluators'] }, order.map(x => React.createElement("tr", { key: x.e.eventId },
+                        React.createElement(Td, null,
+                            React.createElement("label", { className: "flex cursor-pointer items-start gap-2" },
+                                React.createElement("input", { type: "checkbox", className: "mt-0.5 h-4 w-4 shrink-0", checked: on.includes(x.e.eventId), onChange: () => setOn(s => s.includes(x.e.eventId) ? s.filter(i => i !== x.e.eventId) : [...s, x.e.eventId]), "aria-label": `Select ${x.e.event}, ${x.e.date}` }),
+                                React.createElement("span", null,
+                                    React.createElement("span", { className: "font-semibold", "data-i18n-skip": "" }, x.e.event),
+                                    x.why && React.createElement(Badge, { tone: "warn", className: "ml-1" }, LEAD_WHY[x.why])))),
+                        React.createElement(Td, { className: "whitespace-nowrap" },
+                            fmtDate(x.e.date),
+                            x.gap > 7 && React.createElement("div", { className: "text-xs text-muted" }, `${x.gap} days apart`)),
+                        React.createElement(Td, null, x.e.region || '—'),
+                        React.createElement(Td, { className: "tabular-nums" }, `${x.n} of ${x.of}`),
+                        React.createElement(Td, null,
+                            React.createElement("span", { "data-i18n-skip": "" }, leadsOf(x).map(nm).join(', '))))))))));
+}
 function CourseLeadsPanel({ events }) {
-    const { data } = useApp();
+    const { data, notify } = useApp();
+    const file = useRef(null);
+    const [sheet, setSheet] = useState(null);
+    const onFile = async (ev) => {
+        const f = ev.target.files[0];
+        ev.target.value = '';
+        if (!f)
+            return;
+        try {
+            const rows = /\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer(), leadSheetCols) : parseCsv((await f.text()).replace(/^\uFEFF/, ''));
+            const got = readLeadSheet(rows);
+            if (!got)
+                return notify('No sheet with the columns Course Date, Course Name, LF/E and NCCP# was found in this file.', 'bad');
+            setSheet({ ...got, fileName: f.name });
+        }
+        catch (err) {
+            notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad');
+        }
+    };
     const [show, setShow] = useState('missing');
     const [q, setQ] = useState('');
     const [sel, setSel] = useState([]);
@@ -11685,6 +11849,10 @@ function CourseLeadsPanel({ events }) {
     const toggle = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
     return React.createElement("div", { className: "space-y-3" },
         React.createElement("p", { className: "max-w-prose text-sm text-muted" }, "The Locker\u2019s report doesn\u2019t say who facilitated a course. Record it here once per course and it counts for every coach who took it. Evaluations done in the portal are already known."),
+        React.createElement("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1" },
+            React.createElement(Btn, { variant: "rope", onClick: () => file.current.click() }, "Fill in from a spreadsheet"),
+            React.createElement("span", { className: "text-xs text-muted" }, "Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved."),
+            React.createElement("input", { ref: file, type: "file", accept: ".xlsx,.csv", className: "hidden", "aria-label": "Spreadsheet of facilitators", onChange: onFile })),
         React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
             React.createElement(Field, { label: "Show", className: "max-md:w-full" },
                 React.createElement("select", { className: "field", value: show, onChange: e => { setShow(e.target.value); setLimit(50); } },
@@ -11713,6 +11881,7 @@ function CourseLeadsPanel({ events }) {
             "Show more (",
             rows.length - shown.length,
             " left)"),
+        sheet && React.createElement(LeadSheetModal, { sheet: sheet, events: events, onClose: () => setSheet(null) }),
         edit && React.createElement(CourseLeadModal, { events: edit, onClose: () => { setEdit(null); setSel([]); } }));
 }
 function ConnectionsSection({ kind, province }) {
@@ -12075,8 +12244,9 @@ function applyLockerCertsFor(d, p, by) {
     });
     return n;
 }
-/* ---------- Reading .xlsx files in the browser (first sheet only, values as text) ---------- */
-async function readXlsxRows(buf) {
+/* ---------- Reading .xlsx files in the browser (values as text) ----------
+   The first sheet, or with `wanted` (rows => true or false) the first sheet it accepts. */
+async function readXlsxRows(buf, wanted) {
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     let eocd = -1;
     for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--)
@@ -12102,13 +12272,20 @@ async function readXlsxRows(buf) {
     const ssx = await read('xl/sharedStrings.xml');
     const tags = (el, n) => Array.from(el.getElementsByTagNameNS('*', n)); // reports often use a prefix (x:row)
     const shared = ssx ? tags(xml(ssx), 'si').map(si => tags(si, 't').map(t => t.textContent).join('')) : [];
-    const sheetName = Object.keys(files).map(f => f.replace(/^\//, '')).filter(f => /^xl\/worksheets\/[^/]+\.xml$/.test(f)).sort()[0];
-    if (!sheetName)
+    const sheetNames = Object.keys(files).map(f => f.replace(/^\//, '')).filter(f => /^xl\/worksheets\/[^/]+\.xml$/.test(f)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+    if (!sheetNames.length)
         throw new Error('No worksheet found in the file.');
-    const doc = xml(await read(sheetName));
     const col = ref => { let c = 0; for (const ch of ref.replace(/\d+/g, ''))
         c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
-    return tags(doc, 'row').map(row => { const out = []; tags(row, 'c').forEach(c => { const t = c.getAttribute('t'), v = tags(c, 'v')[0], is = tags(c, 'is')[0]; const val = t === 's' ? shared[+(v && v.textContent)] : t === 'inlineStr' ? (is ? is.textContent : '') : v ? v.textContent : ''; const r = c.getAttribute('r'); out[r ? col(r) : out.length] = val == null ? '' : String(val); }); return Array.from(out, x => x || ''); });
+    const rowsOf = async (name) => tags(xml(await read(name)), 'row').map(row => { const out = []; tags(row, 'c').forEach(c => { const t = c.getAttribute('t'), v = tags(c, 'v')[0], is = tags(c, 'is')[0]; const val = t === 's' ? shared[+(v && v.textContent)] : t === 'inlineStr' ? (is ? is.textContent : '') : v ? v.textContent : ''; const r = c.getAttribute('r'); out[r ? col(r) : out.length] = val == null ? '' : String(val); }); return Array.from(out, x => x || ''); });
+    if (!wanted)
+        return rowsOf(sheetNames[0]);
+    for (const name of sheetNames) {
+        const rows = await rowsOf(name);
+        if (wanted(rows))
+            return rows;
+    }
+    return [];
 }
 /* ---------- Sport Integrity Canada: Canadian Safe Sport Program course report ----------
    "Online Course Activities" (filtered to the Safe Sport course), weekly. No NCCP #: each row is matched
@@ -17398,6 +17575,21 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+    "Fill in from a spreadsheet": "Remplir à partir d’un tableur",
+    "Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved.": "Excel ou CSV, une ligne par entraîneur, avec les colonnes Course Date, Course Name, LF/E et NCCP#. Vous vérifiez le résultat avant tout enregistrement.",
+    "No sheet with the columns Course Date, Course Name, LF/E and NCCP# was found in this file.": "Aucune feuille avec les colonnes Course Date, Course Name, LF/E et NCCP# n’a été trouvée dans ce fichier.",
+    "Facilitators from a Spreadsheet": "Animateurs à partir d’un tableur",
+    "Who they are": "Qui sont-ils",
+    "Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together.": "Vérifiez que chaque nom est lié à la bonne personne. Liez deux graphies d’un nom à la même personne pour les compter ensemble.",
+    "Not linked: only the name is kept": "Non lié : seul le nom est conservé",
+    "Unlink": "Délier",
+    "Find": "Trouver",
+    "Coaches in both lists": "Entraîneurs dans les deux listes",
+    "More than one facilitator": "Plus d’un animateur",
+    "Few coaches in common": "Peu d’entraîneurs en commun",
+    "Dates differ": "Dates différentes",
+    "The ones to check come first and aren’t selected. Only selected courses are saved.": "Ceux à vérifier viennent en premier et ne sont pas sélectionnés. Seuls les cours sélectionnés sont enregistrés.",
+    "Nothing new to save. Courses are matched by the NCCP #s of the coaches who took them, so The Locker’s report must be uploaded first.": "Rien de nouveau à enregistrer. Les cours sont associés selon les numéros PNCE des entraîneurs qui les ont suivis; le rapport du Casier doit donc être téléversé d’abord.",
     "My connections": "Mes liens",
     "Who facilitated your courses and who evaluated you.": "Qui a animé vos cours et qui vous a évalué.",
     "Connections": "Liens",
@@ -18580,7 +18772,7 @@ const FR_DICT = {
     "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
     "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
+const FR_PATTERNS = [[new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"], [new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."], [new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."], [new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."], [new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"], [new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
