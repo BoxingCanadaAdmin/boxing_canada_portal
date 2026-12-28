@@ -5,9 +5,11 @@
  * - A page (s_bookPages) is one photo: bout pages, the page with the boxer's photo, medical pages, an annual medical,
  *   a SCAT… taken by the boxer, their coach, an administrator, or an official at the document check of a competition.
  *   Files are private (never a public address) and each download is checked.
- * - Bout pages, and only bout pages, are read by Claude (Anthropic's API) when Boxing Canada has added its key. Each
- *   page is read twice, separately: where the two readings differ, or the page contradicts itself (numbers, dates),
- *   the cell is marked for the person to check. Everything else stays on this website.
+ * - Bout pages, and only bout pages, are read by Claude. They wait in a queue: an NSO Administrator downloads a batch,
+ *   gives it to Claude under an ordinary Claude account and loads the answer (class-bcp-book-batch.php). With a key for
+ *   Anthropic's API, which charges for each page, they can be read by themselves instead. Where two readings of a page
+ *   differ, or the page contradicts itself (numbers, dates), the cell is marked for the person to check. Everything
+ *   else stays on this website.
  * - Nothing becomes a result until a person confirms the rows next to the photo. Results confirmed by the boxer or their
  *   coach are marked "not verified" until an administrator verifies them (s_bookBouts).
  * - It learns: what people correct is kept. Corrected places and abbreviations go into the next readings; names are
@@ -49,18 +51,22 @@ class BCP_Books {
 		$r( '/books/photo/(?P<id>[a-z0-9]+)', 'DELETE', 'rest_delete' );
 		$r( '/books/page/(?P<id>[a-z0-9]+)/read', 'POST', 'rest_read_again' );
 		$r( '/books/page/(?P<id>[a-z0-9]+)/confirm', 'POST', 'rest_confirm' );
+		$r( '/books/page/(?P<id>[a-z0-9]+)/boxer', 'POST', 'rest_boxer' );
 		$r( '/books/queue', 'GET', 'rest_queue' );
 		$r( '/books/reader', 'GET', 'rest_reader' );
 		$r( '/books/reader', 'POST', 'rest_reader_save' );
 	}
 
-	private static function err( $code, $msg, $status = 400 ) {
+	public static function err( $code, $msg, $status = 400 ) {
 		return new WP_Error( $code, $msg, array( 'status' => $status ) );
 	}
 
 	/* ------------------------------------------------------------------ Who */
 
 	private static function can_see( $c, $boxer_id ) {
+		if ( '' === $boxer_id && 'nsoadmin' === $c['role'] ) {
+			return true;   // taken at a competition, of an athlete who wasn't found among the registered boxers
+		}
 		return $boxer_id && ! in_array( $c['role'], array( 'public', 'guardian' ), true ) && BCP_Access::clinical_full( $c, $boxer_id );
 	}
 
@@ -75,7 +81,7 @@ class BCP_Books {
 
 	/* ------------------------------------------------------------------ Pages and photos */
 
-	private static function dir() {
+	public static function dir() {
 		$d = BCP_Coach_Eval::dir() . '/books';
 		wp_mkdir_p( $d );
 		return $d;
@@ -169,7 +175,7 @@ class BCP_Books {
 		return is_wp_error( $page ) ? $page : array( 'ok' => true, 'page' => self::show( $page, $c ) );
 	}
 
-	private static function name( $u ) {
+	public static function name( $u ) {
 		return is_array( $u ) ? trim( ( isset( $u['firstName'] ) ? $u['firstName'] : '' ) . ' ' . ( isset( $u['lastName'] ) ? $u['lastName'] : '' ) ) : '';
 	}
 
@@ -189,7 +195,7 @@ class BCP_Books {
 		exit;
 	}
 
-	private static function page( $id ) {
+	public static function page( $id ) {
 		$p = BCP_Store::get( 's_bookPages', BCP_Store::safe_id( (string) $id ) );
 		return is_array( $p ) ? $p : null;
 	}
@@ -265,7 +271,7 @@ class BCP_Books {
 	public static function rest_list( WP_REST_Request $req ) {
 		$c     = BCP_Access::context();
 		$boxer = (string) $req->get_param( 'boxer' );
-		if ( ! self::can_see( $c, $boxer ) ) {
+		if ( '' === $boxer || ! self::can_see( $c, $boxer ) ) {
 			return self::err( 'bcp_forbidden', 'You can’t open this boxing book.', 403 );
 		}
 		$pages = self::where( 's_bookPages', 'boxerId', $boxer );
@@ -313,18 +319,61 @@ class BCP_Books {
 		}
 		$out = array();
 		BCP_Store::each( 's_bookPages', function ( $id, $p ) use ( &$out, $c ) {
-			if ( self::READ_KIND !== $p['kind'] || 'verified' === $p['status'] || '' === $p['boxerId'] || ! self::can_verify( $c, $p['boxerId'] ) ) {
+			if ( self::READ_KIND !== $p['kind'] || 'verified' === $p['status'] || ! self::can_verify( $c, $p['boxerId'] ) ) {
 				return;
 			}
-			$out[] = self::show( $p, $c, false ) + array( 'boxer' => self::name( BCP_Store::get( 's_users', BCP_Store::safe_id( $p['boxerId'] ) ) ), 'count' => isset( $p['rows'] ) ? count( $p['rows'] ) : 0 );
+			$row = self::show( $p, $c, false ) + array( 'boxer' => '' === $p['boxerId'] ? $p['athleteName'] : self::name( BCP_Store::get( 's_users', BCP_Store::safe_id( $p['boxerId'] ) ) ), 'count' => isset( $p['rows'] ) ? count( $p['rows'] ) : 0 );
+			if ( isset( $p['batch'] ) && 'nsoadmin' === $c['role'] ) {
+				$row['batch'] = $p['batch'];
+				$row['code']  = $p['code'];
+			}
+			$out[] = $row;
 		} );
-		usort( $out, function ( $a, $b ) { return strcmp( $a['at'], $b['at'] ); } );
-		return array( 'pages' => array_slice( $out, 0, 300 ), 'total' => count( $out ) );
+		$turn = array( 'read' => 0, 'confirmed' => 0, 'failed' => 1 );   // first what a person has to look at, then what waits to be read
+		usort( $out, function ( $a, $b ) use ( $turn ) { return ( $turn[ $a['status'] ] ?? 2 ) <=> ( $turn[ $b['status'] ] ?? 2 ) ?: strcmp( $a['at'], $b['at'] ); } );
+		return array( 'pages' => array_slice( $out, 0, 300 ), 'total' => count( $out ), 'reader' => self::reader_on() ) + ( 'nsoadmin' === $c['role'] ? array( 'batches' => BCP_Book_Batch::summary() ) : array() );
+	}
+
+	/**
+	 * The boxer of a photo taken at a competition, when the athlete wasn't found by itself. All photos of that athlete at
+	 * that competition go with it. Without a boxer: the page itself and registered boxers with a name like the athlete's.
+	 */
+	public static function rest_boxer( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		$p = self::page( $req['id'] );
+		if ( 'nsoadmin' !== $c['role'] || ! $p ) {
+			return self::err( 'bcp_forbidden', 'Page not found, or you don’t have access to it.', 404 );
+		}
+		$id = (string) $req->get_param( 'boxerId' );
+		if ( '' === $id ) {
+			$m = self::match_names( array( isset( $p['athleteName'] ) ? $p['athleteName'] : '' ), '' );
+			return array( 'page' => self::show( $p, $c ), 'like' => $m ? reset( $m ) : array() );
+		}
+		$u = self::boxer( $id );
+		if ( ! $u ) {
+			return self::err( 'bcp_boxer', 'This person isn’t registered as a boxer.' );
+		}
+		if ( '' !== $p['boxerId'] || ! isset( $p['ring'] ) ) {
+			return self::err( 'bcp_boxer', 'This photo already belongs to a boxer.', 409 );
+		}
+		$n = 0;
+		foreach ( self::where( 's_bookPages', 'ring', $p['ring'] ) as $q ) {
+			if ( '' === $q['boxerId'] && $q['athlete'] === $p['athlete'] ) {
+				$q['boxerId'] = $u['id'];
+				$q['matched'] = array( 'by' => $c['id'], 'at' => gmdate( 'c' ) );
+				if ( ! empty( $q['rows'] ) ) {
+					$q['rows'] = self::suggest( $q['rows'], $u['id'] );
+				}
+				BCP_Store::put( 's_bookPages', $q['id'], $q );
+				$n++;
+			}
+		}
+		return array( 'ok' => true, 'photos' => $n );
 	}
 
 	/* ------------------------------------------------------------------ Confirming */
 
-	private static function text( $v, $max ) {
+	public static function text( $v, $max ) {
 		return mb_substr( trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( is_scalar( $v ) ? (string) $v : '' ) ) ), 0, $max );
 	}
 
@@ -359,6 +408,9 @@ class BCP_Books {
 		$p = self::page( $req['id'] );
 		if ( ! $p || self::READ_KIND !== $p['kind'] || ! self::can_see( $c, $p['boxerId'] ) ) {
 			return self::err( 'bcp_forbidden', 'Page not found, or you don’t have access to it.', 404 );
+		}
+		if ( '' === $p['boxerId'] ) {
+			return self::err( 'bcp_boxer', 'Choose the boxer of this book first.', 409 );
 		}
 		$verify = self::can_verify( $c, $p['boxerId'] );
 		if ( 'medical' === $c['role'] && ! $verify ) {
@@ -419,6 +471,7 @@ class BCP_Books {
 		$p['status']      = $verify ? 'verified' : 'confirmed';
 		$p['confirmedAt'] = $now;
 		$p['confirmedBy'] = $c['id'];
+		unset( $p['batch'], $p['code'], $p['batchAt'], $p['answers'] );
 		BCP_Store::put( 's_bookPages', $p['id'], $p );
 		return array( 'ok' => true, 'saved' => count( $rows ) - $twice, 'twice' => $twice, 'page' => self::show( $p, $c ) );
 	}
@@ -619,11 +672,15 @@ class BCP_Books {
 		if ( ! $p || self::READ_KIND !== $p['kind'] || ! self::can_see( $c, $p['boxerId'] ) ) {
 			return self::err( 'bcp_forbidden', 'Page not found, or you don’t have access to it.', 404 );
 		}
-		if ( ! self::reader_on() ) {
-			return self::err( 'bcp_reader', 'Automatic reading isn’t turned on yet. You can enter the results by hand.' );
-		}
 		if ( ! in_array( $p['status'], array( 'manual', 'failed' ), true ) ) {
 			return self::err( 'bcp_reader', 'This page has already been read.' );
+		}
+		unset( $p['batch'], $p['code'], $p['batchAt'], $p['answers'] );
+		if ( ! self::reader_on() ) {   // back in the queue for the next batch
+			$p['status'] = 'manual';
+			unset( $p['error'] );
+			BCP_Store::put( 's_bookPages', $p['id'], $p );
+			return array( 'ok' => true, 'page' => self::show( $p, $c ) );
 		}
 		$p['status'] = 'waiting';
 		unset( $p['error'], $p['tries'], $p['first'] );
@@ -680,8 +737,15 @@ class BCP_Books {
 			self::queue_read( $id );
 			return;
 		}
-		$one  = empty( $p['first'] ) ? $got : $p['first'];
-		$rows = self::check( self::combine( $one['rows'], ! empty( $p['first'] ) && $got ? $got['rows'] : null ), wp_date( 'Y-m-d' ) );
+		$one = empty( $p['first'] ) ? $got : $p['first'];
+		$p   = self::finish( $p, $one, ! empty( $p['first'] ) ? $got : null );
+		unset( $p['first'], $p['tries'] );
+		BCP_Store::put( 's_bookPages', $id, $p );
+	}
+
+	/** The page with what was read on it: one reading, or two put together. */
+	public static function finish( $p, $one, $two = null ) {
+		$rows = self::check( self::combine( $one['rows'], $two ? $two['rows'] : null ), wp_date( 'Y-m-d' ) );
 		$p['pageNote'] = $one['page_note'];
 		if ( ! $one['is_bout_page'] && ! $rows ) {
 			$p['status'] = 'failed';
@@ -690,9 +754,9 @@ class BCP_Books {
 			$p['rows']   = self::suggest( $rows, $p['boxerId'] );
 			$p['read']   = array_map( function ( $r ) { return array_intersect_key( $r, array_flip( array_merge( array( 'line' ), self::FIELDS ) ) ); }, $rows );
 			$p['status'] = 'read';
+			unset( $p['error'] );
 		}
-		unset( $p['first'], $p['tries'] );
-		BCP_Store::put( 's_bookPages', $id, $p );
+		return $p;
 	}
 
 	private static function usage( $in = 0, $out = 0, $new_page = false ) {
@@ -767,8 +831,11 @@ TXT;
 		return array( 'type' => 'object', 'properties' => $all, 'required' => array_keys( $all ), 'additionalProperties' => false );
 	}
 
-	/** The photo, and its upper and lower halves enlarged when this server can cut pictures: small writing is read better. */
-	private static function pictures( $path, $mime ) {
+	/**
+	 * The photo, and two halves of it enlarged when this server can cut pictures: small writing is read better. Upper and
+	 * lower half; or, with $sides, left and right (for a PDF, whose pages are all shown equally wide).
+	 */
+	public static function pictures( $path, $mime, $sides = false ) {
 		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$out = array( array( $mime, base64_encode( $raw ) ) );
 		$im  = function_exists( 'imagecreatefromstring' ) ? @imagecreatefromstring( $raw ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -778,10 +845,11 @@ TXT;
 		$w = imagesx( $im );
 		$h = imagesy( $im );
 		foreach ( array( 0, 0.44 ) as $from ) {
-			$ch  = (int) round( $h * 0.56 );
-			$k   = min( 1.5, 2400 / $w );
-			$cut = imagecreatetruecolor( (int) round( $w * $k ), (int) round( $ch * $k ) );
-			imagecopyresampled( $cut, $im, 0, 0, 0, (int) round( $h * $from ), imagesx( $cut ), imagesy( $cut ), $w, $ch );
+			$cw  = $sides ? (int) round( $w * 0.56 ) : $w;
+			$ch  = $sides ? $h : (int) round( $h * 0.56 );
+			$k   = min( 1.5, 2400 / max( $cw, $sides ? $ch : 0 ) );
+			$cut = imagecreatetruecolor( (int) round( $cw * $k ), (int) round( $ch * $k ) );
+			imagecopyresampled( $cut, $im, 0, 0, $sides ? (int) round( $w * $from ) : 0, $sides ? 0 : (int) round( $h * $from ), imagesx( $cut ), imagesy( $cut ), $cw, $ch );
 			ob_start();
 			imagejpeg( $cut, null, 88 );
 			$out[] = array( 'image/jpeg', base64_encode( ob_get_clean() ) );
@@ -852,7 +920,11 @@ TXT;
 				$text = $b['text'];
 			}
 		}
-		$d = json_decode( $text, true );
+		return self::reading( json_decode( $text, true ) );
+	}
+
+	/** One reading of a page, as Claude gave it, cleaned. */
+	public static function reading( $d ) {
 		if ( ! is_array( $d ) || ! isset( $d['rows'] ) || ! is_array( $d['rows'] ) ) {
 			return self::err( 'retry', 'The page couldn’t be read completely.' );
 		}

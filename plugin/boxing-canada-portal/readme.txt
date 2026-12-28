@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.20.0
+Stable tag: 0.21.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.21.0 =
+* Boxing books without a charge for each page: photos of bouts wait in a queue (Approvals, Boxing books). An NSO Administrator downloads a batch as one PDF, gives it to Claude in an ordinary Claude account with the message the portal prepares, and pastes the answer back. Each result goes to its own photo and boxer by the code printed under the photo.
+* The same batch can be read a second time: whatever the two readings disagree on is marked.
+* Photos taken at a competition of an athlete who wasn't found among the registered boxers are in the queue as well, and an NSO Administrator chooses the boxer.
+* Automatic reading with a key from Anthropic remains possible, and is optional.
 
 = 0.20.0 =
 * Boxing book (Record Book): boxers and coaches photograph the paper boxing book. The camera checks the light, size, angle and steadiness, takes the photo by itself, and straightens the page. Medical pages, the annual medical, SCAT and other documents can be photographed too.
