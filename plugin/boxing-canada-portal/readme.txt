@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.19.0
+Stable tag: 0.20.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,12 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.20.0 =
+* Boxing book (Record Book): boxers and coaches photograph the paper boxing book. The camera checks the light, size, angle and steadiness, takes the photo by itself, and straightens the page. Medical pages, the annual medical, SCAT and other documents can be photographed too.
+* The bouts pages can be read automatically (Approvals, Boxing books, Automatic reading: needs a key from Anthropic). Each page is read twice; whatever is doubtful is marked, and nothing becomes a result until a person confirms it next to the photo. Corrections improve later readings. Without a key, results are entered by hand next to the photo.
+* Approvals, Boxing books: PTSO and NSO Administrators verify the results. Only verified results count in a boxer's wins and losses.
+* Photos taken by officials at the document check of a competition arrive in the boxer's Boxing book (needs Competitions 1.351.0).
 
 = 0.19.0 =
 * Coach Programs, Connections, Record facilitators: Fill in from a spreadsheet. An NSO Administrator chooses an Excel or CSV file with one row per coach (Course Date, Course Name, LF/E, NCCP#), and each course from The Locker gets its facilitator from the coaches the two lists have in common. Matches that are uncertain are marked and not selected, names can be linked to registered participants, and nothing is saved before it is checked. Courses that already have somebody recorded are left as they are. The file itself isn't uploaded or kept.

@@ -1,0 +1,191 @@
+"""Boxing books: photographing a (made-up) paper record book, the reading, checking, verifying, learning, and who sees what.
+The reading service is a stand-in: it answers what this test tells it to, and records what it was sent."""
+import base64, json, os, re, subprocess, sys, tempfile
+from playwright.sync_api import sync_playwright
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
+SITE = os.environ.get('BCP_WP_SITE') or os.path.join(HERE, '.wordpress', 'site'); MU = os.path.join(SITE, 'wp-content', 'mu-plugins')
+SHOT = os.environ.get('SHOT')
+def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
+fails = []
+def check(ok, msg):
+    print(('PASS ' if ok else 'FAIL ') + msg)
+    if not ok: fails.append(msg)
+
+php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\' OR option_name LIKE \'bcp_book_%\' OR option_name LIKE \'test_book_%\'"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins(); array_map("unlink", glob(WP_CONTENT_DIR . "/uploads/bcp-private/books/*.jpg"));')
+os.makedirs(MU, exist_ok=True); mu = os.path.join(MU, 'fake-reader.php')
+open(mu, 'w').write(r'''<?php
+add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
+	if ( 0 !== strpos( $url, 'https://api.anthropic.com/' ) ) { return $pre; }
+	$say = function ( $code, $body ) { return array( 'headers' => array(), 'body' => wp_json_encode( $body ), 'response' => array( 'code' => $code, 'message' => '' ), 'cookies' => array(), 'filename' => null ); };
+	if ( 'sk-test' !== $args['headers']['x-api-key'] ) { return $say( 401, array( 'type' => 'error' ) ); }
+	if ( strpos( $url, '/v1/models/' ) ) { return $say( 200, array( 'id' => 'x' ) ); }
+	$sent = get_option( 'test_book_sent', array() ); $sent[] = $args['body']; update_option( 'test_book_sent', $sent, false );
+	$answers = get_option( 'test_book_answers', array() ); $a = array_shift( $answers ); update_option( 'test_book_answers', $answers, false );
+	return $say( isset( $a['code'] ) ? $a['code'] : 200, isset( $a['raw'] ) ? $a['raw'] : array( 'stop_reason' => 'end_turn', 'content' => array( array( 'type' => 'thinking', 'thinking' => '' ), array( 'type' => 'text', 'text' => wp_json_encode( $a ) ) ), 'usage' => array( 'input_tokens' => 10000, 'output_tokens' => 2000 ) ) );
+}, 10, 3 );
+add_filter( 'pre_wp_schedule_event', '__return_null' );
+define( 'DISABLE_WP_CRON', true );
+''')
+def option(name): return json.loads(php('wp_cache_flush(); echo wp_json_encode(get_option("%s", array()));' % name))
+def answers(*a): php('update_option("test_book_answers", json_decode(base64_decode("%s"), true), false); update_option("test_book_sent", array(), false);' % base64.b64encode(json.dumps(a).encode()).decode())
+
+def row(line, no, date, opp, result, **k):
+    return {'line': line, 'top': 150 + 75 * line, 'bottom': 215 + 75 * line, 'crossed_out': False, 'no': no, 'date': date, 'weight': 60, 'unit': 'kg', 'opponent': opp, 'city': 'Gatineau', 'country': 'CAN', 'result': result, 'round': 3, 'decision': '3-0', 'unsure': [], **k}
+FIRST = [row(1, 1, '2019-02-03', 'Marc Exemple', 'win'), row(2, 2, '2019-03-09', 'Paul Samplon', 'loss', city='Gatinau'), row(3, 3, '2018-05-05', 'Jean Essai', 'win'), row(4, 9, None, None, 'win', crossed_out=True)]
+SECOND = [row(1, 1, '2019-02-03', 'Marc Exemple', 'win'), row(2, 2, '2019-03-09', 'Paul Sampson', 'loss', city='Gatinau'), row(3, 3, '2019-05-05', 'Jean Essai', 'win')]
+page = lambda rows: {'is_bout_page': True, 'page_note': None, 'rows': rows}
+
+BOOK = '''<body style="margin:0;background:#2b2320;width:1920px;height:1080px;overflow:hidden"><div style="position:absolute;left:180px;top:75px;width:1540px;height:930px;background:#f4f1e6;transform:rotate(DEGdeg);font:26px cursive;color:#223a8c">
+<div style="position:absolute;left:50%%;top:0;bottom:0;border-left:2px solid #999"></div><h2 style="text-align:center;margin:14px;font:28px serif;color:#222">Record of bouts</h2><table style="width:96%%;margin:0 2%%;border-collapse:collapse">%s</table></div></body>''' % (''.join('<tr>' + ''.join('<td style="border:1px solid #777;height:62px;padding:0 6px">%s</td>' % c for c in r) + '</tr>' for r in [['1', '3 Feb 2019', '60', 'Marc Exemple', 'Gatineau', 'CAN', '3', '-', '3-0'], ['2', '9 Mar 2019', '60', 'Paul Sampson', 'Gatineau', 'CAN', '-', '3', '0-3'], ['3', '5 May 2019', '60', 'Jean Essai', 'Gatineau', 'CAN', '3', '-', 'WO']] + [[''] * 9] * 8),)
+
+def fits(p, what):
+    w = p.evaluate('[document.documentElement.scrollWidth, innerWidth]'); check(w[0] <= w[1], f'{what}: no sideways scrolling {w}')
+def sign_in(b, login, **k):
+    ctx = b.new_context(**k); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+    p = ctx.new_page(); p.errs = []; p.on('pageerror', lambda e: p.errs.append(str(e)))
+    p.goto(BASE + '/portal/'); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000, state='attached'); p.wait_for_timeout(1000)
+    return p
+API = '''async ([path, method, body]) => { const n = document.documentElement.innerHTML.match(/"nonce":"([a-f0-9]+)"/)[1]; const r = await fetch('/wp-json/bcp/v1/' + path, { method, headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': n }, body: body ? JSON.stringify(body) : undefined }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {} return [r.status, j, r.headers.get('content-type')]; }'''
+def api(p, path, method='GET', body=None): return p.evaluate(API, [path, method, body])
+PHONE = {'viewport': {'width': 390, 'height': 844}, 'has_touch': True, 'is_mobile': True}
+
+try:
+    with sync_playwright() as pw:
+        tmp = tempfile.mkdtemp(); b = pw.chromium.launch()
+        t = b.new_page(viewport={'width': 1920, 'height': 1080})
+        for name, deg in (('good', 1), ('turned', 17)):
+            t.set_content(BOOK.replace('DEGdeg', f'{deg}deg')); t.screenshot(path=f'{tmp}/{name}.jpg', type='jpeg', quality=92)
+        t.close(); b.close()
+        os.rename(f'{tmp}/good.jpg', f'{tmp}/good.mjpeg')
+        cam = pw.chromium.launch(args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', f'--use-file-for-fake-video-capture={tmp}/good.mjpeg'])
+        b = pw.chromium.launch()
+
+        # ---- the boxer, on a phone: camera
+        p = sign_in(cam, 'liam.tremblay@example.ca', viewport={'width': 844, 'height': 390}, permissions=['camera'])
+        p.get_by_role('tab', name='Boxing book').click(); p.get_by_role('button', name='Photograph the bouts').click()
+        p.wait_for_selector('.bcpcam video'); p.wait_for_selector('.bcpcam-ask', timeout=30000)
+        check(True, 'the camera takes the photo by itself when light, size and angle are right')
+        if SHOT: p.screenshot(path=SHOT + '-review.png')
+        check(p.locator('.bcpcam-ask').inner_text() == 'Can you read every line?', 'a good photo has no complaints: ' + p.locator('.bcpcam-ask').inner_text())
+        p.get_by_role('button', name='Use this photo').click(); p.get_by_role('button', name='Finished').wait_for(timeout=15000)
+        p.get_by_role('button', name='Finished').click(); p.wait_for_timeout(1200)
+        check(p.get_by_role('dialog', name='Record of bouts').count() == 1, 'without automatic reading, the lines are entered next to the photo')
+        d = p.get_by_role('dialog', name='Record of bouts')
+        d.get_by_label('Date').fill('3 Feb'); d.get_by_label('Opponent').fill('Marc Exemple'); d.get_by_role('button', name='Confirm these results').click()
+        check(d.get_by_text('as year-month-day').count() == 1, 'a date that can’t be understood is refused')
+        d.get_by_role('button', name='Cancel').click()
+        st, own, _ = api(p, 'books?boxer=' + php('foreach (BCP_Store::all("s_users") as $u) { if ($u["email"]==="liam.tremblay@example.ca") echo $u["id"]; }').strip())
+        liam = own['pages'][0]['boxerId']; pid = own['pages'][0]['id']
+        check(own['pages'][0]['width'] > own['pages'][0]['height'] and own['pages'][0]['status'] == 'manual' and not own['pages'][0]['problems'], 'the photo is cut to the two pages (%sx%s)' % (own['pages'][0]['width'], own['pages'][0]['height']))
+        check(not p.errs, 'camera: no page errors ' + str(p.errs[:2]))
+
+        # ---- a poor photo from the phone's files
+        p2 = sign_in(b, 'liam.tremblay@example.ca', **PHONE)
+        p2.get_by_role('tab', name='Boxing book').click(); p2.wait_for_timeout(300); fits(p2, 'Boxing book on a phone')
+        if SHOT: p2.screenshot(path=SHOT + '-phone.png')
+        p2.get_by_role('button', name='Photograph another page or document').click(); check(p2.get_by_role('button', name='Declaration of non-pregnancy').count() == 0, 'no declaration of non-pregnancy for a man')
+        p2.get_by_role('button', name='Photograph the bouts').click(); p2.wait_for_selector('.bcpcam-file input', state='attached')
+        p2.set_input_files('.bcpcam-file input', f'{tmp}/turned.jpg'); p2.wait_for_selector('.bcpcam-ask')
+        check('straight' in p2.locator('.bcpcam-ask').inner_text() and p2.get_by_role('button', name='Take it again').evaluate('e => e.className') == 'main', 'a crooked photo: says why, and proposes to take it again')
+        p2.get_by_role('button', name='Close').click()
+
+        # ---- access
+        st, _, ct = api(p, 'books/photo/' + pid); check(st == 200 and ct.startswith('image/jpeg'), 'the boxer sees the photo')
+        other = sign_in(b, php('foreach (BCP_Store::all("s_users") as $u) { if ($u["role"]==="boxer" && $u["id"]!=="%s" && $u["status"]==="approved") { echo $u["email"]; break; } }' % liam).strip())
+        for path in ('books?boxer=' + liam, 'books/photo/' + pid, 'books/queue', 'books/reader'):
+            st, _, _ = api(other, path); check(st in (403, 404), f'another boxer can’t open {path.split("?")[0].split("/")[-1][:12]} ({st})')
+        st, _, _ = api(other, f'books/page/{pid}/confirm', 'POST', {'rows': []}); check(st == 404, 'nor confirm its results')
+        st, j, _ = api(p, 'books/reader', 'POST', {'on': True}); check(st == 403, 'the boxer can’t change the reader')
+        st, j, _ = api(p, f'books/page/{pid}/read', 'POST', {}); check(st == 400, 'nothing is read before the reader is on')
+        n = b.new_context().request.get(BASE + '/wp-json/bcp/v1/books/photo/' + pid); check(n.status in (401, 403, 404), 'signed out: no photo (%s)' % n.status)
+        check(php('echo count(glob(WP_CONTENT_DIR . "/uploads/bcp-private/books/*.jpg"));').strip() == '1' and php('echo file_exists(WP_CONTENT_DIR . "/uploads/bcp-private/.htaccess") ? 1 : 0;').strip() == '1', 'kept in the private folder')
+
+        # ---- the NSO turns the reader on
+        nso = sign_in(b, 'BC-NSO-0001', viewport={'width': 1366, 'height': 900})
+        st, j, _ = api(nso, 'books/reader', 'POST', {'key': 'wrong', 'on': True}); check(st == 400, 'a wrong key is refused')
+        st, j, _ = api(nso, 'books/reader', 'POST', {'key': 'sk-test', 'on': True}); check(st == 200 and j['on'] and j['hasKey'] and 'sk-test' not in json.dumps(j), 'the key is accepted and never sent back')
+        check('sk-test' not in php('echo get_option("bcp_book_reader_secret");'), 'the key is stored encrypted')
+
+        # ---- reading, twice
+        answers(page(FIRST), page(SECOND))
+        st, j, _ = api(p, f'books/page/{pid}/read', 'POST', {}); check(st == 200 and j['page']['status'] == 'waiting', 'the page waits to be read')
+        st, j, _ = api(p, f'books/page/{pid}/confirm', 'POST', {'rows': [{'opponent': 'X'}]}); check(st == 409, 'no confirming while it is read')
+        php(f'BCP_Books::run_read("{pid}");'); php(f'BCP_Books::run_read("{pid}");')
+        sent = [json.loads(x) for x in option('test_book_sent')]
+        check(len(sent) == 2 and sent[0]['model'] == 'claude-opus-5-6' and sent[0]['fallbacks'] == 'default' and 'temperature' not in sent[0], 'read twice')
+        who = php(f'$u = BCP_Store::get("s_users","{liam}"); echo $u["lastName"]."|".$u["membershipId"]."|".$u["email"];').split('|')
+        texts = json.dumps([[c for c in s['messages'][0]['content'] if c['type'] == 'text'] for s in sent]) + sent[0]['system']
+        check(not any(w and w in texts for w in who), 'nothing about the boxer goes with the photo')
+        st, j, _ = api(p, 'books?boxer=' + liam); r = j['pages'][0]['rows']
+        check(j['pages'][0]['status'] == 'read' and len(r) == 3 and not j['bouts'], 'three lines, without the struck-out one; nothing is a result yet')
+        check(r[0]['unsure'] == [], 'a line both readings agree on has nothing to check')
+        check(r[1]['unsure'] == ['opponent'] and r[1]['alt']['opponent'] == 'Paul Sampson', 'a name read differently is marked, with the other reading')
+        check(r[2]['unsure'] == ['date'], 'a date before the previous bout is marked')
+
+        # ---- the boxer checks it, on a phone
+        p2.reload(); p2.wait_for_timeout(1500); p2.get_by_role('tab', name='Boxing book').click(); p2.get_by_role('button', name='Check the results').click()
+        d = p2.get_by_role('dialog', name='Record of bouts'); d.wait_for(); p2.wait_for_timeout(700); fits(p2, 'checking on a phone')
+        if SHOT: p2.screenshot(path=SHOT + '-check.png'); d.get_by_test_id('book-row').nth(1).scroll_into_view_if_needed(); p2.screenshot(path=SHOT + '-check2.png')
+        go = d.get_by_role('button', name='Confirm these results'); check(go.is_disabled() and d.get_by_text('2 lines left to check').is_visible(), 'marked lines must be looked at first')
+        r2 = d.get_by_test_id('book-row').nth(1); r2.get_by_role('button', name='Paul Sampson').click(); r2.get_by_label('City').fill('Gatineau')
+        r3 = d.get_by_test_id('book-row').nth(2); r3.get_by_label('Date').fill('2019-05-05')
+        check(go.is_enabled(), 'corrected: it can be confirmed'); go.click(); p2.wait_for_timeout(1500)
+        check(p2.locator('#s-boxing-book').get_by_text('Not verified', exact=True).first.is_visible(), 'the results show as not verified'); fits(p2, 'results on a phone')
+        st, j, _ = api(p, 'books?boxer=' + liam); check([x['status'] for x in j['bouts']] == ['self'] * 3 and j['pages'][0]['rows'][1]['bottom'] > 0, 'three results, not verified')
+        l = option('bcp_book_learned'); m = list(l['months'].values())[0]
+        check('paul samplon' in l['names'] and any(x['right'] == 'Gatineau' for x in l['fix'].values()) and m['wrong'] == 3, 'the three corrections are remembered')
+        check(json.loads(php('echo wp_json_encode(BCP_Books::lessons());')) == [], 'one person’s correction is not taught to the reader yet')
+
+        # ---- the NSO verifies it
+        from navhelp import open_section
+        nso.reload(); nso.wait_for_timeout(1500); before = php('echo 1;'); open_section(nso, 'Approvals'); nso.wait_for_timeout(500); nso.get_by_role('tab', name='Boxing books').click(); nso.wait_for_timeout(800)
+        if SHOT: nso.screenshot(path=SHOT + '-queue.png')
+        nso.get_by_role('button', name='Check and verify').first.click(); d = nso.get_by_role('dialog', name='Record of bouts'); d.wait_for(); nso.wait_for_timeout(600)
+        if SHOT: nso.screenshot(path=SHOT + '-verify.png')
+        d.get_by_role('button', name='Verify these results').click(); nso.wait_for_timeout(1200)
+        check(nso.get_by_text('No pages to verify.').is_visible(), 'the queue is empty again')
+        nso.get_by_role('button', name='Automatic reading').click(); nso.wait_for_timeout(700); check(nso.get_by_text('Automatic reading is on.').is_visible(), 'the reader’s settings and figures open')
+        if SHOT: nso.screenshot(path=SHOT + '-reader.png')
+        st, j, _ = api(p, 'books?boxer=' + liam); check([x['status'] for x in j['bouts']] == ['verified'] * 3, 'the three results are verified')
+        check([x['is'] for x in json.loads(php('echo wp_json_encode(BCP_Books::lessons());'))][:1] == ['Gatineau'], 'what an administrator confirms is taught to the reader')
+        les = php('echo wp_json_encode(BCP_Books::lessons());'); check('Sampson' not in les, 'names are never part of what is sent')
+        st, j, _ = api(p, f'books/page/{pid}/confirm', 'POST', {'rows': []}); check(st == 403, 'verified results can’t be changed by the boxer')
+        st, j, _ = api(p, f'books/photo/{pid}', 'DELETE'); check(st == 403, 'nor the photo removed')
+        p2.reload(); p2.wait_for_timeout(1500); p2.get_by_role('tab', name='Overview').click(); p2.wait_for_timeout(300); check(p2.get_by_text('Includes 3 verified from the paper boxing book').is_visible(), 'verified results count in the record')
+        check(php(f'BCP_Store::get("s_users","{liam}"); echo count(array_filter(BCP_Store::all("s_events"), function($e){{return isset($e["book"]);}}));').strip() == '0', 'no competition is invented')
+
+        # ---- medical pages are kept, never sent; the same page twice; failures
+        shoot = '''$f = tempnam(sys_get_temp_dir(), "b"); copy("%s", $f); echo wp_json_encode(BCP_Books::add("%s", $f, array("id"=>"%s","name"=>"T"), array("boxerId"=>"%s")));'''
+        photo = f'{tmp}/turned.jpg'; answers()
+        med = json.loads(php(shoot % (photo, 'annual-medical', liam, liam))); php(f'BCP_Books::run_read("{med["id"]}");')
+        check(med['status'] == 'stored' and option('test_book_sent') == [], 'a medical is stored and never sent to be read')
+        st, _, _ = api(p, f'books/photo/{med["id"]}', 'DELETE'); check(st == 200, 'the boxer can remove their own document')
+        again = json.loads(php(shoot % (photo, 'book-bouts', liam, liam)))['id']
+        answers({'code': 529, 'raw': {}}, page(SECOND), {'raw': {'stop_reason': 'refusal', 'content': []}})
+        php(f'BCP_Books::run_read("{again}");'); check(json.loads(php(f'echo wp_json_encode(BCP_Store::get("s_bookPages","{again}"));'))['status'] == 'reading', 'a busy service is tried again')
+        php(f'BCP_Books::run_read("{again}");'); php(f'BCP_Books::run_read("{again}");')
+        check(json.loads(php(f'echo wp_json_encode(BCP_Store::get("s_bookPages","{again}"));'))['status'] == 'read', 'one good reading is enough')
+        st, j, _ = api(p, f'books/page/{again}/confirm', 'POST', {'rows': SECOND}); check(j['saved'] == 0 and j['twice'] == 3, 'the same page photographed twice adds nothing')
+        bad = json.loads(php(shoot % (WPCLI, 'book-bouts', liam, liam))); check('errors' in bad, 'a file that isn’t a photo is refused')
+        check(json.loads(php('echo wp_json_encode(array(BCP_Books::alike_score("EXEMPLOV Fabien","Fabien Exemplow"), BCP_Books::alike_score("Élodie Roy","roy elodie"), BCP_Books::alike_score("Marc Roy","Paul Blais")));'))[0] >= 85, 'names match in any order, with a slip of the pen')
+
+        # ---- a photo taken by an official at a competition, and an account merged into another
+        ev = lambda who: json.loads(php('$f = tempnam(sys_get_temp_dir(), "b"); copy("%s", $f); echo wp_json_encode(BCP_Books::event_add(77, array_merge(array("id"=>"a1","name"=>"X","first"=>"","last"=>"","dob"=>"","person"=>""), json_decode(base64_decode("%s"), true)), "scat", $f, "Officer"));' % (photo, base64.b64encode(json.dumps(who).encode()).decode())))
+        e1 = ev({'person': '7499'}); e2 = ev({'first': 'liam', 'last': 'TREMBLAY', 'dob': '2001-03-14'}); e3 = ev({'first': 'Liam', 'last': 'Tremblay', 'dob': '2001-03-15'})
+        check([e1['member'], e2['member'], e3['member']] == [True, True, False], 'the official’s photo finds the boxer by person number, or by name and date of birth')
+        st, j, _ = api(p, 'books?boxer=' + liam); check(sum(x['official'] for x in j['pages']) == 2, 'and is in the boxer’s book')
+        st, _, _ = api(p, f'books/photo/{e1["id"]}', 'DELETE'); check(st == 403, 'the boxer can’t remove an official’s photo')
+        check(php('echo count(BCP_Books::event_photos(77)["a1"]) . count(BCP_Books::event_photos(78));').strip() == '30' and 'errors' in json.loads(php(f'echo wp_json_encode(BCP_Books::event_file(78, "{e1["id"]}", true));')), 'only that competition’s stations reach it')
+        php('do_action("bcp_after_write", "s_users", "u-x", array(), array("id"=>"u-x","mergeLog"=>array(array("from"=>"%s"))), array());' % liam)
+        check(php('global $wpdb; echo substr_count(wp_json_encode(BCP_Store::all("s_bookPages")), "u-x");').strip() == str(len(j['pages'])), 'a merged account’s book follows to the account that is kept')
+
+        # ---- French
+        p2.evaluate('localStorage.length'); fr = sign_in(b, 'liam.tremblay@example.ca', **PHONE); fr.goto(BASE + '/portal/?lang=fr'); fr.wait_for_timeout(1800)
+        if fr.get_by_role('tab', name='Livret de boxe').count() == 0:
+            fr.locator('button:has-text("FR")').first.click(); fr.wait_for_timeout(500)
+        fr.get_by_role('tab', name='Livret de boxe').click(); check(fr.get_by_role('button', name='Photographier les combats').is_visible(), 'in French too'); fits(fr, 'French on a phone')
+        for x in (p, p2, nso, fr): check(not x.errs, 'no page errors ' + str(x.errs[:2]))
+        cam.close(); b.close()
+finally:
+    os.remove(mu)
+print('FAILURES:', fails) if fails else print('ALL PASS'); sys.exit(1 if fails else 0)
