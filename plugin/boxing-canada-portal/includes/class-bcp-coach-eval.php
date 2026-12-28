@@ -1073,7 +1073,7 @@ class BCP_Coach_Eval {
 	 * Evaluation files
 	 * ================================================================ */
 
-	private static function dir() {
+	public static function dir() {
 		$up  = wp_upload_dir( null, false );
 		$dir = trailingslashit( $up['basedir'] ) . 'bcp-private';
 		if ( ! is_dir( $dir ) ) {

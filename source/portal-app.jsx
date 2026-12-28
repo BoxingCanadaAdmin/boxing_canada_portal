@@ -1249,6 +1249,184 @@ function RingsideExamModal({ eventId, boxerId, type, onClose }) {
 }
 
 /* =========================================================
+   Boxing book: photos of the paper record book, turned into results (server: class-bcp-books.php)
+   ========================================================= */
+const BOOK_KINDS = { 'book-bouts': 'Record of bouts', 'book-id': 'Page with the boxer’s photo', 'book-medical': 'Medical pages of the book', 'book-rest': 'Rest periods in the book', 'annual-medical': 'Annual medical', scat: 'SCAT (concussion)', pregnancy: 'Declaration of non-pregnancy', other: 'Other document' };
+const BOOK_STATUS = { waiting: ['Waiting to be read', 'info'], reading: ['Being read', 'info'], read: ['Read: check it', 'warn'], manual: ['Results not entered yet', 'warn'], failed: ['Couldn’t be read', 'bad'], confirmed: ['Confirmed, not verified', 'info'], verified: ['Verified', 'ok'], stored: ['On file', 'neutral'] };
+const BOOK_RESULTS = [['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['exhibition', 'Exhibition'], ['no-contest', 'No contest'], ['unknown', 'Not clear']];
+const bookResult = r => (BOOK_RESULTS.find(x => x[0] === r) || [0, r])[1];
+const bookTone = r => r === 'win' ? 'ok' : r === 'loss' ? 'bad' : 'neutral';
+const bookDate = d => !d ? '—' : d.length === 10 ? fmtDate(d) : d;
+const bookPhotoUrl = id => `${WP.rest}books/photo/${id}?_wpnonce=${WP.nonce}${viewAsQuery()}`;
+async function uploadBookPhoto(boxerId, kind, blob, info, retried) {
+  const fd = new FormData(); fd.append('boxerId', boxerId); fd.append('kind', kind); fd.append('info', JSON.stringify(info)); fd.append('file', blob, kind + '.jpg');
+  const r = await fetch(WP.rest + 'books/photo', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() }, body: fd });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce()) return uploadBookPhoto(boxerId, kind, blob, info, true);
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.message) || 'The photo wasn’t saved. Check your connection and try again.');
+  return j.page;
+}
+/* The book of one boxer; asks again by itself while a page is being read. */
+function useBook(boxerId) {
+  const [book, setBook] = useState(null); const [err, setErr] = useState('');
+  const load = useCallback(() => WP ? wpApi('books?boxer=' + encodeURIComponent(boxerId)).then(j => { setBook(j); setErr(''); return j; }).catch(e => { if (e.status !== 403) setErr(e.message); }) : Promise.resolve(), [boxerId]);
+  useEffect(() => { setBook(null); load(); }, [load]);
+  const busy = !!(book && book.pages.some(p => p.status === 'waiting' || p.status === 'reading'));
+  useEffect(() => { if (!busy) return undefined; const t = setInterval(load, 10000); return () => clearInterval(t); }, [busy, load]);
+  return { book, err, load };
+}
+/* Results of the paper book that the portal doesn't already have as a bout of its own (same opponent, a day apart at most). */
+function bookOnly(book, bouts) {
+  const last = s => foldText(String(s || '')).split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  return (book ? book.bouts : []).filter(x => !bouts.some(p => p.ev.date && x.date.length === 10 && Math.abs(daysBetween(p.ev.date, x.date)) <= 1 && last(p.opp).some(w => last(x.opponent).includes(w))));
+}
+function BookResults({ rows }) {
+  return <Table head={['Date', 'Opponent', 'Place', 'Weight', 'Result', 'Decision', 'Status']} isEmpty={!rows.length} empty="No results from the paper book yet.">
+    {rows.map(x => <tr key={x.id}>
+      <Td className="whitespace-nowrap">{bookDate(x.date)}</Td><Td data-i18n-skip="">{x.opponent || '—'}</Td><Td data-i18n-skip="">{[x.city, x.country].filter(Boolean).join(', ') || '—'}</Td>
+      <Td>{x.weight ? `${x.weight} ${x.unit}` : '—'}</Td><Td><Badge tone={bookTone(x.result)}>{bookResult(x.result)}</Badge></Td>
+      <Td data-i18n-skip="">{[x.decision, x.round ? 'R' + x.round : ''].filter(Boolean).join(', ') || '—'}</Td>
+      <Td><Badge tone={x.status === 'verified' ? 'ok' : 'neutral'}>{x.status === 'verified' ? 'Verified' : 'Not verified'}</Badge>{x.other && <div className={cx('mt-1 text-xs', x.other === 'agrees' ? 'text-ok' : 'text-maple')}>{x.other === 'agrees' ? 'Agrees with the opponent’s book' : 'Differs from the opponent’s book'}</div>}</Td></tr>)}
+  </Table>;
+}
+function BoxingBookSection({ b, book, err, load }) {
+  const { viewer, notify } = useApp(); const { lang } = useContext(LangCtx);
+  const [page, setPage] = useState(null); const [more, setMore] = useState(false); const [ask, setAsk] = useState(null); const [busy, setBusy] = useState(false);
+  const shoot = kind => loadCamera().then(() => {
+    let last = null;
+    window.BCPBookCamera.open({
+      kind, lang, title: lang === 'fr' ? frText(BOOK_KINDS[kind]) || BOOK_KINDS[kind] : BOOK_KINDS[kind], many: kind === 'book-bouts' || kind === 'book-medical',
+      onPhoto: (blob, info) => uploadBookPhoto(b.id, kind, blob, info).then(p => { last = p; }),
+      onClose: n => { if (!n) return; load(); notify(n === 1 ? 'Photo saved.' : `${n} photos saved.`); if (n === 1 && last && last.kind === 'book-bouts' && last.status === 'manual') setPage(last); }
+    });
+  }).catch(e => notify(e.message, 'bad'));
+  const remove = () => { setBusy(true); wpApi('books/photo/' + ask.id, null, 'DELETE').then(() => { notify('Photo removed.'); setAsk(null); load(); }).catch(e => notify(e.message, 'bad')).finally(() => setBusy(false)); };
+  if (!book && !err) return <Section title="Boxing book"><p className="text-sm text-muted">Loading…</p></Section>;
+  const pages = book ? book.pages : [];
+  const canAdd = viewer.role !== 'medical';
+  return <Section title="Boxing book" sub="Photograph the paper boxing book to add its bouts to this Record Book.">
+    {err && <Banner tone="bad" className="mb-3">{err}</Banner>}
+    <div className="mb-3 flex flex-wrap gap-2">
+      <Btn variant="primary" className="max-md:w-full" onClick={() => shoot('book-bouts')}>Photograph the bouts</Btn>
+      <Btn aria-expanded={more} className="max-md:w-full" onClick={() => setMore(m => !m)}>Photograph another page or document</Btn>
+    </div>
+    {more && <div className="mb-3 grid gap-2 rounded-md bg-sunk p-3 sm:grid-cols-2 lg:grid-cols-3">{Object.keys(BOOK_KINDS).filter(k => k !== 'book-bouts' && (k !== 'pregnancy' || b.gender === 'F')).map(k => <Btn key={k} size="sm" onClick={() => shoot(k)}>{BOOK_KINDS[k]}</Btn>)}</div>}
+    <Fold title="How it works" className="mb-3"><ol className="list-decimal space-y-1 pl-5">
+      <li>Put the book open and flat on a dark table, in good light. Hold the phone sideways above both pages.</li>
+      <li>The camera checks the light, size and angle and takes the photo by itself. Do this for every pair of pages with bouts.</li>
+      <li>{book && book.reader ? 'The page is read in a few minutes. Then compare each line with the photo and confirm it.' : 'Enter each line next to its photo and confirm it.'}</li>
+      <li>An administrator verifies the results. Only verified results count in the wins and losses.</li>
+    </ol>{book && book.reader && <p className="mt-2 text-xs text-muted">Photos of the bouts pages are sent to Anthropic, a company in the United States, whose AI (Claude) reads the handwriting. Medical pages and other documents are never sent: they stay on Boxing Canada’s website.</p>}</Fold>
+    <Table head={['Date', 'Photo', 'Taken by', 'Status', '']} isEmpty={!pages.length} empty="No photos yet.">
+      {pages.map(p => { const st = BOOK_STATUS[p.status] || BOOK_STATUS.stored, bouts = p.kind === 'book-bouts', check = bouts && ['read', 'manual', 'failed'].includes(p.status); return <tr key={p.id}>
+        <Td className="whitespace-nowrap">{fmtDate(p.at.slice(0, 10))}</Td><Td>{BOOK_KINDS[p.kind]}</Td><Td>{p.byName}{p.official && <div className="text-xs text-muted">At a competition</div>}</Td>
+        <Td><Badge tone={st[1]}>{st[0]}</Badge>{p.error && <div className="mt-1 text-xs text-maple">{p.error}</div>}</Td>
+        <Td><div className="flex flex-wrap justify-end gap-1.5 max-md:justify-start">
+          {bouts && canAdd && !['waiting', 'reading'].includes(p.status) ? <Btn size="sm" variant={check ? 'rope' : 'secondary'} onClick={() => setPage(p)}>{p.status === 'read' ? 'Check the results' : check ? 'Enter the results' : 'Open'}</Btn> : <LinkBtn href={bookPhotoUrl(p.id)} target="_blank" rel="noopener">View photo</LinkBtn>}
+          {(book.verify || (p.mine && p.status !== 'verified')) && <Btn size="sm" variant="danger" onClick={() => setAsk(p)}>Remove</Btn>}
+        </div></Td></tr>; })}
+    </Table>
+    {book && book.bouts.length > 0 && <div className="mt-4"><h4 className="mb-2 font-display text-base font-bold">Results from the paper book</h4><BookResults rows={book.bouts} /></div>}
+    {page && <BookPageModal key={page.id} page={page} verify={!!(book && book.verify)} reader={!!(book && book.reader)} onClose={() => setPage(null)} onSaved={() => { setPage(null); load(); }} />}
+    {ask && <Modal size="md" title="Remove this photo?" subtitle={BOOK_KINDS[ask.kind]} onClose={() => setAsk(null)} footer={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={remove}>Remove photo</Btn></>}>
+      <p className="text-sm">{ask.kind === 'book-bouts' ? 'The photo and the results entered from it are deleted for good.' : 'The photo is deleted for good.'}</p></Modal>}
+  </Section>;
+}
+/* The strip of the photo that a line was read from: always next to what was read. */
+function BookStrip({ page, row, wide }) {
+  const top = Math.max(0, (row.top || 0) - 20), bottom = Math.min(1000, (row.bottom || 0) + 20), part = (bottom - top) / 1000;
+  if (!row.bottom || part < 0.02 || part > 0.5) return null;
+  return <div className="overflow-x-auto rounded border border-line bg-white" tabIndex={0} aria-label="Photo of this line" data-rec-private=""><div style={{ position: 'relative', overflow: 'hidden', width: wide ? '100%' : '240%', aspectRatio: `${page.width} / ${page.height * part}` }}>
+    <img src={bookPhotoUrl(page.id)} alt="" style={{ position: 'absolute', left: 0, width: '100%', maxWidth: 'none', top: `${-100 * top / (bottom - top)}%` }} /></div></div>;
+}
+const emptyBookRow = (line, prev) => ({ line, no: prev && prev.no ? Number(prev.no) + 1 : '', date: '', weight: '', unit: prev ? prev.unit : 'kg', opponent: '', city: '', country: prev ? prev.country : '', result: 'unknown', round: '', decision: '', unsure: [] });
+function BookPageModal({ page, verify, reader, onClose, onSaved, boxerName }) {
+  const { notify } = useApp();
+  const [rows, setRows] = useState(() => page.rows && page.rows.length ? page.rows.map(r => ({ ...r, no: r.no || '', weight: r.weight || '', round: r.round || '', unsure: r.unsure || [] })) : [emptyBookRow(1)]);
+  const [ok, setOk] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [big, setBig] = useState(false);
+  const wide = !PHONE();
+  const set = (i, k, v) => setRows(l => l.map((r, n) => n === i ? { ...r, [k]: v, unsure: r.unsure.filter(u => u !== k) } : r));
+  const open = rows.filter(r => r.unsure.length && !ok[r.line]).length;
+  const badDate = d => d && !/^(19|20)\d\d(-\d\d(-\d\d)?)?$/.test(d);
+  const save = () => {
+    const wrong = rows.find(r => badDate(r.date)); if (wrong) { setErr(`Write the date of bout ${wrong.no || wrong.line} as year-month-day, for example 2023-10-28.`); return; }
+    if (!rows.some(r => r.opponent || r.date)) { setErr('Enter at least one bout.'); return; }
+    setBusy(true); setErr('');
+    wpApi(`books/page/${page.id}/confirm`, { rows: rows.map(({ unsure, alt, names, top, bottom, ...r }) => r) }).then(j => { notify(j.twice ? `${j.saved} saved. ${j.twice} were already on file from another page.` : verify ? 'Results verified.' : 'Results saved. An administrator will verify them.'); onSaved(); }).catch(e => { setErr(e.message); setBusy(false); });
+  };
+  const again = () => { setBusy(true); wpApi(`books/page/${page.id}/read`, {}).then(() => { notify('The page will be read in a few minutes.'); onSaved(); }).catch(e => { setErr(e.message); setBusy(false); }); };
+  const box = (r, k) => cx('field', r.unsure.includes(k) && !ok[r.line] && 'border-warn bg-warnsoft');
+  const Alt = ({ i, r, k }) => { const l = k === 'opponent' ? (r.names || []) : r.alt && r.alt[k] ? [k === 'result' ? r.alt[k] : String(r.alt[k])] : []; const shown = l.filter(v => String(r[k]) !== v); return shown.length ? <span className="mt-1 flex flex-wrap gap-1">{shown.map(v => <button key={v} type="button" data-i18n-skip={k === 'result' ? undefined : ''} className={QUIET} onClick={e => { e.preventDefault(); set(i, k, v); }}>{k === 'result' ? bookResult(v) : v}</button>)}</span> : null; };
+  const locked = page.status === 'verified' && !verify;
+  return <Modal size="full" title="Record of bouts" subtitle={boxerName} onClose={onClose} footer={locked ? <Btn onClick={onClose}>Close</Btn> : <>
+    {open > 0 && <span className="mr-auto text-sm font-semibold text-warn">{open === 1 ? '1 line left to check' : `${open} lines left to check`}</span>}
+    <Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || open > 0} onClick={save}>{verify ? 'Verify these results' : 'Confirm these results'}</Btn></>}>
+    {err && <Banner tone="bad" className="mb-3">{err}</Banner>}
+    {page.status === 'read' && <Banner tone="info" className="mb-3">Compare each line with its photo. Yellow boxes were hard to read: correct them, then press “This line is right”.</Banner>}
+    {page.status === 'verified' && <Banner tone="ok" className="mb-3">These results are verified.</Banner>}
+    {page.pageNote && <p className="mb-2 text-sm"><span>Written on the page:</span> <b data-i18n-skip="">{page.pageNote}</b></p>}
+    <div className={cx('mb-3 overflow-auto rounded-md border border-line bg-sunk', big ? 'max-h-[70vh]' : 'max-h-[38vh]')} data-rec-private=""><img src={bookPhotoUrl(page.id)} alt="Photo of the page" style={{ width: big ? (wide ? '180%' : '400%') : '100%', maxWidth: 'none' }} /></div>
+    <div className="mb-3 flex flex-wrap gap-2"><Btn size="sm" onClick={() => setBig(x => !x)}>{big ? 'Show the whole page' : 'Enlarge the photo'}</Btn>
+      {reader && !locked && ['manual', 'failed'].includes(page.status) && <Btn size="sm" variant="rope" disabled={busy} onClick={again}>Read the page automatically</Btn>}</div>
+    <fieldset disabled={locked} className="space-y-3">{rows.map((r, i) => <article key={r.line} data-testid="book-row" className={cx('rounded-md border p-3', r.unsure.length && !ok[r.line] ? 'border-warn' : 'border-line')}>
+      <BookStrip page={page} row={r} wide={wide} />
+      <div className="mt-2 grid grid-cols-6 gap-2 md:grid-cols-12">
+        <Field label="Bout no." className="col-span-2 md:col-span-1"><input className={box(r, 'no')} inputMode="numeric" value={r.no} onChange={e => set(i, 'no', e.target.value.replace(/\D/g, ''))} /></Field>
+        <Field label="Date" className="col-span-4 md:col-span-2"><input className={box(r, 'date')} placeholder="2023-10-28" value={r.date} onChange={e => set(i, 'date', e.target.value.trim())} /><Alt i={i} r={r} k="date" /></Field>
+        <Field label="Opponent" className="col-span-6 md:col-span-4"><input className={box(r, 'opponent')} value={r.opponent} onChange={e => set(i, 'opponent', e.target.value)} /><Alt i={i} r={r} k="opponent" /></Field>
+        <Field label="Weight" className="col-span-3 md:col-span-2"><span className="flex gap-1"><input className={cx(box(r, 'weight'), 'min-w-0 flex-1')} inputMode="decimal" value={r.weight} onChange={e => set(i, 'weight', e.target.value)} /><select aria-label="Unit" className={cx(box(r, 'unit'), 'shrink-0')} style={{ width: '4.4rem', paddingLeft: 6, paddingRight: 4 }} value={r.unit} onChange={e => set(i, 'unit', e.target.value)}><option value="kg">kg</option><option value="lb">lb</option></select></span><Alt i={i} r={r} k="weight" /></Field>
+        <Field label="Result" className="col-span-3 md:col-span-3"><select className={box(r, 'result')} value={r.result} onChange={e => set(i, 'result', e.target.value)}>{BOOK_RESULTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><Alt i={i} r={r} k="result" /></Field>
+        <Field label="Decision" className="col-span-4 md:col-span-3"><input className={box(r, 'decision')} placeholder="3-0, RSC, WO…" value={r.decision} onChange={e => set(i, 'decision', e.target.value)} /><Alt i={i} r={r} k="decision" /></Field>
+        <Field label="Round" className="col-span-2 md:col-span-1"><input className={box(r, 'round')} inputMode="numeric" value={r.round} onChange={e => set(i, 'round', e.target.value.replace(/\D/g, ''))} /></Field>
+        <Field label="City" className="col-span-3 md:col-span-4"><input className={box(r, 'city')} value={r.city} onChange={e => set(i, 'city', e.target.value)} /><Alt i={i} r={r} k="city" /></Field>
+        <Field label="Country" className="col-span-3 md:col-span-4"><input className={box(r, 'country')} value={r.country} onChange={e => set(i, 'country', e.target.value)} /><Alt i={i} r={r} k="country" /></Field>
+      </div>
+      {!locked && <div className="mt-2 flex flex-wrap items-center gap-2">
+        {r.unsure.length > 0 && !ok[r.line] && <Btn size="sm" variant="rope" onClick={() => setOk(o => ({ ...o, [r.line]: true }))}>This line is right</Btn>}
+        <Btn size="sm" variant="ghost" onClick={() => setRows(l => l.filter((_, n) => n !== i))}>Not a bout: remove the line</Btn></div>}
+    </article>)}</fieldset>
+    {!locked && <Btn className="mt-3 max-md:w-full" onClick={() => setRows(l => [...l, emptyBookRow(l.reduce((n, r) => Math.max(n, r.line), 0) + 1, l[l.length - 1])])}>Add a bout</Btn>}
+  </Modal>;
+}
+/* Administrators: pages to verify, and (NSO) the automatic reading. */
+function BookQueueSection() {
+  const { viewer, notify } = useApp();
+  const [q, setQ] = useState(null); const [err, setErr] = useState(''); const [page, setPage] = useState(null); const [settings, setSettings] = useState(false);
+  const load = useCallback(() => wpApi('books/queue').then(j => { setQ(j); setErr(''); }).catch(e => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const open = p => wpApi('books?boxer=' + encodeURIComponent(p.boxerId)).then(j => { const full = j.pages.find(x => x.id === p.id); if (full) setPage({ full, name: p.boxer, reader: j.reader }); else load(); }).catch(e => notify(e.message, 'bad'));
+  return <Section title="Boxing books" sub="Results from paper boxing books. Compare them with the photo and verify them: only verified results count in a boxer’s wins and losses." actions={<><Badge tone={q && q.total ? 'warn' : 'ok'}>{`${q ? q.total : 0} waiting`}</Badge>{viewer.role === 'nsoadmin' && <Btn size="sm" onClick={() => setSettings(true)}>Automatic reading</Btn>}</>}>
+    {err && <Banner tone="bad" className="mb-3">{err}</Banner>}
+    <Table head={['Date', 'Boxer', 'Taken by', 'Status', 'Bouts', '']} isEmpty={!!q && !q.pages.length} empty="No pages to verify.">
+      {(q ? q.pages : []).map(p => { const st = BOOK_STATUS[p.status]; return <tr key={p.id}><Td className="whitespace-nowrap">{fmtDate(p.at.slice(0, 10))}</Td><Td className="font-semibold">{p.boxer}</Td><Td>{p.byName}{p.official && <div className="text-xs text-muted">At a competition</div>}</Td><Td><Badge tone={st[1]}>{st[0]}</Badge></Td><Td>{p.count || '—'}</Td>
+        <Td className="text-right">{!['waiting', 'reading'].includes(p.status) && <Btn size="sm" variant="rope" onClick={() => open(p)}>Check and verify</Btn>}</Td></tr>; })}
+    </Table>
+    {page && <BookPageModal key={page.full.id} page={page.full} boxerName={page.name} verify reader={page.reader} onClose={() => setPage(null)} onSaved={() => { setPage(null); load(); }} />}
+    {settings && <BookReaderModal onClose={() => setSettings(false)} />}
+  </Section>;
+}
+function BookReaderModal({ onClose }) {
+  const { notify } = useApp();
+  const [s, setS] = useState(null); const [key, setKey] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  useEffect(() => { wpApi('books/reader').then(setS).catch(e => setErr(e.message)); }, []);
+  const save = extra => { setBusy(true); setErr(''); wpApi('books/reader', { on: s.on || !!key, twice: s.twice, daily: s.daily, ...(key ? { key } : {}), ...(extra || {}) }).then(j => { setS(j); setKey(''); notify('Saved.'); }).catch(e => setErr(e.message)).finally(() => setBusy(false)); };
+  return <Modal title="Automatic reading" subtitle="Boxing books" onClose={onClose} footer={<><Btn onClick={onClose}>Close</Btn><Btn variant="primary" disabled={!s || busy} onClick={() => save()}>Save</Btn></>}>
+    {err && <Banner tone="bad" className="mb-3">{err}</Banner>}
+    {!s ? <p className="text-sm text-muted">Loading…</p> : <div className="space-y-4 text-sm">
+      <Banner tone={s.on ? 'ok' : 'warn'}>{s.on ? 'Automatic reading is on.' : s.hasKey ? 'Automatic reading is off. Results are entered by hand.' : 'Automatic reading needs a key from Anthropic. Until then, results are entered by hand.'}</Banner>
+      <p>Photos of the bouts pages, and nothing else, are sent to Anthropic, whose AI (Claude) reads the handwriting. Anthropic keeps them for up to 30 days. Medical pages, the page with the boxer’s photo and other documents are never sent.</p>
+      <Field label={s.hasKey ? 'Replace the key' : 'Anthropic API key'} hint="Create it in the Claude Console (platform.claude.com) under API keys. It is stored encrypted and never shown again."><input type="password" autoComplete="off" data-rec-private="" className="field" value={key} onChange={e => setKey(e.target.value.trim())} placeholder={s.hasKey ? '••••••••' : 'sk-ant-…'} /></Field>
+      <label className="flex min-h-[40px] items-center gap-2"><input type="checkbox" checked={s.on} disabled={!s.hasKey && !key} onChange={e => setS({ ...s, on: e.target.checked })} /> <span>Read new pages automatically</span></label>
+      <label className="flex min-h-[40px] items-center gap-2"><input type="checkbox" checked={s.twice} onChange={e => setS({ ...s, twice: e.target.checked })} /> <span>Read each page twice and mark what differs (more reliable, twice the cost)</span></label>
+      <Field label="Most pages read in a day"><input className="field max-w-[8rem]" inputMode="numeric" value={s.daily} onChange={e => setS({ ...s, daily: e.target.value.replace(/\D/g, '') })} /></Field>
+      <div><h4 className="mb-1 font-display text-base font-bold">How well it reads</h4><p className="mb-2">{`It has learned ${s.lessons} spellings and abbreviations and ${s.names} names from corrections.`}</p>
+        <Table head={['Month', 'Pages read', 'Cost (US$, estimate)', 'Pages checked', 'Read correctly']} isEmpty={!s.months.length} empty="Nothing has been read yet.">{s.months.map(m => <tr key={m.month}><Td>{m.month}</Td><Td>{m.pages}</Td><Td>{m.cost.toFixed(2)}</Td><Td>{m.checked}</Td><Td>{m.right === null ? '—' : `${m.right}%`}</Td></tr>)}</Table></div>
+      {s.hasKey && <Btn size="sm" variant="danger" disabled={busy} onClick={() => save({ removeKey: true, on: false })}>Remove the key</Btn>}
+    </div>}
+  </Modal>;
+}
+
+/* =========================================================
    Digital Competitor Record Book
    ========================================================= */
 function RecordBook({ boxerId, onBack, backLabel }) {
@@ -1257,6 +1435,7 @@ function RecordBook({ boxerId, onBack, backLabel }) {
   const [modal, setModal] = useState(null);
   const [boutsOpen, setBoutsOpen] = useState(true);
   const st = useContext(SubTabCtx);
+  const paper = useBook(boxerId);
   const later = !!(st && st.multi && st.active !== 's-bout-history'); // on a phone the summary shows on the first part only, so the others start with their own content
   if (!b) return <Banner tone="bad">This Record Book could not be found.</Banner>;
   const meds = medicalsOf(data, b.id), latest = meds[0], mst = medState(latest);
@@ -1267,7 +1446,8 @@ function RecordBook({ boxerId, onBack, backLabel }) {
   const bouts = boutsOf(data, b.id);
   const fought = bouts.filter(x => x.result !== 'Scheduled');
   const recentBouts = fought.slice(0, 10);
-  const wins = bouts.filter(x => x.result === 'Win').length, losses = bouts.filter(x => x.result === 'Loss').length;
+  const fromBook = bookOnly(paper.book, bouts), verified = fromBook.filter(x => x.status === 'verified');
+  const wins = bouts.filter(x => x.result === 'Win').length + verified.filter(x => x.result === 'win').length, losses = bouts.filter(x => x.result === 'Loss').length + verified.filter(x => x.result === 'loss').length;
   const coaches = (b.selectedCoachIds || []).map(id => nameOf(data, id)).join(', ') || 'None assigned';
   const openRest = rests.filter(restOpen);
   return <div className="space-y-5 max-md:space-y-2.5">
@@ -1316,6 +1496,7 @@ function RecordBook({ boxerId, onBack, backLabel }) {
         <h3 className="font-display text-lg font-bold">Competition Record</h3>
         <p className="mt-1 font-display text-3xl font-extrabold tabular-nums">{wins}<span className="text-muted">–</span>{losses}</p>
         <p className="text-sm text-muted">{bouts.length} bout{bouts.length === 1 ? '' : 's'} recorded, including scheduled</p>
+        {verified.length > 0 && <p className="text-sm text-muted">{`Includes ${verified.length} verified from the paper boxing book`}</p>}
       </div>
     </div>
 
@@ -1330,9 +1511,12 @@ function RecordBook({ boxerId, onBack, backLabel }) {
           <Td>{opp}</Td><Td><Badge tone={result === 'Win' ? 'ok' : result === 'Loss' ? 'bad' : 'neutral'}>{result}</Badge></Td>
           <Td>{bt.method ? `${bt.method}${bt.round ? ', R' + bt.round : ''}` : '—'}</Td></tr>)}
       </Table>
+      {fromBook.length > 0 && <div className="mt-4"><h4 className="mb-2 font-display text-base font-bold">From the paper boxing book</h4><BookResults rows={fromBook.slice(0, 10)} />{fromBook.length > 10 && <p className="mt-2 text-xs text-muted">{`Showing the 10 most recent of ${fromBook.length}. The others are under Boxing book.`}</p>}</div>}
     </Section>}
     <ScatSection b={b} onRun={() => setModal({ kind: 'scat' })} onFollowUp={sc => setModal({ kind: 'scatfu', screen: sc })} />
     </SubTabCtx.Provider></SubPanel>
+
+    {WP && (paper.book || paper.err) && <BoxingBookSection b={b} {...paper} />}
 
     <Section title="Pre-Bout Questionnaires" sub="Required for every event the boxer is entered in. The window opens 24 hours before the first pre-bout check.">
       <Table head={['Event', 'Date', 'Boxer readiness', 'Coach co-sign', ...(b.gender === 'F' ? ['Non-pregnancy'] : []), ...(evs.some(e => e.scatRequired) ? ['SCAT6'] : []), '']} isEmpty={!evs.length} empty="Not entered in any events.">
@@ -2985,6 +3169,7 @@ function UsersView({ part = 'members' }) {
     </Section>
     <OpenRequestsSection />
     <AdminCoachRequestsSection />
+    {WP && <BookQueueSection />}
   </div>;
   return <div className="space-y-5">
     {viewer.role === 'nsoadmin' && <NationalTeamSection onOpen={setRecordId} />}
@@ -11308,11 +11493,90 @@ const FR_DICT = {
 "Card printer (PDF)": "Imprimante à cartes (PDF)",
 "Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
 "Nothing waiting for review.": "Rien à examiner.",
+"Boxing book": "Livret de boxe",
+"Boxing books": "Livrets de boxe",
+"Record of bouts": "Registre des combats",
+"Page with the boxer’s photo": "Page avec la photo du boxeur",
+"Medical pages of the book": "Pages médicales du livret",
+"Rest periods in the book": "Périodes de repos du livret",
+"Annual medical": "Examen médical annuel",
+"SCAT (concussion)": "SCAT (commotion cérébrale)",
+"Declaration of non-pregnancy": "Déclaration de non-grossesse",
+"Other document": "Autre document",
+"Waiting to be read": "En attente de lecture",
+"Being read": "Lecture en cours",
+"Read: check it": "Lu : à vérifier",
+"Results not entered yet": "Résultats à saisir",
+"Couldn’t be read": "Lecture impossible",
+"Confirmed, not verified": "Confirmé, non vérifié",
+"Verified": "Vérifié",
+"Not verified": "Non vérifié",
+"On file": "Au dossier",
+"Draw": "Nul",
+"Exhibition": "Exhibition",
+"No contest": "Sans décision",
+"Not clear": "Pas clair",
+"Place": "Lieu",
+"Decision": "Décision",
+"Taken by": "Prise par",
+"No results from the paper book yet.": "Aucun résultat du livret papier pour l’instant.",
+"Agrees with the opponent’s book": "Concorde avec le livret de l’adversaire",
+"Differs from the opponent’s book": "Diffère du livret de l’adversaire",
+"Photograph the paper boxing book to add its bouts to this Record Book.": "Photographiez le livret de boxe papier pour ajouter ses combats à ce carnet numérique.",
+"Photograph the bouts": "Photographier les combats",
+"Photograph another page or document": "Photographier une autre page ou un document",
+"How it works": "Comment ça marche",
+"Put the book open and flat on a dark table, in good light. Hold the phone sideways above both pages.": "Posez le livret ouvert à plat sur une table foncée, sous un bon éclairage. Tenez le téléphone à l’horizontale au-dessus des deux pages.",
+"The camera checks the light, size and angle and takes the photo by itself. Do this for every pair of pages with bouts.": "La caméra vérifie la lumière, la taille et l’angle, puis prend la photo toute seule. Faites-le pour chaque double page de combats.",
+"The page is read in a few minutes. Then compare each line with the photo and confirm it.": "La page est lue en quelques minutes. Comparez ensuite chaque ligne avec la photo et confirmez-la.",
+"Enter each line next to its photo and confirm it.": "Saisissez chaque ligne à côté de sa photo et confirmez-la.",
+"An administrator verifies the results. Only verified results count in the wins and losses.": "Un administrateur vérifie les résultats. Seuls les résultats vérifiés comptent dans les victoires et les défaites.",
+"Photos of the bouts pages are sent to Anthropic, a company in the United States, whose AI (Claude) reads the handwriting. Medical pages and other documents are never sent: they stay on Boxing Canada’s website.": "Les photos des pages de combats sont envoyées à Anthropic, une entreprise des États-Unis dont l’IA (Claude) lit l’écriture. Les pages médicales et les autres documents ne sont jamais envoyés : ils restent sur le site de Boxe Canada.",
+"No photos yet.": "Aucune photo pour l’instant.",
+"At a competition": "À une compétition",
+"Check the results": "Vérifier les résultats",
+"Enter the results": "Saisir les résultats",
+"View photo": "Voir la photo",
+"Results from the paper book": "Résultats du livret papier",
+"From the paper boxing book": "Du livret de boxe papier",
+"Remove this photo?": "Supprimer cette photo?",
+"Remove photo": "Supprimer la photo",
+"The photo and the results entered from it are deleted for good.": "La photo et les résultats saisis à partir d’elle sont supprimés définitivement.",
+"The photo is deleted for good.": "La photo est supprimée définitivement.",
+"Photo removed.": "Photo supprimée.",
+"Photo saved.": "Photo enregistrée.",
+"Enter at least one bout.": "Saisissez au moins un combat.",
+"Results verified.": "Résultats vérifiés.",
+"Results saved. An administrator will verify them.": "Résultats enregistrés. Un administrateur les vérifiera.",
+"The page will be read in a few minutes.": "La page sera lue dans quelques minutes.",
+"1 line left to check": "1 ligne à vérifier",
+"Verify these results": "Vérifier ces résultats",
+"Confirm these results": "Confirmer ces résultats",
+"Compare each line with its photo. Yellow boxes were hard to read: correct them, then press “This line is right”.": "Comparez chaque ligne avec sa photo. Les cases jaunes étaient difficiles à lire : corrigez-les, puis appuyez sur « Cette ligne est exacte ».",
+"These results are verified.": "Ces résultats sont vérifiés.",
+"Written on the page:": "Écrit sur la page :",
+"Photo of the page": "Photo de la page",
+"Photo of this line": "Photo de cette ligne",
+"Show the whole page": "Voir toute la page",
+"Enlarge the photo": "Agrandir la photo",
+"Read the page automatically": "Lire la page automatiquement",
+"Bout no.": "No du combat",
+"Round": "Round",
+"City": "Ville",
+"Country": "Pays",
+"Unit": "Unité",
+"This line is right": "Cette ligne est exacte",
+"Not a bout: remove the line": "Pas un combat : retirer la ligne",
+"Add a bout": "Ajouter un combat",
+"Results from paper boxing books. Compare them with the photo and verify them: only verified results count in a boxer’s wins and losses.": "Résultats des livrets de boxe papier. Comparez-les avec la photo et vérifiez-les : seuls les résultats vérifiés comptent dans les victoires et les défaites.",
+"Automatic reading": "Lecture automatique",
+"No pages to verify.": "Aucune page à vérifier.",
+"Check and verify": "Examiner et vérifier",
 "© 2026 Boxing Canada": "© 2026 Boxe Canada",
 "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
 "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"]];
+const FR_PATTERNS = [[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"],[new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"],[new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."],[new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"],[new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."],[new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."],[new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -12171,6 +12435,7 @@ const emailHeldNote = () => !WP || WP.emailMode === 'live' ? null : WP.emailMode
 const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
+const loadCamera = () => window.BCPBookCamera ? Promise.resolve() : loadScriptOnce(cardAssets().bookCamera);
 const loadScanner = () => window.BCPCardScanner ? Promise.resolve() : loadScriptOnce(cardAssets().jsqr).then(() => loadScriptOnce(cardAssets().scanner));
 let cardLogoData = null;
 const cardLogoDataUrl = () => cardLogoData || (cardLogoData = fetch(cardAssets().logo, { credentials: 'same-origin' }).then(r => r.blob()).then(b => readFileAsDataUrl(b)).catch(() => ''));

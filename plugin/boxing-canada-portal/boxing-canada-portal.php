@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Update URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Description:       The Boxing Canada National Portal: Digital Record Books, medical forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport. Add the [boxing_canada_portal] shortcode to a page, or use the page the plugin creates on activation.
- * Version:           0.18.1
+ * Version:           0.19.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCP_VERSION', '0.18.1' );
+define( 'BCP_VERSION', '0.19.0' );
 define( 'BCP_DB_VERSION', '8' ); // 8: Safe Sport Training from any Locker report on the Safe Sport requirements // 7: permanent member numbers (Trackie person number) // 6: Sport Integrity Canada Safe Sport alternative on the Safe Sport requirements
 define( 'BCP_FILE', __FILE__ );
 define( 'BCP_DIR', plugin_dir_path( __FILE__ ) );
@@ -37,6 +37,7 @@ require_once BCP_DIR . 'includes/class-bcp-clubs.php';
 require_once BCP_DIR . 'includes/class-bcp-club-audits.php';
 require_once BCP_DIR . 'includes/class-bcp-mail-guard.php';
 require_once BCP_DIR . 'includes/class-bcp-trackie-sync.php';
+require_once BCP_DIR . 'includes/class-bcp-books.php';
 require_once BCP_DIR . 'includes/class-bcp-updater.php';
 require_once BCP_DIR . 'includes/class-bcp-frontend.php';
 require_once BCP_DIR . 'includes/class-bcp-admin.php';
@@ -118,6 +119,7 @@ class BCP_Plugin {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'bcp_daily' );
 		wp_clear_scheduled_hook( 'bcp_self_update' );
+		wp_unschedule_hook( 'bcp_book_read' );
 		BCP_Trackie_Sync::deactivate();
 	}
 
@@ -140,6 +142,7 @@ class BCP_Plugin {
 		BCP_Clubs::init();
 		BCP_Club_Audits::init();
 		BCP_Trackie_Sync::init();
+		BCP_Books::init();
 		BCP_Updater::init();
 		BCP_Frontend::init();
 		BCP_Admin::init();

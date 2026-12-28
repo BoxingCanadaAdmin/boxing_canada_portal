@@ -125,20 +125,27 @@ class BCP_Trackie_Sync {
 			delete_option( self::SECRET );
 			return;
 		}
+		update_option( self::SECRET, self::seal( $plain ), false );
+	}
+
+	public static function get_secret() {
+		return self::unseal( (string) get_option( self::SECRET, '' ) );
+	}
+
+	/** A key or password, encrypted for the options table. */
+	public static function seal( $plain ) {
 		if ( function_exists( 'openssl_encrypt' ) ) {
 			$iv  = random_bytes( 12 );
 			$tag = '';
 			$ct  = openssl_encrypt( $plain, 'aes-256-gcm', self::cipher_key(), OPENSSL_RAW_DATA, $iv, $tag );
 			if ( false !== $ct ) {
-				update_option( self::SECRET, 'g1:' . base64_encode( $iv . $tag . $ct ), false );
-				return;
+				return 'g1:' . base64_encode( $iv . $tag . $ct );
 			}
 		}
-		update_option( self::SECRET, 'p0:' . base64_encode( $plain ), false ); // no OpenSSL on this server
+		return 'p0:' . base64_encode( $plain ); // no OpenSSL on this server
 	}
 
-	public static function get_secret() {
-		$v = (string) get_option( self::SECRET, '' );
+	public static function unseal( $v ) {
 		if ( 0 === strpos( $v, 'g1:' ) && function_exists( 'openssl_decrypt' ) ) {
 			$raw = base64_decode( substr( $v, 3 ) );
 			$out = openssl_decrypt( substr( $raw, 28 ), 'aes-256-gcm', self::cipher_key(), OPENSSL_RAW_DATA, substr( $raw, 0, 12 ), substr( $raw, 12, 16 ) );

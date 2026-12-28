@@ -233,13 +233,13 @@ class BCP_Access {
 		return $one[ $sid ];
 	}
 
-	private static function province_of( $user_id ) {
+	public static function province_of( $user_id ) {
 		$u = self::user( $user_id );
 		return $u && isset( $u['province'] ) ? $u['province'] : null;
 	}
 
 	/** Full clinical access to a boxer's records. */
-	private static function clinical_full( $c, $boxer_id ) {
+	public static function clinical_full( $c, $boxer_id ) {
 		if ( in_array( $c['role'], array( 'nsoadmin', 'medical' ), true ) ) {
 			return true;
 		}
@@ -574,6 +574,11 @@ class BCP_Access {
 				// File records stay on the server; downloads are checked one by one.
 				return null;
 
+			case 's_bookPages':
+			case 's_bookBouts':
+				// Boxing books have their own requests (BCP_Books), so they never travel with everything else.
+				return null;
+
 			case 's_screening':
 				// Screening Policy files (criminal record checks, disclosures): Boxing Canada and the member only.
 				if ( 'nsoadmin' === $role ) {
@@ -772,6 +777,9 @@ class BCP_Access {
 			return $deny( 'That record is too large to save.' );
 		}
 
+		if ( 's_bookPages' === $coll || 's_bookBouts' === $coll ) {
+			return $deny( 'Boxing books are changed through their own screens.' );
+		}
 		if ( 's_clubAudits' === $coll ) {
 			return BCP_Club_Audits::write( $doc_id, $old, $new, $c );
 		}
