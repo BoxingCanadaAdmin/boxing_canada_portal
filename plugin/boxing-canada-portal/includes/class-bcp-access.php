@@ -169,6 +169,15 @@ class BCP_Access {
 					}
 				}
 			}
+			// The Locker courses this person took: they may see who facilitated those.
+			if ( ! self::is_admin( $c ) && '' !== self::nccp_of( $doc ) ) {
+				$rec = BCP_Store::get( 's_nccp', BCP_Store::safe_id( self::nccp_of( $doc ) ) );
+				foreach ( is_array( $rec ) && isset( $rec['events'] ) ? (array) $rec['events'] : array() as $e ) {
+					if ( ! empty( $e['eventId'] ) ) {
+						$c['myCourses'][] = (string) $e['eventId'];
+					}
+				}
+			}
 		} elseif ( $guardian_code ) {
 			$g = self::guardian_code( $guardian_code );
 			if ( $g ) {
@@ -188,7 +197,7 @@ class BCP_Access {
 	/** A key that changes whenever what this person may see changes. */
 	public static function scope_key( $c ) {
 		$doc = $c['doc'] ? $c['doc'] : array();
-		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], $c['clubIds'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null ) ) );
+		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], $c['clubIds'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null, isset( $c['myCourses'] ) ? $c['myCourses'] : array() ) ) );
 	}
 
 	public static function guardian_code( $code ) {
@@ -281,6 +290,11 @@ class BCP_Access {
 		$p['selectedCoachIds'] = in_array( $c['role'], array( 'coach', 'official', 'medical' ), true ) && isset( $u['selectedCoachIds'] ) ? $u['selectedCoachIds'] : array();
 		$p['_profile'] = true;
 		return $p;
+	}
+
+	private static function name_of( $id ) {
+		$u = self::user( $id );
+		return $u ? trim( ( isset( $u['firstName'] ) ? $u['firstName'] : '' ) . ' ' . ( isset( $u['lastName'] ) ? $u['lastName'] : '' ) ) : '';
 	}
 
 	private static function strip_secrets( $u ) {
@@ -584,6 +598,37 @@ class BCP_Access {
 					return $d;
 				}
 				return ( $authd && $d['userId'] === $me && empty( $d['revokedAt'] ) ) ? $d : null;
+		}
+		if ( 's_courseLeads' === $coll && ! $admin && $authd ) {
+			// Who facilitated a Locker course: the coaches who took it, with the names only.
+			if ( empty( $c['myCourses'] ) || ! isset( $d['eventId'] ) || ! in_array( (string) $d['eventId'], $c['myCourses'], true ) ) {
+				return null;
+			}
+			$leads = array();
+			foreach ( isset( $d['leads'] ) ? (array) $d['leads'] : array() as $l ) {
+				if ( ! empty( $l['userId'] ) ) {
+					$l['name'] = self::name_of( $l['userId'] );
+				}
+				$leads[] = self::pick( $l, array( 'userId', 'name' ) );
+			}
+			return array( 'id' => $d['id'], 'eventId' => $d['eventId'], 'leads' => $leads, '_o' => isset( $d['_o'] ) ? $d['_o'] : 0 );
+		}
+		if ( 's_offCourses' === $coll && ! $admin && $authd ) {
+			// A recorded officials course: the officials who completed it, without the other people on it.
+			if ( ! isset( $d['status'] ) || 'recorded' !== $d['status'] ) {
+				return null;
+			}
+			foreach ( isset( $d['officials'] ) ? (array) $d['officials'] : array() as $o ) {
+				if ( isset( $o['userId'] ) && $o['userId'] === $me && ( ! isset( $o['result'] ) || 'incomplete' !== $o['result'] ) ) {
+					$p = self::pick( $d, array( 'id', 'status', 'typeKey', 'name', 'levels', 'date', 'province', 'instructorId', 'instructorName', '_o' ) );
+					if ( ! empty( $p['instructorId'] ) ) {
+						$p['instructorName'] = self::name_of( $p['instructorId'] );
+					}
+					$p['officials'] = array( self::pick( $o, array( 'userId', 'result', 'typeKey' ) ) );
+					return $p;
+				}
+			}
+			return null;
 		}
 		// Unknown collections: administrators only.
 		return $admin ? $d : null;
