@@ -75,6 +75,10 @@ with sync_playwright() as pw:
     f.fill('gil@example.ca'); row.get_by_role('button', name='Save').click(); p.wait_for_timeout(2000)
     check(get('u-zg1')['email'] == 'gil@example.ca' and 'zedd@example.ca' not in sec.inner_text(), 'saving a new email takes them off the list')
     check(post('activate', {'code': 'GILCODE1', 'password': 'GilPass1234'})[0] == 200 and wpmail('u-zg1') == '[gil@example.ca]', 'and they can activate')
+    # a child who turns 18 with a name that sorts before the parent's: the parent still keeps the email
+    php('$u=BCP_Store::get("s_users","u-zk1"); $u["dob"]="2008-01-01"; BCP_Store::put("s_users","u-zk1",$u);'); p.wait_for_timeout(7000)
+    check(sec.get_by_label('New email for Kit Zedd').count() == 1 and 'Pat Zedd has the account with this email' in sec.inner_text(), 'a child who has turned 18 needs their own email; the parent keeps this one')
+    php('$u=BCP_Store::get("s_users","u-zk1"); $u["dob"]="2014-01-01"; BCP_Store::put("s_users","u-zk1",$u);'); p.wait_for_timeout(7000)
     # Edit account: a child whose email is shared can be saved
     p.get_by_role('tablist', name='Sections').get_by_role('tab', name='Registered Participant directory').click(); p.wait_for_timeout(400)
     p.get_by_placeholder('Search name, ID, email, club or NCCP #').fill('Kit Zedd'); p.wait_for_timeout(500)

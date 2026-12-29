@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.28.0
+Stable tag: 0.28.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.28.1 =
+* Shared emails: when two activated adults share an email (a child who has turned 18), the list keeps it with the parent.
 
 = 0.28.0 =
 * Participants under 18 can activate their portal account with a parent’s email. They sign in with their participant ID, which the activation page shows and an email confirms. The parent can activate before or after them. Two adults still can’t share an email.
