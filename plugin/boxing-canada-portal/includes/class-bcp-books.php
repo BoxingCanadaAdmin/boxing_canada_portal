@@ -52,6 +52,7 @@ class BCP_Books {
 		$r( '/books/page/(?P<id>[a-z0-9]+)/read', 'POST', 'rest_read_again' );
 		$r( '/books/page/(?P<id>[a-z0-9]+)/confirm', 'POST', 'rest_confirm' );
 		$r( '/books/page/(?P<id>[a-z0-9]+)/boxer', 'POST', 'rest_boxer' );
+		$r( '/books/match', 'POST', 'rest_match' );
 		$r( '/books/queue', 'GET', 'rest_queue' );
 		$r( '/books/reader', 'GET', 'rest_reader' );
 		$r( '/books/reader', 'POST', 'rest_reader_save' );
@@ -65,7 +66,7 @@ class BCP_Books {
 
 	private static function can_see( $c, $boxer_id ) {
 		if ( '' === $boxer_id && 'nsoadmin' === $c['role'] ) {
-			return true;   // taken at a competition, of an athlete who wasn't found among the registered boxers
+			return true;   // taken at a competition or uploaded, and the boxer isn't known yet
 		}
 		return $boxer_id && ! in_array( $c['role'], array( 'public', 'guardian' ), true ) && BCP_Access::clinical_full( $c, $boxer_id );
 	}
@@ -104,7 +105,8 @@ class BCP_Books {
 
 	/**
 	 * Keep one photo. $file: path of the picture (moved). $who: { id, name }. $more: boxerId, and for the document check
-	 * of a competition ring (tournament), athlete, athleteName.
+	 * of a competition ring (tournament), athlete, athleteName. Photos uploaded together from a computer have uploaded,
+	 * and source (which file it was).
 	 *
 	 * @return array|WP_Error The page.
 	 */
@@ -120,7 +122,7 @@ class BCP_Books {
 		$boxer = isset( $more['boxerId'] ) ? (string) $more['boxerId'] : '';
 		$mine  = '' !== $boxer ? self::where( 's_bookPages', 'boxerId', $boxer ) : array();
 		$today = gmdate( 'Y-m-d' );
-		if ( count( array_filter( $mine, function ( $p ) use ( $today ) { return 0 === strpos( $p['at'], $today ); } ) ) >= self::MAX_DAY ) {
+		if ( empty( $more['uploaded'] ) && count( array_filter( $mine, function ( $p ) use ( $today ) { return 0 === strpos( $p['at'], $today ); } ) ) >= self::MAX_DAY ) {
 			return self::err( 'bcp_many', 'That is a lot of photos for one day. Continue tomorrow.', 429 );
 		}
 		$id   = strtolower( wp_generate_password( 32, false ) );
@@ -147,7 +149,7 @@ class BCP_Books {
 			'at'       => gmdate( 'c' ),
 			'status'   => self::READ_KIND !== $kind ? 'stored' : ( self::reader_on() && '' !== $boxer ? 'waiting' : 'manual' ),
 		);
-		foreach ( array( 'ring', 'athlete', 'athleteName' ) as $k ) {
+		foreach ( array( 'ring', 'athlete', 'athleteName', 'uploaded', 'source' ) as $k ) {
 			if ( isset( $more[ $k ] ) ) {
 				$page[ $k ] = $more[ $k ];
 			}
@@ -162,7 +164,9 @@ class BCP_Books {
 	public static function rest_photo( WP_REST_Request $req ) {
 		$c     = BCP_Access::context();
 		$boxer = (string) $req->get_param( 'boxerId' );
-		if ( ! self::can_see( $c, $boxer ) || ! self::boxer( $boxer ) ) {
+		$many  = 'nsoadmin' === $c['role'] && $req->get_param( 'upload' );   // from a computer, for any boxer, or for a name that isn't known yet
+		$name  = $many ? self::text( $req->get_param( 'name' ), 80 ) : '';
+		if ( ! self::can_see( $c, $boxer ) || ( '' === $boxer ? ! $many : ! self::boxer( $boxer ) ) ) {
 			return self::err( 'bcp_forbidden', 'You can only add photos to your own boxing book, or that of a boxer you coach.', 403 );
 		}
 		$files = $req->get_file_params();
@@ -171,7 +175,19 @@ class BCP_Books {
 			return self::err( 'bcp_upload', 'The photo didn’t arrive. Try again.' );
 		}
 		$info = json_decode( (string) $req->get_param( 'info' ), true );
-		$page = self::add( (string) $req->get_param( 'kind' ), $f['tmp_name'], array( 'id' => $c['id'], 'name' => self::name( $c['doc'] ) ), array( 'boxerId' => $boxer ), is_array( $info ) ? $info : array() );
+		$info = is_array( $info ) ? $info : array();
+		$more = array( 'boxerId' => $boxer );
+		if ( $many ) {
+			$more += array( 'uploaded' => true, 'athlete' => 'name:' . self::fold( $name ), 'athleteName' => $name );
+			if ( isset( $info['source'] ) && is_string( $info['source'] ) && preg_match( '/^[0-9a-f]{64}$/', $info['source'] ) ) {
+				$had = self::where( 's_bookPages', 'source', $info['source'] );
+				if ( $had ) {
+					return array( 'ok' => true, 'had' => true, 'page' => self::show( $had[0], $c ) );
+				}
+				$more['source'] = $info['source'];
+			}
+		}
+		$page = self::add( (string) $req->get_param( 'kind' ), $f['tmp_name'], array( 'id' => $c['id'], 'name' => self::name( $c['doc'] ) ), $more, $info );
 		return is_wp_error( $page ) ? $page : array( 'ok' => true, 'page' => self::show( $page, $c ) );
 	}
 
@@ -261,6 +277,7 @@ class BCP_Books {
 			}
 		}
 		$out['official']  = isset( $p['ring'] );
+		$out['uploaded']  = ! empty( $p['uploaded'] );
 		$out['mine']      = $p['by'] === $c['id'];
 		if ( $rows && isset( $p['rows'] ) ) {
 			$out['rows'] = $p['rows'];
@@ -334,9 +351,20 @@ class BCP_Books {
 		return array( 'pages' => array_slice( $out, 0, 300 ), 'total' => count( $out ), 'reader' => self::reader_on() ) + ( 'nsoadmin' === $c['role'] ? array( 'batches' => BCP_Book_Batch::summary() ) : array() );
 	}
 
+	/** Names of folders with photos: the registered boxers with a name like it, best first. */
+	public static function rest_match( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'NSO Administrators only.', 403 );
+		}
+		$names = array_map( function ( $n ) { return self::text( $n, 80 ); }, array_slice( (array) $req->get_param( 'names' ), 0, 500 ) );
+		$found = self::match_names( $names, '' );
+		return array( 'match' => array_map( function ( $n ) use ( $found ) { return isset( $found[ $n ] ) ? $found[ $n ] : array(); }, $names ) );
+	}
+
 	/**
-	 * The boxer of a photo taken at a competition, when the athlete wasn't found by itself. All photos of that athlete at
-	 * that competition go with it. Without a boxer: the page itself and registered boxers with a name like the athlete's.
+	 * The boxer of a photo taken at a competition, when the athlete wasn't found by itself, or uploaded without a boxer.
+	 * All photos of that athlete at that competition (or uploaded under that name) go with it. Without a boxer: the page itself and registered boxers with a name like the athlete's.
 	 */
 	public static function rest_boxer( WP_REST_Request $req ) {
 		$c = BCP_Access::context();
@@ -353,12 +381,12 @@ class BCP_Books {
 		if ( ! $u ) {
 			return self::err( 'bcp_boxer', 'This person isn’t registered as a boxer.' );
 		}
-		if ( '' !== $p['boxerId'] || ! isset( $p['ring'] ) ) {
+		if ( '' !== $p['boxerId'] ) {
 			return self::err( 'bcp_boxer', 'This photo already belongs to a boxer.', 409 );
 		}
 		$n = 0;
-		foreach ( self::where( 's_bookPages', 'ring', $p['ring'] ) as $q ) {
-			if ( '' === $q['boxerId'] && $q['athlete'] === $p['athlete'] ) {
+		foreach ( isset( $p['ring'] ) ? self::where( 's_bookPages', 'ring', $p['ring'] ) : self::where( 's_bookPages', 'athlete', $p['athlete'] ) as $q ) {
+			if ( '' === $q['boxerId'] && $q['athlete'] === $p['athlete'] && isset( $q['ring'] ) === isset( $p['ring'] ) && ( 'name:' !== $p['athlete'] || $q['id'] === $p['id'] ) ) {   // without any name, each photo is on its own
 				$q['boxerId'] = $u['id'];
 				$q['matched'] = array( 'by' => $c['id'], 'at' => gmdate( 'c' ) );
 				if ( ! empty( $q['rows'] ) ) {

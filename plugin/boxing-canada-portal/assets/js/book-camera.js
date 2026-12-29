@@ -388,6 +388,23 @@
 	function pixels(source, w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(source, 0, 0, w, h); return x.getImageData(0, 0, w, h); }
 	function smallLook(source, w, h) { var k = 240 / Math.min(w, h) * 1, sw = Math.round(w * k), sh = Math.round(h * k); return Core.look(pixels(source, sw, sh)); }
 
+	/** A picture (image, canvas or bitmap) cut out, straightened and checked: a promise of { blob, info }. */
+	function prepare(source, kind, how) {
+		return new Promise(function (ok, no) {
+			var shape = Core.SHAPES[kind] || Core.SHAPES.other;
+			var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height, k = Math.min(1, 4000 / Math.max(w, h));
+			w = Math.round(w * k); h = Math.round(h * k);
+			var m = smallLook(source, w, h), page = Core.flatten(pixels(source, w, h), m, shape), sharp = Core.pageSharpness(page);
+			var bad = Core.problems(m, shape, sharp, null);
+			var c = document.createElement('canvas'); c.width = page.width; c.height = page.height;
+			c.getContext('2d').putImageData(new ImageData(page.data, page.width, page.height), 0, 0);
+			c.toBlob(function (blob) {
+				if (!blob) { no(new Error(TEXT.en.failed)); return; }
+				ok({ blob: blob, info: { how: how, problems: bad, sharp: Math.round(sharp), light: Math.round(m.light || 0), width: page.width, height: page.height } });
+			}, 'image/jpeg', 0.88);
+		});
+	}
+
 	function open(opts) {
 		opts = opts || {};
 		var t = TEXT[opts.lang === 'fr' ? 'fr' : 'en'], shape = Core.SHAPES[opts.kind] || Core.SHAPES.other;
@@ -513,17 +530,7 @@
 
 		function finish(source, how) {
 			if (over) { return; }
-			var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height, k = Math.min(1, 4000 / Math.max(w, h));
-			w = Math.round(w * k); h = Math.round(h * k);
-			var m = smallLook(source, w, h), page = Core.flatten(pixels(source, w, h), m, shape), sharp = Core.pageSharpness(page);
-			var bad = Core.problems(m, shape, sharp, null);
-			var c = document.createElement('canvas'); c.width = page.width; c.height = page.height;
-			c.getContext('2d').putImageData(new ImageData(page.data, page.width, page.height), 0, 0);
-			c.toBlob(function (blob) {
-				if (over) { return; }
-				if (!blob) { start(); return; }
-				review(blob, { how: how, problems: bad, sharp: Math.round(sharp), light: Math.round(m.light || 0), width: page.width, height: page.height });
-			}, 'image/jpeg', 0.88);
+			prepare(source, opts.kind, how).then(function (p) { if (!over) { review(p.blob, p.info); } }).catch(function () { if (!over) { start(); } });
 		}
 		function review(blob, info) {
 			forget(); shown = URL.createObjectURL(blob);
@@ -552,5 +559,5 @@
 		return { close: close };
 	}
 
-	window.BCPBookCamera = { open: open };
+	window.BCPBookCamera = { open: open, prepare: prepare };
 })();
