@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.29.3
+Stable tag: 0.30.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.30.0 =
+* Clubs: "Clubs named in Trackie that aren’t listed yet" makes the club list from participants’ Trackie records. Spellings of the same club are counted together, possible doubles can be merged, names can be corrected, and all the ticked clubs are added at once. The list can also be downloaded as a spreadsheet.
 
 = 0.29.3 =
 * Coaches: the "Certification & Evaluations" tab is now called "Coaching Courses" (officials keep "Certification & Evaluations").
