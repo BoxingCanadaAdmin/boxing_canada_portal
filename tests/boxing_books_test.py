@@ -1,6 +1,6 @@
 """Boxing books: photographing a (made-up) paper record book, the reading, checking, verifying, learning, and who sees what.
 The reading service is a stand-in: it answers what this test tells it to, and records what it was sent."""
-import base64, json, os, re, subprocess, sys, tempfile
+import base64, json, os, re, subprocess, sys, tempfile, zipfile
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SITE = os.environ.get('BCP_WP_SITE') or os.path.join(HERE, '.wordpress', 'site'); MU = os.path.join(SITE, 'wp-content', 'mu-plugins')
@@ -226,6 +226,38 @@ try:
         ph = nso; ph.set_viewport_size({'width': 390, 'height': 844}); ph.get_by_role('button', name='Automatic reading').click(); ph.wait_for_timeout(400); ph.get_by_role('button', name='Close').last.click(); ph.wait_for_timeout(900); fits(ph, 'the queue on a phone')
         ph.get_by_role('button', name='Make a batch').click(); ph.get_by_role('dialog').wait_for(); ph.wait_for_timeout(500); fits(ph, 'a batch on a phone')
         if SHOT: ph.screenshot(path=SHOT + '-batchphone.png')
+
+        # ---- many photos at once, from a computer
+        php('foreach (BCP_Store::all("s_bookPages") as $p) { BCP_Store::put("s_bookPages", $p["id"], null); }')
+        root = os.path.join(tmp, 'Books'); good = open(photo, 'rb').read()
+        for i, n in enumerate(('TREMBLAY Liam/IMG_1.jpg', 'TREMBLAY Liam/TREMBLAY Liam.jpg', 'INCONNU Rémi/IMG_3.jpg', 'INCONNU Rémi/IMG_4.jpg', 'INCONNU Rémi/notes.txt', 'TREMBLAY Liam/.DS_Store')):
+            os.makedirs(os.path.dirname(os.path.join(root, n)), exist_ok=True); open(os.path.join(root, n), 'wb').write(good + bytes([i]))   # each file a little different
+        with zipfile.ZipFile(f'{tmp}/b.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+            for d0, _, fs in os.walk(root):
+                for f in fs: z.write(os.path.join(d0, f), os.path.relpath(os.path.join(d0, f), tmp))
+            z.writestr('__MACOSX/Books/TREMBLAY Liam/._IMG_1.jpg', b'x'); z.writestr('Books/TREMBLAY Liam/IMG_9.jpg', b'not a photo')
+        for path in ('books/match', 'books/photo'):
+            st, _, _ = api(p, path, 'POST', {'names': ['Liam'], 'upload': 1, 'name': 'X', 'boxerId': ''}); check(st == 403, 'only NSO Administrators upload for others ' + path)
+        nso.set_viewport_size({'width': 1366, 'height': 900}); nso.reload(); nso.wait_for_timeout(1500); open_section(nso, 'Approvals'); nso.wait_for_timeout(500); nso.get_by_role('tab', name='Boxing books').click(); nso.wait_for_timeout(800)
+        check(nso.get_by_text('0 pages to read').is_visible(), 'with an empty queue, the upload is still offered')
+        def upload(label, what):
+            nso.get_by_role('button', name='Upload photos').click(); d = nso.get_by_role('dialog', name='Upload photos of boxing books'); d.get_by_label(label).set_input_files(what); d.get_by_test_id('upload-group').first.wait_for(); return d
+        d = upload('Choose a folder', root); g = d.get_by_test_id('upload-group'); t = g.all_inner_texts()
+        check(len(t) == 2 and 'Liam Tremblay' in t[1] and 'Matched' in t[1] and '1 of bouts, 1 other' in t[1] and 'Matched' not in t[0] and '2 of bouts, 0 other' in t[0], 'a folder for each boxer: one is matched by name, the other has to be chosen')
+        go = d.get_by_role('button', name='Upload 4 photos'); check(go.is_disabled(), 'nothing is uploaded before every boxer is looked at')
+        if SHOT: nso.screenshot(path=SHOT + '-upload.png')
+        nso.set_viewport_size({'width': 390, 'height': 844}); nso.wait_for_timeout(400); fits(nso, 'the upload on a phone'); nso.set_viewport_size({'width': 1366, 'height': 900})
+        d.get_by_role('button', name='Not registered, or choose later').click(); go.click(); d.get_by_role('button', name='Finished').wait_for(timeout=60000)
+        check('Photos added: 4.' in d.inner_text(), 'four photos uploaded'); d.get_by_role('button', name='Finished').click(); nso.wait_for_timeout(800)
+        pg = json.loads(php('echo wp_json_encode(array_values(BCP_Store::all("s_bookPages")));'))
+        check(sorted((x['kind'], x['boxerId'] == liam, x['status']) for x in pg) == [('book-bouts', False, 'manual')] * 2 + [('book-bouts', True, 'manual'), ('book-id', True, 'stored')], 'the bouts are in the queue; the page with the boxer’s photo is only kept')
+        check(nso.get_by_text('3 pages to read').is_visible() and nso.get_by_text('Not matched to a boxer').count() == 2, 'the queue shows them')
+        d = upload('Choose photos or a ZIP file', f'{tmp}/b.zip'); check('2 of bouts, 1 other' in d.inner_text(), 'a ZIP of the folders works too')
+        d.get_by_role('button', name='Not registered, or choose later').click(); d.get_by_role('button', name='Upload 5 photos').click(); d.get_by_role('button', name='Finished').wait_for(timeout=60000); t = d.inner_text()
+        check('Already uploaded before, so left out: 4.' in t and 'IMG_9.jpg' in t and 'can’t be opened' in t, 'the same photos aren’t added twice, and a broken one is named')
+        d.get_by_role('button', name='Finished').click(); nso.wait_for_timeout(600)
+        nso.get_by_role('button', name='Choose the boxer').first.click(); d = nso.get_by_role('dialog', name='Choose the boxer'); d.get_by_label('Find a registered participant').fill('Maya'); d.get_by_role('button', name='Add', exact=True).first.click(); d.get_by_role('button', name='Add to this boxer').click(); nso.wait_for_timeout(1000)
+        check(nso.get_by_text('Not matched to a boxer').count() == 0, 'a boxer chosen later gets all photos under that name')
 
         # ---- French
         p2.evaluate('localStorage.length'); fr = sign_in(b, 'liam.tremblay@example.ca', **PHONE); fr.goto(BASE + '/portal/?lang=fr'); fr.wait_for_timeout(1800)

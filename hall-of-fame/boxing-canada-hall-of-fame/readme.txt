@@ -20,7 +20,7 @@ The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of
 == Changelog ==
 
 = 0.5.0 =
-* In the Member Portal, National champions is a section of its own next to the Hall of Fame, with its own management (Portal 0.22.0 or later). On the website and on other websites the switch between members and champions stays.
+* In the Member Portal, National champions is a section of its own next to the Hall of Fame, with its own management (Portal 0.23.0 or later). On the website and on other websites the switch between members and champions stays.
 * A profile opened from the national champions leads back to them.
 
 = 0.4.1 =
