@@ -53,6 +53,7 @@ class BCP_Books {
 		$r( '/books/page/(?P<id>[a-z0-9]+)/confirm', 'POST', 'rest_confirm' );
 		$r( '/books/page/(?P<id>[a-z0-9]+)/boxer', 'POST', 'rest_boxer' );
 		$r( '/books/match', 'POST', 'rest_match' );
+		$r( '/books/former', 'POST', 'rest_former' );
 		$r( '/books/queue', 'GET', 'rest_queue' );
 		$r( '/books/reader', 'GET', 'rest_reader' );
 		$r( '/books/reader', 'POST', 'rest_reader_save' );
@@ -75,9 +76,19 @@ class BCP_Books {
 		return 'nsoadmin' === $c['role'] || ( 'ptso' === $c['role'] && $boxer_id && BCP_Access::province_of( $boxer_id ) === $c['province'] );
 	}
 
-	private static function boxer( $id ) {
+	/** Whose book it is. Anyone on file: a coach or an official may have boxed before. */
+	private static function owner( $id ) {
 		$u = '' === (string) $id ? null : BCP_Store::get( 's_users', BCP_Store::safe_id( $id ) );
-		return is_array( $u ) && BCP_Access::has_role( $u, 'boxer' ) ? $u : null;
+		return is_array( $u ) && ! empty( $u['id'] ) ? $u : null;
+	}
+
+	/** This person has a paper book on file: administrators can open it from the directory, whatever their role or status. */
+	private static function mark_owner( $id ) {
+		$u = self::owner( $id );
+		if ( $u && empty( $u['paperBook'] ) ) {
+			$u['paperBook'] = true;
+			BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		}
 	}
 
 	/* ------------------------------------------------------------------ Pages and photos */
@@ -155,6 +166,7 @@ class BCP_Books {
 			}
 		}
 		BCP_Store::put( 's_bookPages', $id, $page );
+		self::mark_owner( $boxer );
 		if ( 'waiting' === $page['status'] ) {
 			self::queue_read( $id );
 		}
@@ -166,7 +178,7 @@ class BCP_Books {
 		$boxer = (string) $req->get_param( 'boxerId' );
 		$many  = 'nsoadmin' === $c['role'] && $req->get_param( 'upload' );   // from a computer, for any boxer, or for a name that isn't known yet
 		$name  = $many ? self::text( $req->get_param( 'name' ), 80 ) : '';
-		if ( ! self::can_see( $c, $boxer ) || ( '' === $boxer ? ! $many : ! self::boxer( $boxer ) ) ) {
+		if ( ! self::can_see( $c, $boxer ) || ( '' === $boxer ? ! $many : ! self::owner( $boxer ) ) ) {
 			return self::err( 'bcp_forbidden', 'You can only add photos to your own boxing book, or that of a boxer you coach.', 403 );
 		}
 		$files = $req->get_file_params();
@@ -262,7 +274,11 @@ class BCP_Books {
 				foreach ( self::where( $c, 'boxerId', $m['from'] ) as $d ) {
 					$d['boxerId'] = $new['id'];
 					BCP_Store::put( $c, $d['id'], $d );
+					$got = true;
 				}
+			}
+			if ( ! empty( $got ) ) {
+				self::mark_owner( $new['id'] );
 			}
 		}
 	}
@@ -351,14 +367,14 @@ class BCP_Books {
 		return array( 'pages' => array_slice( $out, 0, 300 ), 'total' => count( $out ), 'reader' => self::reader_on() ) + ( 'nsoadmin' === $c['role'] ? array( 'batches' => BCP_Book_Batch::summary() ) : array() );
 	}
 
-	/** Names of folders with photos: the registered boxers with a name like it, best first. */
+	/** Names of folders with photos: the people on file with a name like it, best first. */
 	public static function rest_match( WP_REST_Request $req ) {
 		$c = BCP_Access::context();
 		if ( 'nsoadmin' !== $c['role'] ) {
 			return self::err( 'bcp_forbidden', 'NSO Administrators only.', 403 );
 		}
 		$names = array_map( function ( $n ) { return self::text( $n, 80 ); }, array_slice( (array) $req->get_param( 'names' ), 0, 500 ) );
-		$found = self::match_names( $names, '' );
+		$found = self::match_names( $names, '', true );
 		return array( 'match' => array_map( function ( $n ) use ( $found ) { return isset( $found[ $n ] ) ? $found[ $n ] : array(); }, $names ) );
 	}
 
@@ -374,12 +390,12 @@ class BCP_Books {
 		}
 		$id = (string) $req->get_param( 'boxerId' );
 		if ( '' === $id ) {
-			$m = self::match_names( array( isset( $p['athleteName'] ) ? $p['athleteName'] : '' ), '' );
+			$m = self::match_names( array( isset( $p['athleteName'] ) ? $p['athleteName'] : '' ), '', true );
 			return array( 'page' => self::show( $p, $c ), 'like' => $m ? reset( $m ) : array() );
 		}
-		$u = self::boxer( $id );
+		$u = self::owner( $id );
 		if ( ! $u ) {
-			return self::err( 'bcp_boxer', 'This person isn’t registered as a boxer.' );
+			return self::err( 'bcp_boxer', 'This person isn’t on file. Reload the page and choose them again.' );
 		}
 		if ( '' !== $p['boxerId'] ) {
 			return self::err( 'bcp_boxer', 'This photo already belongs to a boxer.', 409 );
@@ -396,7 +412,92 @@ class BCP_Books {
 				$n++;
 			}
 		}
+		self::mark_owner( $u['id'] );
 		return array( 'ok' => true, 'photos' => $n );
+	}
+
+	/**
+	 * A boxer from an earlier season who isn't on file. They get a record without a membership (nonMember) that nobody can
+	 * sign in with (status "former"), and no email is sent. When Trackie sends a new membership for them, found by the
+	 * person number or by name and date of birth, BCP_Trackie_Sync turns this record into their account.
+	 */
+	public static function rest_former( WP_REST_Request $req ) {
+		$c = BCP_Access::context();
+		if ( 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'NSO Administrators only.', 403 );
+		}
+		$first = self::text( $req->get_param( 'firstName' ), 60 );
+		$last  = self::text( $req->get_param( 'lastName' ), 60 );
+		$prov  = (string) $req->get_param( 'province' );
+		$dob   = (string) $req->get_param( 'dob' );
+		$sex   = (string) $req->get_param( 'gender' );
+		if ( '' === $first || '' === $last ) {
+			return self::err( 'bcp_person', 'Enter the first name and the last name.' );
+		}
+		if ( ! preg_match( '/^(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/', $prov ) ) {
+			return self::err( 'bcp_person', 'Choose the province or territory.' );
+		}
+		if ( '' !== $dob && ( ! preg_match( '/^(19|20)\d\d-\d\d-\d\d$/', $dob ) || ! checkdate( (int) substr( $dob, 5, 2 ), (int) substr( $dob, 8, 2 ), (int) substr( $dob, 0, 4 ) ) || $dob > gmdate( 'Y-m-d' ) ) ) {
+			return self::err( 'bcp_person', 'Check the date of birth.' );
+		}
+		$raw = strtoupper( preg_replace( '/\s+/', '', self::text( $req->get_param( 'lastMemberNo' ), 60 ) ) );
+		$no  = '';
+		if ( '' !== $raw ) {
+			$parts = explode( '-', $raw );
+			$no    = count( $parts ) >= 6 ? $parts[ count( $parts ) - 2 ] : $raw;
+			$no    = preg_match( '/^\d{1,7}$/', $no ) ? ltrim( $no, '0' ) : '';
+			if ( '' === $no ) {
+				return self::err( 'bcp_person', 'That doesn’t look like a Trackie membership number.' );
+			}
+		}
+		$holder = null;
+		$same   = null;
+		$name   = self::fold( "$first $last" );
+		BCP_Store::each( 's_users', function ( $id, $u ) use ( $no, $raw, $name, $dob, &$holder, &$same ) {
+			if ( ! is_array( $u ) || empty( $u['id'] ) ) {
+				return;
+			}
+			if ( '' !== $no && ( ( isset( $u['membershipId'] ) && (string) $u['membershipId'] === $no ) || BCP_Accounts::trackie_person_no( $u ) === $no || in_array( $raw, isset( $u['legacyIds'] ) ? (array) $u['legacyIds'] : array(), true ) ) ) {
+				$holder = $u;
+			}
+			if ( self::fold( self::name( $u ) ) === $name && ( '' === $dob || empty( $u['dob'] ) || $u['dob'] === $dob ) ) {
+				$same = $u;
+			}
+		} );
+		if ( $holder ) {
+			return self::err( 'bcp_person', self::name( $holder ) . ' already has a record with this membership number. Choose them instead.', 409 );
+		}
+		if ( $same && ! $req->get_param( 'anyway' ) ) {
+			return self::err( 'bcp_same', self::name( $same ) . ( empty( $same['province'] ) ? '' : ' (' . $same['province'] . ')' ) . ' is already on file. Choose them instead, or add another person with this name.', 409 );
+		}
+		$u = array(
+			'id'                => 'u-' . strtolower( wp_generate_password( 10, false ) ),
+			'firstName'         => $first,
+			'lastName'          => $last,
+			'email'             => '',
+			'phone'             => '',
+			'role'              => 'boxer',
+			'province'          => $prov,
+			'gender'            => in_array( $sex, array( 'F', 'M' ), true ) ? $sex : '',
+			'dob'               => $dob,
+			'club'              => '',
+			'membershipId'      => $no,
+			'status'            => 'former',
+			'selectedCoachIds'  => array(),
+			'certs'             => array(),
+			'evaluatorPrograms' => array(),
+			'nonMember'         => array( 'reason' => 'book', 'by' => $c['id'], 'at' => gmdate( 'c' ) ),
+			'createdBy'         => $c['id'],
+		);
+		if ( '' !== $raw ) {
+			$u['lastTrackieMemberNo'] = $raw;
+			if ( $raw !== $no ) {
+				$u['legacyIds'] = array( $raw );
+			}
+		}
+		$u = BCP_Accounts::ensure_member_no( $u );
+		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
+		return array( 'ok' => true, 'boxer' => array( 'id' => $u['id'], 'name' => self::name( $u ), 'province' => $prov ) );
 	}
 
 	/* ------------------------------------------------------------------ Confirming */
@@ -553,8 +654,11 @@ class BCP_Books {
 		return ( '' === self::fold( $a ) && '' === self::fold( $b ) ) || self::alike_score( $a, $b ) >= 75;
 	}
 
-	/** Registered boxers whose names look like the names read: [ name => [ { id, name, province, score } … ] ] (up to 3 each). */
-	private static function match_names( $names, $not ) {
+	/**
+	 * Registered boxers whose names look like the names read: [ name => [ { id, name, province, score } … ] ] (up to 3 each).
+	 * With $all everyone on file; those who aren't boxers have their role as well.
+	 */
+	private static function match_names( $names, $not, $all = false ) {
 		$names = array_values( array_unique( array_filter( $names, function ( $n ) { return strlen( self::fold( $n ) ) > 2; } ) ) );
 		$out   = array();
 		if ( ! $names ) {
@@ -564,8 +668,9 @@ class BCP_Books {
 		foreach ( $names as $n ) {
 			$keys[ $n ] = array_map( function ( $w ) { return $w[0]; }, explode( ' ', self::fold( $n ) ) );
 		}
-		BCP_Store::each( 's_users', function ( $id, $u ) use ( &$out, $keys, $not ) {
-			if ( ! is_array( $u ) || empty( $u['id'] ) || $u['id'] === $not || ! BCP_Access::has_role( $u, 'boxer' ) ) {
+		BCP_Store::each( 's_users', function ( $id, $u ) use ( &$out, $keys, $not, $all ) {
+			$boxer = is_array( $u ) && BCP_Access::has_role( $u, 'boxer' );
+			if ( ! is_array( $u ) || empty( $u['id'] ) || $u['id'] === $not || ( ! $boxer && ! $all ) ) {
 				return;
 			}
 			$full = self::name( $u );
@@ -580,12 +685,12 @@ class BCP_Books {
 				}
 				$s = self::alike_score( $n, $full );
 				if ( $s >= 72 ) {
-					$out[ $n ][] = array( 'id' => $u['id'], 'name' => $full, 'province' => isset( $u['province'] ) ? $u['province'] : '', 'score' => $s );
+					$out[ $n ][] = array( 'id' => $u['id'], 'name' => $full, 'province' => isset( $u['province'] ) ? $u['province'] : '', 'score' => $s ) + ( $boxer ? array() : array( 'role' => isset( $u['role'] ) ? $u['role'] : '' ) );
 				}
 			}
 		} );
 		foreach ( $out as &$l ) {
-			usort( $l, function ( $a, $b ) { return $b['score'] <=> $a['score']; } );
+			usort( $l, function ( $a, $b ) { return $b['score'] <=> $a['score'] ?: isset( $a['role'] ) <=> isset( $b['role'] ); } );
 			$l = array_slice( $l, 0, 3 );
 		}
 		unset( $l );

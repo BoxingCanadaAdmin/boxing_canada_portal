@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.28.1
+Stable tag: 0.29.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.29.0 =
+* Boxing books: a batch can have all pages that wait. It comes as a file for every 15 photos, with one message for all of them, and shows which files are read.
+* Boxing books: anyone on file can be chosen as the owner of a book, also a coach or an official. The Record Book of everyone with a paper book opens from the directory.
+* Boxing books: "Add a former member" adds a boxer from an earlier season. They get no email, can’t sign in and don’t count as registered. If Trackie sends a new membership for them, the same record becomes their account.
 
 = 0.28.1 =
 * Shared emails: when two activated adults share an email (a child who has turned 18), the list keeps it with the parent.
