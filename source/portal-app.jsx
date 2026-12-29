@@ -94,7 +94,7 @@ const GROUPED_ROLES = ['nsoadmin', 'ptso'];
 const tabGroupsFor = (v, tabs) => {
   if (!v || !GROUPED_ROLES.includes(v.role)) return tabs.map(t => ({ key: t, tabs: [t] }));
   const used = new Set();
-  const hof = t => /^LINK\d+$/.test(t) && ((WP && WP.links || [])[Number(t.slice(4))] || {}).key === 'hall-of-fame'; // another plugin's page, but it belongs with the resources
+  const hof = t => /^LINK\d+$/.test(t) && ['hall-of-fame', 'national-champions'].includes(((WP && WP.links || [])[Number(t.slice(4))] || {}).key); // another plugin's pages, but they belong with the resources
   const groups = TAB_GROUPS.map(g => ({ key: g.key, label: g.label, tabs: (g.key === 'G_RESOURCES' ? [...g.tabs, ...tabs.filter(hof)] : g.tabs).filter(t => tabs.includes(t) && !used.has(t) && !!used.add(t)) })).filter(g => g.tabs.length);
   return [...groups, ...tabs.filter(t => !used.has(t)).map(t => ({ key: t, tabs: [t] }))];
 };

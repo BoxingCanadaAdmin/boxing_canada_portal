@@ -18,6 +18,9 @@ A champion with the same name as a member links to the profile (Elite only); `me
 A section of its own, for the types of access ticked in wp-admin > Boxing Canada > Settings > Sections by type of access. The people who manage
 the Hall of Fame find the management screens there too. The Portal gets the address from `BCHOF_Page::portal_link()`.
 
+National champions is a section next to it with its own column (`BCHOF_Page::champions_link()`, Portal 0.24.0). In the Portal the Hall of Fame then
+has no switch to the champions, and each section only manages its own part.
+
 ## In a page
 
 ```

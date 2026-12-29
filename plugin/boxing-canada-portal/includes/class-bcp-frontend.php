@@ -324,6 +324,9 @@ class BCP_Frontend {
 		if ( class_exists( 'BCHOF_Page' ) && method_exists( 'BCHOF_Page', 'portal_link' ) && BCP_REST::grid_gives( $doc, 'HOF' ) ) {
 			$links[] = BCHOF_Page::portal_link( $view ? $doc['id'] : '' );
 		}
+		if ( class_exists( 'BCHOF_Page' ) && method_exists( 'BCHOF_Page', 'champions_link' ) && BCP_REST::grid_gives( $doc, 'CHAMPS' ) ) {
+			$links[] = BCHOF_Page::champions_link( $view ? $doc['id'] : '' );
+		}
 		$out = array();
 		foreach ( $links as $l ) {
 			if ( ! is_array( $l ) || empty( $l['label'] ) || empty( $l['url'] ) ) {
