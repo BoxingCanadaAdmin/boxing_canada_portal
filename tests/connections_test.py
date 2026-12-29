@@ -61,6 +61,18 @@ with sync_playwright() as pw:
     check(len(new) == 2 and all(x['leads'] == [{'userId': 'u-o2'}, {'name': 'Pat Visitor'}] for x in new), 'saved on the server for both courses, person and typed name')
     check(sec.locator('tbody tr').count() == n0 - 2, 'and they leave the list of courses with nobody recorded')
     check(not p.errs, f'no page errors {p.errs[:2]}')
+    # select all: everything that matches the search, also beyond the first 50, and nothing else
+    php('$r=array("no"=>"9000099","firstName"=>"Many","lastName"=>"Madeup","region"=>"BC","modules"=>array(),"events"=>array()); for($i=0;$i<60;$i++){ $r["events"][]=array("eventId"=>"many-".$i,"event"=>"Coaching Insights: Made Up","context"=>"Comp-Dev","date"=>"2026-07-".str_pad($i%28+1,2,"0",STR_PAD_LEFT),"region"=>""); } BCP_Store::put("s_nccp","9000099",$r);')
+    p.reload(); p.wait_for_selector('nav[aria-label="Sections"]', timeout=20000); p.wait_for_timeout(1000); open_section(p, 'Coach Programs'); p.wait_for_timeout(500); p.get_by_role('tab', name='Connections', exact=True).click(); sec = sec_of(p); sec.get_by_role('tab', name=re.compile('Record facilitators')).click(); p.wait_for_timeout(300)
+    find = sec.get_by_placeholder('Course, province, year or facilitator'); everyone = lambda: sec.get_by_role('checkbox', name=re.compile('^Select all'))
+    find.fill('series 2'); n2 = sec.locator('tbody tr').count(); find.fill('series'); sec.locator('tbody tr').first.get_by_role('checkbox').check()
+    find.fill('coaching insights'); p.wait_for_timeout(200)
+    check(sec.locator('tbody tr').count() == 50 and sec.get_by_label('Select all 60 courses in this list').count() == 1, 'select all counts every match, not only the 50 shown'); everyone().check(); p.wait_for_timeout(200)
+    check(sec.get_by_role('button', name='Set who led the 61 selected').count() == 1 and 'not in this list: 1.' in sec.inner_text(), 'all 60 are selected, and one chosen before is mentioned'); p.screenshot(path=SHOTS + 'connections-select-all.png')
+    sec.locator('tbody tr').first.get_by_role('checkbox').uncheck(); check(everyone().evaluate('e => e.indeterminate && !e.checked'), 'half ticked when one is taken out')
+    everyone().check(); everyone().uncheck(); check(sec.get_by_role('button', name='Set who led the 1 selected').count() == 1, 'unticking clears this list only')
+    sec.get_by_role('button', name='Clear selection').click(); everyone().check(); sec.get_by_role('button', name='Set who led the 60 selected').click(); dlg = p.get_by_role('dialog'); dlg.get_by_role('button', name='+ Kevin MacDonald').click(); dlg.get_by_role('button', name='Save').click(); p.wait_for_timeout(5000)
+    check(php('echo count(array_filter(BCP_Store::all("s_courseLeads"), function($x){ return 0===strpos($x["eventId"],"many-"); }));').strip() == '60', 'all 60 are saved on the server')
     # officials
     open_section(p, 'Officials Programs'); p.wait_for_timeout(600); p.get_by_role('tab', name='Connections', exact=True).click(); p.wait_for_timeout(400); sec = sec_of(p)
     check('Grace Okafor' in sec.locator('tr', has_text='Jean-Luc Picard').inner_text() and '3 of 3' in sec.inner_text(), 'officials: the instructor of the officials courses')
