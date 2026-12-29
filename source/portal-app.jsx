@@ -6195,7 +6195,7 @@ function MyEvaluationsView() {
     </button>; })}
     <Section logo title={prog.name} sub={viewer.role === 'coach' ? 'Your NCCP coaching pathway. Request an evaluation in the Boxing Canada store when you’re ready.' : 'Your officiating pathway.'}>
       <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <div><span className="text-muted">Current level: </span><b>{curIdx >= 0 ? lvName(prog.levels[curIdx]) : 'Not yet certified'}</b></div>
+        <div><span className="text-muted">Certified level: </span><b>{curIdx >= 0 ? lvName(prog.levels[curIdx]) : 'Not yet certified'}</b></div>
         {viewer.role === 'coach' && <div><span className="text-muted">NCCP #: </span><b>{nccpOf(viewer) || 'Not on file'}</b></div>}
         {(t['COACH LEVEL'] || t['OFFICIAL LEVEL']) && <div><span className="text-muted">Trackie record: </span><b>{t['COACH LEVEL'] || t['OFFICIAL LEVEL']}</b></div>}
       </div>
@@ -6214,14 +6214,26 @@ function MyEvaluationsView() {
   </div>;
 }
 
+/* Each level's status on the pathway (Chris, Dec 2026): Certified 🎓 green, Trained 🥊 yellow, In-Training 📚 red.
+   A level is certified at or below the member's portal level, or when The Locker's Certification report says so. */
+const PATHWAY_STATUS = {
+  certified: { emoji: '🎓', label: 'Certified', box: 'border-ok bg-oksoft', text: 'text-ok' },
+  trained: { emoji: '🥊', label: 'Trained', box: 'border-warn bg-warnsoft', text: 'text-warn' },
+  in_training: { emoji: '📚', label: 'In-Training', box: 'border-maple bg-maplesoft', text: 'text-maple' }
+};
 function Pathway({ prog, current, user }) {
   const { data } = useApp();
   const idx = prog.levels.findIndex(l => l.id === current);
-  return <ol className="flex flex-wrap items-stretch gap-1.5">{prog.levels.map((l, i) => { const off = !lvOffered(l); const up = lvUpcoming(l); return <li key={l.id} className={cx('flex min-w-[130px] flex-1 flex-col rounded-md border px-2.5 py-2 text-sm', i === idx ? 'border-maple bg-maplesoft' : i < idx && !off ? 'border-ok bg-oksoft' : off ? 'border-dashed border-line opacity-70' : 'border-line')}>
+  return <ol className="flex flex-wrap items-stretch gap-1.5">{prog.levels.map((l, i) => { const off = !lvOffered(l); const up = lvUpcoming(l);
+    const pr = user && i > idx && !off ? levelProgress(data, user, l) : null;
+    const key = off ? null : i <= idx || (pr && pr.certifiedInLocker) ? 'certified' : pr && pr.trained ? 'trained' : pr && pr.inTraining ? 'in_training' : null;
+    const ps = key && PATHWAY_STATUS[key];
+    return <li key={l.id} data-status={key || undefined} className={cx('flex min-w-[130px] flex-1 flex-col rounded-md border px-2.5 py-2 text-sm', ps ? ps.box : off ? 'border-dashed border-line opacity-70' : 'border-line')}>
     <span className="text-[11px] font-semibold text-muted">{lvCode(l) || `Level ${i + 1}`}</span><span className="font-semibold leading-tight">{lvName(l)}</span>
     {lvFormer(l) && <span className="text-[11px] text-muted">formerly {lvFormer(l)}</span>}{up && <span className="text-[11px] text-rope">“{isFr() && up.nameFr ? up.nameFr : up.name}” from {fmtDate(up.from)}</span>}
-    <span className={cx('mt-auto pt-1 text-[11px] font-semibold', i === idx ? 'text-maple' : i < idx && !off ? 'text-ok' : 'text-muted')}>{i === idx ? 'Current level' : i < idx && !off ? '✓ Achieved' : off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'}</span>
-    {user && i > idx && !off && (l.reqs || []).length > 0 && (() => { const pr = levelProgress(data, user, l); return <span className="mt-1"><span className="block h-1 overflow-hidden rounded-full bg-sunk"><span className="block h-full bg-ok" style={{ width: `${Math.round(pr.met / Math.max(1, pr.total) * 100)}%` }} /></span><span className="text-[11px] text-muted">{pr.met}/{pr.total} requirements{pr.complete ? ', ready' : ''}</span></span>; })()}
+    {ps ? <span className={cx('mt-auto flex items-center gap-1 pt-1 text-xs font-bold', ps.text)}><span aria-hidden="true">{ps.emoji}</span><span>{ps.label}</span></span>
+      : <span className="mt-auto pt-1 text-[11px] font-semibold text-muted">{off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'}</span>}
+    {pr && key !== 'certified' && (l.reqs || []).length > 0 && <span className="mt-1"><span className="block h-1 overflow-hidden rounded-full bg-sunk"><span className="block h-full bg-ok" style={{ width: `${Math.round(pr.met / Math.max(1, pr.total) * 100)}%` }} /></span><span className="text-[11px] text-muted">{pr.met}/{pr.total} requirements{pr.complete ? ', ready' : ''}</span></span>}
   </li>; })}</ol>;
 }
 
@@ -6310,7 +6322,7 @@ function AssignModal({ req, onClose }) {
     <div className="space-y-3">
       {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
       <dl className="grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3">
-        {[['Current level', (coach.certs || {})[req.programId] ? levelName(data, req.programId, coach.certs[req.programId]) : 'Not yet certified'], ['NCCP #', reqNccp(data, req) || '—'], ['Trackie coach level', trackieOf(coach)['COACH LEVEL'] || '—'], ['Club', coach.club || '—'], ['Province', coach.province], ['Square order', req.payment ? `${money(req.payment.amount)}, ${req.payment.transactionId}` : '—']].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
+        {[['Certified level', (coach.certs || {})[req.programId] ? levelName(data, req.programId, coach.certs[req.programId]) : 'Not yet certified'], ['NCCP #', reqNccp(data, req) || '—'], ['Trackie coach level', trackieOf(coach)['COACH LEVEL'] || '—'], ['Club', coach.club || '—'], ['Province', coach.province], ['Square order', req.payment ? `${money(req.payment.amount)}, ${req.payment.transactionId}` : '—']].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
       </dl>
       <div className="rounded-md border border-line p-3"><LevelChecklist user={coach} level={level} request={req} title="Readiness preview (the evaluator confirms it)" /></div>
       <div className="inline-flex rounded-md border border-line p-0.5">{[['assign', 'Assign'], ['decline', 'Decline']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} className={cx('rounded px-3 py-1 text-xs font-semibold', mode === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk')}>{l}</button>)}</div>
@@ -10932,6 +10944,8 @@ const FR_DICT = {
 "The coach isn’t certified at this level in The Locker’s last certification report, or was already certified long before. Select one to add it anyway.": "L’entraîneur n’est pas certifié à ce niveau dans le dernier rapport de certification du Casier, ou l’était déjà bien avant. Sélectionnez-en une pour l’ajouter quand même.",
 "In training": "En formation",
 "Trained": "Formé",
+"In-Training": "En formation",
+"Certified level": "Niveau certifié",
 "Add past evaluations": "Ajouter des évaluations passées",
 "Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.": "Excel ou CSV, une ligne par évaluation, avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed. Les évaluations sans date d’achèvement sont exclues.",
 "No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.": "Aucune feuille avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed n’a été trouvée dans ce fichier.",

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.29.0
+Stable tag: 0.29.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.29.1 =
+* NCCP Coaching Pathway: each level now shows the coach's status in colour: 🎓 Certified (green), 🥊 Trained (yellow) or 📚 In-Training (red). No level is labelled "Current level" any more; the line above the pathway says "Certified level".
 
 = 0.29.0 =
 * Boxing books: a batch can have all pages that wait. It comes as a file for every 15 photos, with one message for all of them, and shows which files are read.

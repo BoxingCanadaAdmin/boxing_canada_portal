@@ -9889,7 +9889,7 @@ function MyEvaluationsView() {
         React.createElement(Section, { logo: true, title: prog.name, sub: viewer.role === 'coach' ? 'Your NCCP coaching pathway. Request an evaluation in the Boxing Canada store when you’re ready.' : 'Your officiating pathway.' },
             React.createElement("div", { className: "mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" },
                 React.createElement("div", null,
-                    React.createElement("span", { className: "text-muted" }, "Current level: "),
+                    React.createElement("span", { className: "text-muted" }, "Certified level: "),
                     React.createElement("b", null, curIdx >= 0 ? lvName(prog.levels[curIdx]) : 'Not yet certified')),
                 viewer.role === 'coach' && React.createElement("div", null,
                     React.createElement("span", { className: "text-muted" }, "NCCP #: "),
@@ -9919,13 +9919,23 @@ function MyEvaluationsView() {
         React.createElement(Section, { title: "My evaluations" },
             React.createElement(Table, { head: ['Level', 'Status', 'Tasks', 'Requested', ''], isEmpty: !mine.length, empty: "No evaluation requests yet." }, mine.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "coach" })))));
 }
+/* Each level's status on the pathway (Chris, Dec 2026): Certified 🎓 green, Trained 🥊 yellow, In-Training 📚 red.
+   A level is certified at or below the member's portal level, or when The Locker's Certification report says so. */
+const PATHWAY_STATUS = {
+    certified: { emoji: '🎓', label: 'Certified', box: 'border-ok bg-oksoft', text: 'text-ok' },
+    trained: { emoji: '🥊', label: 'Trained', box: 'border-warn bg-warnsoft', text: 'text-warn' },
+    in_training: { emoji: '📚', label: 'In-Training', box: 'border-maple bg-maplesoft', text: 'text-maple' }
+};
 function Pathway({ prog, current, user }) {
     const { data } = useApp();
     const idx = prog.levels.findIndex(l => l.id === current);
     return React.createElement("ol", { className: "flex flex-wrap items-stretch gap-1.5" }, prog.levels.map((l, i) => {
         const off = !lvOffered(l);
         const up = lvUpcoming(l);
-        return React.createElement("li", { key: l.id, className: cx('flex min-w-[130px] flex-1 flex-col rounded-md border px-2.5 py-2 text-sm', i === idx ? 'border-maple bg-maplesoft' : i < idx && !off ? 'border-ok bg-oksoft' : off ? 'border-dashed border-line opacity-70' : 'border-line') },
+        const pr = user && i > idx && !off ? levelProgress(data, user, l) : null;
+        const key = off ? null : i <= idx || (pr && pr.certifiedInLocker) ? 'certified' : pr && pr.trained ? 'trained' : pr && pr.inTraining ? 'in_training' : null;
+        const ps = key && PATHWAY_STATUS[key];
+        return React.createElement("li", { key: l.id, "data-status": key || undefined, className: cx('flex min-w-[130px] flex-1 flex-col rounded-md border px-2.5 py-2 text-sm', ps ? ps.box : off ? 'border-dashed border-line opacity-70' : 'border-line') },
             React.createElement("span", { className: "text-[11px] font-semibold text-muted" }, lvCode(l) || `Level ${i + 1}`),
             React.createElement("span", { className: "font-semibold leading-tight" }, lvName(l)),
             lvFormer(l) && React.createElement("span", { className: "text-[11px] text-muted" },
@@ -9936,8 +9946,11 @@ function Pathway({ prog, current, user }) {
                 isFr() && up.nameFr ? up.nameFr : up.name,
                 "\u201D from ",
                 fmtDate(up.from)),
-            React.createElement("span", { className: cx('mt-auto pt-1 text-[11px] font-semibold', i === idx ? 'text-maple' : i < idx && !off ? 'text-ok' : 'text-muted') }, i === idx ? 'Current level' : i < idx && !off ? '✓ Achieved' : off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'),
-            user && i > idx && !off && (l.reqs || []).length > 0 && (() => { const pr = levelProgress(data, user, l); return React.createElement("span", { className: "mt-1" },
+            ps ? React.createElement("span", { className: cx('mt-auto flex items-center gap-1 pt-1 text-xs font-bold', ps.text) },
+                React.createElement("span", { "aria-hidden": "true" }, ps.emoji),
+                React.createElement("span", null, ps.label))
+                : React.createElement("span", { className: "mt-auto pt-1 text-[11px] font-semibold text-muted" }, off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'),
+            pr && key !== 'certified' && (l.reqs || []).length > 0 && React.createElement("span", { className: "mt-1" },
                 React.createElement("span", { className: "block h-1 overflow-hidden rounded-full bg-sunk" },
                     React.createElement("span", { className: "block h-full bg-ok", style: { width: `${Math.round(pr.met / Math.max(1, pr.total) * 100)}%` } })),
                 React.createElement("span", { className: "text-[11px] text-muted" },
@@ -9945,7 +9958,7 @@ function Pathway({ prog, current, user }) {
                     "/",
                     pr.total,
                     " requirements",
-                    pr.complete ? ', ready' : '')); })());
+                    pr.complete ? ', ready' : '')));
     }));
 }
 function EvaluatorView() {
@@ -10072,7 +10085,7 @@ function AssignModal({ req, onClose }) {
             mode === 'assign' ? React.createElement(Btn, { variant: "ok", onClick: assign }, "Assign & notify") : React.createElement(Btn, { variant: "danger", onClick: decline }, "Decline")) },
         React.createElement("div", { className: "space-y-3" },
             err && React.createElement(Banner, { tone: "bad", onClose: () => setErr('') }, err),
-            React.createElement("dl", { className: "grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3" }, [['Current level', (coach.certs || {})[req.programId] ? levelName(data, req.programId, coach.certs[req.programId]) : 'Not yet certified'], ['NCCP #', reqNccp(data, req) || '—'], ['Trackie coach level', trackieOf(coach)['COACH LEVEL'] || '—'], ['Club', coach.club || '—'], ['Province', coach.province], ['Square order', req.payment ? `${money(req.payment.amount)}, ${req.payment.transactionId}` : '—']].map(([k, v]) => React.createElement("div", { key: k },
+            React.createElement("dl", { className: "grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3" }, [['Certified level', (coach.certs || {})[req.programId] ? levelName(data, req.programId, coach.certs[req.programId]) : 'Not yet certified'], ['NCCP #', reqNccp(data, req) || '—'], ['Trackie coach level', trackieOf(coach)['COACH LEVEL'] || '—'], ['Club', coach.club || '—'], ['Province', coach.province], ['Square order', req.payment ? `${money(req.payment.amount)}, ${req.payment.transactionId}` : '—']].map(([k, v]) => React.createElement("div", { key: k },
                 React.createElement("dt", { className: "text-xs text-muted" }, k),
                 React.createElement("dd", { className: "font-semibold" }, v)))),
             React.createElement("div", { className: "rounded-md border border-line p-3" },
@@ -18287,6 +18300,8 @@ const FR_DICT = {
     "The coach isn’t certified at this level in The Locker’s last certification report, or was already certified long before. Select one to add it anyway.": "L’entraîneur n’est pas certifié à ce niveau dans le dernier rapport de certification du Casier, ou l’était déjà bien avant. Sélectionnez-en une pour l’ajouter quand même.",
     "In training": "En formation",
     "Trained": "Formé",
+    "In-Training": "En formation",
+    "Certified level": "Niveau certifié",
     "Add past evaluations": "Ajouter des évaluations passées",
     "Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.": "Excel ou CSV, une ligne par évaluation, avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed. Les évaluations sans date d’achèvement sont exclues.",
     "No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.": "Aucune feuille avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed n’a été trouvée dans ce fichier.",
