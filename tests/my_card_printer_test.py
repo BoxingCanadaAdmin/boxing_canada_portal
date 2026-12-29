@@ -1,5 +1,5 @@
-"""My card, and a participant's card in the directory: the "Card printer (PDF)" button is for NSO Administrators only; everyone keeps Save image and Print."""
-import json, os, subprocess, sys
+"""Only NSO Administrators can print participant cards: My card, a card in the directory, and Manage cards. Everyone keeps Save image."""
+import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
@@ -21,7 +21,7 @@ with sync_playwright() as pw:
         p.get_by_role('button', name='My card').click()
         dlg = p.get_by_role('dialog', name='My participant card')
         dlg.get_by_role('button', name='Save image').wait_for(timeout=15000)
-        check(dlg.get_by_role('button', name='Print', exact=True).count() == 1, role + ': Save image and Print show')
+        check(dlg.get_by_role('button', name='Print', exact=True).count() == (role == 'nsoadmin'), role + ': Print ' + ('shows' if role == 'nsoadmin' else 'is hidden, Save image shows'))
         btn = dlg.get_by_role('button', name='Card printer (PDF)')
         if role == 'nsoadmin':
             check(btn.is_visible(), role + ': Card printer (PDF) shows')
@@ -38,8 +38,15 @@ with sync_playwright() as pw:
             dlg = p.get_by_role('dialog').last
             if dlg.get_by_role('button', name='Issue a card').count(): dlg.get_by_role('button', name='Issue a card').click()
             dlg.get_by_role('button', name='Save image').wait_for(timeout=15000)
-            check(dlg.get_by_role('button', name='Print on paper').count() == 1, role + ' directory: Save image and Print on paper show')
+            check(dlg.get_by_role('button', name='Print on paper').count() == (role == 'nsoadmin'), role + ' directory: Print on paper ' + ('shows' if role == 'nsoadmin' else 'is hidden, Save image shows'))
             check(dlg.get_by_role('button', name='Card printer (PDF)').count() == (role == 'nsoadmin'), role + ' directory: Card printer (PDF) ' + ('shows' if role == 'nsoadmin' else 'is hidden'))
+            dlg.get_by_role('button', name='Close').last.click()
+            p.get_by_role('button', name='Manage cards').click(); p.wait_for_timeout(500)
+            sec = p.locator('section', has=p.get_by_label('Search registered participants for cards')).last
+            p.get_by_label('Search registered participants for cards').fill(boxer['membershipId']); p.wait_for_timeout(400)
+            nso = role == 'nsoadmin'
+            check(sec.get_by_text('Print layout').count() == nso and sec.get_by_role('button', name='Download card links (CSV)').count() == nso and sec.get_by_role('button', name=re.compile(r'^(PDF$|Print|Download PDF)')).count() > 0 if nso else sec.get_by_text('Print layout').count() + sec.get_by_role('button', name=re.compile(r'^(PDF$|Print|Download)')).count() == 0, role + ' Manage cards: printing ' + ('shows' if nso else 'is hidden'))
+            check(sec.get_by_role('button', name='Replace').count() > 0, role + ' Manage cards: Replace shows')
         ctx.close()
     check(not errors, 'no page errors: ' + '; '.join(errors[:3]))
     b.close()

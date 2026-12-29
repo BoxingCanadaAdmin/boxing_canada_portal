@@ -18957,6 +18957,9 @@ const FR_DICT = {
     "Open on this device": "Ouvrir sur cet appareil",
     "Copy link": "Copier le lien",
     "Card printer (PDF)": "Imprimante à cartes (PDF)",
+    "Only Boxing Canada prints cards.": "Seule Boxe Canada imprime les cartes.",
+    "Boxing Canada prints the cards.": "Boxe Canada imprime les cartes.",
+    "Your old card no longer works. Your new card is ready.": "Votre ancienne carte ne fonctionne plus. Votre nouvelle carte est prête.",
     "Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
     "Nothing waiting for review.": "Rien à examiner.",
     "Boxing book": "Livret de boxe",
@@ -21188,6 +21191,8 @@ function LabelPreview({ items }) {
         setUrls(cs.map(c => c.toDataURL('image/png'))); }); return () => { on = false; }; }, [JSON.stringify(items.map(i => [i.kind, i.face.name, i.face.memberNo, i.face.club, i.face.addr1]))]);
     return React.createElement("div", { className: "flex flex-wrap gap-2", "data-i18n-skip": "" }, urls.map((u, i) => React.createElement("img", { key: i, src: u, alt: STICKER_KINDS[items[i].kind] || 'Mailing label', className: "w-[228px] rounded border border-line bg-white", style: { imageRendering: 'pixelated' } })));
 }
+/* Only Boxing Canada (NSO Administrators) prints participant cards. Everyone else can show or save one; PTSOs still print stickers and mailing labels. */
+const canPrintCards = v => !!v && v.role === 'nsoadmin';
 function PrintMaterialsModal({ userId, onClose }) {
     const { data, update, viewer, notify } = useApp();
     const u = getUser(data, userId);
@@ -21228,8 +21233,10 @@ function PrintMaterialsModal({ userId, onClose }) {
                 React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
                     React.createElement("h4", { className: "font-display text-lg font-bold" }, "Participant card"),
                     React.createElement("span", { className: "text-xs text-muted" }, card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet')),
-                React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Every registered participant gets one card. Print a replacement here when a card is lost (or the registered participant can print it on paper from their account)."),
-                React.createElement(Btn, { onClick: () => setCardOpen(true) }, card ? 'Open card to print' : 'Issue and print a card')),
+                React.createElement("p", { className: "mb-2 text-sm text-muted" },
+                    "Every registered participant gets one card. ",
+                    canPrintCards(viewer) ? 'Print a replacement here when a card is lost.' : 'Only Boxing Canada prints cards.'),
+                React.createElement(Btn, { onClick: () => setCardOpen(true) }, canPrintCards(viewer) ? (card ? 'Open card to print' : 'Issue and print a card') : card ? 'Open card' : 'Issue a card')),
             React.createElement("section", { className: "rounded-md border border-line p-3" },
                 React.createElement("div", { className: "flex flex-wrap items-baseline justify-between gap-2" },
                     React.createElement("h4", { className: "font-display text-lg font-bold" }, "Record Book stickers"),
@@ -21287,7 +21294,7 @@ function PrintMaterialsModal({ userId, onClose }) {
 }
 function MemberCardModal({ userId, onClose }) {
     const { data, viewer, notify } = useApp();
-    const nso = viewer.role === 'nsoadmin';
+    const canPrint = canPrintCards(viewer);
     const u = getUser(data, userId);
     const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
     const [busy, setBusy] = useState(false);
@@ -21323,14 +21330,15 @@ function MemberCardModal({ userId, onClose }) {
     return React.createElement(Modal, { size: "md", title: `${fullName(u)}’s participant card`, subtitle: card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.', onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
-                React.createElement(Btn, { onClick: savePng }, "Save image"),
-                React.createElement(Btn, { variant: nso ? 'secondary' : 'primary', onClick: () => printed('sheet8') }, "Print on paper"),
-                nso && React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
+                React.createElement(Btn, { variant: canPrint ? 'secondary' : 'primary', onClick: savePng }, "Save image"),
+                canPrint && React.createElement(React.Fragment, null,
+                    React.createElement(Btn, { onClick: () => printed('sheet8') }, "Print on paper"),
+                    React.createElement(Btn, { variant: "primary", onClick: () => printed('cr80') }, "Card printer (PDF)")))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : face ? React.createElement(React.Fragment, null,
             React.createElement(MemberCardView, { face: face }),
             React.createElement("p", { className: "mt-3 text-xs text-muted" }, "To replace a lost card or see its scans, use Participant cards \u203A Manage cards."))
             : React.createElement("div", { className: "space-y-3 text-sm" },
-                React.createElement("p", null, "Issue a card to show, print or send it. The card keeps working when they renew."),
+                React.createElement("p", null, canPrint ? 'Issue a card to show, print or send it. The card keeps working when they renew.' : 'Issue a card to show or send it. The card keeps working when they renew.'),
                 React.createElement(Btn, { variant: "primary", disabled: busy || !['approved', 'invited'].includes(u.status), onClick: issue }, "Issue a card"),
                 !['approved', 'invited'].includes(u.status) && React.createElement("p", { className: "text-xs text-muted" }, "Only approved or invited registered participants get cards.")));
 }
@@ -21378,7 +21386,7 @@ function MyCardModal({ onClose }) {
         setUrl(r.url);
         setPhoneUrl(r.phoneUrl || '');
         setReplacing(false);
-        notify('Your old card no longer works. Print or save your new card.');
+        notify('Your old card no longer works. Your new card is ready.');
     }
     catch (e) {
         notify(e.message, 'bad');
@@ -21394,9 +21402,10 @@ function MyCardModal({ onClose }) {
     return React.createElement(Modal, { size: "md", title: "My participant card", subtitle: "Show it at events, check-ins and meetings. Scanning it shows whether your membership is current.", onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, "Close"),
             face && React.createElement(React.Fragment, null,
-                React.createElement(Btn, { onClick: savePng }, "Save image"),
-                viewer.role === 'nsoadmin' && React.createElement(Btn, { className: "max-md:hidden", onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
-                React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print"))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
+                React.createElement(Btn, { variant: canPrintCards(viewer) ? 'secondary' : 'primary', onClick: savePng }, "Save image"),
+                canPrintCards(viewer) && React.createElement(React.Fragment, null,
+                    React.createElement(Btn, { className: "max-md:hidden", onClick: () => printCards([face], 'cr80').catch(e => notify(e.message, 'bad')) }, "Card printer (PDF)"),
+                    React.createElement(Btn, { variant: "primary", onClick: () => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad')) }, "Print")))) }, !WP ? React.createElement(Banner, { tone: "info" }, "Participant cards are issued by the portal server. Try this on the live portal.")
         : err ? React.createElement(Banner, { tone: "bad" }, err)
             : !face ? React.createElement("p", { className: "text-sm text-muted" }, "Getting your card\u2026")
                 : React.createElement("div", { className: "space-y-4" },
@@ -22452,10 +22461,11 @@ function queueByProvince(plan) {
     return [...g.entries()].map(([prov, items]) => ({ prov, items, ...planCounts(items) })).sort((a, b) => b.oldest - a.oldest || (PROVINCE_INFO[a.prov] ? PROVINCE_INFO[a.prov].name : 'zz').localeCompare(PROVINCE_INFO[b.prov] ? PROVINCE_INFO[b.prov].name : 'zz'));
 }
 function usePrintQueue(scopeProv) {
-    const { data } = useApp();
+    const { data, viewer } = useApp();
+    const withCards = canPrintCards(viewer);
     const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
     const trackFrom = printTrackFrom(data);
-    return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom]);
+    return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom, want: { cards: withCards, stickers: true, address: true } }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom, withCards]);
 }
 /* Making the files and recording them, shared by the province printing and the purchase-date printing. */
 function useMaterialsPrinter(plan, cardsBy, fileTag) {
@@ -22589,7 +22599,7 @@ function PrintQueueSection() {
     const isNso = viewer.role === 'nsoadmin';
     const saveTrackFrom = v => { update(d => { d.printing = { ...(d.printing || {}), trackFrom: v, trackFromSetBy: viewer.id, trackFromSetAt: nowIso() }; }); setSetup(false); };
     const total = planCounts(q.plan);
-    return React.createElement(Section, { id: "print-queue", title: "Print queue", sub: `Cards, Record Book stickers and mailing labels not printed yet, by province. Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`, actions: isNso && q.trackFrom && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setTf(q.trackFrom); setSetup(true); } },
+    return React.createElement(Section, { id: "print-queue", title: "Print queue", sub: `${isNso ? 'Cards, Record Book stickers and mailing labels' : 'Record Book stickers and mailing labels'} not printed yet, by province.${isNso ? '' : ' Boxing Canada prints the cards.'} Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`, actions: isNso && q.trackFrom && React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setTf(q.trackFrom); setSetup(true); } },
             "Tracking since ",
             fmtDate(q.trackFrom)) },
         !WP ? React.createElement(Banner, { tone: "info" }, "The print queue uses the portal server. Try it on the live portal.") : React.createElement("div", { className: "space-y-3" },
@@ -22605,10 +22615,10 @@ function PrintQueueSection() {
                 "Nothing waiting: every membership since ",
                 fmtDate(q.trackFrom),
                 " has been printed.") : React.createElement(React.Fragment, null,
-                React.createElement(Table, { head: ['Province', 'Registered Participants', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', ''] }, q.groups.map(g => React.createElement("tr", { key: g.prov },
+                React.createElement(Table, { head: ['Province', 'Registered Participants', ...(isNso ? ['Cards'] : []), 'Stickers', 'Mailing labels', 'Oldest waiting', ''] }, q.groups.map(g => React.createElement("tr", { key: g.prov },
                     React.createElement(Td, { className: "font-semibold" }, PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'),
                     React.createElement(Td, { className: "tabular-nums" }, g.members.toLocaleString()),
-                    React.createElement(Td, { className: "tabular-nums" }, g.cards.toLocaleString()),
+                    isNso && React.createElement(Td, { className: "tabular-nums" }, g.cards.toLocaleString()),
                     React.createElement(Td, { className: "tabular-nums" }, g.stickers.toLocaleString()),
                     React.createElement(Td, { className: "tabular-nums" },
                         g.labels.toLocaleString(),
@@ -22633,7 +22643,8 @@ function PrintQueueSection() {
 }
 /* Printing one province, in packing order. */
 function ProvincePrintModal({ prov, onClose }) {
-    const { data } = useApp();
+    const { viewer } = useApp();
+    const withCards = canPrintCards(viewer);
     const q = usePrintQueue(prov);
     const [plan] = useState(() => q.plan); // fixed when opened: what the report lists is what gets marked
     const p = useMaterialsPrinter(plan, q.cardsBy, (prov || 'none').toLowerCase());
@@ -22648,7 +22659,7 @@ function ProvincePrintModal({ prov, onClose }) {
         React.createElement("div", { className: "mt-2 pl-8 text-sm" }, none || children));
     const finish = async () => { if (await p.markPrinted())
         onClose(); };
-    return React.createElement(Modal, { size: "lg", title: `Print materials: ${name}`, subtitle: `${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
+    return React.createElement(Modal, { size: "lg", title: `Print materials: ${name}`, subtitle: `${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'}${withCards ? ` · ${c.cards} card${c.cards === 1 ? '' : 's'}` : ''} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
             React.createElement(Btn, { onClick: onClose }, p.made.cards || p.made.labels ? 'Close without recording' : 'Close'),
             React.createElement(Btn, { variant: "ok", disabled: !!p.busy || !(p.made.cards || p.made.labels), onClick: finish }, p.busy === 'marking' ? 'Recording…' : 'Mark as printed')) },
         c.noAddr > 0 && React.createElement(Banner, { tone: "warn", className: "mb-3" },
@@ -22661,7 +22672,7 @@ function ProvincePrintModal({ prov, onClose }) {
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     React.createElement(Btn, { variant: step === 1 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: () => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`) }, p.made.report ? 'Print the report again' : 'Print the report'),
                     React.createElement("span", { className: "text-xs text-muted" }, "Registered Participants by category, with a box to tick once each envelope is checked."))),
-            React.createElement(Step, { n: 2, title: "Participant cards (Magicard)", none: !c.cards && React.createElement("span", { className: "text-muted" }, "No cards in this batch.") },
+            React.createElement(Step, { n: 2, title: "Participant cards (Magicard)", none: !c.cards && React.createElement("span", { className: "text-muted" }, withCards ? 'No cards in this batch.' : 'Boxing Canada prints the cards.') },
                 React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     React.createElement(Btn, { variant: step === 2 ? 'primary' : 'secondary', disabled: !!p.busy, onClick: p.cards }, BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)),
                     React.createElement("span", { className: "text-xs text-muted" },
@@ -22686,7 +22697,8 @@ function BatchPrintSection() {
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
     const [prov, setProv] = useState('');
-    const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+    const withCards = canPrintCards(viewer);
+    const [want, setWant] = useState({ cards: withCards, stickers: true, address: true });
     const [skipDone, setSkipDone] = useState(true);
     const [together, setTogether] = useState(true);
     const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
@@ -22707,7 +22719,7 @@ function BatchPrintSection() {
                     React.createElement("option", { value: "" }, "All provinces"),
                     PROVINCE_CODES.map(k => React.createElement("option", { key: k, value: k }, PROVINCE_INFO[k].name))))),
         React.createElement("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-sm" },
-            [['cards', 'Participant cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
+            [...(withCards ? [['cards', 'Participant cards']] : []), ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => React.createElement("label", { key: k, className: "flex items-center gap-1.5" },
                 React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: want[k], onChange: e => { setWant({ ...want, [k]: e.target.checked }); reset(); } }),
                 l)),
             React.createElement("label", { className: "flex items-center gap-1.5" },
@@ -22716,7 +22728,7 @@ function BatchPrintSection() {
                 already ? ` (${already} registered participant${already === 1 ? '' : 's'})` : '')),
         React.createElement("p", { className: "text-xs text-muted" }, "Uses the REGISTRATION DATE of each registered participant\u2019s current Trackie membership. Cards are printed once per registered participant; stickers once per membership. Administrators aren\u2019t included."),
         !from || !to ? React.createElement("p", { className: "text-sm text-muted" }, "Choose the dates.") : React.createElement(React.Fragment, null,
-            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Registered Participants', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
+            React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4" }, [['Registered Participants', c.members], ...(withCards ? [['Cards', c.cards]] : []), ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => React.createElement("div", { key: l, className: "bg-surface p-3" },
                 React.createElement("div", { className: "font-display text-2xl font-extrabold tabular-nums" }, n.toLocaleString()),
                 React.createElement("div", { className: "text-xs text-muted" }, l)))),
             c.noAddr > 0 && React.createElement(Banner, { tone: "warn" },
@@ -22766,6 +22778,7 @@ function CardsAdminSection() {
     catch (e) {
         return 'sheet8';
     } });
+    const canPrint = canPrintCards(viewer);
     const setLayout = v => { setLayoutRaw(v); try {
         localStorage.setItem('bcp_card_layout', v);
     }
@@ -22811,7 +22824,7 @@ function CardsAdminSection() {
     const csv = async () => { const head = ['Name', 'Participant ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
     const doReplace = async () => { setBusy(true); try {
         await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true });
-        notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`);
+        notify(`${fullName(replace.u)}’s old card no longer works. ${canPrint ? 'Print the new one.' : 'The new one is under their My card.'}`);
         setReplace(null);
         resync();
     }
@@ -22851,15 +22864,16 @@ function CardsAdminSection() {
                     "Issue cards (",
                     without.length,
                     " without one)"),
-                React.createElement(Field, { label: "Print layout", className: "min-w-[260px]" },
-                    React.createElement("select", { className: "field", value: layout, onChange: e => setLayout(e.target.value) }, Object.entries(CARD_LAYOUTS).map(([k, l]) => React.createElement("option", { key: k, value: k }, l.label)))),
-                React.createElement(Btn, { disabled: busy || !withCard.length, onClick: () => print(withCard) }, CARD_LAYOUTS[layout].pdf ? `Download PDF for card printer (${withCard.length})` : `Print cards (${withCard.length})`),
-                React.createElement(Btn, { variant: "ghost", disabled: !withCard.length, onClick: csv }, "Download card links (CSV)")),
-            CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && React.createElement("div", { className: "rounded-md border border-line bg-sunk p-3 text-sm" },
+                canPrint && React.createElement(React.Fragment, null,
+                    React.createElement(Field, { label: "Print layout", className: "min-w-[260px]" },
+                        React.createElement("select", { className: "field", value: layout, onChange: e => setLayout(e.target.value) }, Object.entries(CARD_LAYOUTS).map(([k, l]) => React.createElement("option", { key: k, value: k }, l.label)))),
+                    React.createElement(Btn, { disabled: busy || !withCard.length, onClick: () => print(withCard) }, CARD_LAYOUTS[layout].pdf ? `Download PDF for card printer (${withCard.length})` : `Print cards (${withCard.length})`),
+                    React.createElement(Btn, { variant: "ghost", disabled: !withCard.length, onClick: csv }, "Download card links (CSV)"))),
+            canPrint && CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && React.createElement("div", { className: "rounded-md border border-line bg-sunk p-3 text-sm" },
                 React.createElement("div", { className: "font-semibold" }, "Printing on the Magicard Pronto 100"),
                 React.createElement("p", { className: "text-xs text-muted" }, "\u201CPrint cards\u201D downloads a PDF with one card per page, exactly card size. Then:"),
                 React.createElement("ol", { className: "mt-1 list-decimal space-y-0.5 pl-5 text-xs" }, CARD_PRINTER_STEPS.map((t, i) => React.createElement("li", { key: i }, t)))),
-            React.createElement("p", { className: "text-xs text-muted" }, "Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards."),
+            React.createElement("p", { className: "text-xs text-muted" }, canPrint ? 'Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.' : 'Only Boxing Canada prints cards.'),
             React.createElement(Table, { head: ['Participant', 'Role', 'Province', 'Card', ''], isEmpty: !list.length, empty: "No registered participants match." }, list.slice(0, limit).map(u => {
                 const c = active.get(u.id);
                 return React.createElement("tr", { key: u.id },
@@ -22877,7 +22891,7 @@ function CardsAdminSection() {
                         "Issued ",
                         fmtDate(c.issuedAt))),
                     React.createElement(Td, { className: "text-right" }, !c ? React.createElement(Btn, { size: "sm", disabled: busy, onClick: () => issue([u.id]) }, "Issue") : React.createElement(React.Fragment, null,
-                        React.createElement(Btn, { size: "sm", variant: "ghost", disabled: busy, onClick: () => print([u]) }, CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'),
+                        canPrint && React.createElement(Btn, { size: "sm", variant: "ghost", disabled: busy, onClick: () => print([u]) }, CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => { setReplace({ u, card: c }); setReason('Lost'); } }, "Replace"),
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setHistory(u) }, "Scans"))));
             })),

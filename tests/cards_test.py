@@ -179,6 +179,7 @@ new_url = liam.call('cards/mine', {})[1]['url']
 # --- Printing -----------------------------------------------------------
 cid = liam.call('cards/mine', {})[1]['card']['id']
 check(coach.call('cards/printed', {'cardIds': [cid]})[0] == 403, 'only administrators mark cards printed')
+check(ptso.call('cards/printed', {'cardIds': [cid]})[0] == 403, 'a PTSO administrator can’t mark cards printed')
 check(admin.call('cards/printed', {'cardIds': [cid]})[1]['marked'] == 1 and admin.docs('s_cards')[cid]['printedAt'], 'administrators mark cards printed')
 
 # --- Connected apps (other websites) ------------------------------------

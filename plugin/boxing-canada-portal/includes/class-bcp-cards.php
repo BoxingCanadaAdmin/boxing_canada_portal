@@ -1006,8 +1006,8 @@ class BCP_Cards {
 	/** POST cards/printed { cardIds }: record that cards were printed. */
 	public static function rest_printed( WP_REST_Request $req ) {
 		$c = BCP_Access::context();
-		if ( ! BCP_Access::is_admin( $c ) ) {
-			return self::err( 'bcp_forbidden', 'Only administrators print cards.', 403 );
+		if ( ! BCP_Access::is_admin( $c ) || 'nsoadmin' !== $c['role'] ) {
+			return self::err( 'bcp_forbidden', 'Only Boxing Canada prints cards.', 403 );
 		}
 		$n = 0;
 		foreach ( array_slice( (array) $req->get_param( 'cardIds' ), 0, 12000 ) as $id ) {
