@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.26.0
+Stable tag: 0.27.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.27.0 =
+* Coach Programs, Connections, Record facilitators: one checkbox selects every course in the list, meaning all that match the search and filter, including those not shown yet.
 
 = 0.26.0 =
 * Course completion emails: when no registered participant is found for a coach, Find participant searches everyone in the portal, whatever they are registered as and including people who haven't renewed, and links them. Their email is filled in and the coach's NCCP record goes with them. The list shows who each coach was found as and whether their membership is in force. A match by name alone can be changed, and a link can be undone.
