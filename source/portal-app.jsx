@@ -11909,6 +11909,9 @@ const FR_DICT = {
 "Open on this device": "Ouvrir sur cet appareil",
 "Copy link": "Copier le lien",
 "Card printer (PDF)": "Imprimante à cartes (PDF)",
+"Only Boxing Canada prints cards.": "Seule Boxe Canada imprime les cartes.",
+"Boxing Canada prints the cards.": "Boxe Canada imprime les cartes.",
+"Your old card no longer works. Your new card is ready.": "Votre ancienne carte ne fonctionne plus. Votre nouvelle carte est prête.",
 "Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
 "Nothing waiting for review.": "Rien à examiner.",
 "Boxing book": "Livret de boxe",
@@ -13243,6 +13246,8 @@ function LabelPreview({ items }) {
   return <div className="flex flex-wrap gap-2" data-i18n-skip="">{urls.map((u, i) => <img key={i} src={u} alt={STICKER_KINDS[items[i].kind] || 'Mailing label'} className="w-[228px] rounded border border-line bg-white" style={{ imageRendering: 'pixelated' }} />)}</div>;
 }
 
+/* Only Boxing Canada (NSO Administrators) prints participant cards. Everyone else can show or save one; PTSOs still print stickers and mailing labels. */
+const canPrintCards = v => !!v && v.role === 'nsoadmin';
 function PrintMaterialsModal({ userId, onClose }) {
   const { data, update, viewer, notify } = useApp();
   const u = getUser(data, userId);
@@ -13267,8 +13272,8 @@ function PrintMaterialsModal({ userId, onClose }) {
     <div className="space-y-5">
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Participant card</h4><span className="text-xs text-muted">{card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet'}</span></div>
-        <p className="mb-2 text-sm text-muted">Every registered participant gets one card. Print a replacement here when a card is lost (or the registered participant can print it on paper from their account).</p>
-        <Btn onClick={() => setCardOpen(true)}>{card ? 'Open card to print' : 'Issue and print a card'}</Btn>
+        <p className="mb-2 text-sm text-muted">Every registered participant gets one card. {canPrintCards(viewer) ? 'Print a replacement here when a card is lost.' : 'Only Boxing Canada prints cards.'}</p>
+        <Btn onClick={() => setCardOpen(true)}>{canPrintCards(viewer) ? (card ? 'Open card to print' : 'Issue and print a card') : card ? 'Open card' : 'Issue a card'}</Btn>
       </section>
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Record Book stickers</h4><span className="text-xs text-muted">{lastSt ? `Last printed ${fmtDate(lastSt.at.slice(0, 10))}: ${lastSt.labels || ''}` : 'Not printed yet'}</span></div>
@@ -13293,7 +13298,7 @@ function PrintMaterialsModal({ userId, onClose }) {
 }
 function MemberCardModal({ userId, onClose }) {
   const { data, viewer, notify } = useApp();
-  const nso = viewer.role === 'nsoadmin';
+  const canPrint = canPrintCards(viewer);
   const u = getUser(data, userId);
   const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
   const [busy, setBusy] = useState(false);
@@ -13304,10 +13309,10 @@ function MemberCardModal({ userId, onClose }) {
   const printed = async layout => { try { await printCards([face], layout); await wpApi('cards/printed', { cardIds: [card.id] }); resync(); } catch (e) { notify(e.message, 'bad'); } };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title={`${fullName(u)}’s participant card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.'} onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn variant={nso ? 'secondary' : 'primary'} onClick={() => printed('sheet8')}>Print on paper</Btn>{nso && <Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn>}</>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn variant={canPrint ? 'secondary' : 'primary'} onClick={savePng}>Save image</Btn>{canPrint && <><Btn onClick={() => printed('sheet8')}>Print on paper</Btn><Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn></>}</>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Participant cards › Manage cards.</p></>
-      : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
+      : <div className="space-y-3 text-sm"><p>{canPrint ? 'Issue a card to show, print or send it. The card keeps working when they renew.' : 'Issue a card to show or send it. The card keeps working when they renew.'}</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
   </Modal>;
 }
 /* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
@@ -13333,10 +13338,10 @@ function MyCardModal({ onClose }) {
   const u = getUser(data, viewer.id) || viewer;
   useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
   const face = url ? cardFaceOf(u, url) : null;
-  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Your new card is ready.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title="My participant card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn>{viewer.role === 'nsoadmin' && <Btn className="max-md:hidden" onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn>}<Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn variant={canPrintCards(viewer) ? 'secondary' : 'primary'} onClick={savePng}>Save image</Btn>{canPrintCards(viewer) && <><Btn className="max-md:hidden" onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : err ? <Banner tone="bad">{err}</Banner>
       : !face ? <p className="text-sm text-muted">Getting your card…</p>
@@ -14047,10 +14052,11 @@ function queueByProvince(plan) {
   return [...g.entries()].map(([prov, items]) => ({ prov, items, ...planCounts(items) })).sort((a, b) => b.oldest - a.oldest || (PROVINCE_INFO[a.prov] ? PROVINCE_INFO[a.prov].name : 'zz').localeCompare(PROVINCE_INFO[b.prov] ? PROVINCE_INFO[b.prov].name : 'zz'));
 }
 function usePrintQueue(scopeProv) {
-  const { data } = useApp();
+  const { data, viewer } = useApp();
+  const withCards = canPrintCards(viewer);
   const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
   const trackFrom = printTrackFrom(data);
-  return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom]);
+  return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom, want: { cards: withCards, stickers: true, address: true } }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom, withCards]);
 }
 /* Making the files and recording them, shared by the province printing and the purchase-date printing. */
 function useMaterialsPrinter(plan, cardsBy, fileTag) {
@@ -14130,7 +14136,7 @@ function PrintQueueSection() {
   const isNso = viewer.role === 'nsoadmin';
   const saveTrackFrom = v => { update(d => { d.printing = { ...(d.printing || {}), trackFrom: v, trackFromSetBy: viewer.id, trackFromSetAt: nowIso() }; }); setSetup(false); };
   const total = planCounts(q.plan);
-  return <Section id="print-queue" title="Print queue" sub={`Cards, Record Book stickers and mailing labels not printed yet, by province. Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`}
+  return <Section id="print-queue" title="Print queue" sub={`${isNso ? 'Cards, Record Book stickers and mailing labels' : 'Record Book stickers and mailing labels'} not printed yet, by province.${isNso ? '' : ' Boxing Canada prints the cards.'} Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`}
     actions={isNso && q.trackFrom && <Btn size="sm" variant="ghost" onClick={() => { setTf(q.trackFrom); setSetup(true); }}>Tracking since {fmtDate(q.trackFrom)}</Btn>}>
     {!WP ? <Banner tone="info">The print queue uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-3">
       {(!q.trackFrom || setup) && (isNso ? <div className="rounded-md border border-rope bg-ropesoft p-3 text-sm">
@@ -14139,8 +14145,8 @@ function PrintQueueSection() {
         <div className="mt-2 flex flex-wrap items-end gap-2"><Field label="Track memberships bought on or after"><input type="date" className="field" value={tf} onChange={e => setTf(e.target.value)} /></Field><Btn variant="primary" disabled={!tf} onClick={() => saveTrackFrom(tf)}>Save</Btn>{setup && <Btn variant="ghost" onClick={() => setSetup(false)}>Cancel</Btn>}</div>
       </div> : <Banner tone="info">Boxing Canada hasn’t started the print queue yet.</Banner>)}
       {q.trackFrom && (!q.groups.length ? <p className="text-sm text-muted">Nothing waiting: every membership since {fmtDate(q.trackFrom)} has been printed.</p> : <>
-        <Table head={['Province', 'Registered Participants', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
-          {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td><Td className="tabular-nums">{g.cards.toLocaleString()}</Td><Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
+        <Table head={['Province', 'Registered Participants', ...(isNso ? ['Cards'] : []), 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
+          {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td>{isNso && <Td className="tabular-nums">{g.cards.toLocaleString()}</Td>}<Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
         </Table>
         {q.groups.length > 1 && <p className="text-xs text-muted">{total.members.toLocaleString()} registered participants waiting in all: {total.cards.toLocaleString()} cards, {total.stickers.toLocaleString()} stickers, {total.labels.toLocaleString()} mailing labels.</p>}
       </>)}
@@ -14150,7 +14156,8 @@ function PrintQueueSection() {
 }
 /* Printing one province, in packing order. */
 function ProvincePrintModal({ prov, onClose }) {
-  const { data } = useApp();
+  const { viewer } = useApp();
+  const withCards = canPrintCards(viewer);
   const q = usePrintQueue(prov);
   const [plan] = useState(() => q.plan); // fixed when opened: what the report lists is what gets marked
   const p = useMaterialsPrinter(plan, q.cardsBy, (prov || 'none').toLowerCase());
@@ -14162,12 +14169,12 @@ function ProvincePrintModal({ prov, onClose }) {
     <div className="flex items-center gap-2 text-sm font-semibold"><span className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs', done[n] ? 'bg-ok text-white' : step === n ? 'bg-maple text-white' : 'bg-line text-muted')}>{done[n] ? '✓' : n}</span>{title}</div>
     <div className="mt-2 pl-8 text-sm">{none || children}</div></li>;
   const finish = async () => { if (await p.markPrinted()) onClose(); };
-  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
+  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'}${withCards ? ` · ${c.cards} card${c.cards === 1 ? '' : 's'}` : ''} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>{p.made.cards || p.made.labels ? 'Close without recording' : 'Close'}</Btn><Btn variant="ok" disabled={!!p.busy || !(p.made.cards || p.made.labels)} onClick={finish}>{p.busy === 'marking' ? 'Recording…' : 'Mark as printed'}</Btn></>}>
     {c.noAddr > 0 && <Banner tone="warn" className="mb-3">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
     <ol className="space-y-2">
       <Step n={1} title="Batch Shipping Report (Letter paper)"><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 1 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`)}>{p.made.report ? 'Print the report again' : 'Print the report'}</Btn><span className="text-xs text-muted">Registered Participants by category, with a box to tick once each envelope is checked.</span></div></Step>
-      <Step n={2} title="Participant cards (Magicard)" none={!c.cards && <span className="text-muted">No cards in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
+      <Step n={2} title="Participant cards (Magicard)" none={!c.cards && <span className="text-muted">{withCards ? 'No cards in this batch.' : 'Boxing Canada prints the cards.'}</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
       <Step n={3} title="Record Book stickers and mailing labels (Polono)" none={!(c.stickers + c.labels) && <span className="text-muted">No stickers or labels in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 3 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)}</Btn><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each registered participant’s mailing label right before their stickers</label></div></Step>
       <li className={cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk')}><div className="font-semibold">4. When everything printed properly, select Mark as printed.</div><p className="mt-1 text-muted">These registered participants then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again.</p></li>
     </ol>
@@ -14179,7 +14186,7 @@ function BatchPrintSection() {
   const { data, viewer } = useApp();
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  const [prov, setProv] = useState(''); const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+  const [prov, setProv] = useState(''); const withCards = canPrintCards(viewer); const [want, setWant] = useState({ cards: withCards, stickers: true, address: true });
   const [skipDone, setSkipDone] = useState(true); const [together, setTogether] = useState(true);
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
   const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
@@ -14195,13 +14202,13 @@ function BatchPrintSection() {
         {!scopeProv && <Field label="Province"><select className="field" value={prov} onChange={e => { setProv(e.target.value); reset(); }}><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {[['cards', 'Participant cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
+        {[...(withCards ? [['cards', 'Participant cards']] : []), ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} registered participant${already === 1 ? '' : 's'})` : ''}</label>
       </div>
       <p className="text-xs text-muted">Uses the REGISTRATION DATE of each registered participant’s current Trackie membership. Cards are printed once per registered participant; stickers once per membership. Administrators aren’t included.</p>
       {!from || !to ? <p className="text-sm text-muted">Choose the dates.</p> : <>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4">
-          {[['Registered Participants', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
+          {[['Registered Participants', c.members], ...(withCards ? [['Cards', c.cards]] : []), ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
         {c.noAddr > 0 && <Banner tone="warn">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
         {plan.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">See the registered participants ({plan.length.toLocaleString()})</summary>
@@ -14227,7 +14234,7 @@ function CardsAdminSection() {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState(''); const [prov, setProv] = useState(''); const [club, setClub] = useState(''); const [cs, setCs] = useState('');
   const [layout, setLayoutRaw] = useState(() => { try { const v = localStorage.getItem('bcp_card_layout'); return CARD_LAYOUTS[v] ? v : 'sheet8'; } catch (e) { return 'sheet8'; } });
-  const setLayout = v => { setLayoutRaw(v); try { localStorage.setItem('bcp_card_layout', v); } catch (e) {} }; const [busy, setBusy] = useState(false); const [limit, setLimit] = useState(50);
+  const canPrint = canPrintCards(viewer); const setLayout = v => { setLayoutRaw(v); try { localStorage.setItem('bcp_card_layout', v); } catch (e) {} }; const [busy, setBusy] = useState(false); const [limit, setLimit] = useState(50);
   const [replace, setReplace] = useState(null); const [reason, setReason] = useState('Lost'); const [history, setHistory] = useState(null);
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
   const active = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt) m.set(c.userId, c); }); return m; }, [data.cards]);
@@ -14240,7 +14247,7 @@ function CardsAdminSection() {
   const issue = async ids => { setBusy(true); try { let n = 0; for (let i = 0; i < ids.length; i += 1000) { const r = await wpApi('cards/issue', { userIds: ids.slice(i, i + 1000) }); n += r.issued; } notify(`${n} card${n === 1 ? '' : 's'} issued.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const print = async us => { setBusy(true); try { const fs = us.map(u => cardFaceOf(u, active.get(u.id).url || (WP.home + '?mc=' + active.get(u.id).token))); await printCards(fs, layout); const ids = us.map(u => active.get(u.id).id); for (let i = 0; i < ids.length; i += 1000) await wpApi('cards/printed', { cardIds: ids.slice(i, i + 1000) }); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const csv = async () => { const head = ['Name', 'Participant ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
-  const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. ${canPrint ? 'Print the new one.' : 'The new one is under their My card.'}`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   return <Section title="Participant cards" sub="Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Manage cards'}</Btn>}>
     <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><b className="tabular-nums">{members.filter(u => active.has(u.id)).length}</b> <span className="text-muted">of {members.length} registered participants have a card</span></span><span><b className="tabular-nums">{members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length}</b> <span className="text-muted">printed</span></span></div>
     {!WP && <Banner tone="info" className="mt-3">Participant cards are issued by the portal server. Try this on the live portal.</Banner>}
@@ -14253,17 +14260,17 @@ function CardsAdminSection() {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Btn variant="primary" disabled={busy || !without.length} onClick={() => issue(without.map(u => u.id))}>Issue cards ({without.length} without one)</Btn>
-        <Field label="Print layout" className="min-w-[260px]"><select className="field" value={layout} onChange={e => setLayout(e.target.value)}>{Object.entries(CARD_LAYOUTS).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}</select></Field>
+        {canPrint && <><Field label="Print layout" className="min-w-[260px]"><select className="field" value={layout} onChange={e => setLayout(e.target.value)}>{Object.entries(CARD_LAYOUTS).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}</select></Field>
         <Btn disabled={busy || !withCard.length} onClick={() => print(withCard)}>{CARD_LAYOUTS[layout].pdf ? `Download PDF for card printer (${withCard.length})` : `Print cards (${withCard.length})`}</Btn>
-        <Btn variant="ghost" disabled={!withCard.length} onClick={csv}>Download card links (CSV)</Btn>
+        <Btn variant="ghost" disabled={!withCard.length} onClick={csv}>Download card links (CSV)</Btn></>}
       </div>
-      {CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Printing on the Magicard Pronto 100</div><p className="text-xs text-muted">“Print cards” downloads a PDF with one card per page, exactly card size. Then:</p><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">{CARD_PRINTER_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
-      <p className="text-xs text-muted">Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.</p>
+      {canPrint && CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Printing on the Magicard Pronto 100</div><p className="text-xs text-muted">“Print cards” downloads a PDF with one card per page, exactly card size. Then:</p><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">{CARD_PRINTER_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
+      <p className="text-xs text-muted">{canPrint ? 'Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.' : 'Only Boxing Canada prints cards.'}</p>
       <Table head={['Participant', 'Role', 'Province', 'Card', '']} isEmpty={!list.length} empty="No registered participants match.">
         {list.slice(0, limit).map(u => { const c = active.get(u.id); return <tr key={u.id}>
           <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}{u.club ? ', ' + u.club : ''}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td>{!c ? <Badge tone="neutral">No card</Badge> : c.printedAt ? <Badge tone="ok">Printed {fmtDate(c.printedAt)}</Badge> : <Badge tone="info">Issued {fmtDate(c.issuedAt)}</Badge>}</Td>
-          <Td className="text-right">{!c ? <Btn size="sm" disabled={busy} onClick={() => issue([u.id])}>Issue</Btn> : <><Btn size="sm" variant="ghost" disabled={busy} onClick={() => print([u])}>{CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'}</Btn><Btn size="sm" variant="ghost" onClick={() => { setReplace({ u, card: c }); setReason('Lost'); }}>Replace</Btn><Btn size="sm" variant="ghost" onClick={() => setHistory(u)}>Scans</Btn></>}</Td>
+          <Td className="text-right">{!c ? <Btn size="sm" disabled={busy} onClick={() => issue([u.id])}>Issue</Btn> : <>{canPrint && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => print([u])}>{CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'}</Btn>}<Btn size="sm" variant="ghost" onClick={() => { setReplace({ u, card: c }); setReason('Lost'); }}>Replace</Btn><Btn size="sm" variant="ghost" onClick={() => setHistory(u)}>Scans</Btn></>}</Td>
         </tr>; })}
       </Table>
       {list.length > limit && <div className="text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
