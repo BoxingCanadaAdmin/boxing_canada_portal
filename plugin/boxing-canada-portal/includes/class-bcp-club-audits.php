@@ -98,6 +98,9 @@ class BCP_Club_Audits {
 
 	/** A club as this person may see it: who its contacts are is for administrators and the contact, its owner/operator for administrators and the club. */
 	public static function read_club( $club, $c ) {
+		if ( isset( $club['aka'] ) && ! BCP_Access::is_admin( $c ) ) {
+			unset( $club['aka'] ); // spellings typed in Trackie, kept for matching
+		}
 		if ( isset( $club['ownerOperator'] ) && ! BCP_Access::is_admin( $c ) && ! ( isset( $club['id'] ) && in_array( (string) $club['id'], $c['clubIds'], true ) ) ) {
 			unset( $club['ownerOperator'] );
 		}

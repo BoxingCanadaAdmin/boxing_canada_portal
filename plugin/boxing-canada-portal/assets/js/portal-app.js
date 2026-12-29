@@ -16276,7 +16276,47 @@ const CLUB_PROGRAMS = [
 ];
 const clubProgName = (k, lang) => { const p = CLUB_PROGRAMS.find(x => x[0] === k); return p ? (isFr(lang) ? p[2] : p[1]) : k; };
 const canEditClub = (viewer, club) => viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && (!club || !club.province || club.province === viewer.province));
-const clubKey = n => pdName(n).replace(/\b(boxing|boxe|club|the|de|du|la|le|academy|academie)\b/g, ' ').replace(/\s+/g, ' ').trim();
+/* The same club however it is typed: case, accents, punctuation, "Club", "Inc." and the French or English word for
+   boxing don't matter. "Academy" does: two clubs in a city may differ only by it (clubLooseKey finds those). */
+const clubWords = n => foldText(n).replace(/&/g, ' and ').replace(/['’.]/g, m => m === '.' ? '' : ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(boxe|boxing)\b/g, 'boxing').trim();
+const clubKey = n => { const w = clubWords(n); return w.replace(/\b(club|the|de|du|la|le|l|d|inc|ltd|ltee)\b/g, ' ').replace(/\s+/g, ' ').trim().replace(/(.) boxing$|^boxing (.)/, '$1$2') || w; };
+const clubLooseKey = n => clubKey(n).replace(/\b(boxing|academy|academie|gym|and|amateur|association)\b/g, ' ').replace(/\s+/g, ' ').trim();
+// letters added, missing, changed or swapped with the next one
+const editDistance = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++)
+        d[0][j] = j;
+    for (let i = 1; i <= a.length; i++)
+        for (let j = 1; j <= b.length; j++) {
+            d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+                d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[a.length][b.length];
+};
+const digitsOf = s => s.replace(/\D/g, '');
+const clubsLookAlike = (a, b) => { const x = clubLooseKey(a), y = clubLooseKey(b); if (!x || !y || digitsOf(x) !== digitsOf(y))
+    return false; if (x === y)
+    return true; const n = Math.min(x.length, y.length), max = n >= 10 ? 2 : n >= 6 ? 1 : 0; return max > 0 && Math.abs(x.length - y.length) <= max && editDistance(x, y) <= max; };
+const NOT_A_CLUB = /^(unattached|unaffiliated|not affiliated|non[- ]?affili|sans club|aucun|none|no club|not applicable|n ?\/? ?a$|nil$|independent|ind[ée]pendant|individual$|other$|autre$|tbd$|test$)/i;
+/* The clubs named on participants' Trackie records, one entry per club and province, most registered participants first. */
+function clubsNamedInTrackie(users, wants) {
+    const m = new Map();
+    users.forEach(u => {
+        const name = String(trackieOf(u)['CLUB NAME'] || u.club || '').replace(/\s+/g, ' ').trim();
+        if (name.length < 3 || !/[a-zÀ-ÿ]/i.test(name) || NOT_A_CLUB.test(name) || !PROVINCE_INFO[u.province] || (wants && !wants(u.province)))
+            return;
+        const id = u.province + '|' + clubKey(name), e = m.get(id) || { id, province: u.province, n: 0, current: 0, names: {} };
+        e.n++;
+        if (trackieOf(u)['NSO EXPIRY'] && isCurrentMember(u))
+            e.current++;
+        e.names[name] = (e.names[name] || 0) + 1;
+        m.set(id, e);
+    });
+    const tidy = n => (n !== n.toUpperCase() && n !== n.toLowerCase() ? 1 : 0);
+    return [...m.values()].map(e => { const names = Object.keys(e.names).sort((a, b) => tidy(b) - tidy(a) || e.names[b] - e.names[a] || a.localeCompare(b)); return { ...e, name: names[0], names }; })
+        .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
 function ClubsView() {
     const { data, viewer, lang } = useApp();
     const admin = viewer.role === 'nsoadmin' || viewer.role === 'ptso';
@@ -16290,17 +16330,6 @@ function ClubsView() {
     const shown = clubs.filter(c => (!prov || c.province === prov) && (!cert || clubCertified(c)) && (!progs.length || progs.every(k => (c.programs || []).includes(k))) && (!q.trim() || pdName([c.name, c.city, c.address, c.headCoach].join(' ')).includes(pdName(q))))
         .sort((a, b) => (a.province || '').localeCompare(b.province || '') || (a.city || '').localeCompare(b.city || '') || a.name.localeCompare(b.name));
     const count = c => clubs.filter(x => x.province === c).length;
-    // clubs that members name on their records but that aren't in the list yet (to help fill it in)
-    const missing = useMemo(() => {
-        if (!admin)
-            return [];
-        const listed = new Set(clubs.map(c => (c.province || '') + '|' + clubKey(c.name)));
-        const m = new Map();
-        data.users.forEach(u => { const n = String(u.club || '').trim(); if (!n || n.length < 3 || /^(unattached|non[- ]?affili|sans club|aucun|none|no club|n\/?a$|independent|ind[ée]pendant)/i.test(n) || !u.province || (viewer.role === 'ptso' && u.province !== viewer.province) || (prov && u.province !== prov))
-            return; const k = u.province + '|' + clubKey(n); if (!clubKey(n) || listed.has(k))
-            return; const e = m.get(k) || { name: n, province: u.province, n: 0 }; e.n++; m.set(k, e); });
-        return [...m.values()].filter(e => e.n >= 2).sort((a, b) => b.n - a.n);
-    }, [data.users, data.clubs, prov, admin]);
     return React.createElement("div", { className: "space-y-4" },
         React.createElement(Section, { title: prov ? `Boxing clubs · ${PROVINCE_INFO[prov].name}` : 'Boxing clubs across Canada', sub: `${shown.length} of ${clubs.length} club${clubs.length === 1 ? '' : 's'}. ${admin ? (viewer.role === 'ptso' ? 'You can add and edit the clubs in ' + PROVINCE_INFO[viewer.province].name + '.' : 'You can add and edit every club.') : 'Find a club near you and what it offers.'}`, actions: admin ? React.createElement(Btn, { variant: "primary", onClick: () => setEdit({ id: '', name: '', province: viewer.role === 'ptso' ? viewer.province : prov, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' }) }, "Add a club") : null },
             React.createElement("select", { className: "field mb-2 md:hidden", "aria-label": "Province or territory", value: prov, onChange: e => setProv(e.target.value) },
@@ -16354,23 +16383,93 @@ function ClubsView() {
                     c.notes && React.createElement("p", { className: "mt-2 text-sm text-muted" }, c.notes),
                     canEditClub(viewer, c) && (c.lat == null || c.lat === '') && React.createElement("p", { className: "mt-2 text-xs text-warn" }, "Not on the map yet: edit to place it."))))),
         admin && WP && React.createElement(ClubsToLocate, { clubs: clubs.filter(c => canEditClub(viewer, c) && (c.lat == null || c.lat === '') && (c.address || c.city || c.postal)) }),
-        admin && missing.length > 0 && React.createElement(Section, { title: "Clubs registered participants name that aren\u2019t listed yet", sub: "From the club named on participant records (two or more registered participants). Add one to start its listing, then fill in the details." },
-            React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, missing.slice(0, 60).map(e => React.createElement("li", { key: e.province + e.name, className: "flex items-center justify-between gap-3 px-3 py-2 text-sm" },
-                React.createElement("span", null,
-                    React.createElement("b", null, e.name),
-                    " ",
-                    React.createElement("span", { className: "text-muted" },
-                        "\u00B7 ",
-                        e.province,
-                        " \u00B7 ",
-                        e.n,
-                        " registered participants")),
-                React.createElement(Btn, { size: "sm", onClick: () => setEdit({ id: '', name: e.name, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '' }) }, "Add")))),
-            missing.length > 60 && React.createElement("p", { className: "mt-2 text-xs text-muted" },
-                "Showing the 60 named most often of ",
-                missing.length,
-                ".")),
+        admin && React.createElement(ClubsFromTrackie, { clubs: clubs, prov: prov }),
         edit && React.createElement(ClubEditor, { club: edit, onClose: () => setEdit(null) }));
+}
+/* Builds the club list from the clubs named in Trackie: tick, correct the names, merge spellings, add them all at once.
+   Every spelling is kept on the club (aka), so the next Trackie import doesn't suggest it again. */
+function ClubsFromTrackie({ clubs, prov }) {
+    const { data, update, viewer, notify } = useApp();
+    const [ticks, setTicks] = useState({});
+    const [names, setNames] = useState({});
+    const [merged, setMerged] = useState({});
+    const [all, setAll] = useState(false);
+    const scope = viewer.role === 'ptso' ? viewer.province : prov;
+    const found = useMemo(() => clubsNamedInTrackie(data.users, p => !scope || p === scope), [data.users, scope]);
+    const rows = useMemo(() => {
+        const listed = new Set(clubs.flatMap(c => [c.name, ...(c.aka || [])].map(n => (c.province || '') + '|' + clubKey(n))));
+        const open = found.filter(e => !listed.has(e.id)), byId = new Map(open.map(e => [e.id, { ...e }]));
+        const root = id => { const seen = new Set(); while (merged[id] && byId.has(merged[id]) && !seen.has(id)) {
+            seen.add(id);
+            id = merged[id];
+        } return id; };
+        open.forEach(e => { const r = root(e.id); if (r === e.id)
+            return; const t = byId.get(r); t.n += e.n; t.current += e.current; t.names = [...t.names, ...e.names]; byId.delete(e.id); });
+        const list = [...byId.values()];
+        list.forEach((e, i) => { const same = x => x.province === e.province && clubsLookAlike(x.name, e.name); const l = clubs.find(same); e.like = l ? { listed: l } : (x => x ? { row: x } : null)(list.slice(0, i).find(same)); });
+        return list;
+    }, [found, clubs, merged]);
+    if (!rows.length)
+        return null;
+    const ticked = e => ticks[e.id] !== undefined ? ticks[e.id] : e.n >= 2 && !e.like;
+    const nameOf = e => (names[e.id] !== undefined ? names[e.id] : e.name).trim();
+    const picked = rows.filter(e => ticked(e) && nameOf(e)), shown = all ? rows : rows.slice(0, 60);
+    const add = () => {
+        const at = nowIso(), taken = new Set(clubs.map(c => c.province + '|' + clubKey(c.name))), recs = [];
+        picked.forEach(e => {
+            const name = nameOf(e), k = e.province + '|' + clubKey(name), aka = e.names.filter(n => n !== name);
+            if (taken.has(k))
+                return;
+            taken.add(k);
+            recs.push({ id: uid('club') + Date.now().toString(36) + recs.length, name, aka, province: e.province, city: '', address: '', postal: '', website: '', email: '', phone: '', headCoach: '', programs: [], otherPrograms: '', notes: '', source: 'trackie', createdAt: at, createdBy: viewer.id, updatedAt: at, updatedBy: viewer.id });
+        });
+        update(d => { d.clubs = [...(d.clubs || []), ...recs]; }, ['clubs']);
+        setTicks({});
+        setNames({});
+        setMerged({});
+        const skip = picked.length - recs.length;
+        notify(`${recs.length} club${recs.length === 1 ? '' : 's'} added.${skip ? ` ${skip} not added: a club with that name is already listed in the province.` : ''}`);
+    };
+    const mergeInto = e => { if (e.like.listed) {
+        const id = e.like.listed.id, aka = e.names;
+        update(d => { const c = (d.clubs || []).find(x => x.id === id); if (c) {
+            c.aka = [...new Set([...(c.aka || []), ...aka])];
+            c.updatedAt = nowIso();
+            c.updatedBy = viewer.id;
+        } }, ['clubs']);
+    }
+    else
+        setMerged(m => ({ ...m, [e.id]: e.like.row.id })); };
+    const csv = () => {
+        const cell = v => { const t = String(v).replace(/^[=+\-@]/, "'$&"); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+        const lines = [['Club', 'Province', 'Participants in Trackie', 'Current registrations', 'Other spellings', 'May be the same as'], ...rows.map(e => [nameOf(e), e.province, e.n, e.current, e.names.filter(n => n !== nameOf(e)).join('; '), e.like ? (e.like.listed || e.like.row).name : ''])];
+        downloadBlob(new Blob(['\uFEFF' + lines.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }), `clubs-in-trackie-${REF_DATE}.csv`);
+    };
+    return React.createElement(Section, { title: "Clubs named in Trackie that aren\u2019t listed yet", sub: `${rows.length} club${rows.length === 1 ? '' : 's'}, from the club on each participant’s Trackie record. Correct the names, untick what isn’t a club, then add them all at once. Added clubs show in the public club list.`, actions: React.createElement(React.Fragment, null,
+            React.createElement(Btn, { onClick: csv }, "Download the list"),
+            React.createElement(Btn, { variant: "primary", disabled: !picked.length, onClick: add }, `Add ${picked.length} club${picked.length === 1 ? '' : 's'}`)) },
+        React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Clubs named by one person, or that may be the same as another club, start unticked."),
+        React.createElement("ul", { className: "divide-y divide-line rounded-md border border-line" }, shown.map(e => React.createElement("li", { key: e.id, className: "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm" },
+            React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: ticked(e), onChange: x => { const on = x.target.checked; setTicks(t => ({ ...t, [e.id]: on })); }, "aria-label": `Include ${e.name}` }),
+            React.createElement("input", { className: "field min-w-0 max-w-sm flex-1 py-1", value: names[e.id] !== undefined ? names[e.id] : e.name, onChange: x => { const v = x.target.value; setNames(t => ({ ...t, [e.id]: v })); }, "aria-label": `Name of ${e.name}` }),
+            React.createElement("span", { className: "text-muted" },
+                e.province,
+                " \u00B7 ",
+                e.n,
+                " participant",
+                e.n === 1 ? '' : 's',
+                ", ",
+                e.current,
+                " current"),
+            e.names.length > 1 && React.createElement("span", { className: "w-full pl-7 text-xs text-muted" },
+                "Also written: ",
+                e.names.filter(n => n !== e.name).join(', ')),
+            e.like && React.createElement("span", { className: "flex w-full flex-wrap items-center gap-2 pl-7 text-xs text-warn" },
+                "May be the same as ",
+                (e.like.listed || e.like.row).name,
+                " ",
+                React.createElement(Btn, { size: "xs", onClick: () => mergeInto(e), "aria-label": `Merge ${e.name} into ${(e.like.listed || e.like.row).name}` }, "Same club: merge"))))),
+        rows.length > 60 && React.createElement(Btn, { size: "sm", className: "mt-2", onClick: () => setAll(x => !x) }, all ? 'Show the first 60' : `Show all ${rows.length}`));
 }
 /* ---------- Club audits ----------
    Boxing Canada's Club Audit Checklist, filled in online by club auditors (u.clubAuditor, named by NSO

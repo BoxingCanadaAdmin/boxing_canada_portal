@@ -5,7 +5,7 @@ from navhelp import open_section, section_button
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); delete_option("bcp_hidden_tabs"); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
-    ' foreach(array("u-b1","u-b2") as $i){ $u=BCP_Store::get("s_users",$i); if($u){ $u["club"]="Riverside Boxing Club"; $u["province"]="ON"; BCP_Store::put("s_users",$i,$u);} }')
+    ' foreach(array("u-b1","u-b2") as $i){ $u=BCP_Store::get("s_users",$i); if($u){ $u["club"]="Riverside Boxing Club"; $u["trackie"]["CLUB NAME"]="Riverside Boxing Club"; $u["province"]="ON"; BCP_Store::put("s_users",$i,$u);} }')
 fails = []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -22,7 +22,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); allerr = []
     ctx, p, e = login(b, 'claire.vance@example.ca'); allerr += e   # PTSO Ontario
     check('No clubs yet' in p.inner_text('main'), 'the list starts empty')
-    check('Riverside Boxing Club' in p.inner_text('main') and '2 registered participants' in p.inner_text('main'), 'clubs members name but that aren’t listed are suggested')
+    check(p.get_by_label('Name of Riverside Boxing Club').input_value() == 'Riverside Boxing Club' and '2 participants' in p.inner_text('main'), 'clubs members name but that aren’t listed are suggested')
     p.get_by_role('button', name='Add a club').click(); dlg = p.locator('[role=dialog]').last
     check(dlg.get_by_label(re.compile('^Province or territory')).is_disabled() and dlg.get_by_label(re.compile('^Province or territory')).input_value() == 'ON', 'a PTSO adds clubs in their own province')
     dlg.get_by_label(re.compile('^Club name')).fill('Lakeshore Boxing Academy'); dlg.get_by_label('City or town').fill('Kingston')
@@ -32,10 +32,10 @@ with sync_playwright() as pw:
     dlg.get_by_role('button', name='Add club').click(); p.wait_for_timeout(1500)
     c = clubs()
     check(len(c) == 1 and c[0]['name'] == 'Lakeshore Boxing Academy' and c[0]['province'] == 'ON' and set(c[0]['programs']) == {'children', 'teens', 'competition', 'para'}, 'the club is saved with its programs')
-    p.locator('li', has_text='Riverside Boxing Club').get_by_role('button', name='Add', exact=True).click(); dlg = p.locator('[role=dialog]').last
-    check(dlg.get_by_label(re.compile('^Club name')).input_value() == 'Riverside Boxing Club', 'a suggested club opens with its name filled in')
-    dlg.get_by_label('Adults', exact=True).check(); dlg.get_by_role('button', name='Add club').click(); p.wait_for_timeout(1200)
-    check(len(clubs()) == 2 and p.locator('li', has_text='Riverside Boxing Club').count() == 0, 'adding it takes it off the suggestions')
+    for x in p.get_by_label(re.compile('^Include ')).all():
+        if 'Riverside' not in x.get_attribute('aria-label'): x.uncheck()
+    p.get_by_role('button', name='Add 1 club', exact=True).click(); p.wait_for_timeout(1200)
+    check(len(clubs()) == 2 and p.get_by_label('Name of Riverside Boxing Club').count() == 0, 'adding it takes it off the suggestions')
     p.get_by_role('button', name='Add a club').click(); dlg = p.locator('[role=dialog]').last
     dlg.get_by_label(re.compile('^Club name')).fill('Riverside Boxing'); dlg.get_by_role('button', name='Add club').click(); p.wait_for_timeout(400)
     check('already listed' in dlg.inner_text(), 'the same club can’t be listed twice in a province'); dlg.get_by_role('button', name='Cancel').click()
