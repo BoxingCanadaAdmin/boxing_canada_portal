@@ -2692,6 +2692,8 @@ const seasonOfRow = r => { const y = String(r['SEASON YEAR'] || '').trim().slice
 const legacySeasonKey = r => String(r['MEMBER #'] || '').trim() || String(r['INDIVIDUAL EMAIL'] || r['EMAIL'] || '').trim().toLowerCase();
 const seasonKey = r => { const nd = String(r['DATE OF BIRTH'] || '').slice(0, 10) && (r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' + String(r['DATE OF BIRTH'] || '').slice(0, 10) : ''; return nd || legacySeasonKey(r) || ((r['FIRST NAME'] || r['LAST NAME']) ? 'n:' + pdName(`${r['FIRST NAME'] || ''} ${r['LAST NAME'] || ''}`) + '|' : ''); };
 const isCurrentMember = u => !trackieOf(u)['NSO EXPIRY'] || trackieOf(u)['NSO EXPIRY'] >= REF_DATE;
+/* Whether the membership is in force, in a few words: people who haven't renewed stay in the portal with their old dates. */
+const membershipState = u => { const exp = trackieOf(u)['NSO EXPIRY']; return isNonMember(u) ? { text: 'no membership', lapsed: true } : !exp ? { text: 'no expiry date on file', lapsed: false } : exp >= REF_DATE ? { text: `valid until ${fmtDate(exp)}`, lapsed: false } : { text: `not renewed, expired ${fmtDate(exp)}`, lapsed: true }; };
 /* A portal account without a membership: a guest evaluator, or a coach given a Boxing Canada number for an
    evaluation (until Trackie sends a membership for them). No membership card, not counted as a member. */
 const isNonMember = u => !!u && (u.role === 'evaluator' || (!!u.nonMember && !trackieOf(u)['NSO EXPIRY']));
@@ -12974,14 +12976,17 @@ const nameKey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀
 function courseCompletions(d) {
     const recs = (d.nccp && d.nccp.records) || {};
     const byNo = new Map(), byName = new Map();
-    d.users.forEach(u => { [u.nccpLinked, trackieOf(u)['NCCP #'], u.nccp].filter(Boolean).forEach(n => byNo.set(String(n).trim(), u)); const k = nameKey(fullName(u)); byName.set(k, byName.has(k) ? null : u); });
+    // a link made by hand wins over the number someone has in Trackie
+    d.users.forEach(u => { [trackieOf(u)['NCCP #'], u.nccp].filter(Boolean).forEach(n => byNo.set(String(n).trim(), u)); const k = nameKey(fullName(u)); byName.set(k, byName.has(k) ? null : u); });
+    d.users.forEach(u => { if (u.nccpLinked)
+        byNo.set(String(u.nccpLinked).trim(), u); });
     const out = [];
     Object.values(recs).forEach(r => (r.events || []).forEach(e => {
         const course = courseOfEvent(e);
         if (!course || !e.date)
             return;
         const mail = (r.courseMail || {})[e.eventId] || null;
-        let member = byNo.get(String(r.no)) || null, how = member ? 'nccp' : '';
+        let member = byNo.get(String(r.no)) || null, how = !member ? '' : String(member.nccpLinked || '').trim() === String(r.no) ? 'linked' : 'nccp';
         if (!member) {
             const m = byName.get(nameKey(`${r.firstName} ${r.lastName}`));
             if (m && (!r.region || !m.province || m.province === r.region)) {
@@ -12990,7 +12995,7 @@ function courseCompletions(d) {
             }
         }
         const email = r.email || (member && member.email) || '';
-        out.push({ key: r.no + '|' + e.eventId, no: r.no, eventId: e.eventId, course, event: e.event, date: String(e.date).slice(0, 10), lang: (mail && mail.lang) || r.lang || courseLangOf(e), firstName: r.firstName || (member && member.firstName) || '', lastName: r.lastName || (member && member.lastName) || '', region: r.region || (member && member.province) || '', member, how: r.email ? 'entered' : how, email, mail });
+        out.push({ key: r.no + '|' + e.eventId, no: r.no, eventId: e.eventId, course, event: e.event, date: String(e.date).slice(0, 10), lang: (mail && mail.lang) || r.lang || courseLangOf(e), firstName: r.firstName || (member && member.firstName) || '', lastName: r.lastName || (member && member.lastName) || '', region: r.region || (member && member.province) || '', member, found: how, how: r.email ? 'entered' : how, email, mail });
     }));
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.lastName.localeCompare(b.lastName));
 }
@@ -13144,6 +13149,7 @@ function CourseEmailsSection({ autoOpenAfter }) {
     const [tpl, setTpl] = useState(false);
     const [preview, setPreview] = useState(null);
     const [confirm, setConfirm] = useState(null);
+    const [link, setLink] = useState(null);
     const all = useMemo(() => courseCompletions(data), [data.nccp, data.users]);
     const from = new Date(Date.parse(REF_DATE + 'T12:00:00') - days * DAY).toISOString().slice(0, 10);
     const inWin = all.filter(c => c.date >= from);
@@ -13166,8 +13172,13 @@ function CourseEmailsSection({ autoOpenAfter }) {
     const undo = c => update(d => { const r = d.nccp.records[c.no]; if (r && r.courseMail) {
         delete r.courseMail[c.eventId];
     } });
+    // Linking a coach to their registered participant: the same link as Imported records to match, so it can be undone there too.
+    const linkedHere = useMemo(() => new Set((data.importReview || []).filter(x => x.kind === 'locker' && x.state === 'matched').map(x => x.key + '|' + x.userId)), [data.importReview]);
+    const unlink = c => { update(d => reopenRecords(d, y => y.kind === 'locker' && y.key === String(c.no)), ['importReview', 'users']); notify(`${c.firstName} ${c.lastName} is no longer linked to ${fullName(c.member)}.`, 'info'); };
+    // An email box typed in and then emptied would hide the email that comes with the link.
+    const linked = no => setMailEdit(m => Object.fromEntries(Object.entries(m).filter(([k, v]) => v.trim() || !k.startsWith(no + '|'))));
     const allOn = rows.length > 0 && rows.every(c => sel[c.key]);
-    const howLabel = { nccp: 'Registered Participant (NCCP #)', name: 'Registered Participant (matched by name)', entered: 'Entered here' };
+    const howLabel = { linked: 'Registered Participant (linked by hand)', nccp: 'Registered Participant (NCCP #)', name: 'Registered Participant (matched by name)', entered: 'Entered here' };
     return React.createElement(Section, { tab: "Course emails", logo: true, title: "Course Completion Emails", sub: "Coaches who completed the Boxing Canada Instruction Beginner or Competition Introduction course, from The Locker\u2019s Events \u2013 Detail report. Send each one the congratulations email with the course survey and their next steps. Emails go out one by one, in English or French, and each coach gets it once.", actions: React.createElement(Btn, { onClick: () => setTpl(true) }, "Edit email text") },
         React.createElement("div", { className: "mb-3 flex flex-wrap items-center gap-2 text-sm" },
             React.createElement("div", { className: "inline-flex rounded-md border border-line p-0.5" }, [['todo', `To send (${todo.length})`], ['sent', `Sent (${all.filter(c => c.mail && !c.mail.skipped).length})`], ['skipped', `Not sending (${all.filter(c => c.mail && c.mail.skipped).length})`]].map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => { setShow(k); setSel({}); }, className: cx('rounded px-3 py-1 text-xs font-semibold', show === k ? 'bg-rope text-white' : 'text-muted hover:bg-sunk') }, l))),
@@ -13207,8 +13218,18 @@ function CourseEmailsSection({ autoOpenAfter }) {
                     React.createElement("div", { className: "text-xs font-normal text-muted" },
                         "NCCP # ",
                         c.no,
-                        c.region ? ` · ${c.region}` : '',
-                        c.member ? '' : ' · not in the portal')),
+                        c.region ? ` · ${c.region}` : ''),
+                    c.member ? React.createElement("div", { className: "text-xs font-normal text-muted", "data-testid": "course-member" },
+                        fullName(c.member),
+                        ", ",
+                        c.member.membershipId ? `# ${c.member.membershipId}, ` : '',
+                        membershipTypesOf(c.member).join(', '),
+                        membershipState(c.member).lapsed && React.createElement("span", { className: "text-warn" },
+                            " \u00B7 ",
+                            membershipState(c.member).text)) : React.createElement("div", { className: "text-xs font-normal text-warn" }, "No registered participant found"),
+                    c.found !== 'nccp' && React.createElement("div", { className: "mt-1 flex flex-wrap gap-1" },
+                        React.createElement(Btn, { size: "xs", variant: c.member ? 'ghost' : 'secondary', onClick: () => setLink(nccpRecord(data, c.no)) }, c.member ? 'Change' : 'Find participant'),
+                        c.found === 'linked' && linkedHere.has(c.no + '|' + c.member.id) && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => unlink(c) }, "Unlink"))),
                 React.createElement(Td, null,
                     COURSE_MAIL[c.course].name,
                     React.createElement("div", { className: "text-xs text-muted" }, c.event)),
@@ -13227,7 +13248,8 @@ function CourseEmailsSection({ autoOpenAfter }) {
                     React.createElement(Btn, { size: "xs", variant: "primary", disabled: !validEmail(em), onClick: () => setConfirm([c]) }, "Send")) : React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => undo(c) }, c.mail.skipped ? 'Move back to send' : 'Allow sending again')));
         })),
         rows.length > 300 && React.createElement("p", { className: "mt-1 text-xs text-muted" }, "Showing the first 300. Choose a shorter period to see the rest."),
-        show === 'todo' && todo.some(c => !c.email) && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "The Locker\u2019s reports have no email addresses, so emails come from the coach\u2019s portal membership (matched by NCCP #, or by name and province). For anyone else, type their email: it\u2019s remembered on their Locker record."),
+        show === 'todo' && todo.some(c => !c.email) && React.createElement("p", { className: "mt-2 text-xs text-muted" }, "The Locker\u2019s reports have no email addresses, so emails come from the coach\u2019s portal membership (matched by NCCP #, or by name and province). For anyone else, choose Find participant: they may not have renewed, or be registered as something other than a coach. If they aren\u2019t there, type their email: it\u2019s remembered on their Locker record."),
+        link && React.createElement(MatchImportModal, { item: lockerItem(link), onMatched: () => linked(String(link.no)), onClose: () => setLink(null) }),
         tpl === true && React.createElement(CourseTemplatesModal, { onClose: () => setTpl(false) }),
         preview && React.createElement(Modal, { size: "lg", title: `Email to ${preview.firstName} ${preview.lastName}`, subtitle: `${COURSE_MAIL[preview.course].name}, ${fmtDate(preview.date)} · to ${emailOf(preview) || 'no email yet'}`, onClose: () => setPreview(null), footer: React.createElement(React.Fragment, null,
                 React.createElement(Btn, { onClick: () => { setPreview(null); setTpl(preview.course); } }, "Edit email text"),
@@ -13985,7 +14007,7 @@ function BulkMatchModal({ bulk, pmFor, onClose, onGo }) {
                     ": ",
                     t))))));
 }
-function MatchImportModal({ item, onClose }) {
+function MatchImportModal({ item, onMatched, onClose }) {
     const { data, update, notify, viewer } = useApp();
     const parts = String(item.name || '').trim().split(/\s+/);
     const last = parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
@@ -14007,6 +14029,8 @@ function MatchImportModal({ item, onClose }) {
             return;
         update(d => applyMatches(d, [{ item, userId: u.id }], viewer), ['importReview', 'users']);
         notify(`${item.name || item.key} matched to ${fullName(u)}.`);
+        if (onMatched)
+            onMatched();
         onClose();
     };
     return React.createElement(Modal, { size: "lg", title: "Match to a Registered Participant", subtitle: item.kind === 'cssp' ? `Sport Integrity Canada Safe Sport report: ${item.name}${item.email ? ` (${item.email})` : ''}` : `The Locker: ${item.name}, NCCP # ${item.key}${item.rec && item.rec.region ? `, ${item.rec.region}` : ''}`, onClose: onClose, footer: React.createElement(React.Fragment, null,
@@ -14039,7 +14063,12 @@ function MatchImportModal({ item, onClose }) {
                         x.membershipId || 'No ID',
                         " \u00B7 NCCP ",
                         nccpOf(x) || '—',
-                        x.status !== 'approved' ? ' · not activated' : '')))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No registered participants match. Try fewer words.")),
+                        x.status !== 'approved' ? ' · not activated' : ''),
+                    React.createElement("span", { className: "block text-xs text-muted", "data-testid": "match-membership" },
+                        membershipTypesOf(x).join(', '),
+                        " \u00B7 ",
+                        React.createElement("span", { className: membershipState(x).lapsed ? 'font-semibold text-warn' : '' }, membershipState(x).text))))) : React.createElement("p", { className: "p-3 text-sm text-muted" }, "No registered participants match. Try fewer words. Someone whose membership ended before the portal had their record isn\u2019t here until they renew.")),
+            React.createElement("p", { className: "text-xs text-muted" }, "Everyone in the portal is searched, whatever they are registered as, including people who haven\u2019t renewed."),
             u && item.kind === 'locker' && nccpOf(u) && nccpOf(u) !== item.key && React.createElement(Banner, { tone: "warn" },
                 fullName(u),
                 " has NCCP # ",
