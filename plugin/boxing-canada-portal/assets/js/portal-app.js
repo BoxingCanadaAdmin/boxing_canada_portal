@@ -44,7 +44,7 @@ const ROLES = {
     ptso: { emoji: '🏛️', label: 'PTSO Administrator', title: 'PTSO Administrator: Provincial Administration & Sanction Approval Portal', tabs: ['SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'SANCTIONS' },
     // A coach evaluator who isn't a member of Boxing Canada: evaluation assignments only, no membership card.
     evaluator: { emoji: '📝', label: 'Guest Evaluator', title: 'Guest Evaluator: Coach Evaluation Assignments', tabs: ['DOCS'], defaultTab: 'EVALUATOR' },
-    nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
+    nsoadmin: { emoji: '🇨🇦', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
 };
 const TAB_LABELS = {
     boxer: { DASHBOARD: 'My Record Book', EVENTS: 'My Competitions' },
@@ -994,7 +994,7 @@ function BoxingCanadaLogo({ size = 'md' }) {
     return React.createElement(React.Fragment, null,
         React.createElement("button", { type: "button", onClick: () => ref.current && ref.current.click(), title: logo ? 'Boxing Canada logo. Select to replace BoxCanLogo.jpg' : 'Select BoxCanLogo.jpg from your computer', className: cx(LOGO_SIZES[size], 'shrink-0 overflow-hidden rounded-md border border-black/10 bg-white p-0.5 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope flex items-center justify-center') }, logo ? React.createElement("img", { src: logo, alt: "Boxing Canada", className: "h-full w-full object-contain" })
             : React.createElement("span", { className: "flex flex-col items-center justify-center leading-none text-[#C8102E]" },
-                React.createElement("span", { className: fe, "aria-hidden": "true" }, size === 'xs' || size === 'sm' ? '🍁' : '🍁🥊'),
+                React.createElement("span", { className: fe, "aria-hidden": "true" }, size === 'xs' || size === 'sm' ? '🇨🇦' : '🇨🇦🥊'),
                 fl && React.createElement("span", { className: cx(fl, 'mt-0.5 font-display font-bold tracking-wide') }, "CANADA"))),
         React.createElement("input", { ref: ref, type: "file", accept: "image/*", className: "hidden", onChange: onFile }));
 }
@@ -4934,7 +4934,7 @@ function SanctionSystemView() {
                         s.info.eventName || 'Untitled request',
                         React.createElement("div", { className: "text-xs font-normal text-muted" }, s.info.club || '—')),
                     React.createElement(Td, null,
-                        React.createElement(Badge, { tone: s.type === 'NSO' ? 'bad' : 'info' }, s.type === 'NSO' ? '🍁 NSO' : 'PTSO')),
+                        React.createElement(Badge, { tone: s.type === 'NSO' ? 'bad' : 'info' }, s.type === 'NSO' ? '🇨🇦 NSO' : 'PTSO')),
                     React.createElement(Td, null, s.province),
                     React.createElement(Td, { className: "whitespace-nowrap" }, fmtDate(s.info.date)),
                     React.createElement(Td, null, u ? React.createElement(React.Fragment, null,
@@ -6642,7 +6642,7 @@ function DocCards({ docs }) {
                         d.audience.includes('nationalteam') && React.createElement(Badge, { tone: "warn" },
                             "National Team Program",
                             (d.ntLevels || []).length ? ': ' + d.ntLevels.map(ntLabel).join(', ') : ''),
-                        React.createElement(Badge, { tone: d.scope === 'national' ? 'bad' : 'info' }, d.scope === 'national' ? '🍁 National' : d.scope)),
+                        React.createElement(Badge, { tone: d.scope === 'national' ? 'bad' : 'info' }, d.scope === 'national' ? '🇨🇦 National' : d.scope)),
                     React.createElement(Btn, { size: "sm", variant: "rope", onClick: () => downloadDoc(d, notify) }, "Download"))))))));
 }
 function DocAdminTable({ docs, mode }) {
@@ -6664,7 +6664,7 @@ function DocAdminTable({ docs, mode }) {
                     d.fileName,
                     d.size ? ', ' + fmtSize(d.size) : ''),
                 d.description && React.createElement("div", { className: "mt-0.5 max-w-sm text-xs font-normal text-muted" }, d.description)),
-            React.createElement(Td, null, d.scope === 'national' ? React.createElement(Badge, { tone: "bad" }, "\uD83C\uDF41 Boxing Canada") : React.createElement(Badge, { tone: "info" }, docSource(d))),
+            React.createElement(Td, null, d.scope === 'national' ? React.createElement(Badge, { tone: "bad" }, "\uD83C\uDDE8\uD83C\uDDE6 Boxing Canada") : React.createElement(Badge, { tone: "info" }, docSource(d))),
             React.createElement(Td, null,
                 React.createElement(AudienceBadges, { list: d.audience })),
             React.createElement(Td, { className: "text-xs" },
@@ -7038,7 +7038,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
                     React.createElement(TypeDot, { type: e.type }),
                     e.type),
                 React.createElement(Badge, { tone: st.tone }, st.label),
-                e.province !== 'national' ? React.createElement(Badge, { tone: "info" }, e.province) : React.createElement(Badge, { tone: "bad" }, "\uD83C\uDF41 National")),
+                e.province !== 'national' ? React.createElement(Badge, { tone: "info" }, e.province) : React.createElement(Badge, { tone: "bad" }, "\uD83C\uDDE8\uD83C\uDDE6 National")),
             React.createElement("dl", { className: "grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3" }, [['Dates', calDates(e)], ['Time', calTime(e)], ['Location', e.location], ['Host club', e.hostClub], ['Contact', [e.contactName, e.contactEmail].filter(Boolean).join(', ')], ['Added by', e.ring ? 'Events app' : e.derived ? 'Created from the approved sanction' : nameOf(data, e.createdBy)]].map(([k, v]) => React.createElement("div", { key: k },
                 React.createElement("dt", { className: "text-xs text-muted" }, k),
                 React.createElement("dd", { className: "font-semibold" }, v || '—')))),
@@ -7191,7 +7191,7 @@ function CalendarView() {
                                 calTime(e),
                                 " \u00B7 ",
                                 e.location)),
-                        React.createElement(Badge, { tone: e.province === 'national' ? 'bad' : 'info' }, e.province === 'national' ? '🍁 National' : e.province));
+                        React.createElement(Badge, { tone: e.province === 'national' ? 'bad' : 'info' }, e.province === 'national' ? '🇨🇦 National' : e.province));
                 }) : React.createElement("p", { className: "px-3 py-6 text-center text-sm text-muted" },
                     "No events in ",
                     monthName,
@@ -15204,7 +15204,7 @@ const NT_LEVELS = [
 ];
 const ntInfo = k => NT_LEVELS.find(l => l.key === k);
 const ntLabel = k => (ntInfo(k) || {}).label || k;
-const audEmoji = a => a === 'nationalteam' ? '🍁' : a === 'public' ? '🌐' : ROLES[a].emoji;
+const audEmoji = a => a === 'nationalteam' ? '🇨🇦' : a === 'public' ? '🌐' : ROLES[a].emoji;
 function NationalTeamBadge({ user, large }) {
     if (!user || !hasRole(user, 'boxer') || !user.nationalTeam)
         return null;
@@ -15212,7 +15212,7 @@ function NationalTeamBadge({ user, large }) {
     if (!l)
         return null;
     return React.createElement("span", { title: `Boxing Canada National Team Program: ${l.label}`, className: cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold text-white shadow-sm', large ? 'px-3 py-1 text-sm' : 'px-2 py-0.5 text-[11px]'), style: { background: l.color } },
-        React.createElement("span", { "aria-hidden": "true" }, "\uD83C\uDF41"),
+        React.createElement("span", { "aria-hidden": "true" }, "\uD83C\uDDE8\uD83C\uDDE6"),
         large ? 'National Team Program · ' : 'NT · ',
         l.label);
 }
@@ -15488,7 +15488,7 @@ function AddAdminModal({ onClose }) {
             React.createElement("div", { className: "grid gap-3 sm:grid-cols-2" },
                 React.createElement(Field, { label: "Administrator for" },
                     React.createElement("select", { className: "field", value: kind, disabled: !nso, onChange: e => { setKind(e.target.value); setErr(''); } },
-                        React.createElement("option", { value: "nsoadmin" }, "\uD83C\uDF41 Boxing Canada (NSO Administrator)"),
+                        React.createElement("option", { value: "nsoadmin" }, "\uD83C\uDDE8\uD83C\uDDE6 Boxing Canada (NSO Administrator)"),
                         React.createElement("option", { value: "ptso" }, "\uD83C\uDFDB A PTSO (PTSO Administrator)"))),
                 kind === 'ptso' && React.createElement(Field, { label: "Province or territory" },
                     React.createElement("select", { className: "field", value: prov, disabled: !nso, onChange: e => { setProv(e.target.value); setErr(''); } },
@@ -17531,7 +17531,7 @@ function OrgDirectoryView() {
             React.createElement("select", { className: "field lg:hidden", value: sel, onChange: e => setSel(e.target.value), "aria-label": "Organization" }, codes.map(c => React.createElement("option", { key: c, value: c }, orgName(c)))),
             React.createElement("ul", { className: "hidden overflow-hidden rounded-lg border border-line bg-surface lg:block" }, codes.map(c => React.createElement("li", { key: c },
                 React.createElement("button", { type: "button", onClick: () => setSel(c), "aria-current": sel === c ? 'page' : undefined, className: cx('flex w-full items-center gap-2 border-l-4 px-3 py-2 text-left text-sm', sel === c ? 'border-maple bg-maplesoft font-semibold' : 'border-transparent hover:bg-sunk', c === 'NSO' && 'border-b border-b-line') },
-                    React.createElement("span", { className: "w-8 shrink-0 text-xs font-bold text-muted" }, c === 'NSO' ? '🍁' : c),
+                    React.createElement("span", { className: "w-8 shrink-0 text-xs font-bold text-muted" }, c === 'NSO' ? '🇨🇦' : c),
                     React.createElement("span", { className: "min-w-0 flex-1 truncate" }, orgName(c)),
                     !has(c) && React.createElement("span", { className: "text-[10px] text-muted" }, "empty"),
                     canEdit(c) && React.createElement(Badge, { tone: "info" }, "yours"))))),
@@ -18530,7 +18530,7 @@ function LivestreamCards({ compact }) {
                     React.createElement("span", { className: "live-dot h-2 w-2 rounded-full bg-white", "aria-hidden": "true" }),
                     "Live today")
                     : React.createElement(Badge, { tone: "info" }, days === 1 ? 'Tomorrow' : `In ${days} days`),
-                React.createElement(Badge, { tone: level === 'NSO' ? 'bad' : 'neutral' }, level === 'NSO' ? '🍁 Boxing Canada national event' : PROVINCE_INFO[ev.province] ? PROVINCE_INFO[ev.province].ptso : 'Provincial event')),
+                React.createElement(Badge, { tone: level === 'NSO' ? 'bad' : 'neutral' }, level === 'NSO' ? '🇨🇦 Boxing Canada national event' : PROVINCE_INFO[ev.province] ? PROVINCE_INFO[ev.province].ptso : 'Provincial event')),
             React.createElement("h4", { className: "mt-2 font-display text-xl font-bold leading-tight" }, ev.name),
             React.createElement("p", { className: "text-sm text-muted" },
                 fmtDate(ev.date),
@@ -19298,7 +19298,7 @@ const FR_DICT = {
     "Tomorrow": "Demain",
     "Watch live": "Regarder en direct",
     "Open livestream page": "Ouvrir la page de diffusion",
-    "🍁 Boxing Canada national event": "🍁 Événement national de Boxe Canada",
+    "🇨🇦 Boxing Canada national event": "🇨🇦 Événement national de Boxe Canada",
     "No livestreams are scheduled in the next few weeks. Check back soon.": "Aucune diffusion n’est prévue dans les prochaines semaines. Revenez bientôt.",
     "Your province or territory": "Votre province ou territoire",
     "Choose…": "Choisir…",

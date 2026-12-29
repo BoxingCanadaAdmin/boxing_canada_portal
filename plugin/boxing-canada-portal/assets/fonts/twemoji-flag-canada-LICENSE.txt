@@ -1,0 +1,7 @@
+twemoji-flag-canada.woff2: the Canadian flag emoji, for computers without flag emoji (Windows).
+
+Artwork: Twemoji, copyright Twitter, Inc and other contributors (https://github.com/twitter/twemoji),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Font: "Twemoji Country Flags" from country-flag-emoji-polyfill 0.1.10
+(https://github.com/talkjs/country-flag-emoji-polyfill).
+Changed: cut down to the Canadian flag only.

@@ -7,8 +7,8 @@ module.exports = {
       ok:'var(--ok)', oksoft:'var(--ok-soft)', warn:'var(--warn)', warnsoft:'var(--warn-soft)'
     },
     fontFamily: {
-      display: ['"Barlow Condensed"', '"Arial Narrow"', 'Arial', 'sans-serif'],
-      sans: ['Barlow', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+      display: ['"BCP Flag"', '"Barlow Condensed"', '"Arial Narrow"', 'Arial', 'sans-serif'],
+      sans: ['"BCP Flag"', 'Barlow', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
     }
   } }
 };
