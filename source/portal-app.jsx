@@ -341,6 +341,7 @@ function makeSeed() {
   out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
   out.offCourses = []; // officials courses (recorded by administrators)
   out.courseLeads = []; // who facilitated each Locker course (s_courseLeads: administrators, and each member for their own courses; NSO only changes)
+  out.pastEvals = []; // completed evaluations from before the portal, with their evaluator (s_pastEvals: same rules as courseLeads, by NCCP #)
   out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
   out.clubAudits = []; // club audits (s_clubAudits: the auditor, NSO, the club's PTSO, and the club's manager and contacts)
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
@@ -7045,8 +7046,10 @@ function OfficialsProgramsView() {
    Connections: who facilitated each course a participant took and who evaluated them, as a flow chart.
    Coaches' courses come from The Locker, whose report doesn't say who facilitated, so Boxing Canada records
    that once per course (courseLeads: { id, eventId, leads: [{ userId } or { name }], by, at }). Evaluations
-   done in the portal and officials courses already know their evaluator or instructor.
+   done in the portal and officials courses already know their evaluator or instructor. Completed evaluations from
+   before the portal come from a spreadsheet, one per coach (pastEvals: { id, no, context, challenge, date, lead, by, at }).
    ========================================================= */
+const SAME_EVAL = 120 * 864e5; // the same evaluation can have dates this far apart in two sources
 const CONN_NONE = 'none'; // where a course with nobody recorded points
 const leadKeyOf = l => l.userId ? 'u:' + l.userId : 'n:' + nameKey(l.name);
 /* Every workshop and evaluation event in the Locker records, once, with the NCCP numbers of its coaches. */
@@ -7057,8 +7060,12 @@ function lockerEventList(d) {
     if (!by.has(id)) by.set(id, { eventId: id, event: e.event, context: e.context, date: String(e.date || '').slice(0, 10), region: e.region || '', isEval: isEvalEvent(e.event), nos: [], leads: (leads.get(id) || {}).leads || [] });
     by.get(id).nos.push(String(r.no));
   }));
+  // Evaluations whose evaluator is known for every coach from the spreadsheet need nobody recorded.
+  const past = d.pastEvals || [];
+  if (past.length) by.forEach(e => { e.known = e.isEval && !e.leads.length && e.nos.every(no => past.some(x => x.no === no && x.context === e.context && Math.abs(Date.parse(x.date) - Date.parse(e.date)) <= SAME_EVAL)); });
   return [...by.values()].sort((a, b) => b.date.localeCompare(a.date) || a.event.localeCompare(b.event));
 }
+const pastEvalTitle = x => ((NCCP_CTX.find(c => c[0] === x.context) || [])[1] || x.context) + (x.challenge ? ' (Challenge)' : '');
 /* One line per participant and course or evaluation: { person, lead(s), what, when }. kinds: 'coach', 'official' or both. */
 function buildConnections(d, kinds, province) {
   const users = new Map(d.users.map(u => [u.id, u])), people = new Map(), leads = new Map(), items = [];
@@ -7085,9 +7092,15 @@ function buildConnections(d, kinds, province) {
   if (kinds.includes('coach')) {
     const byNo = new Map(); d.users.forEach(u => { const n = nccpOf(u); if (n) byNo.set(String(n).trim(), u); });
     const recs = (d.nccp || {}).records || {};
+    (d.pastEvals || []).forEach(x => {
+      const u = byNo.get(x.no), key = u ? u.id : 'nccp:' + x.no, at = Date.parse(x.date); if (!u && !recs[x.no]) return;
+      if (done.some(y => y.person === key && y.context === x.context && Math.abs(y.at - at) <= SAME_EVAL)) return; // also done in the portal
+      done.push({ person: key, context: x.context, at });
+      add(person(key, u, recs[x.no]), { id: x.id, session: x.id, type: 'eval', title: pastEvalTitle(x), date: x.date }, [x.lead]);
+    });
     lockerEventList(d).forEach(e => [...new Set(e.nos)].forEach(no => {
       const u = byNo.get(no), key = u ? u.id : 'nccp:' + no;
-      if (e.isEval && done.some(x => x.person === key && x.context === e.context && Math.abs(x.at - Date.parse(e.date)) <= 120 * DAY)) return;
+      if (e.isEval && done.some(x => x.person === key && x.context === e.context && Math.abs(x.at - Date.parse(e.date)) <= SAME_EVAL)) return;
       add(person(key, u, recs[no]), { id: 'lk|' + e.eventId + '|' + no, session: 'lk|' + e.eventId, type: e.isEval ? 'eval' : 'course', title: e.event, date: e.date }, e.leads);
     }));
   }
@@ -7160,7 +7173,7 @@ function PersonFlow({ conn, person, min = 3, onLead }) {
     {person.items.length > items.length && <Btn size="sm" onClick={() => setAll(true)}>Show all {person.items.length}, not only the latest {CAP}</Btn>}
   </div>;
 }
-const useConnections = (data, kinds, province) => useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
+const useConnections = (data, kinds, province) => useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.pastEvals, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
 /* A member's own chart, as a part of a page. Nothing is shown until they have a course or an evaluation. */
 function MyConnectionsSection({ kinds }) {
   const { data, viewer } = useApp();
@@ -7233,14 +7246,17 @@ function leadSheetCols(rows) {
 }
 const courseContext = s => /beginner|débutant/i.test(s) ? 'Inst-Beg' : /introduction/i.test(s) && /comp/i.test(s) ? 'Comp-Int' : /development|développement/i.test(s) ? 'Comp-Dev' : '';
 const isAssessed = s => isEvalEvent(s) || /challenge|défi/i.test(s || ''); // led by an evaluator, not a facilitator
+/* Excel keeps dates as a number of days since 1899-12-30. Anything that isn't a real day gives ''. */
+function sheetDate(raw) {
+  if (/^\d{5}(\.\d+)?$/.test(raw)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+raw) * 864e5).toISOString().slice(0, 10);
+  const s = pdDate(raw), t = Date.parse(s); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === s ? s : '';
+}
 function readLeadSheet(rows) {
   const c = leadSheetCols(rows); if (!c) return null;
   const out = { rows: [], noName: 0, unread: 0 };
   rows.slice(c.row + 1).forEach(r => {
     const g = i => String(r[i] || '').trim(); if (!g(c.no) && !g(c.lead) && !g(c.course)) return;
-    // Excel keeps dates as a number of days since 1899-12-30
-    const raw = g(c.date), date = /^\d{5}(\.\d+)?$/.test(raw) ? new Date(Date.UTC(1899, 11, 30) + Math.floor(+raw) * 864e5).toISOString().slice(0, 10) : pdDate(raw);
-    const row = { date, context: courseContext(g(c.course)), assessed: isAssessed(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
+    const row = { date: sheetDate(g(c.date)), context: courseContext(g(c.course)), assessed: isAssessed(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
     if (!row.date || !row.context || !/^\d+$/.test(row.no)) out.unread++; else if (!nameKey(row.lead)) out.noName++; else out.rows.push(row);
   });
   return out;
@@ -7265,18 +7281,51 @@ function matchLeadSheet(events, rows) {
   return { found, unused: rows.filter((r, i) => !used.has(i)) };
 }
 const LEAD_WHY = { names: 'More than one facilitator', few: 'Few coaches in common', date: 'Dates differ' };
+/* Completed evaluations: one row per evaluation, with NCCP #, level, evaluator and the date it was completed.
+   No completion date means it isn't completed, and the row is left out. */
+function evalSheetCols(rows) {
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const h = rows[i].map(x => String(x || '').trim().toLowerCase()), ix = re => h.findIndex(x => re.test(x));
+    const c = { row: i, date: ix(/^date (evaluation )?completed|^completed on/), course: ix(/^(level|evaluation|course( name)?)$/), lead: ix(/^evaluator$/), no: ix(/^nccp ?(#|no\.?|number)$/) };
+    if (c.date >= 0 && c.course >= 0 && c.lead >= 0 && c.no >= 0) return c;
+  }
+  return null;
+}
+function readEvalSheet(rows) {
+  const c = evalSheetCols(rows); if (!c) return null;
+  const out = { rows: [], open: 0, noName: 0, unread: 0 }, today = nowIso().slice(0, 10);
+  rows.slice(c.row + 1).forEach(r => {
+    const g = i => String(r[i] || '').trim(); if (!g(c.no) && !g(c.course)) return;
+    if (!g(c.date)) { out.open++; return; }
+    const row = { date: sheetDate(g(c.date)), context: courseContext(g(c.course)), challenge: /challenge|défi/i.test(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
+    if (!row.date || row.date > today || !row.context || !/^\d+$/.test(row.no)) out.unread++; else if (!nameKey(row.lead)) out.noName++; else out.rows.push(row);
+  });
+  return out;
+}
+/* The names in a spreadsheet, each linked to a registered participant when exactly one has that name. */
+function sheetPeople(data, rows) {
+  const users = new Map(), people = new Map();
+  data.users.forEach(u => { const k = nameKey(fullName(u)); users.set(k, users.has(k) ? null : u.id); });
+  rows.forEach(r => { const k = nameKey(r.lead); if (!people.has(k)) people.set(k, { key: k, name: r.lead, userId: users.get(k) || '' }); });
+  return people;
+}
+function SheetNames({ list, link, setLink, label }) {
+  const { data } = useApp(); const [pick, setPick] = useState('');
+  return <div><h4 className="mb-1 font-display text-base font-bold">Who they are</h4><p className="mb-2 text-sm text-muted">Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together.</p>
+    <ul className="divide-y divide-line rounded-md border border-line text-sm" aria-label={label}>{list.map(p => { const u = link[p.key] && getUser(data, link[p.key]); return <li key={p.key} className="px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><div className="min-w-0 flex-1"><span className="font-semibold" data-i18n-skip="">{p.name}</span><div className="text-xs text-muted">{u ? <span data-i18n-skip="">→ {[fullName(u), u.membershipId, u.province].filter(Boolean).join(' · ')}</span> : 'Not linked: only the name is kept'}</div></div>
+        {u && <Btn size="xs" variant="ghost" onClick={() => setLink(l => ({ ...l, [p.key]: '' }))}>Unlink</Btn>}<Btn size="xs" aria-label={`Find ${p.name}`} onClick={() => setPick(x => x === p.key ? '' : p.key)}>{u ? 'Change' : 'Find'}</Btn></div>
+      {pick === p.key && <div className="mt-2"><MemberLookup onPick={u2 => { setLink(l => ({ ...l, [p.key]: u2.id })); setPick(''); }} exclude={[]} /></div>}
+    </li>; })}</ul></div>;
+}
 function LeadSheetModal({ sheet, events, onClose }) {
   const { data, update, viewer, notify } = useApp();
   const { found, unused, people } = useMemo(() => {
-    const m = matchLeadSheet(events, sheet.rows), users = new Map(), people = new Map();
-    data.users.forEach(u => { const k = nameKey(fullName(u)); users.set(k, users.has(k) ? null : u.id); });
-    sheet.rows.forEach(r => { const k = nameKey(r.lead); if (!people.has(k)) people.set(k, { key: k, name: r.lead, userId: users.get(k) || '' }); });
-    return { ...m, people };
+    return { ...matchLeadSheet(events, sheet.rows), people: sheetPeople(data, sheet.rows) };
   }, []); // read once: the list must not move while it is being checked
   const fresh = found.filter(x => !x.e.leads.length), kept = found.length - fresh.length;
   const [on, setOn] = useState(() => fresh.filter(x => !x.why).map(x => x.e.eventId));
   const [link, setLink] = useState(() => Object.fromEntries([...people.values()].map(p => [p.key, p.userId])));
-  const [pick, setPick] = useState('');
   const leadOf = k => link[k] ? { userId: link[k] } : { name: people.get(k).name };
   const leadsOf = x => { const seen = new Set(); return x.names.map(leadOf).filter(l => { const k = leadKeyOf(l); return !seen.has(k) && seen.add(k); }); };
   const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
@@ -7302,12 +7351,7 @@ function LeadSheetModal({ sheet, events, onClose }) {
         {sheet.unread > 0 && <li>{`Rows skipped because the date, course or NCCP # couldn’t be read: ${sheet.unread}.`}</li>}
       </ul>
       {!fresh.length ? <Banner tone="info">Nothing new to save. Courses are matched by the NCCP #s of the coaches who took them, so The Locker’s report must be uploaded first.</Banner> : <>
-        <div><h4 className="mb-1 font-display text-base font-bold">Who they are</h4><p className="mb-2 text-sm text-muted">Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together.</p>
-          <ul className="divide-y divide-line rounded-md border border-line text-sm" aria-label="Facilitators in the spreadsheet">{shownNames.map(p => { const u = link[p.key] && getUser(data, link[p.key]); return <li key={p.key} className="px-3 py-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><div className="min-w-0 flex-1"><span className="font-semibold" data-i18n-skip="">{p.name}</span><div className="text-xs text-muted">{u ? <span data-i18n-skip="">→ {[fullName(u), u.membershipId, u.province].filter(Boolean).join(' · ')}</span> : 'Not linked: only the name is kept'}</div></div>
-              {u && <Btn size="xs" variant="ghost" onClick={() => setLink(l => ({ ...l, [p.key]: '' }))}>Unlink</Btn>}<Btn size="xs" aria-label={`Find ${p.name}`} onClick={() => setPick(x => x === p.key ? '' : p.key)}>{u ? 'Change' : 'Find'}</Btn></div>
-            {pick === p.key && <div className="mt-2"><MemberLookup onPick={u2 => { setLink(l => ({ ...l, [p.key]: u2.id })); setPick(''); }} exclude={[]} /></div>}
-          </li>; })}</ul></div>
+        <SheetNames list={shownNames} link={link} setLink={setLink} label="Facilitators in the spreadsheet" />
         <div><div className="mb-1 flex flex-wrap items-center gap-2"><h4 className="flex-1 font-display text-base font-bold">Courses</h4><Btn size="xs" variant="ghost" onClick={() => setOn(on.length === fresh.length ? [] : fresh.map(x => x.e.eventId))}>{on.length === fresh.length ? 'Clear selection' : 'Select all'}</Btn></div>
           {fresh.some(x => x.why) && <p className="mb-2 text-sm text-muted">The ones to check come first and aren’t selected. Only selected courses are saved.</p>}
           <Table head={['Course', 'Date', 'Province', 'Coaches in both lists', 'Facilitators and evaluators']}>
@@ -7318,9 +7362,79 @@ function LeadSheetModal({ sheet, events, onClose }) {
     </div>
   </Modal>;
 }
+const pastEvalPeople = d => { const by = new Map(); d.users.forEach(u => { const n = nccpOf(u); if (n) by.set(String(n).trim(), u); }); const recs = (d.nccp || {}).records || {}; return no => { const u = by.get(no), r = recs[no]; return u ? fullName(u) : r ? `${r.firstName} ${r.lastName}`.trim() : ''; }; };
+function EvalSheetModal({ sheet, onClose }) {
+  const { data, update, viewer, notify } = useApp(); const [limit, setLimit] = useState(50);
+  const { rows, unknown, twice, people, name } = useMemo(() => {
+    const name = pastEvalPeople(data), rows = []; let unknown = 0, twice = 0;
+    [...sheet.rows].reverse().forEach(r => { // the lower row is the later one: it wins when an evaluation is listed twice
+      if (!name(r.no)) { unknown++; return; }
+      if (rows.some(x => x.no === r.no && x.context === r.context && Math.abs(Date.parse(x.date) - Date.parse(r.date)) <= SAME_EVAL)) { twice++; return; }
+      rows.push(r);
+    });
+    return { rows: rows.sort((a, b) => b.date.localeCompare(a.date)), unknown, twice, people: sheetPeople(data, rows), name };
+  }, []); // read once: the list must not move while it is being checked
+  const [link, setLink] = useState(() => Object.fromEntries([...people.values()].map(p => [p.key, p.userId])));
+  const leadOf = r => { const k = nameKey(r.lead); return link[k] ? { userId: link[k] } : { name: people.get(k).name }; };
+  const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+  const idOf = r => `pe-${r.no}-${r.context}-${r.date}`, had = new Map((data.pastEvals || []).map(x => [x.id, x]));
+  const fresh = rows.filter(r => { const x = had.get(idOf(r)); return !x || leadKeyOf(x.lead) !== leadKeyOf(leadOf(r)); });
+  const save = () => {
+    update(d => { const now = nowIso(), ids = new Set(fresh.map(idOf)); d.pastEvals = [...(d.pastEvals || []).filter(x => !ids.has(x.id)), ...fresh.map(r => ({ id: idOf(r), no: r.no, context: r.context, challenge: r.challenge, date: r.date, lead: leadOf(r), by: viewer.id, at: now }))]; }, ['pastEvals']);
+    notify(`Saved ${fresh.length} evaluation${fresh.length === 1 ? '' : 's'}.`); onClose();
+  };
+  return <Modal size="xl" title="Past Evaluations from a Spreadsheet" subtitle={sheet.fileName} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save} disabled={!fresh.length}>{`Save ${fresh.length} evaluation${fresh.length === 1 ? '' : 's'}`}</Btn></>}>
+    <div className="space-y-4">
+      <ul className="list-disc space-y-0.5 pl-5 text-sm">
+        <li>{`Completed evaluations: ${rows.length}.`}</li>
+        {rows.length > fresh.length && <li>{`Already saved: ${rows.length - fresh.length}.`}</li>}
+        {sheet.open > 0 && <li>{`Not completed (no completion date), left out: ${sheet.open}.`}</li>}
+        {unknown > 0 && <li>{`Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: ${unknown}.`}</li>}
+        {twice > 0 && <li>{`Listed twice, counted once: ${twice}.`}</li>}
+        {sheet.noName > 0 && <li>{`Rows without an evaluator, skipped: ${sheet.noName}.`}</li>}
+        {sheet.unread > 0 && <li>{`Rows skipped because the date, level or NCCP # couldn’t be read: ${sheet.unread}.`}</li>}
+      </ul>
+      {rows.length > 0 && <>
+        <SheetNames list={[...people.values()].sort((a, b) => a.name.localeCompare(b.name))} link={link} setLink={setLink} label="Evaluators in the spreadsheet" />
+        <div><h4 className="mb-1 font-display text-base font-bold">Evaluations</h4>
+          <Table head={['Coach', 'Evaluation', 'Completed', 'Evaluator']}>
+            {rows.slice(0, limit).map(r => <tr key={idOf(r)}><Td className="font-semibold"><span data-i18n-skip="">{name(r.no)}</span></Td><Td>{pastEvalTitle(r)}</Td><Td className="whitespace-nowrap">{fmtDate(r.date)}</Td><Td><span data-i18n-skip="">{nm(leadOf(r))}</span></Td></tr>)}
+          </Table>
+          {rows.length > limit && <Btn size="sm" className="mt-2" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - limit} left)</Btn>}</div>
+      </>}
+    </div>
+  </Modal>;
+}
+/* What was saved from the spreadsheet, to take out a mistake. */
+function PastEvalsModal({ onClose }) {
+  const { data, update } = useApp(); const [q, setQ] = useState(''); const [limit, setLimit] = useState(50);
+  const name = useMemo(() => pastEvalPeople(data), [data.users, data.nccp]), nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+  const words = foldText(q).trim().split(/\s+/).filter(Boolean);
+  const rows = (data.pastEvals || []).filter(x => words.every(w => foldText(`${name(x.no)} ${x.no} ${nm(x.lead)} ${x.date}`).includes(w))).sort((a, b) => b.date.localeCompare(a.date));
+  return <Modal size="xl" title="Past Evaluations" subtitle="Completed evaluations saved from a spreadsheet." onClose={onClose} footer={<Btn onClick={onClose}>Done</Btn>}>
+    <div className="space-y-3">
+      <Field label="Search"><input className="field" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder="Coach, evaluator, NCCP # or year" /></Field>
+      <Table head={['Coach', 'Evaluation', 'Completed', 'Evaluator', '']} isEmpty={!rows.length} empty="Nobody here.">
+        {rows.slice(0, limit).map(x => <tr key={x.id}><Td className="font-semibold"><span data-i18n-skip="">{name(x.no) || x.no}</span></Td><Td>{pastEvalTitle(x)}</Td><Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td><span data-i18n-skip="">{nm(x.lead)}</span></Td>
+          <Td className="text-right"><Btn size="sm" variant="ghost" onClick={() => update(d => { d.pastEvals = (d.pastEvals || []).filter(y => y.id !== x.id); }, ['pastEvals'])}>Remove</Btn></Td></tr>)}
+      </Table>
+      {rows.length > limit && <Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - limit} left)</Btn>}
+    </div>
+  </Modal>;
+}
 function CourseLeadsPanel({ events }) {
   const { data, notify } = useApp();
   const file = useRef(null); const [sheet, setSheet] = useState(null);
+  const evalFile = useRef(null); const [evalSheet, setEvalSheet] = useState(null); const [past, setPast] = useState(false);
+  const onEvalFile = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+    try {
+      const got = readEvalSheet(/\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer(), evalSheetCols) : parseCsv((await f.text()).replace(/^\uFEFF/, '')));
+      if (!got) return notify('No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.', 'bad');
+      setEvalSheet({ ...got, fileName: f.name });
+    } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); }
+  };
   const onFile = async ev => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
     try {
@@ -7332,13 +7446,15 @@ function CourseLeadsPanel({ events }) {
   const [show, setShow] = useState('missing'); const [q, setQ] = useState(''); const [sel, setSel] = useState([]); const [edit, setEdit] = useState(null); const [limit, setLimit] = useState(50);
   const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
   const words = foldText(q).trim().split(/\s+/).filter(Boolean);
-  const rows = events.filter(e => (show === 'all' || (show === 'missing') === !e.leads.length) && words.every(w => foldText(`${e.event} ${e.region} ${e.date} ${e.leads.map(nm).join(' ')}`).includes(w)));
+  const rows = events.filter(e => (show === 'all' || (show === 'missing') === (!e.leads.length && !e.known)) && words.every(w => foldText(`${e.event} ${e.region} ${e.date} ${e.leads.map(nm).join(' ')}`).includes(w)));
   const shown = rows.slice(0, limit), chosen = events.filter(e => sel.includes(e.eventId));
   const toggle = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   return <div className="space-y-3">
     <p className="max-w-prose text-sm text-muted">The Locker’s report doesn’t say who facilitated a course. Record it here once per course and it counts for every coach who took it. Evaluations done in the portal are already known.</p>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Btn variant="rope" onClick={() => file.current.click()}>Fill in from a spreadsheet</Btn><span className="text-xs text-muted">Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved.</span>
       <input ref={file} type="file" accept=".xlsx,.csv" className="hidden" aria-label="Spreadsheet of facilitators" onChange={onFile} /></div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Btn onClick={() => evalFile.current.click()}>Add past evaluations</Btn>{(data.pastEvals || []).length > 0 && <Btn variant="ghost" onClick={() => setPast(true)}>{`See the ${data.pastEvals.length} saved`}</Btn>}<span className="text-xs text-muted">Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.</span>
+      <input ref={evalFile} type="file" accept=".xlsx,.csv" className="hidden" aria-label="Spreadsheet of evaluations" onChange={onEvalFile} /></div>
     <div className="flex flex-wrap items-end gap-2">
       <Field label="Show" className="max-md:w-full"><select className="field" value={show} onChange={e => { setShow(e.target.value); setLimit(50); }}><option value="missing">Nobody recorded yet</option><option value="done">Recorded</option><option value="all">All courses</option></select></Field>
       <Field label="Search" className="min-w-0 flex-1"><input className="field" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder="Course, province, year or facilitator" /></Field>
@@ -7346,23 +7462,25 @@ function CourseLeadsPanel({ events }) {
     </div>
     <Table head={['Course', 'Date', 'Province', 'Coaches', 'Facilitators and evaluators', '']} isEmpty={!rows.length} empty={events.length ? 'No courses here.' : 'No courses imported from The Locker yet.'}>
       {shown.map(e => <tr key={e.eventId}><Td><label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={sel.includes(e.eventId)} onChange={() => toggle(e.eventId)} aria-label={`Select ${e.event}, ${e.date}`} /><span><span className="font-semibold" data-i18n-skip="">{e.event}</span>{e.isEval && <Badge className="ml-1">Evaluation</Badge>}</span></label></Td>
-        <Td className="whitespace-nowrap">{e.date ? fmtDate(e.date) : '—'}</Td><Td>{e.region || '—'}</Td><Td className="tabular-nums">{new Set(e.nos).size}</Td><Td>{e.leads.length ? <span data-i18n-skip="">{e.leads.map(nm).join(', ')}</span> : <span className="text-muted">Nobody recorded</span>}</Td>
+        <Td className="whitespace-nowrap">{e.date ? fmtDate(e.date) : '—'}</Td><Td>{e.region || '—'}</Td><Td className="tabular-nums">{new Set(e.nos).size}</Td><Td>{e.leads.length ? <span data-i18n-skip="">{e.leads.map(nm).join(', ')}</span> : <span className="text-muted">{e.known ? 'Known for each coach' : 'Nobody recorded'}</span>}</Td>
         <Td className="text-right"><Btn size="sm" variant={e.leads.length ? 'ghost' : 'secondary'} onClick={() => setEdit([e])}>{e.leads.length ? 'Change' : 'Add who led it'}</Btn></Td></tr>)}
     </Table>
     {rows.length > shown.length && <Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - shown.length} left)</Btn>}
     {sheet && <LeadSheetModal sheet={sheet} events={events} onClose={() => setSheet(null)} />}
+    {evalSheet && <EvalSheetModal sheet={evalSheet} onClose={() => setEvalSheet(null)} />}
+    {past && <PastEvalsModal onClose={() => setPast(false)} />}
     {edit && <CourseLeadModal events={edit} onClose={() => { setEdit(null); setSel([]); }} />}
   </div>;
 }
 function ConnectionsSection({ kind, province }) {
   const { data, viewer } = useApp();
-  const conn = useMemo(() => buildConnections(data, [kind], province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kind, province]);
+  const conn = useMemo(() => buildConnections(data, [kind], province), [data.users, data.nccp, data.courseLeads, data.pastEvals, data.evalRequests, data.offCourses, data.programs, kind, province]);
   const canRecord = kind === 'coach' && viewer.role === 'nsoadmin';
-  const events = useMemo(() => canRecord ? lockerEventList(data) : [], [canRecord, data.nccp, data.courseLeads]);
+  const events = useMemo(() => canRecord ? lockerEventList(data) : [], [canRecord, data.nccp, data.courseLeads, data.pastEvals]);
   const [view, setView] = useState('people'); const [q, setQ] = useState(''); const [min, setMin] = useState(3); const [only, setOnly] = useState(''); const [limit, setLimit] = useState(25); const [chart, setChart] = useState(null);
   const people = useMemo(() => [...conn.people.values()].map(p => ({ p, s: connSummary(conn, p, min) })).sort((a, b) => (b.s.heavy - a.s.heavy) || ((b.s.both.length > 0) - (a.s.both.length > 0)) || ((b.s.top || { count: 0 }).count - (a.s.top || { count: 0 }).count) || a.p.name.localeCompare(b.p.name)), [conn, min]);
   const leads = useMemo(() => [...conn.leads.values()].map(l => { const n = new Map(); l.items.forEach(i => n.set(i.person, (n.get(i.person) || 0) + 1)); return { l, courses: new Set(l.items.filter(i => i.type === 'course').map(i => i.session)).size, evals: new Set(l.items.filter(i => i.type === 'eval').map(i => i.session)).size, people: n.size, often: [...n.values()].filter(c => c >= min).length }; }).sort((a, b) => b.often - a.often || b.people - a.people || a.l.name.localeCompare(b.l.name)), [conn, min]);
-  const heavy = people.filter(x => x.s.heavy).length, both = people.filter(x => x.s.both.length).length, missing = events.filter(e => !e.leads.length).length;
+  const heavy = people.filter(x => x.s.heavy).length, both = people.filter(x => x.s.both.length).length, missing = events.filter(e => !e.leads.length && !e.known).length;
   const hit = t => foldText(q).trim().split(/\s+/).every(w => foldText(t).includes(w));
   const rows = view === 'people' ? people.filter(x => (only === 'heavy' ? x.s.heavy : only === 'both' ? x.s.both.length : true) && hit(x.p.name + ' ' + x.p.number)) : leads.filter(x => hit(x.l.name));
   const go = v => { setView(v); setQ(''); setLimit(25); };
@@ -10321,6 +10439,7 @@ function migrateData(d) {
   if (!Array.isArray(d.screening)) d.screening = [];
   if (!Array.isArray(d.clubAudits)) d.clubAudits = [];
   if (!Array.isArray(d.courseLeads)) d.courseLeads = [];
+  if (!Array.isArray(d.pastEvals)) d.pastEvals = [];
   return d;
 }
 // The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
@@ -10582,6 +10701,21 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"Add past evaluations": "Ajouter des évaluations passées",
+"Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.": "Excel ou CSV, une ligne par évaluation, avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed. Les évaluations sans date d’achèvement sont exclues.",
+"No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.": "Aucune feuille avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed n’a été trouvée dans ce fichier.",
+"Past Evaluations from a Spreadsheet": "Évaluations passées à partir d’un tableur",
+"Past Evaluations": "Évaluations passées",
+"Completed evaluations saved from a spreadsheet.": "Évaluations terminées enregistrées à partir d’un tableur.",
+"Coach, evaluator, NCCP # or year": "Entraîneur, évaluateur, numéro PNCE ou année",
+"Known for each coach": "Connu pour chaque entraîneur",
+"Instruction – Beginners (Challenge)": "Instruction – Débutants (défi)",
+"Competition – Introduction (Challenge)": "Compétition – Introduction (défi)",
+"Competition – Development (Challenge)": "Compétition – Développement (défi)",
+"Instruction – Beginners": "Instruction – Débutants",
+"Competition – Introduction": "Compétition – Introduction",
+"Competition – Development": "Compétition – Développement",
+"Evaluator": "Évaluateur",
 "Fill in from a spreadsheet": "Remplir à partir d’un tableur",
 "Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved.": "Excel ou CSV, une ligne par entraîneur, avec les colonnes Course Date, Course Name, LF/E et NCCP#. Vous vérifiez le résultat avant tout enregistrement.",
 "No sheet with the columns Course Date, Course Name, LF/E and NCCP# was found in this file.": "Aucune feuille avec les colonnes Course Date, Course Name, LF/E et NCCP# n’a été trouvée dans ce fichier.",
@@ -11817,7 +11951,7 @@ const FR_DICT = {
 "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
 "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"],[new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"],[new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"],[new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"],[new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."],[new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."],[new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."],[new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."],[new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."],[new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."],[new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."],[new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"],[new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."],[new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."],[new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."],[new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"],[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"],[new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"],[new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."],[new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"],[new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."],[new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."],[new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
+const FR_PATTERNS = [[new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"],[new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."],[new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"],[new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."],[new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."],[new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."],[new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."],[new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."],[new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"],[new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"],[new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"],[new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"],[new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."],[new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."],[new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."],[new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."],[new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."],[new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."],[new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."],[new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"],[new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."],[new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."],[new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."],[new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"],[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"],[new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"],[new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."],[new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"],[new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."],[new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."],[new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.21.0
+Stable tag: 0.23.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.23.0 =
+* Coach Programs, Connections, Record facilitators: Add past evaluations. An NSO Administrator chooses an Excel or CSV file with one row per evaluation (NCCP#, Level, Evaluator, Date Evaluation Completed), and the charts show who evaluated each coach. Only evaluations with a completion date are taken. One that is also in The Locker or was done in the portal is counted once. The list is checked before saving, and a mistake can be removed. Coaches only receive their own, and the file isn't uploaded or kept.
 
 = 0.21.0 =
 * Boxing books without a charge for each page: photos of bouts wait in a queue (Approvals, Boxing books). An NSO Administrator downloads a batch as one PDF, gives it to Claude in an ordinary Claude account with the message the portal prepares, and pastes the answer back. Each result goes to its own photo and boxer by the code printed under the photo.
