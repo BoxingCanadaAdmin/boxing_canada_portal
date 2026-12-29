@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.22.1
+Stable tag: 0.23.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.23.0 =
+* Coach Programs, Connections, Record facilitators: Add past evaluations. An NSO Administrator chooses an Excel or CSV file with one row per evaluation (NCCP#, Level, Evaluator, Date Evaluation Completed), and the charts show who evaluated each coach. Only evaluations with a completion date are taken. One that is also in The Locker or was done in the portal is counted once. The list is checked before saving, and a mistake can be removed. Coaches only receive their own, and the file isn't uploaded or kept.
 
 = 0.22.1 =
 * Only NSO Administrators can print participant cards: from My card, a participant's card, Manage cards, the print queue and Print by purchase date. The card links file (CSV) for printing companies is theirs too. PTSO Administrators still issue and replace cards, and print Record Book stickers and mailing labels. Everyone can still show their card and save it as an image.

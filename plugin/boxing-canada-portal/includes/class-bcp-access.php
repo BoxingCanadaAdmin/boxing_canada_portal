@@ -171,6 +171,7 @@ class BCP_Access {
 			}
 			// The Locker courses this person took: they may see who facilitated those.
 			if ( ! self::is_admin( $c ) && '' !== self::nccp_of( $doc ) ) {
+				$c['myNccp'] = self::nccp_of( $doc );
 				$rec = BCP_Store::get( 's_nccp', BCP_Store::safe_id( self::nccp_of( $doc ) ) );
 				foreach ( is_array( $rec ) && isset( $rec['events'] ) ? (array) $rec['events'] : array() as $e ) {
 					if ( ! empty( $e['eventId'] ) ) {
@@ -197,7 +198,7 @@ class BCP_Access {
 	/** A key that changes whenever what this person may see changes. */
 	public static function scope_key( $c ) {
 		$doc = $c['doc'] ? $c['doc'] : array();
-		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], $c['clubIds'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null, isset( $c['myCourses'] ) ? $c['myCourses'] : array() ) ) );
+		return md5( wp_json_encode( array( $c['role'], $c['id'], $c['province'], $c['coached'], $c['club'], $c['clubBoxers'], $c['events'], $c['evalFor'], $c['evalNccp'], $c['child'], $c['clubIds'], isset( $doc['nationalTeam'] ) ? $doc['nationalTeam'] : null, isset( $c['myCourses'] ) ? $c['myCourses'] : array(), isset( $c['myNccp'] ) ? $c['myNccp'] : '' ) ) );
 	}
 
 	public static function guardian_code( $code ) {
@@ -618,6 +619,19 @@ class BCP_Access {
 			}
 			return array( 'id' => $d['id'], 'eventId' => $d['eventId'], 'leads' => $leads, '_o' => isset( $d['_o'] ) ? $d['_o'] : 0 );
 		}
+		if ( 's_pastEvals' === $coll && ! $admin ) {
+			// A completed evaluation from before the portal: the coach it is about, with the evaluator's name only.
+			if ( ! $authd || empty( $c['myNccp'] ) || ! isset( $d['no'] ) || (string) $d['no'] !== $c['myNccp'] ) {
+				return null;
+			}
+			$l = isset( $d['lead'] ) ? (array) $d['lead'] : array();
+			if ( ! empty( $l['userId'] ) ) {
+				$l['name'] = self::name_of( $l['userId'] );
+			}
+			$p         = self::pick( $d, array( 'id', 'no', 'context', 'challenge', 'date', '_o' ) );
+			$p['lead'] = self::pick( $l, array( 'userId', 'name' ) );
+			return $p;
+		}
 		if ( 's_offCourses' === $coll && ! $admin && $authd ) {
 			// A recorded officials course: the officials who completed it, without the other people on it.
 			if ( ! isset( $d['status'] ) || 'recorded' !== $d['status'] ) {
@@ -813,6 +827,9 @@ class BCP_Access {
 			$was = $old && isset( $old['province'] ) ? $old['province'] : $c['province'];
 			$now = $new && isset( $new['province'] ) ? $new['province'] : $was;
 			return ( $was === $c['province'] && $now === $c['province'] ) ? $ok( $new ) : $deny( 'You can only change clubs in your own province.' );
+		}
+		if ( 's_pastEvals' === $coll ) {
+			return $deny( 'Only Boxing Canada administrators record past evaluations.' );
 		}
 		if ( 's_courseLeads' === $coll ) {
 			return $deny( 'Only Boxing Canada administrators record who facilitated a course.' );
