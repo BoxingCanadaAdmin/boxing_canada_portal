@@ -11539,6 +11539,7 @@ const FR_DICT = {
 "Certification & Evaluations": "Certification et évaluations",
 "Coaching Courses": "Cours d’entraîneur",
 "Request an Evaluation": "Demander une évaluation",
+"No boxers yet. Accept a coaching request after the boxer sends it to you.": "Aucun boxeur pour l’instant. Acceptez une demande d’entraînement une fois que le boxeur vous l’a envoyée.",
 "View my NCCP record in The Locker ↗": "Voir mon dossier PNCE dans le Casier ↗",
 "My Evaluation Assignments": "Mes évaluations assignées",
 "Coach Programs": "Programmes des entraîneurs",
@@ -12809,7 +12810,7 @@ function CoachBoxersView() {
         <div className="flex flex-wrap items-center gap-2"><span aria-hidden="true">🥊</span><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><NationalTeamBadge user={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Badge tone={el.tone}>{el.label}</Badge><ScatBadge u={b} />
           </div>
         <div className="mt-2 flex flex-wrap gap-1.5 md:justify-end"><Btn size="sm" variant="rope" className="max-md:flex-1" onClick={() => setRecordId(b.id)}>Open Record Book</Btn><CoachEndButton b={b} /></div>
-      </li>; })}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No boxers yet. Accept a boxer’s request or send one below.</p>}
+      </li>; })}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No boxers yet. Accept a coaching request after the boxer sends it to you.</p>}
     </Section>
     {compose && <Section title={`Ask ${fullName(compose)} to train with you`} sub={`${isMinorBoxer(compose) && guardianEmailOf(compose) ? `${compose.firstName} is under 18, so a parent or guardian approves first. Then ` : ''}${compose.firstName} accepts or declines on their My Coaches tab.`}>
       <Field label="Message (optional)" hint="Shared with the boxer and, for boxers under 18, their parent or guardian."><textarea rows={3} className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
