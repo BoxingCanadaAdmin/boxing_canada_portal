@@ -3330,7 +3330,7 @@ function NationalOverview({ onOpen }) {
             NCCP_REMINDER_TEXT,
             " ",
             !rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`),
-        React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7" }, stats.map(([l, n, fn], i) => React.createElement("button", { key: l, type: "button", disabled: !fn, onClick: fn || undefined, className: cx('p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface') },
+        React.createElement("div", { className: "grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7" }, stats.map(([l, n, fn], i) => React.createElement("button", { key: l, type: "button", disabled: !fn, onClick: fn || undefined, className: cx('flex flex-col justify-start p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface') },
             React.createElement("div", { className: "font-display text-3xl font-extrabold tabular-nums" }, n),
             React.createElement("div", { className: "text-sm leading-tight text-muted" }, l)))),
         React.createElement(MembershipBreakdown, null),

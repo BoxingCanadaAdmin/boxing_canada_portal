@@ -2311,7 +2311,7 @@ function NationalOverview({ onOpen }) {
     <CardTasks />
     {rm.overdue && <Banner tone="warn" dismissId="weekly-uploads" action={<Btn size="sm" variant="primary" onClick={() => go('UPLOADS')}>Upload weekly reports</Btn>}>⏰ {NCCP_REMINDER_TEXT} {!rm.missing.length ? `Oldest upload ${fmtDate(rm.oldest.slice(0, 10))}.` : `Never imported: ${rm.missing.join(', ')}.`}</Banner>}
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 lg:grid-cols-7">
-      {stats.map(([l, n, fn], i) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className={cx('p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface')}>
+      {stats.map(([l, n, fn], i) => <button key={l} type="button" disabled={!fn} onClick={fn || undefined} className={cx('flex flex-col justify-start p-4 text-left enabled:hover:bg-sunk disabled:cursor-default', i === 0 ? 'col-span-2 bg-ropesoft lg:col-span-1' : 'bg-surface')}>
         <div className="font-display text-3xl font-extrabold tabular-nums">{n}</div><div className="text-sm leading-tight text-muted">{l}</div></button>)}
     </div>
     <MembershipBreakdown />
