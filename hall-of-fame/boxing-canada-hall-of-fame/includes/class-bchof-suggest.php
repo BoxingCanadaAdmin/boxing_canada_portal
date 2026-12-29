@@ -141,6 +141,12 @@ class BCHOF_Suggest {
 		foreach ( $list as $x ) {
 			$slug = is_array( $x ) && is_string( $x['member'] ?? null ) ? sanitize_title( $x['member'] ) : '';
 			$m    = $slug ? BCHOF_Store::by_slug( $slug ) : null;
+			$new  = is_array( $x ) && true === ( $x['new'] ?? null );
+			if ( ! $m && $slug && $new ) {   // a new member: hidden until the profile is approved
+				$f = (array) ( $x['fields'] ?? array() );
+				$d = array( 'slug' => $slug, 'first' => $f['first'] ?? '', 'last' => $f['last'] ?? '', 'year' => $x['year'] ?? 0 );
+				$m = '' !== BCHOF_Member::name( BCHOF_Member::clean( $d ) ) ? BCHOF_Store::add( $d, $from, 'hidden' ) : null;
+			}
 			if ( ! $m ) {
 				$out['unknown'][] = $slug ? $slug : '?';
 				continue;
@@ -152,7 +158,7 @@ class BCHOF_Suggest {
 				$sources = array_map( function ( $s ) use ( $line ) {
 					return $line( $s, 1000 );
 				}, array_slice( array_values( (array) ( $x['sources'] ?? array() ) ), 0, 20 ) );
-				$items[] = array( 'type' => 'profile', 'fields' => $fields, 'sources' => array_values( array_filter( $sources ) ), 'check' => $line( $x['check'] ?? '', 2000 ) );
+				$items[] = array( 'type' => 'profile', 'fields' => $fields, 'sources' => array_values( array_filter( $sources ) ), 'check' => $line( $x['check'] ?? '', 2000 ) ) + ( $new ? array( 'new' => true ) : array() );
 			}
 			$have = array_column( $m['doc']['links'], 'url' );
 			foreach ( array_slice( array_filter( (array) ( $x['links'] ?? array() ), 'is_array' ), 0, 20 ) as $l ) {
@@ -280,7 +286,7 @@ class BCHOF_Suggest {
 			} else {
 				$doc['photos'][] = array( 'file' => $item['file'] ) + (array) ( $change['photo'] ?? array() );
 			}
-			$m = BCHOF_Store::save( $m['id'], $doc, $change['rev'] ?? 0, $by );
+			$m = BCHOF_Store::save( $m['id'], $doc, $change['rev'] ?? 0, $by, empty( $item['new'] ) ? null : 'shown' );
 			if ( is_wp_error( $m ) ) {
 				return $m;
 			}

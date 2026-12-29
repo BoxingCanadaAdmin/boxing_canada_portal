@@ -352,6 +352,7 @@
       return [pair(o, k, label, big), [k, k + '_fr'].map(function (f) { return has(f) && now(f) ? h('p.m-hint.m-now', now(f)) : null; })];
     }
     return h('div.m-item.m-prepared', h('h3', t('Profile')), h('p.m-hint', t('Read it and change anything you like, in both languages. It shows to visitors once you approve it.')),
+      x.new && m.status === 'hidden' ? h('p.bcu-note', t('This is a new member. Visitors see the profile once you approve this part.')) : null,
       x.check ? h('p.m-verify', h('strong', t('To check') + ': '), x.check) : null,
       has('first') || has('last') ? h('div.m-pair', has('first') ? field(t('First name'), input(o, 'first'), now('first')) : null, has('last') ? field(t('Last name'), input(o, 'last'), now('last')) : null) : null,
       has('cats') ? [h('div.m-checks', { role: 'group', 'aria-label': t('Category') }, C.cats.map(function (c) { return h('label', h('input', { type: 'checkbox', checked: o.cats.indexOf(c[0]) >= 0, onchange: function () { dirty = true; o.cats = o.cats.filter(function (y) { return y !== c[0]; }).concat(this.checked ? [c[0]] : []); } }), ' ' + c[1]); })), now('cats') ? h('p.m-hint', now('cats')) : null] : null,

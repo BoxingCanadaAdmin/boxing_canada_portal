@@ -134,6 +134,19 @@ with sync_playwright() as pw:
     wp('$x=BCHOF_Store::by_slug("test-boxer"); $d=$x["doc"]; $d["photos"]=json_decode(\'%s\',true); BCHOF_Store::save($x["id"],$d,$x["rev"],"test");' % json.dumps(kept))
     waits = js('BCHOF_Suggest::all("waiting")[0]["id"]')
 
+    # a new member in a file: hidden until approved, added once
+    fresh = json.dumps({'hall_of_fame': 'suggestions', 'from': 'R', 'suggestions': [{'member': 'file-newcomer', 'new': True, 'year': 2026, 'fields': {'first': 'File', 'last': 'Newcomer', 'bio': 'Hello.', 'bio_fr': 'Bonjour.'}}, {'member': 'no-name', 'new': True, 'fields': {'bio': 'x'}}]})
+    load = lambda: js("BCHOF_Suggest::load(json_decode('%s',true))" % fresh)
+    count = js('count(BCHOF_Store::all(true))'); r = load(); ok('a new member arrives with a suggestion, not without a name', (r['added'], r['unknown'], js('count(BCHOF_Store::all(true))')), (1, ['no-name'], count + 1))
+    ok('hidden from visitors', p.request.get('/hall-of-fame/file-newcomer/').status, 404)
+    ok('not added twice', (load()['added'], js('count(BCHOF_Store::all(true))')), (0, count + 1))
+    k = [s['id'] for s in js('BCHOF_Suggest::all("waiting")') if s['id'] != waits][0]
+    m.goto('/hall-of-fame/manage/#suggestions/%d' % k); m.reload(); m.wait_for_selector('.m-prepared'); ok('marked as new', 'This is a new member' in m.locator('.m-prepared').inner_text())
+    m.locator('.m-prepared').get_by_role('button', name=yes).click(); m.wait_for_function("!document.querySelector('.m-prepared')")
+    n = js('BCHOF_Store::by_slug("file-newcomer")'); ok('approved: visitors see it', (n['status'], n['doc']['year'], p.request.get('/hall-of-fame/file-newcomer/').status), ('shown', 2026, 200))
+    load(); ok('nor after approval', js('count(BCHOF_Suggest::all("waiting"))'), 1)
+    wp('BCHOF_Store::remove(BCHOF_Store::by_slug("file-newcomer"));')
+
     # editing by hand, earlier versions, two people at once, a new member
     i = js('BCHOF_Store::by_slug("test-boxer")["id"]')
     m.goto('/hall-of-fame/manage/#member/%d' % i); m.reload(); m.wait_for_selector('.m-save')
