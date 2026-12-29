@@ -3314,7 +3314,7 @@ function sharedEmails(users) {
     if (all.length < 2) return;
     // Merged records name one person and hold another's registration, and duplicates are one person twice: both have their own lists.
     const seen = new Set();
-    const adults = all.filter(u => samePersonAs(u, trackieOf(u)) && !isUnder18(u)).sort((a, b) => (b.status === 'approved') - (a.status === 'approved') || a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName))
+    const adults = all.filter(u => samePersonAs(u, trackieOf(u)) && !isUnder18(u)).sort((a, b) => (b.status === 'approved') - (a.status === 'approved') || dobKey(a.dob).localeCompare(dobKey(b.dob)) || a.lastName.localeCompare(b.lastName)) // oldest first: a child who has turned 18 still signs in by number, and the parent keeps the email
       .filter(u => { const k = nameDobKey(u.firstName, u.lastName, u.dob) || u.id; if (seen.has(k)) return false; seen.add(k); return true; });
     if (adults.length < 2) return;
     const active = adults[0].status === 'approved';
