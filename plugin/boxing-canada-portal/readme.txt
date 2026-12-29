@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.24.0
+Stable tag: 0.25.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -21,7 +21,7 @@ Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
 
-= 0.24.0 =
+= 0.25.0 =
 * Add past evaluations: rows with something in an optional Check column are compared with the NCCP records from The Locker. They count when the coach has an evaluation there around that date, or was certified at that level then. The others are listed with their NCCP status and left out unless selected.
 
 = 0.24.0 =
