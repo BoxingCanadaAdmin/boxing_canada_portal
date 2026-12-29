@@ -1,6 +1,6 @@
 # Boxing Canada Portal: installation and operation
 
-Version 0.23.0
+Version 0.24.0
 
 ## What this plugin does
 
@@ -303,12 +303,12 @@ Every member can have a card with a QR code. Scanning it shows whether they are 
 
 ### Day to day
 
-- **Members:** **My card** at the top of the portal. They can print it, save it as an image on their phone, see who has checked it, and replace it if lost.
+- **Members:** **My card** at the top of the portal. They can save it as an image on their phone, see who has checked it, and replace it if lost.
 - **Administrators:** **Members & Approvals › Membership cards › Manage cards.**
   - Filter by role, province, club or card status.
   - **Issue cards** to everyone in the list who doesn't have one.
-  - **Print cards** in one of three layouts: Letter paper with 8 exact-size cards and cut marks; Letter business-card sheets (10 per page, Avery 5371/8371 style); or one card per page for a plastic card printer (CR80). Printed cards are marked printed.
-  - **Download card links (CSV)** for a printing company. The links work like passwords: keep the file private and delete it afterwards.
+  - **Print cards** (NSO Administrators only) in one of three layouts: Letter paper with 8 exact-size cards and cut marks; Letter business-card sheets (10 per page, Avery 5371/8371 style); or one card per page for a plastic card printer (CR80). Printed cards are marked printed.
+  - **Download card links (CSV)** (NSO Administrators only) for a printing company. The links work like passwords: keep the file private and delete it afterwards.
   - **Replace** a lost, stolen or damaged card. The member is notified.
   - **Scans:** the last 50 checks of a member's card.
 - **Scanning in the portal:** officials, medical officials and administrators have **Scan card** at the top. It uses the phone or laptop camera, and also accepts a pasted link or a USB QR scanner that types what it reads.

@@ -341,6 +341,7 @@ function makeSeed() {
   out.signatures = []; // signatures for certificates (the Executive Director / CEO), NSO administrators only
   out.offCourses = []; // officials courses (recorded by administrators)
   out.courseLeads = []; // who facilitated each Locker course (s_courseLeads: administrators, and each member for their own courses; NSO only changes)
+  out.pastEvals = []; // completed evaluations from before the portal, with their evaluator (s_pastEvals: same rules as courseLeads, by NCCP #)
   out.clubs = []; // boxing clubs: name, location, programming (s_clubs: everyone reads; PTSOs edit their province, NSO all)
   out.clubAudits = []; // club audits (s_clubAudits: the auditor, NSO, the club's PTSO, and the club's manager and contacts)
   out.printing = {}; // member materials print queue settings: { trackFrom } (meta)
@@ -7126,8 +7127,10 @@ function OfficialsProgramsView() {
    Connections: who facilitated each course a participant took and who evaluated them, as a flow chart.
    Coaches' courses come from The Locker, whose report doesn't say who facilitated, so Boxing Canada records
    that once per course (courseLeads: { id, eventId, leads: [{ userId } or { name }], by, at }). Evaluations
-   done in the portal and officials courses already know their evaluator or instructor.
+   done in the portal and officials courses already know their evaluator or instructor. Completed evaluations from
+   before the portal come from a spreadsheet, one per coach (pastEvals: { id, no, context, challenge, date, lead, by, at }).
    ========================================================= */
+const SAME_EVAL = 120 * 864e5; // the same evaluation can have dates this far apart in two sources
 const CONN_NONE = 'none'; // where a course with nobody recorded points
 const leadKeyOf = l => l.userId ? 'u:' + l.userId : 'n:' + nameKey(l.name);
 /* Every workshop and evaluation event in the Locker records, once, with the NCCP numbers of its coaches. */
@@ -7138,8 +7141,12 @@ function lockerEventList(d) {
     if (!by.has(id)) by.set(id, { eventId: id, event: e.event, context: e.context, date: String(e.date || '').slice(0, 10), region: e.region || '', isEval: isEvalEvent(e.event), nos: [], leads: (leads.get(id) || {}).leads || [] });
     by.get(id).nos.push(String(r.no));
   }));
+  // Evaluations whose evaluator is known for every coach from the spreadsheet need nobody recorded.
+  const past = d.pastEvals || [];
+  if (past.length) by.forEach(e => { e.known = e.isEval && !e.leads.length && e.nos.every(no => past.some(x => x.no === no && x.context === e.context && Math.abs(Date.parse(x.date) - Date.parse(e.date)) <= SAME_EVAL)); });
   return [...by.values()].sort((a, b) => b.date.localeCompare(a.date) || a.event.localeCompare(b.event));
 }
+const pastEvalTitle = x => ((NCCP_CTX.find(c => c[0] === x.context) || [])[1] || x.context) + (x.challenge ? ' (Challenge)' : '');
 /* One line per participant and course or evaluation: { person, lead(s), what, when }. kinds: 'coach', 'official' or both. */
 function buildConnections(d, kinds, province) {
   const users = new Map(d.users.map(u => [u.id, u])), people = new Map(), leads = new Map(), items = [];
@@ -7166,9 +7173,15 @@ function buildConnections(d, kinds, province) {
   if (kinds.includes('coach')) {
     const byNo = new Map(); d.users.forEach(u => { const n = nccpOf(u); if (n) byNo.set(String(n).trim(), u); });
     const recs = (d.nccp || {}).records || {};
+    (d.pastEvals || []).forEach(x => {
+      const u = byNo.get(x.no), key = u ? u.id : 'nccp:' + x.no, at = Date.parse(x.date); if (!u && !recs[x.no]) return;
+      if (done.some(y => y.person === key && y.context === x.context && Math.abs(y.at - at) <= SAME_EVAL)) return; // also done in the portal
+      done.push({ person: key, context: x.context, at });
+      add(person(key, u, recs[x.no]), { id: x.id, session: x.id, type: 'eval', title: pastEvalTitle(x), date: x.date }, [x.lead]);
+    });
     lockerEventList(d).forEach(e => [...new Set(e.nos)].forEach(no => {
       const u = byNo.get(no), key = u ? u.id : 'nccp:' + no;
-      if (e.isEval && done.some(x => x.person === key && x.context === e.context && Math.abs(x.at - Date.parse(e.date)) <= 120 * DAY)) return;
+      if (e.isEval && done.some(x => x.person === key && x.context === e.context && Math.abs(x.at - Date.parse(e.date)) <= SAME_EVAL)) return;
       add(person(key, u, recs[no]), { id: 'lk|' + e.eventId + '|' + no, session: 'lk|' + e.eventId, type: e.isEval ? 'eval' : 'course', title: e.event, date: e.date }, e.leads);
     }));
   }
@@ -7241,7 +7254,7 @@ function PersonFlow({ conn, person, min = 3, onLead }) {
     {person.items.length > items.length && <Btn size="sm" onClick={() => setAll(true)}>Show all {person.items.length}, not only the latest {CAP}</Btn>}
   </div>;
 }
-const useConnections = (data, kinds, province) => useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
+const useConnections = (data, kinds, province) => useMemo(() => buildConnections(data, kinds, province), [data.users, data.nccp, data.courseLeads, data.pastEvals, data.evalRequests, data.offCourses, data.programs, kinds.join(), province]); // eslint-disable-line
 /* A member's own chart, as a part of a page. Nothing is shown until they have a course or an evaluation. */
 function MyConnectionsSection({ kinds }) {
   const { data, viewer } = useApp();
@@ -7314,14 +7327,17 @@ function leadSheetCols(rows) {
 }
 const courseContext = s => /beginner|débutant/i.test(s) ? 'Inst-Beg' : /introduction/i.test(s) && /comp/i.test(s) ? 'Comp-Int' : /development|développement/i.test(s) ? 'Comp-Dev' : '';
 const isAssessed = s => isEvalEvent(s) || /challenge|défi/i.test(s || ''); // led by an evaluator, not a facilitator
+/* Excel keeps dates as a number of days since 1899-12-30. Anything that isn't a real day gives ''. */
+function sheetDate(raw) {
+  if (/^\d{5}(\.\d+)?$/.test(raw)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+raw) * 864e5).toISOString().slice(0, 10);
+  const s = pdDate(raw), t = Date.parse(s); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === s ? s : '';
+}
 function readLeadSheet(rows) {
   const c = leadSheetCols(rows); if (!c) return null;
   const out = { rows: [], noName: 0, unread: 0 };
   rows.slice(c.row + 1).forEach(r => {
     const g = i => String(r[i] || '').trim(); if (!g(c.no) && !g(c.lead) && !g(c.course)) return;
-    // Excel keeps dates as a number of days since 1899-12-30
-    const raw = g(c.date), date = /^\d{5}(\.\d+)?$/.test(raw) ? new Date(Date.UTC(1899, 11, 30) + Math.floor(+raw) * 864e5).toISOString().slice(0, 10) : pdDate(raw);
-    const row = { date, context: courseContext(g(c.course)), assessed: isAssessed(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
+    const row = { date: sheetDate(g(c.date)), context: courseContext(g(c.course)), assessed: isAssessed(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
     if (!row.date || !row.context || !/^\d+$/.test(row.no)) out.unread++; else if (!nameKey(row.lead)) out.noName++; else out.rows.push(row);
   });
   return out;
@@ -7346,18 +7362,51 @@ function matchLeadSheet(events, rows) {
   return { found, unused: rows.filter((r, i) => !used.has(i)) };
 }
 const LEAD_WHY = { names: 'More than one facilitator', few: 'Few coaches in common', date: 'Dates differ' };
+/* Completed evaluations: one row per evaluation, with NCCP #, level, evaluator and the date it was completed.
+   No completion date means it isn't completed, and the row is left out. */
+function evalSheetCols(rows) {
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const h = rows[i].map(x => String(x || '').trim().toLowerCase()), ix = re => h.findIndex(x => re.test(x));
+    const c = { row: i, date: ix(/^date (evaluation )?completed|^completed on/), course: ix(/^(level|evaluation|course( name)?)$/), lead: ix(/^evaluator$/), no: ix(/^nccp ?(#|no\.?|number)$/) };
+    if (c.date >= 0 && c.course >= 0 && c.lead >= 0 && c.no >= 0) return c;
+  }
+  return null;
+}
+function readEvalSheet(rows) {
+  const c = evalSheetCols(rows); if (!c) return null;
+  const out = { rows: [], open: 0, noName: 0, unread: 0 }, today = nowIso().slice(0, 10);
+  rows.slice(c.row + 1).forEach(r => {
+    const g = i => String(r[i] || '').trim(); if (!g(c.no) && !g(c.course)) return;
+    if (!g(c.date)) { out.open++; return; }
+    const row = { date: sheetDate(g(c.date)), context: courseContext(g(c.course)), challenge: /challenge|défi/i.test(g(c.course)), lead: g(c.lead).replace(/\s+/g, ' '), no: g(c.no).replace(/\.0+$/, '') };
+    if (!row.date || row.date > today || !row.context || !/^\d+$/.test(row.no)) out.unread++; else if (!nameKey(row.lead)) out.noName++; else out.rows.push(row);
+  });
+  return out;
+}
+/* The names in a spreadsheet, each linked to a registered participant when exactly one has that name. */
+function sheetPeople(data, rows) {
+  const users = new Map(), people = new Map();
+  data.users.forEach(u => { const k = nameKey(fullName(u)); users.set(k, users.has(k) ? null : u.id); });
+  rows.forEach(r => { const k = nameKey(r.lead); if (!people.has(k)) people.set(k, { key: k, name: r.lead, userId: users.get(k) || '' }); });
+  return people;
+}
+function SheetNames({ list, link, setLink, label }) {
+  const { data } = useApp(); const [pick, setPick] = useState('');
+  return <div><h4 className="mb-1 font-display text-base font-bold">Who they are</h4><p className="mb-2 text-sm text-muted">Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together.</p>
+    <ul className="divide-y divide-line rounded-md border border-line text-sm" aria-label={label}>{list.map(p => { const u = link[p.key] && getUser(data, link[p.key]); return <li key={p.key} className="px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><div className="min-w-0 flex-1"><span className="font-semibold" data-i18n-skip="">{p.name}</span><div className="text-xs text-muted">{u ? <span data-i18n-skip="">→ {[fullName(u), u.membershipId, u.province].filter(Boolean).join(' · ')}</span> : 'Not linked: only the name is kept'}</div></div>
+        {u && <Btn size="xs" variant="ghost" onClick={() => setLink(l => ({ ...l, [p.key]: '' }))}>Unlink</Btn>}<Btn size="xs" aria-label={`Find ${p.name}`} onClick={() => setPick(x => x === p.key ? '' : p.key)}>{u ? 'Change' : 'Find'}</Btn></div>
+      {pick === p.key && <div className="mt-2"><MemberLookup onPick={u2 => { setLink(l => ({ ...l, [p.key]: u2.id })); setPick(''); }} exclude={[]} /></div>}
+    </li>; })}</ul></div>;
+}
 function LeadSheetModal({ sheet, events, onClose }) {
   const { data, update, viewer, notify } = useApp();
   const { found, unused, people } = useMemo(() => {
-    const m = matchLeadSheet(events, sheet.rows), users = new Map(), people = new Map();
-    data.users.forEach(u => { const k = nameKey(fullName(u)); users.set(k, users.has(k) ? null : u.id); });
-    sheet.rows.forEach(r => { const k = nameKey(r.lead); if (!people.has(k)) people.set(k, { key: k, name: r.lead, userId: users.get(k) || '' }); });
-    return { ...m, people };
+    return { ...matchLeadSheet(events, sheet.rows), people: sheetPeople(data, sheet.rows) };
   }, []); // read once: the list must not move while it is being checked
   const fresh = found.filter(x => !x.e.leads.length), kept = found.length - fresh.length;
   const [on, setOn] = useState(() => fresh.filter(x => !x.why).map(x => x.e.eventId));
   const [link, setLink] = useState(() => Object.fromEntries([...people.values()].map(p => [p.key, p.userId])));
-  const [pick, setPick] = useState('');
   const leadOf = k => link[k] ? { userId: link[k] } : { name: people.get(k).name };
   const leadsOf = x => { const seen = new Set(); return x.names.map(leadOf).filter(l => { const k = leadKeyOf(l); return !seen.has(k) && seen.add(k); }); };
   const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
@@ -7383,12 +7432,7 @@ function LeadSheetModal({ sheet, events, onClose }) {
         {sheet.unread > 0 && <li>{`Rows skipped because the date, course or NCCP # couldn’t be read: ${sheet.unread}.`}</li>}
       </ul>
       {!fresh.length ? <Banner tone="info">Nothing new to save. Courses are matched by the NCCP #s of the coaches who took them, so The Locker’s report must be uploaded first.</Banner> : <>
-        <div><h4 className="mb-1 font-display text-base font-bold">Who they are</h4><p className="mb-2 text-sm text-muted">Check that each name is linked to the right person. Link two spellings of a name to the same person to count them together.</p>
-          <ul className="divide-y divide-line rounded-md border border-line text-sm" aria-label="Facilitators in the spreadsheet">{shownNames.map(p => { const u = link[p.key] && getUser(data, link[p.key]); return <li key={p.key} className="px-3 py-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><div className="min-w-0 flex-1"><span className="font-semibold" data-i18n-skip="">{p.name}</span><div className="text-xs text-muted">{u ? <span data-i18n-skip="">→ {[fullName(u), u.membershipId, u.province].filter(Boolean).join(' · ')}</span> : 'Not linked: only the name is kept'}</div></div>
-              {u && <Btn size="xs" variant="ghost" onClick={() => setLink(l => ({ ...l, [p.key]: '' }))}>Unlink</Btn>}<Btn size="xs" aria-label={`Find ${p.name}`} onClick={() => setPick(x => x === p.key ? '' : p.key)}>{u ? 'Change' : 'Find'}</Btn></div>
-            {pick === p.key && <div className="mt-2"><MemberLookup onPick={u2 => { setLink(l => ({ ...l, [p.key]: u2.id })); setPick(''); }} exclude={[]} /></div>}
-          </li>; })}</ul></div>
+        <SheetNames list={shownNames} link={link} setLink={setLink} label="Facilitators in the spreadsheet" />
         <div><div className="mb-1 flex flex-wrap items-center gap-2"><h4 className="flex-1 font-display text-base font-bold">Courses</h4><Btn size="xs" variant="ghost" onClick={() => setOn(on.length === fresh.length ? [] : fresh.map(x => x.e.eventId))}>{on.length === fresh.length ? 'Clear selection' : 'Select all'}</Btn></div>
           {fresh.some(x => x.why) && <p className="mb-2 text-sm text-muted">The ones to check come first and aren’t selected. Only selected courses are saved.</p>}
           <Table head={['Course', 'Date', 'Province', 'Coaches in both lists', 'Facilitators and evaluators']}>
@@ -7399,9 +7443,79 @@ function LeadSheetModal({ sheet, events, onClose }) {
     </div>
   </Modal>;
 }
+const pastEvalPeople = d => { const by = new Map(); d.users.forEach(u => { const n = nccpOf(u); if (n) by.set(String(n).trim(), u); }); const recs = (d.nccp || {}).records || {}; return no => { const u = by.get(no), r = recs[no]; return u ? fullName(u) : r ? `${r.firstName} ${r.lastName}`.trim() : ''; }; };
+function EvalSheetModal({ sheet, onClose }) {
+  const { data, update, viewer, notify } = useApp(); const [limit, setLimit] = useState(50);
+  const { rows, unknown, twice, people, name } = useMemo(() => {
+    const name = pastEvalPeople(data), rows = []; let unknown = 0, twice = 0;
+    [...sheet.rows].reverse().forEach(r => { // the lower row is the later one: it wins when an evaluation is listed twice
+      if (!name(r.no)) { unknown++; return; }
+      if (rows.some(x => x.no === r.no && x.context === r.context && Math.abs(Date.parse(x.date) - Date.parse(r.date)) <= SAME_EVAL)) { twice++; return; }
+      rows.push(r);
+    });
+    return { rows: rows.sort((a, b) => b.date.localeCompare(a.date)), unknown, twice, people: sheetPeople(data, rows), name };
+  }, []); // read once: the list must not move while it is being checked
+  const [link, setLink] = useState(() => Object.fromEntries([...people.values()].map(p => [p.key, p.userId])));
+  const leadOf = r => { const k = nameKey(r.lead); return link[k] ? { userId: link[k] } : { name: people.get(k).name }; };
+  const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+  const idOf = r => `pe-${r.no}-${r.context}-${r.date}`, had = new Map((data.pastEvals || []).map(x => [x.id, x]));
+  const fresh = rows.filter(r => { const x = had.get(idOf(r)); return !x || leadKeyOf(x.lead) !== leadKeyOf(leadOf(r)); });
+  const save = () => {
+    update(d => { const now = nowIso(), ids = new Set(fresh.map(idOf)); d.pastEvals = [...(d.pastEvals || []).filter(x => !ids.has(x.id)), ...fresh.map(r => ({ id: idOf(r), no: r.no, context: r.context, challenge: r.challenge, date: r.date, lead: leadOf(r), by: viewer.id, at: now }))]; }, ['pastEvals']);
+    notify(`Saved ${fresh.length} evaluation${fresh.length === 1 ? '' : 's'}.`); onClose();
+  };
+  return <Modal size="xl" title="Past Evaluations from a Spreadsheet" subtitle={sheet.fileName} onClose={onClose}
+    footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save} disabled={!fresh.length}>{`Save ${fresh.length} evaluation${fresh.length === 1 ? '' : 's'}`}</Btn></>}>
+    <div className="space-y-4">
+      <ul className="list-disc space-y-0.5 pl-5 text-sm">
+        <li>{`Completed evaluations: ${rows.length}.`}</li>
+        {rows.length > fresh.length && <li>{`Already saved: ${rows.length - fresh.length}.`}</li>}
+        {sheet.open > 0 && <li>{`Not completed (no completion date), left out: ${sheet.open}.`}</li>}
+        {unknown > 0 && <li>{`Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: ${unknown}.`}</li>}
+        {twice > 0 && <li>{`Listed twice, counted once: ${twice}.`}</li>}
+        {sheet.noName > 0 && <li>{`Rows without an evaluator, skipped: ${sheet.noName}.`}</li>}
+        {sheet.unread > 0 && <li>{`Rows skipped because the date, level or NCCP # couldn’t be read: ${sheet.unread}.`}</li>}
+      </ul>
+      {rows.length > 0 && <>
+        <SheetNames list={[...people.values()].sort((a, b) => a.name.localeCompare(b.name))} link={link} setLink={setLink} label="Evaluators in the spreadsheet" />
+        <div><h4 className="mb-1 font-display text-base font-bold">Evaluations</h4>
+          <Table head={['Coach', 'Evaluation', 'Completed', 'Evaluator']}>
+            {rows.slice(0, limit).map(r => <tr key={idOf(r)}><Td className="font-semibold"><span data-i18n-skip="">{name(r.no)}</span></Td><Td>{pastEvalTitle(r)}</Td><Td className="whitespace-nowrap">{fmtDate(r.date)}</Td><Td><span data-i18n-skip="">{nm(leadOf(r))}</span></Td></tr>)}
+          </Table>
+          {rows.length > limit && <Btn size="sm" className="mt-2" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - limit} left)</Btn>}</div>
+      </>}
+    </div>
+  </Modal>;
+}
+/* What was saved from the spreadsheet, to take out a mistake. */
+function PastEvalsModal({ onClose }) {
+  const { data, update } = useApp(); const [q, setQ] = useState(''); const [limit, setLimit] = useState(50);
+  const name = useMemo(() => pastEvalPeople(data), [data.users, data.nccp]), nm = l => l.userId ? nameOf(data, l.userId) : l.name;
+  const words = foldText(q).trim().split(/\s+/).filter(Boolean);
+  const rows = (data.pastEvals || []).filter(x => words.every(w => foldText(`${name(x.no)} ${x.no} ${nm(x.lead)} ${x.date}`).includes(w))).sort((a, b) => b.date.localeCompare(a.date));
+  return <Modal size="xl" title="Past Evaluations" subtitle="Completed evaluations saved from a spreadsheet." onClose={onClose} footer={<Btn onClick={onClose}>Done</Btn>}>
+    <div className="space-y-3">
+      <Field label="Search"><input className="field" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder="Coach, evaluator, NCCP # or year" /></Field>
+      <Table head={['Coach', 'Evaluation', 'Completed', 'Evaluator', '']} isEmpty={!rows.length} empty="Nobody here.">
+        {rows.slice(0, limit).map(x => <tr key={x.id}><Td className="font-semibold"><span data-i18n-skip="">{name(x.no) || x.no}</span></Td><Td>{pastEvalTitle(x)}</Td><Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td><span data-i18n-skip="">{nm(x.lead)}</span></Td>
+          <Td className="text-right"><Btn size="sm" variant="ghost" onClick={() => update(d => { d.pastEvals = (d.pastEvals || []).filter(y => y.id !== x.id); }, ['pastEvals'])}>Remove</Btn></Td></tr>)}
+      </Table>
+      {rows.length > limit && <Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - limit} left)</Btn>}
+    </div>
+  </Modal>;
+}
 function CourseLeadsPanel({ events }) {
   const { data, notify } = useApp();
   const file = useRef(null); const [sheet, setSheet] = useState(null);
+  const evalFile = useRef(null); const [evalSheet, setEvalSheet] = useState(null); const [past, setPast] = useState(false);
+  const onEvalFile = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+    try {
+      const got = readEvalSheet(/\.xlsx$/i.test(f.name) ? await readXlsxRows(await f.arrayBuffer(), evalSheetCols) : parseCsv((await f.text()).replace(/^\uFEFF/, '')));
+      if (!got) return notify('No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.', 'bad');
+      setEvalSheet({ ...got, fileName: f.name });
+    } catch (err) { notify(`${f.name}: ${err.message || 'couldn’t be read.'}`, 'bad'); }
+  };
   const onFile = async ev => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
     try {
@@ -7413,13 +7527,15 @@ function CourseLeadsPanel({ events }) {
   const [show, setShow] = useState('missing'); const [q, setQ] = useState(''); const [sel, setSel] = useState([]); const [edit, setEdit] = useState(null); const [limit, setLimit] = useState(50);
   const nm = l => l.userId ? nameOf(data, l.userId) : l.name;
   const words = foldText(q).trim().split(/\s+/).filter(Boolean);
-  const rows = events.filter(e => (show === 'all' || (show === 'missing') === !e.leads.length) && words.every(w => foldText(`${e.event} ${e.region} ${e.date} ${e.leads.map(nm).join(' ')}`).includes(w)));
+  const rows = events.filter(e => (show === 'all' || (show === 'missing') === (!e.leads.length && !e.known)) && words.every(w => foldText(`${e.event} ${e.region} ${e.date} ${e.leads.map(nm).join(' ')}`).includes(w)));
   const shown = rows.slice(0, limit), chosen = events.filter(e => sel.includes(e.eventId));
   const toggle = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   return <div className="space-y-3">
     <p className="max-w-prose text-sm text-muted">The Locker’s report doesn’t say who facilitated a course. Record it here once per course and it counts for every coach who took it. Evaluations done in the portal are already known.</p>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Btn variant="rope" onClick={() => file.current.click()}>Fill in from a spreadsheet</Btn><span className="text-xs text-muted">Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved.</span>
       <input ref={file} type="file" accept=".xlsx,.csv" className="hidden" aria-label="Spreadsheet of facilitators" onChange={onFile} /></div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Btn onClick={() => evalFile.current.click()}>Add past evaluations</Btn>{(data.pastEvals || []).length > 0 && <Btn variant="ghost" onClick={() => setPast(true)}>{`See the ${data.pastEvals.length} saved`}</Btn>}<span className="text-xs text-muted">Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.</span>
+      <input ref={evalFile} type="file" accept=".xlsx,.csv" className="hidden" aria-label="Spreadsheet of evaluations" onChange={onEvalFile} /></div>
     <div className="flex flex-wrap items-end gap-2">
       <Field label="Show" className="max-md:w-full"><select className="field" value={show} onChange={e => { setShow(e.target.value); setLimit(50); }}><option value="missing">Nobody recorded yet</option><option value="done">Recorded</option><option value="all">All courses</option></select></Field>
       <Field label="Search" className="min-w-0 flex-1"><input className="field" value={q} onChange={e => { setQ(e.target.value); setLimit(50); }} placeholder="Course, province, year or facilitator" /></Field>
@@ -7427,23 +7543,25 @@ function CourseLeadsPanel({ events }) {
     </div>
     <Table head={['Course', 'Date', 'Province', 'Coaches', 'Facilitators and evaluators', '']} isEmpty={!rows.length} empty={events.length ? 'No courses here.' : 'No courses imported from The Locker yet.'}>
       {shown.map(e => <tr key={e.eventId}><Td><label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={sel.includes(e.eventId)} onChange={() => toggle(e.eventId)} aria-label={`Select ${e.event}, ${e.date}`} /><span><span className="font-semibold" data-i18n-skip="">{e.event}</span>{e.isEval && <Badge className="ml-1">Evaluation</Badge>}</span></label></Td>
-        <Td className="whitespace-nowrap">{e.date ? fmtDate(e.date) : '—'}</Td><Td>{e.region || '—'}</Td><Td className="tabular-nums">{new Set(e.nos).size}</Td><Td>{e.leads.length ? <span data-i18n-skip="">{e.leads.map(nm).join(', ')}</span> : <span className="text-muted">Nobody recorded</span>}</Td>
+        <Td className="whitespace-nowrap">{e.date ? fmtDate(e.date) : '—'}</Td><Td>{e.region || '—'}</Td><Td className="tabular-nums">{new Set(e.nos).size}</Td><Td>{e.leads.length ? <span data-i18n-skip="">{e.leads.map(nm).join(', ')}</span> : <span className="text-muted">{e.known ? 'Known for each coach' : 'Nobody recorded'}</span>}</Td>
         <Td className="text-right"><Btn size="sm" variant={e.leads.length ? 'ghost' : 'secondary'} onClick={() => setEdit([e])}>{e.leads.length ? 'Change' : 'Add who led it'}</Btn></Td></tr>)}
     </Table>
     {rows.length > shown.length && <Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({rows.length - shown.length} left)</Btn>}
     {sheet && <LeadSheetModal sheet={sheet} events={events} onClose={() => setSheet(null)} />}
+    {evalSheet && <EvalSheetModal sheet={evalSheet} onClose={() => setEvalSheet(null)} />}
+    {past && <PastEvalsModal onClose={() => setPast(false)} />}
     {edit && <CourseLeadModal events={edit} onClose={() => { setEdit(null); setSel([]); }} />}
   </div>;
 }
 function ConnectionsSection({ kind, province }) {
   const { data, viewer } = useApp();
-  const conn = useMemo(() => buildConnections(data, [kind], province), [data.users, data.nccp, data.courseLeads, data.evalRequests, data.offCourses, data.programs, kind, province]);
+  const conn = useMemo(() => buildConnections(data, [kind], province), [data.users, data.nccp, data.courseLeads, data.pastEvals, data.evalRequests, data.offCourses, data.programs, kind, province]);
   const canRecord = kind === 'coach' && viewer.role === 'nsoadmin';
-  const events = useMemo(() => canRecord ? lockerEventList(data) : [], [canRecord, data.nccp, data.courseLeads]);
+  const events = useMemo(() => canRecord ? lockerEventList(data) : [], [canRecord, data.nccp, data.courseLeads, data.pastEvals]);
   const [view, setView] = useState('people'); const [q, setQ] = useState(''); const [min, setMin] = useState(3); const [only, setOnly] = useState(''); const [limit, setLimit] = useState(25); const [chart, setChart] = useState(null);
   const people = useMemo(() => [...conn.people.values()].map(p => ({ p, s: connSummary(conn, p, min) })).sort((a, b) => (b.s.heavy - a.s.heavy) || ((b.s.both.length > 0) - (a.s.both.length > 0)) || ((b.s.top || { count: 0 }).count - (a.s.top || { count: 0 }).count) || a.p.name.localeCompare(b.p.name)), [conn, min]);
   const leads = useMemo(() => [...conn.leads.values()].map(l => { const n = new Map(); l.items.forEach(i => n.set(i.person, (n.get(i.person) || 0) + 1)); return { l, courses: new Set(l.items.filter(i => i.type === 'course').map(i => i.session)).size, evals: new Set(l.items.filter(i => i.type === 'eval').map(i => i.session)).size, people: n.size, often: [...n.values()].filter(c => c >= min).length }; }).sort((a, b) => b.often - a.often || b.people - a.people || a.l.name.localeCompare(b.l.name)), [conn, min]);
-  const heavy = people.filter(x => x.s.heavy).length, both = people.filter(x => x.s.both.length).length, missing = events.filter(e => !e.leads.length).length;
+  const heavy = people.filter(x => x.s.heavy).length, both = people.filter(x => x.s.both.length).length, missing = events.filter(e => !e.leads.length && !e.known).length;
   const hit = t => foldText(q).trim().split(/\s+/).every(w => foldText(t).includes(w));
   const rows = view === 'people' ? people.filter(x => (only === 'heavy' ? x.s.heavy : only === 'both' ? x.s.both.length : true) && hit(x.p.name + ' ' + x.p.number)) : leads.filter(x => hit(x.l.name));
   const go = v => { setView(v); setQ(''); setLimit(25); };
@@ -10402,6 +10520,7 @@ function migrateData(d) {
   if (!Array.isArray(d.screening)) d.screening = [];
   if (!Array.isArray(d.clubAudits)) d.clubAudits = [];
   if (!Array.isArray(d.courseLeads)) d.courseLeads = [];
+  if (!Array.isArray(d.pastEvals)) d.pastEvals = [];
   return d;
 }
 // The claude.ai shared test database takes ~240 KB per record; the WordPress server takes up to 2 MB.
@@ -10663,6 +10782,21 @@ function MobileSectionMenu({ items, current, onPick }) {
    English; the dictionary grows with each review pass.
    ========================================================= */
 const FR_DICT = {
+"Add past evaluations": "Ajouter des évaluations passées",
+"Excel or CSV, one row per evaluation, with the columns NCCP#, Level, Evaluator and Date Evaluation Completed. Evaluations without a completion date are left out.": "Excel ou CSV, une ligne par évaluation, avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed. Les évaluations sans date d’achèvement sont exclues.",
+"No sheet with the columns NCCP#, Level, Evaluator and Date Evaluation Completed was found in this file.": "Aucune feuille avec les colonnes NCCP#, Level, Evaluator et Date Evaluation Completed n’a été trouvée dans ce fichier.",
+"Past Evaluations from a Spreadsheet": "Évaluations passées à partir d’un tableur",
+"Past Evaluations": "Évaluations passées",
+"Completed evaluations saved from a spreadsheet.": "Évaluations terminées enregistrées à partir d’un tableur.",
+"Coach, evaluator, NCCP # or year": "Entraîneur, évaluateur, numéro PNCE ou année",
+"Known for each coach": "Connu pour chaque entraîneur",
+"Instruction – Beginners (Challenge)": "Instruction – Débutants (défi)",
+"Competition – Introduction (Challenge)": "Compétition – Introduction (défi)",
+"Competition – Development (Challenge)": "Compétition – Développement (défi)",
+"Instruction – Beginners": "Instruction – Débutants",
+"Competition – Introduction": "Compétition – Introduction",
+"Competition – Development": "Compétition – Développement",
+"Evaluator": "Évaluateur",
 "Fill in from a spreadsheet": "Remplir à partir d’un tableur",
 "Excel or CSV, one row per coach, with the columns Course Date, Course Name, LF/E and NCCP#. You check the result before anything is saved.": "Excel ou CSV, une ligne par entraîneur, avec les colonnes Course Date, Course Name, LF/E et NCCP#. Vous vérifiez le résultat avant tout enregistrement.",
 "No sheet with the columns Course Date, Course Name, LF/E and NCCP# was found in this file.": "Aucune feuille avec les colonnes Course Date, Course Name, LF/E et NCCP# n’a été trouvée dans ce fichier.",
@@ -11775,6 +11909,9 @@ const FR_DICT = {
 "Open on this device": "Ouvrir sur cet appareil",
 "Copy link": "Copier le lien",
 "Card printer (PDF)": "Imprimante à cartes (PDF)",
+"Only Boxing Canada prints cards.": "Seule Boxe Canada imprime les cartes.",
+"Boxing Canada prints the cards.": "Boxe Canada imprime les cartes.",
+"Your old card no longer works. Your new card is ready.": "Votre ancienne carte ne fonctionne plus. Votre nouvelle carte est prête.",
 "Your browser blocked the new window. Allow pop-ups for this site and try again.": "Votre navigateur a bloqué la nouvelle fenêtre. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
 "Nothing waiting for review.": "Rien à examiner.",
 "Boxing book": "Livret de boxe",
@@ -11928,7 +12065,7 @@ const FR_DICT = {
 "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
 "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^(\\d+) boxers left to choose$"), "{1} boxeurs à choisir"],[new RegExp("^Upload (\\d+) photos$"), "Téléverser {1} photos"],[new RegExp("^Uploading: (\\d+) of (\\d+)$"), "Téléversement : {1} sur {2}"],[new RegExp("^Done: (\\d+) of (\\d+)$"), "Terminé : {1} sur {2}"],[new RegExp("^Photos added: (\\d+)\\. Pages with bouts are now in the queue\\.$"), "Photos ajoutées : {1}. Les pages de combats sont maintenant dans la file."],[new RegExp("^Already uploaded before, so left out: (\\d+)\\.$"), "Déjà téléversées, donc ignorées : {1}."],[new RegExp("^(\\d+) of bouts, (\\d+) other$"), "{1} de combats, {2} autre(s)"],[new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"],[new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"],[new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"],[new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"],[new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."],[new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."],[new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."],[new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."],[new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."],[new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."],[new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."],[new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"],[new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."],[new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."],[new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."],[new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"],[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"],[new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"],[new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."],[new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"],[new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."],[new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."],[new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
+const FR_PATTERNS = [[new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"],[new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."],[new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"],[new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."],[new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."],[new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."],[new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."],[new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."],[new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) boxers left to choose$"), "{1} boxeurs à choisir"],[new RegExp("^Upload (\\d+) photos$"), "Téléverser {1} photos"],[new RegExp("^Uploading: (\\d+) of (\\d+)$"), "Téléversement : {1} sur {2}"],[new RegExp("^Done: (\\d+) of (\\d+)$"), "Terminé : {1} sur {2}"],[new RegExp("^Photos added: (\\d+)\\. Pages with bouts are now in the queue\\.$"), "Photos ajoutées : {1}. Les pages de combats sont maintenant dans la file."],[new RegExp("^Already uploaded before, so left out: (\\d+)\\.$"), "Déjà téléversées, donc ignorées : {1}."],[new RegExp("^(\\d+) of bouts, (\\d+) other$"), "{1} de combats, {2} autre(s)"],[new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"],[new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"],[new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"],[new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"],[new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."],[new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."],[new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."],[new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."],[new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."],[new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."],[new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."],[new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"],[new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."],[new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."],[new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."],[new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."],[new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."],[new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"],[new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."],[new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."],[new RegExp("^(\\d+) courses?$"), "{1} cours"],[new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"],[new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"],[new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"],[new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"],[new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"],[new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"],[new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"],[new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"],[new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"],[new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"],[new RegExp("^(\\d+) active$"), "{1} en cours"],[new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"],[new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"],[new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"],[new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."],[new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."],[new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"],[new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"],[new RegExp("^Audits of (.+)$"), "Audits de {1}"],[new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"],[new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."],[new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."],[new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."],[new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."],[new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."],[new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."],[new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."],[new RegExp("^Notes: (.+)$"), "Notes : {1}"],[new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."],[new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"],[new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"],[new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"],[new RegExp("^Printed (.+)$"), "Imprimée le {1}"],[new RegExp("^Issued (.+)$"), "Émise le {1}"],[new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"],[new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"],[new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"],[new RegExp("^In (\\d+) days$"), "Dans {1} jours"],[new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"],[new RegExp("^Opens (.+)$"), "Ouverture : {1}"],[new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"],[new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"],[new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"],[new RegExp("^(\\d+) waiting$"), "{1} en attente"],[new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"],[new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."],[new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"],[new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."],[new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."],[new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => {} });
 function frText(t) {
   const k = String(t).trim(); if (!k || k.length > 400) return null;
@@ -13109,6 +13246,8 @@ function LabelPreview({ items }) {
   return <div className="flex flex-wrap gap-2" data-i18n-skip="">{urls.map((u, i) => <img key={i} src={u} alt={STICKER_KINDS[items[i].kind] || 'Mailing label'} className="w-[228px] rounded border border-line bg-white" style={{ imageRendering: 'pixelated' }} />)}</div>;
 }
 
+/* Only Boxing Canada (NSO Administrators) prints participant cards. Everyone else can show or save one; PTSOs still print stickers and mailing labels. */
+const canPrintCards = v => !!v && v.role === 'nsoadmin';
 function PrintMaterialsModal({ userId, onClose }) {
   const { data, update, viewer, notify } = useApp();
   const u = getUser(data, userId);
@@ -13133,8 +13272,8 @@ function PrintMaterialsModal({ userId, onClose }) {
     <div className="space-y-5">
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Participant card</h4><span className="text-xs text-muted">{card ? (card.printedAt ? `Last printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : 'Issued, not printed yet') : 'No card issued yet'}</span></div>
-        <p className="mb-2 text-sm text-muted">Every registered participant gets one card. Print a replacement here when a card is lost (or the registered participant can print it on paper from their account).</p>
-        <Btn onClick={() => setCardOpen(true)}>{card ? 'Open card to print' : 'Issue and print a card'}</Btn>
+        <p className="mb-2 text-sm text-muted">Every registered participant gets one card. {canPrintCards(viewer) ? 'Print a replacement here when a card is lost.' : 'Only Boxing Canada prints cards.'}</p>
+        <Btn onClick={() => setCardOpen(true)}>{canPrintCards(viewer) ? (card ? 'Open card to print' : 'Issue and print a card') : card ? 'Open card' : 'Issue a card'}</Btn>
       </section>
       <section className="rounded-md border border-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-display text-lg font-bold">Record Book stickers</h4><span className="text-xs text-muted">{lastSt ? `Last printed ${fmtDate(lastSt.at.slice(0, 10))}: ${lastSt.labels || ''}` : 'Not printed yet'}</span></div>
@@ -13159,7 +13298,7 @@ function PrintMaterialsModal({ userId, onClose }) {
 }
 function MemberCardModal({ userId, onClose }) {
   const { data, viewer, notify } = useApp();
-  const nso = viewer.role === 'nsoadmin';
+  const canPrint = canPrintCards(viewer);
   const u = getUser(data, userId);
   const card = (data.cards || []).find(c => c.userId === userId && !c.revokedAt);
   const [busy, setBusy] = useState(false);
@@ -13170,10 +13309,10 @@ function MemberCardModal({ userId, onClose }) {
   const printed = async layout => { try { await printCards([face], layout); await wpApi('cards/printed', { cardIds: [card.id] }); resync(); } catch (e) { notify(e.message, 'bad'); } };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (face.memberId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title={`${fullName(u)}’s participant card`} subtitle={card ? `Issued ${card.issuedAt ? fmtDate(String(card.issuedAt).slice(0, 10)) : ''}${card.printedAt ? ` · printed ${fmtDate(String(card.printedAt).slice(0, 10))}` : ' · not printed yet'}` : 'This registered participant doesn’t have a card yet.'} onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn><Btn variant={nso ? 'secondary' : 'primary'} onClick={() => printed('sheet8')}>Print on paper</Btn>{nso && <Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn>}</>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn variant={canPrint ? 'secondary' : 'primary'} onClick={savePng}>Save image</Btn>{canPrint && <><Btn onClick={() => printed('sheet8')}>Print on paper</Btn><Btn variant="primary" onClick={() => printed('cr80')}>Card printer (PDF)</Btn></>}</>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : face ? <><MemberCardView face={face} /><p className="mt-3 text-xs text-muted">To replace a lost card or see its scans, use Participant cards › Manage cards.</p></>
-      : <div className="space-y-3 text-sm"><p>Issue a card to show, print or send it. The card keeps working when they renew.</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
+      : <div className="space-y-3 text-sm"><p>{canPrint ? 'Issue a card to show, print or send it. The card keeps working when they renew.' : 'Issue a card to show or send it. The card keeps working when they renew.'}</p><Btn variant="primary" disabled={busy || !['approved', 'invited'].includes(u.status)} onClick={issue}>Issue a card</Btn>{!['approved', 'invited'].includes(u.status) && <p className="text-xs text-muted">Only approved or invited registered participants get cards.</p>}</div>}
   </Modal>;
 }
 /* The member's card on their phone: a private link that saves to the home screen like an app and opens offline. */
@@ -13199,10 +13338,10 @@ function MyCardModal({ onClose }) {
   const u = getUser(data, viewer.id) || viewer;
   useEffect(() => { if (!WP) return; wpApi('cards/mine', {}).then(r => { setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); }).catch(e => setErr(e.message)); }, []);
   const face = url ? cardFaceOf(u, url) : null;
-  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Print or save your new card.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const replace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: card.id, reason: 'Replaced by the registered participant', reissue: true }); const r = await wpApi('cards/mine', {}); setCard(r.card); setUrl(r.url); setPhoneUrl(r.phoneUrl || ''); setReplacing(false); notify('Your old card no longer works. Your new card is ready.'); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const savePng = async () => { try { const b = await cardPng(face); const r = await saveFile('boxing-canada-card-' + (u.membershipId || 'member') + '.png', b); notify(r.msg, r.ok ? 'ok' : 'warn'); } catch (e) { notify(e.message, 'bad'); } };
   return <Modal size="md" title="My participant card" subtitle="Show it at events, check-ins and meetings. Scanning it shows whether your membership is current." onClose={onClose}
-    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn onClick={savePng}>Save image</Btn>{viewer.role === 'nsoadmin' && <Btn className="max-md:hidden" onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn>}<Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}>
+    footer={<><Btn onClick={onClose}>Close</Btn>{face && <><Btn variant={canPrintCards(viewer) ? 'secondary' : 'primary'} onClick={savePng}>Save image</Btn>{canPrintCards(viewer) && <><Btn className="max-md:hidden" onClick={() => printCards([face], 'cr80').catch(e => notify(e.message, 'bad'))}>Card printer (PDF)</Btn><Btn variant="primary" onClick={() => printCards([face], 'sheet8').catch(e => notify(e.message, 'bad'))}>Print</Btn></>}</>}</>}>
     {!WP ? <Banner tone="info">Participant cards are issued by the portal server. Try this on the live portal.</Banner>
       : err ? <Banner tone="bad">{err}</Banner>
       : !face ? <p className="text-sm text-muted">Getting your card…</p>
@@ -13913,10 +14052,11 @@ function queueByProvince(plan) {
   return [...g.entries()].map(([prov, items]) => ({ prov, items, ...planCounts(items) })).sort((a, b) => b.oldest - a.oldest || (PROVINCE_INFO[a.prov] ? PROVINCE_INFO[a.prov].name : 'zz').localeCompare(PROVINCE_INFO[b.prov] ? PROVINCE_INFO[b.prov].name : 'zz'));
 }
 function usePrintQueue(scopeProv) {
-  const { data } = useApp();
+  const { data, viewer } = useApp();
+  const withCards = canPrintCards(viewer);
   const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
   const trackFrom = printTrackFrom(data);
-  return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom]);
+  return useMemo(() => { const plan = buildPrintPlan(data.users, cardsBy, { prov: scopeProv, trackFrom, want: { cards: withCards, stickers: true, address: true } }); return { plan, groups: queueByProvince(plan), cardsBy, trackFrom }; }, [data.users, cardsBy, scopeProv, trackFrom, withCards]);
 }
 /* Making the files and recording them, shared by the province printing and the purchase-date printing. */
 function useMaterialsPrinter(plan, cardsBy, fileTag) {
@@ -13996,7 +14136,7 @@ function PrintQueueSection() {
   const isNso = viewer.role === 'nsoadmin';
   const saveTrackFrom = v => { update(d => { d.printing = { ...(d.printing || {}), trackFrom: v, trackFromSetBy: viewer.id, trackFromSetAt: nowIso() }; }); setSetup(false); };
   const total = planCounts(q.plan);
-  return <Section id="print-queue" title="Print queue" sub={`Cards, Record Book stickers and mailing labels not printed yet, by province. Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`}
+  return <Section id="print-queue" title="Print queue" sub={`${isNso ? 'Cards, Record Book stickers and mailing labels' : 'Record Book stickers and mailing labels'} not printed yet, by province.${isNso ? '' : ' Boxing Canada prints the cards.'} Print a province when it’s worth it, but within ${PRINT_WARN_DAYS} days of the membership: after ${PRINT_WARN_DAYS} days the portal warns, and after ${PRINT_CRIT_DAYS} days the alert turns red.`}
     actions={isNso && q.trackFrom && <Btn size="sm" variant="ghost" onClick={() => { setTf(q.trackFrom); setSetup(true); }}>Tracking since {fmtDate(q.trackFrom)}</Btn>}>
     {!WP ? <Banner tone="info">The print queue uses the portal server. Try it on the live portal.</Banner> : <div className="space-y-3">
       {(!q.trackFrom || setup) && (isNso ? <div className="rounded-md border border-rope bg-ropesoft p-3 text-sm">
@@ -14005,8 +14145,8 @@ function PrintQueueSection() {
         <div className="mt-2 flex flex-wrap items-end gap-2"><Field label="Track memberships bought on or after"><input type="date" className="field" value={tf} onChange={e => setTf(e.target.value)} /></Field><Btn variant="primary" disabled={!tf} onClick={() => saveTrackFrom(tf)}>Save</Btn>{setup && <Btn variant="ghost" onClick={() => setSetup(false)}>Cancel</Btn>}</div>
       </div> : <Banner tone="info">Boxing Canada hasn’t started the print queue yet.</Banner>)}
       {q.trackFrom && (!q.groups.length ? <p className="text-sm text-muted">Nothing waiting: every membership since {fmtDate(q.trackFrom)} has been printed.</p> : <>
-        <Table head={['Province', 'Registered Participants', 'Cards', 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
-          {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td><Td className="tabular-nums">{g.cards.toLocaleString()}</Td><Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
+        <Table head={['Province', 'Registered Participants', ...(isNso ? ['Cards'] : []), 'Stickers', 'Mailing labels', 'Oldest waiting', '']}>
+          {q.groups.map(g => <tr key={g.prov}><Td className="font-semibold">{PROVINCE_INFO[g.prov] ? PROVINCE_INFO[g.prov].name : 'No province on record'}</Td><Td className="tabular-nums">{g.members.toLocaleString()}</Td>{isNso && <Td className="tabular-nums">{g.cards.toLocaleString()}</Td>}<Td className="tabular-nums">{g.stickers.toLocaleString()}</Td><Td className="tabular-nums">{g.labels.toLocaleString()}{g.noAddr ? <span className="ml-1 text-xs text-warn">({g.noAddr} no address)</span> : null}</Td><Td><WaitAge days={g.oldest < 0 ? null : g.oldest} /></Td><Td className="text-right"><Btn size="sm" variant={ageTone(g.oldest) === 'ok' ? 'secondary' : 'primary'} onClick={() => setPrinting(g.prov)}>Print</Btn></Td></tr>)}
         </Table>
         {q.groups.length > 1 && <p className="text-xs text-muted">{total.members.toLocaleString()} registered participants waiting in all: {total.cards.toLocaleString()} cards, {total.stickers.toLocaleString()} stickers, {total.labels.toLocaleString()} mailing labels.</p>}
       </>)}
@@ -14016,7 +14156,8 @@ function PrintQueueSection() {
 }
 /* Printing one province, in packing order. */
 function ProvincePrintModal({ prov, onClose }) {
-  const { data } = useApp();
+  const { viewer } = useApp();
+  const withCards = canPrintCards(viewer);
   const q = usePrintQueue(prov);
   const [plan] = useState(() => q.plan); // fixed when opened: what the report lists is what gets marked
   const p = useMaterialsPrinter(plan, q.cardsBy, (prov || 'none').toLowerCase());
@@ -14028,12 +14169,12 @@ function ProvincePrintModal({ prov, onClose }) {
     <div className="flex items-center gap-2 text-sm font-semibold"><span className={cx('inline-flex h-6 w-6 items-center justify-center rounded-full text-xs', done[n] ? 'bg-ok text-white' : step === n ? 'bg-maple text-white' : 'bg-line text-muted')}>{done[n] ? '✓' : n}</span>{title}</div>
     <div className="mt-2 pl-8 text-sm">{none || children}</div></li>;
   const finish = async () => { if (await p.markPrinted()) onClose(); };
-  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'} · ${c.cards} card${c.cards === 1 ? '' : 's'} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
+  return <Modal size="lg" title={`Print materials: ${name}`} subtitle={`${c.members.toLocaleString()} registered participant${c.members === 1 ? '' : 's'}${withCards ? ` · ${c.cards} card${c.cards === 1 ? '' : 's'}` : ''} · ${c.stickers} sticker${c.stickers === 1 ? '' : 's'} · ${c.labels} mailing label${c.labels === 1 ? '' : 's'}`} onClose={onClose}
     footer={<><Btn onClick={onClose}>{p.made.cards || p.made.labels ? 'Close without recording' : 'Close'}</Btn><Btn variant="ok" disabled={!!p.busy || !(p.made.cards || p.made.labels)} onClick={finish}>{p.busy === 'marking' ? 'Recording…' : 'Mark as printed'}</Btn></>}>
     {c.noAddr > 0 && <Banner tone="warn" className="mb-3">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
     <ol className="space-y-2">
       <Step n={1} title="Batch Shipping Report (Letter paper)"><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 1 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.report(`Print queue · ${new Date().toLocaleDateString('en-CA', { dateStyle: 'medium' })}`)}>{p.made.report ? 'Print the report again' : 'Print the report'}</Btn><span className="text-xs text-muted">Registered Participants by category, with a box to tick once each envelope is checked.</span></div></Step>
-      <Step n={2} title="Participant cards (Magicard)" none={!c.cards && <span className="text-muted">No cards in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
+      <Step n={2} title="Participant cards (Magicard)" none={!c.cards && <span className="text-muted">{withCards ? 'No cards in this batch.' : 'Boxing Canada prints the cards.'}</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 2 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={p.cards}>{BusyLabel(p.busy, 'cards', p.made.cards ? 'Download the cards again' : `Download ${c.cards} card${c.cards === 1 ? '' : 's'} (PDF)`)}</Btn><span className="text-xs text-muted">Print at actual size, one card per page{c.cards > 100 ? '; files of 100 cards' : ''}.</span></div></Step>
       <Step n={3} title="Record Book stickers and mailing labels (Polono)" none={!(c.stickers + c.labels) && <span className="text-muted">No stickers or labels in this batch.</span>}><div className="flex flex-wrap items-center gap-2"><Btn variant={step === 3 ? 'primary' : 'secondary'} disabled={!!p.busy} onClick={() => p.labels(together)}>{BusyLabel(p.busy, 'labels', p.made.labels ? 'Download the labels again' : `Download ${c.stickers + c.labels} label${c.stickers + c.labels === 1 ? '' : 's'} (PDF)`)}</Btn><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" className="h-4 w-4" checked={together} onChange={e => setTogether(e.target.checked)} />Each registered participant’s mailing label right before their stickers</label></div></Step>
       <li className={cx('rounded-md border p-3 text-sm', step === 4 ? 'border-ok bg-oksoft' : 'border-line bg-sunk')}><div className="font-semibold">4. When everything printed properly, select Mark as printed.</div><p className="mt-1 text-muted">These registered participants then leave the queue. If something went wrong, close without recording: they stay in the queue and you can print again.</p></li>
     </ol>
@@ -14045,7 +14186,7 @@ function BatchPrintSection() {
   const { data, viewer } = useApp();
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  const [prov, setProv] = useState(''); const [want, setWant] = useState({ cards: true, stickers: true, address: true });
+  const [prov, setProv] = useState(''); const withCards = canPrintCards(viewer); const [want, setWant] = useState({ cards: withCards, stickers: true, address: true });
   const [skipDone, setSkipDone] = useState(true); const [together, setTogether] = useState(true);
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
   const cardsBy = useMemo(() => cardsByUser(data.cards), [data.cards]);
@@ -14061,13 +14202,13 @@ function BatchPrintSection() {
         {!scopeProv && <Field label="Province"><select className="field" value={prov} onChange={e => { setProv(e.target.value); reset(); }}><option value="">All provinces</option>{PROVINCE_CODES.map(k => <option key={k} value={k}>{PROVINCE_INFO[k].name}</option>)}</select></Field>}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {[['cards', 'Participant cards'], ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
+        {[...(withCards ? [['cards', 'Participant cards']] : []), ['stickers', 'Record Book stickers'], ['address', 'Mailing labels']].map(([k, l]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={want[k]} onChange={e => { setWant({ ...want, [k]: e.target.checked }); reset(); }} />{l}</label>)}
         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={skipDone} onChange={e => { setSkipDone(e.target.checked); reset(); }} />Leave out what was already printed{already ? ` (${already} registered participant${already === 1 ? '' : 's'})` : ''}</label>
       </div>
       <p className="text-xs text-muted">Uses the REGISTRATION DATE of each registered participant’s current Trackie membership. Cards are printed once per registered participant; stickers once per membership. Administrators aren’t included.</p>
       {!from || !to ? <p className="text-sm text-muted">Choose the dates.</p> : <>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center sm:grid-cols-4">
-          {[['Registered Participants', c.members], ['Cards', c.cards], ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
+          {[['Registered Participants', c.members], ...(withCards ? [['Cards', c.cards]] : []), ['Stickers', c.stickers], ['Mailing labels', c.labels]].map(([l, n]) => <div key={l} className="bg-surface p-3"><div className="font-display text-2xl font-extrabold tabular-nums">{n.toLocaleString()}</div><div className="text-xs text-muted">{l}</div></div>)}
         </div>
         {c.noAddr > 0 && <Banner tone="warn">{c.noAddr} registered participant{c.noAddr === 1 ? ' has' : 's have'} no complete mailing address in Trackie and won’t get a mailing label.</Banner>}
         {plan.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-semibold">See the registered participants ({plan.length.toLocaleString()})</summary>
@@ -14093,7 +14234,7 @@ function CardsAdminSection() {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState(''); const [prov, setProv] = useState(''); const [club, setClub] = useState(''); const [cs, setCs] = useState('');
   const [layout, setLayoutRaw] = useState(() => { try { const v = localStorage.getItem('bcp_card_layout'); return CARD_LAYOUTS[v] ? v : 'sheet8'; } catch (e) { return 'sheet8'; } });
-  const setLayout = v => { setLayoutRaw(v); try { localStorage.setItem('bcp_card_layout', v); } catch (e) {} }; const [busy, setBusy] = useState(false); const [limit, setLimit] = useState(50);
+  const canPrint = canPrintCards(viewer); const setLayout = v => { setLayoutRaw(v); try { localStorage.setItem('bcp_card_layout', v); } catch (e) {} }; const [busy, setBusy] = useState(false); const [limit, setLimit] = useState(50);
   const [replace, setReplace] = useState(null); const [reason, setReason] = useState('Lost'); const [history, setHistory] = useState(null);
   const scopeProv = viewer.role === 'ptso' ? viewer.province : '';
   const active = useMemo(() => { const m = new Map(); (data.cards || []).forEach(c => { if (!c.revokedAt) m.set(c.userId, c); }); return m; }, [data.cards]);
@@ -14106,7 +14247,7 @@ function CardsAdminSection() {
   const issue = async ids => { setBusy(true); try { let n = 0; for (let i = 0; i < ids.length; i += 1000) { const r = await wpApi('cards/issue', { userIds: ids.slice(i, i + 1000) }); n += r.issued; } notify(`${n} card${n === 1 ? '' : 's'} issued.`); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const print = async us => { setBusy(true); try { const fs = us.map(u => cardFaceOf(u, active.get(u.id).url || (WP.home + '?mc=' + active.get(u.id).token))); await printCards(fs, layout); const ids = us.map(u => active.get(u.id).id); for (let i = 0; i < ids.length; i += 1000) await wpApi('cards/printed', { cardIds: ids.slice(i, i + 1000) }); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   const csv = async () => { const head = ['Name', 'Participant ID', 'Role', 'Membership type', 'Province', 'Club', 'Email', 'Card link', 'Issued', 'Printed']; const rows = withCard.map(u => { const c = active.get(u.id); return [fullName(u), u.membershipId, ROLES[u.role].label, membershipTypeOf(u), u.province, u.club || '', u.email, WP.home + '?mc=' + c.token, (c.issuedAt || '').slice(0, 10), (c.printedAt || '').slice(0, 10)]; }); const r = await saveFile('membership-card-links.csv', '﻿' + [head, ...rows].map(x => x.map(csvCell).join(',')).join('\r\n')); notify(r.msg, r.ok ? 'ok' : 'warn'); };
-  const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. Print the new one.`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
+  const doReplace = async () => { setBusy(true); try { await wpApi('cards/revoke', { cardId: replace.card.id, reason: reason.trim(), reissue: true }); notify(`${fullName(replace.u)}’s old card no longer works. ${canPrint ? 'Print the new one.' : 'The new one is under their My card.'}`); setReplace(null); resync(); } catch (e) { notify(e.message, 'bad'); } setBusy(false); };
   return <Section title="Participant cards" sub="Cards with a QR code that shows whether a registered participant is current. The same card keeps working when they renew." actions={<Btn onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Manage cards'}</Btn>}>
     <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><b className="tabular-nums">{members.filter(u => active.has(u.id)).length}</b> <span className="text-muted">of {members.length} registered participants have a card</span></span><span><b className="tabular-nums">{members.filter(u => active.has(u.id) && active.get(u.id).printedAt).length}</b> <span className="text-muted">printed</span></span></div>
     {!WP && <Banner tone="info" className="mt-3">Participant cards are issued by the portal server. Try this on the live portal.</Banner>}
@@ -14119,17 +14260,17 @@ function CardsAdminSection() {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Btn variant="primary" disabled={busy || !without.length} onClick={() => issue(without.map(u => u.id))}>Issue cards ({without.length} without one)</Btn>
-        <Field label="Print layout" className="min-w-[260px]"><select className="field" value={layout} onChange={e => setLayout(e.target.value)}>{Object.entries(CARD_LAYOUTS).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}</select></Field>
+        {canPrint && <><Field label="Print layout" className="min-w-[260px]"><select className="field" value={layout} onChange={e => setLayout(e.target.value)}>{Object.entries(CARD_LAYOUTS).map(([k, l]) => <option key={k} value={k}>{l.label}</option>)}</select></Field>
         <Btn disabled={busy || !withCard.length} onClick={() => print(withCard)}>{CARD_LAYOUTS[layout].pdf ? `Download PDF for card printer (${withCard.length})` : `Print cards (${withCard.length})`}</Btn>
-        <Btn variant="ghost" disabled={!withCard.length} onClick={csv}>Download card links (CSV)</Btn>
+        <Btn variant="ghost" disabled={!withCard.length} onClick={csv}>Download card links (CSV)</Btn></>}
       </div>
-      {CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Printing on the Magicard Pronto 100</div><p className="text-xs text-muted">“Print cards” downloads a PDF with one card per page, exactly card size. Then:</p><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">{CARD_PRINTER_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
-      <p className="text-xs text-muted">Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.</p>
+      {canPrint && CARD_LAYOUTS[layout] && CARD_LAYOUTS[layout].pdf && <div className="rounded-md border border-line bg-sunk p-3 text-sm"><div className="font-semibold">Printing on the Magicard Pronto 100</div><p className="text-xs text-muted">“Print cards” downloads a PDF with one card per page, exactly card size. Then:</p><ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">{CARD_PRINTER_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol></div>}
+      <p className="text-xs text-muted">{canPrint ? 'Printing uses the filters above. Card links work like passwords: keep the CSV private, for example for a card-printing company, and delete it afterwards.' : 'Only Boxing Canada prints cards.'}</p>
       <Table head={['Participant', 'Role', 'Province', 'Card', '']} isEmpty={!list.length} empty="No registered participants match.">
         {list.slice(0, limit).map(u => { const c = active.get(u.id); return <tr key={u.id}>
           <Td className="font-semibold">{fullName(u)}<div className="text-xs font-normal text-muted">{u.membershipId}{u.club ? ', ' + u.club : ''}</div></Td><Td><RoleChip role={u.role} /></Td><Td>{u.province}</Td>
           <Td>{!c ? <Badge tone="neutral">No card</Badge> : c.printedAt ? <Badge tone="ok">Printed {fmtDate(c.printedAt)}</Badge> : <Badge tone="info">Issued {fmtDate(c.issuedAt)}</Badge>}</Td>
-          <Td className="text-right">{!c ? <Btn size="sm" disabled={busy} onClick={() => issue([u.id])}>Issue</Btn> : <><Btn size="sm" variant="ghost" disabled={busy} onClick={() => print([u])}>{CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'}</Btn><Btn size="sm" variant="ghost" onClick={() => { setReplace({ u, card: c }); setReason('Lost'); }}>Replace</Btn><Btn size="sm" variant="ghost" onClick={() => setHistory(u)}>Scans</Btn></>}</Td>
+          <Td className="text-right">{!c ? <Btn size="sm" disabled={busy} onClick={() => issue([u.id])}>Issue</Btn> : <>{canPrint && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => print([u])}>{CARD_LAYOUTS[layout].pdf ? 'PDF' : 'Print'}</Btn>}<Btn size="sm" variant="ghost" onClick={() => { setReplace({ u, card: c }); setReason('Lost'); }}>Replace</Btn><Btn size="sm" variant="ghost" onClick={() => setHistory(u)}>Scans</Btn></>}</Td>
         </tr>; })}
       </Table>
       {list.length > limit && <div className="text-center"><Btn size="sm" onClick={() => setLimit(l => l + 100)}>Show more ({list.length - limit} more)</Btn></div>}
