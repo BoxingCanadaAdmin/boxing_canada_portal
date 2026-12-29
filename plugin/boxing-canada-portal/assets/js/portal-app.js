@@ -13324,7 +13324,7 @@ function mergedRecords(data) {
         const certs = Object.entries(u.certs || {}).filter(([, l]) => l);
         const pn = personNoOf(t['MEMBER #']);
         const kind = u.mergeChecked ? 'kept' : !own.length || twin.length || u.status === 'approved' || evalIds.has(u.id) ? 'check' : certs.length ? 'certs' : 'simple';
-        return { u, t, own, twin, certs, kind, newNo: pn && pn !== String(u.membershipId) && !used.has(pn) ? pn : '' };
+        return { u, t, own, twin, certs, kind, newNo: pn && pn !== String(u.membershipId) && !used.has(pn) ? pn : '', numberStuck: pn !== String(u.membershipId) && (!pn || used.has(pn)) };
     }).sort((a, b) => `${a.u.lastName} ${a.u.firstName}`.localeCompare(`${b.u.lastName} ${b.u.firstName}`));
 }
 function giveRecordToTrackiePerson(d, id, viewer, nowAt) {
@@ -13359,17 +13359,17 @@ function giveRecordToTrackiePerson(d, id, viewer, nowAt) {
 function MergedRecordsSection() {
     const { data, update, notify, viewer } = useApp();
     const [busy, setBusy] = useState(false);
-    const [show, setShow] = useState('simple');
     const list = useMemo(() => mergedRecords(data), [data.users, data.evalRequests]);
+    const [show, setShow] = useState(() => ['simple', 'certs', 'check', 'kept'].find(k => list.some(x => x.kind === k)) || 'simple'); // open on a group that has records
     const groups = { simple: list.filter(x => x.kind === 'simple'), certs: list.filter(x => x.kind === 'certs'), check: list.filter(x => x.kind === 'check'), kept: list.filter(x => x.kind === 'kept') };
     const fixed = data.users.filter(u => u.mergeFix).length;
     const fix = items => { if (!items.length)
         return; setBusy(true); const at = nowIso(); update(d => items.forEach(x => giveRecordToTrackiePerson(d, x.u.id, viewer, at))); notify(items.length === 1 ? `${trackieName(items[0].t)} now has this record.` : `${items.length} records given to the people whose Trackie registrations they hold.`); setBusy(false); };
     const keep = x => { update(d => { const y = d.users.find(z => z.id === x.u.id); y.mergeChecked = { at: nowIso(), by: viewer.id }; }); notify(`Left as it is: ${fullName(x.u)}.`); };
     const certText = x => x.certs.map(([p, l]) => { const lv = levelOf(data, p, l); return lv ? lvName(lv) : l; }).join(', ');
-    const tabs = [['simple', 'Ready to fix', 'The person named on the record has their own record now, and nothing else is attached.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).'], ['kept', 'Left as it is', 'You chose to leave these as they are. Each still shows one person’s name and date of birth with another person’s Trackie registration (often a parent’s name on their child’s registration), so the child’s membership is listed under the parent. Give the record to the Trackie person to fix it.']].filter(x => x[0] !== 'kept' || groups.kept.length);
+    const tabs = [['simple', 'Ready to fix', 'The person named on the record also has a record of their own, and nothing else is attached to this one.'], ['certs', 'Has certifications', 'Certifications on these records came through the NCCP number on the Trackie row, so they most likely belong to the Trackie person. Check each before fixing.'], ['check', 'Needs a decision', 'The person named on the record has no record of their own, the Trackie person already has another record, or the record is in use (activated or in an evaluation).'], ['kept', 'Left as it is', 'You chose “Leave as it is” for these, so they are still mixed: the registration of the person in the second column is listed under the name in the first. You can still fix them here.']].filter(x => x[0] !== 'kept' || groups.kept.length);
     const cur = groups[show] || [];
-    return React.createElement(Section, { tab: "Merged records", title: "Merged records", sub: "Records that hold another person\u2019s Trackie registration, from earlier imports that matched people by a shared email. Fixing one gives the record to the person on the Trackie registration (their name, date of birth, gender, roles and participant number). Nothing else on the record changes.", actions: show === 'simple' && groups.simple.length ? React.createElement(Btn, { variant: "primary", disabled: busy, onClick: () => fix(groups.simple) }, busy ? 'Fixing…' : `Fix all ${groups.simple.length}`) : null }, !list.length ? React.createElement("p", { className: "text-sm text-ok" },
+    return React.createElement(Section, { tab: "Merged records", title: "Merged records", sub: "Each row is one record that mixes two different people: the name and date of birth of one, and the Trackie registration of the other. They are not duplicates. Earlier imports matched people by email alone, so relatives or clubmates who share an email were combined.", actions: show === 'simple' && groups.simple.length ? React.createElement(Btn, { variant: "primary", disabled: busy, onClick: () => fix(groups.simple) }, busy ? 'Fixing…' : `Fix all ${groups.simple.length}`) : null }, !list.length ? React.createElement("p", { className: "text-sm text-ok" },
         "\u2713 No merged records.",
         fixed ? ` ${fixed} fixed so far.` : '') : React.createElement(React.Fragment, null,
         React.createElement("div", { className: "mb-3 flex flex-wrap gap-2", role: "tablist", "aria-label": "Merged record groups" }, tabs.map(([k, l]) => React.createElement("button", { key: k, type: "button", role: "tab", "aria-selected": show === k, onClick: () => setShow(k), className: cx('rounded-full border px-3 py-1 text-sm font-semibold', show === k ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:bg-sunk') },
@@ -13379,6 +13379,13 @@ function MergedRecordsSection() {
                 "(",
                 groups[k].length,
                 ")")))),
+        React.createElement("div", { className: "mb-3 rounded-md border border-line bg-sunk px-3 py-2 text-sm" },
+            React.createElement("p", null,
+                React.createElement("b", null, "The \u201CGive to\u201D button"),
+                " puts the Trackie person\u2019s name, date of birth, gender and roles on the record, and their participant number if it is free. The email, certifications and any portal sign-in stay on the record. The last column says what happens to each person."),
+            React.createElement("p", { className: "mt-1" },
+                React.createElement("b", null, "Shared emails are a separate problem."),
+                " Fixing a record doesn\u2019t change its email. Only one participant can activate a portal account with an email, whatever their age, so the other needs a different one first (Registered Participants \u203A Edit account).")),
         React.createElement("p", { className: "mb-2 text-sm text-muted" },
             tabs.find(x => x[0] === show)[2],
             fixed ? ` ${fixed} fixed so far.` : ''),
@@ -13386,9 +13393,9 @@ function MergedRecordsSection() {
             React.createElement(RawTable, null,
                 React.createElement("thead", { className: "sticky top-0 bg-sunk text-left text-xs" },
                     React.createElement("tr", null,
-                        React.createElement("th", { className: "p-2" }, "Record now says"),
-                        React.createElement("th", { className: "p-2" }, "Trackie registration it holds"),
-                        React.createElement("th", { className: "p-2" }, "Notes"),
+                        React.createElement("th", { className: "p-2" }, "Name on the record"),
+                        React.createElement("th", { className: "p-2" }, "Whose Trackie registration it holds"),
+                        React.createElement("th", { className: "p-2" }, "If you give it to the Trackie person"),
                         React.createElement("th", { className: "p-2" }))),
                 React.createElement("tbody", null, cur.map(x => React.createElement("tr", { key: x.u.id, className: "border-t border-line align-top" },
                     React.createElement("td", { className: "p-2" },
@@ -13407,26 +13414,33 @@ function MergedRecordsSection() {
                             x.t['MEMBER #']),
                         React.createElement("div", { className: "break-all text-xs text-muted" }, x.u.email)),
                     React.createElement("td", { className: "p-2 text-xs" },
+                        React.createElement("div", null,
+                            "This becomes ",
+                            trackieName(x.t),
+                            "\u2019s record",
+                            x.newNo ? `, participant number ${x.newNo} (now ${x.u.membershipId || 'none'})` : `. The participant number stays ${x.u.membershipId || 'blank'}`,
+                            "."),
                         x.own.length ? React.createElement("div", null,
                             fullName(x.u),
                             " has their own record (#",
                             x.own.map(o => o.membershipId).join(', #'),
-                            ").") : React.createElement("div", { className: "text-warn" },
-                            fullName(x.u),
-                            " has no record of their own."),
+                            "), which doesn\u2019t change.")
+                            : React.createElement("div", { className: "text-warn" },
+                                fullName(x.u),
+                                " has no record of their own, so their name comes off the portal. ",
+                                x.numberStuck ? 'Check first whether they need one: this record keeps its number, so an import may not add them.' : 'If they have a current Trackie registration, the next import that adds new participants gives them their own record.'),
                         x.twin.length > 0 && React.createElement("div", { className: "text-warn" },
                             trackieName(x.t),
                             " already has another record (#",
                             x.twin.map(o => o.membershipId).join(', #'),
-                            ")."),
-                        x.u.status === 'approved' && React.createElement("div", { className: "text-warn" }, "Activated: someone signs in with this record."),
+                            "), so they would then have two."),
+                        x.u.status === 'approved' && React.createElement("div", { className: "text-warn" },
+                            "Activated: whoever signs in with this record now will see it as ",
+                            trackieName(x.t),
+                            "\u2019s."),
                         x.certs.length > 0 && React.createElement("div", null,
-                            "Certifications: ",
-                            certText(x)),
-                        x.newNo && React.createElement("div", null,
-                            "Participant number becomes ",
-                            x.newNo,
-                            ".")),
+                            "Certifications that stay on it: ",
+                            certText(x))),
                     React.createElement("td", { className: "p-2" },
                         React.createElement("div", { className: "flex flex-col items-end gap-1" },
                             React.createElement(Btn, { size: "sm", variant: show === 'simple' ? 'default' : 'primary', onClick: () => fix([x]) },
