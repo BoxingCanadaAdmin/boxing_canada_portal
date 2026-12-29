@@ -44,7 +44,7 @@ const ROLES = {
   ptso:       { emoji: '🏛️', label: 'PTSO Administrator', title: 'PTSO Administrator: Provincial Administration & Sanction Approval Portal', tabs: ['SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'SANCTIONS' },
   // A coach evaluator who isn't a member of Boxing Canada: evaluation assignments only, no membership card.
   evaluator: { emoji: '📝', label: 'Guest Evaluator', title: 'Guest Evaluator: Coach Evaluation Assignments', tabs: ['DOCS'], defaultTab: 'EVALUATOR' },
-  nsoadmin: { emoji: '🍁', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
+  nsoadmin: { emoji: '🇨🇦', label: 'NSO Administrator', title: 'NSO Administrator: Boxing Canada National Console', tabs: ['DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'DOCS'], defaultTab: 'DASHBOARD' }
 };
 const TAB_LABELS = {
   boxer:      { DASHBOARD: 'My Record Book', EVENTS: 'My Competitions' },
@@ -815,7 +815,7 @@ function BoxingCanadaLogo({ size = 'md' }) {
     <button type="button" onClick={() => ref.current && ref.current.click()} title={logo ? 'Boxing Canada logo. Select to replace BoxCanLogo.jpg' : 'Select BoxCanLogo.jpg from your computer'}
       className={cx(LOGO_SIZES[size], 'shrink-0 overflow-hidden rounded-md border border-black/10 bg-white p-0.5 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-rope flex items-center justify-center')}>
       {logo ? <img src={logo} alt="Boxing Canada" className="h-full w-full object-contain" />
-        : <span className="flex flex-col items-center justify-center leading-none text-[#C8102E]"><span className={fe} aria-hidden="true">{size === 'xs' || size === 'sm' ? '🍁' : '🍁🥊'}</span>{fl && <span className={cx(fl, 'mt-0.5 font-display font-bold tracking-wide')}>CANADA</span>}</span>}
+        : <span className="flex flex-col items-center justify-center leading-none text-[#C8102E]"><span className={fe} aria-hidden="true">{size === 'xs' || size === 'sm' ? '🇨🇦' : '🇨🇦🥊'}</span>{fl && <span className={cx(fl, 'mt-0.5 font-display font-bold tracking-wide')}>CANADA</span>}</span>}
     </button>
     <input ref={ref} type="file" accept="image/*" className="hidden" onChange={onFile} />
   </>;
@@ -3309,7 +3309,7 @@ function SanctionSystemView() {
       <Table head={['Event', 'Type', 'Host', 'Proposed date', 'Requested by', 'Status', '']} isEmpty={!list.length} empty="No sanction requests here. Start one with New Sanction Request.">
         {list.map(s => { const u = getUser(data, s.requestedByUserId); return <tr key={s.id}>
           <Td className="font-semibold">{s.info.eventName || 'Untitled request'}<div className="text-xs font-normal text-muted">{s.info.club || '—'}</div></Td>
-          <Td><Badge tone={s.type === 'NSO' ? 'bad' : 'info'}>{s.type === 'NSO' ? '🍁 NSO' : 'PTSO'}</Badge></Td><Td>{s.province}</Td><Td className="whitespace-nowrap">{fmtDate(s.info.date)}</Td>
+          <Td><Badge tone={s.type === 'NSO' ? 'bad' : 'info'}>{s.type === 'NSO' ? '🇨🇦 NSO' : 'PTSO'}</Badge></Td><Td>{s.province}</Td><Td className="whitespace-nowrap">{fmtDate(s.info.date)}</Td>
           <Td>{u ? <><span aria-hidden="true">{ROLES[u.role].emoji}</span> {fullName(u)}</> : '—'}</Td>
           <Td><SanctionStatus s={s} />{s.status === 'submitted' && s.type === 'NSO' && viewer.role === 'ptso' && <div className="mt-1 text-xs text-muted">Awaiting Boxing Canada</div>}{s.tournamentUrl && <div className="mt-1 text-xs text-muted">Set up in Competitions</div>}{admin && s.tournamentNote && <div className="mt-1 text-xs text-maple">{s.tournamentNote}</div>}</Td>
           <Td><div className="flex flex-wrap justify-end gap-1.5">
@@ -4348,7 +4348,7 @@ function DocCards({ docs }) {
     {cats.map(c => <div key={c}><h4 className="mb-2 font-display text-base font-bold">{c}</h4><div className="grid gap-2 md:grid-cols-2">{list.filter(d => d.category === c).map(d => <div key={d.id} className="flex min-w-0 flex-col rounded-md border border-line p-3">
       <div className="flex items-start gap-2"><span className="mt-0.5 text-xl" aria-hidden="true">📄</span><div className="min-w-0 flex-1"><div className="font-semibold leading-tight">{d.title}</div><div className="text-xs text-muted">{docSource(d)} · {fmtDate(d.uploadedAt.slice(0, 10))}{d.size ? ' · ' + fmtSize(d.size) : ''}</div></div></div>
       {d.description && <p className="mt-1.5 flex-1 text-sm text-muted">{d.description}</p>}
-      <div className="mt-2 flex items-center justify-between gap-2"><span className="flex flex-wrap gap-1">{d.audience.includes('nationalteam') && <Badge tone="warn">National Team Program{(d.ntLevels || []).length ? ': ' + d.ntLevels.map(ntLabel).join(', ') : ''}</Badge>}<Badge tone={d.scope === 'national' ? 'bad' : 'info'}>{d.scope === 'national' ? '🍁 National' : d.scope}</Badge></span><Btn size="sm" variant="rope" onClick={() => downloadDoc(d, notify)}>Download</Btn></div>
+      <div className="mt-2 flex items-center justify-between gap-2"><span className="flex flex-wrap gap-1">{d.audience.includes('nationalteam') && <Badge tone="warn">National Team Program{(d.ntLevels || []).length ? ': ' + d.ntLevels.map(ntLabel).join(', ') : ''}</Badge>}<Badge tone={d.scope === 'national' ? 'bad' : 'info'}>{d.scope === 'national' ? '🇨🇦 National' : d.scope}</Badge></span><Btn size="sm" variant="rope" onClick={() => downloadDoc(d, notify)}>Download</Btn></div>
     </div>)}</div></div>)}
   </div>;
 }
@@ -4365,7 +4365,7 @@ function DocAdminTable({ docs, mode }) {
     <Table head={['Document', 'Source', 'User groups', 'Uploaded', 'Status', '']} isEmpty={!docs.length} empty={mode === 'pending' ? 'Nothing waiting for approval.' : 'No documents here.'}>
       {docs.map(d => <tr key={d.id} className={d.status === 'pending' && nso ? 'bg-warnsoft' : ''}>
         <Td className="font-semibold">{d.title}<div className="text-xs font-normal text-muted">{d.category} · {d.fileName}{d.size ? ', ' + fmtSize(d.size) : ''}</div>{d.description && <div className="mt-0.5 max-w-sm text-xs font-normal text-muted">{d.description}</div>}</Td>
-        <Td>{d.scope === 'national' ? <Badge tone="bad">🍁 Boxing Canada</Badge> : <Badge tone="info">{docSource(d)}</Badge>}</Td>
+        <Td>{d.scope === 'national' ? <Badge tone="bad">🇨🇦 Boxing Canada</Badge> : <Badge tone="info">{docSource(d)}</Badge>}</Td>
         <Td><AudienceBadges list={d.audience} /></Td>
         <Td className="text-xs">{docUploader(data, d)}<div className="text-muted">{fmtStamp(d.uploadedAt)}</div></Td>
         <Td><Badge tone={DOC_STATUS[d.status].tone}>{DOC_STATUS[d.status].label}</Badge>{d.decidedBy && d.scope !== 'national' && d.status !== 'pending' && <div className="mt-1 text-xs text-muted">{d.status === 'rejected' ? 'Reviewed' : 'Approved'} by {nameOf(data, d.decidedBy)}</div>}{d.status === 'rejected' && d.rejectionReason && <div className="mt-1 max-w-xs text-xs text-maple">{d.rejectionReason}</div>}</Td>
@@ -4616,7 +4616,7 @@ function CalEventModal({ ev, onClose, onEdit }) {
       <Btn onClick={onClose}>Close</Btn>
     </>}>
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs font-semibold"><TypeDot type={e.type} />{e.type}</span><Badge tone={st.tone}>{st.label}</Badge>{e.province !== 'national' ? <Badge tone="info">{e.province}</Badge> : <Badge tone="bad">🍁 National</Badge>}</div>
+      <div className="flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs font-semibold"><TypeDot type={e.type} />{e.type}</span><Badge tone={st.tone}>{st.label}</Badge>{e.province !== 'national' ? <Badge tone="info">{e.province}</Badge> : <Badge tone="bad">🇨🇦 National</Badge>}</div>
       <dl className="grid grid-cols-2 gap-3 rounded-md border border-line bg-sunk p-3 text-sm sm:grid-cols-3">
         {[['Dates', calDates(e)], ['Time', calTime(e)], ['Location', e.location], ['Host club', e.hostClub], ['Contact', [e.contactName, e.contactEmail].filter(Boolean).join(', ')], ['Added by', e.ring ? 'Events app' : e.derived ? 'Created from the approved sanction' : nameOf(data, e.createdBy)]].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v || '—'}</dd></div>)}
       </dl>
@@ -4689,7 +4689,7 @@ function CalendarView() {
         : <div className="divide-y divide-line rounded-md border border-line">{listItems.length ? listItems.map(e => { const st = calStatus(e); return <button key={e.id} type="button" onClick={() => setOpen(e)} className="flex w-full flex-wrap items-start gap-3 px-3 py-2.5 text-left hover:bg-sunk">
           <div className="w-14 shrink-0 text-center"><div className="text-xs font-semibold uppercase text-maple">{new Date(toUTC(e.startDate)).toLocaleDateString(uiLocale(), { timeZone: 'UTC', month: 'short' })}</div><div className="font-display text-2xl font-extrabold leading-none">{Number(e.startDate.slice(8))}</div></div>
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><TypeDot type={e.type} /><span className="font-semibold">{e.title}</span>{st.key !== 'published' && <Badge tone={st.tone}>{st.label}</Badge>}</div><div className="text-sm text-muted">{e.type} · {calDates(e)} · {calTime(e)} · {e.location}</div></div>
-          <Badge tone={e.province === 'national' ? 'bad' : 'info'}>{e.province === 'national' ? '🍁 National' : e.province}</Badge>
+          <Badge tone={e.province === 'national' ? 'bad' : 'info'}>{e.province === 'national' ? '🇨🇦 National' : e.province}</Badge>
         </button>; }) : <p className="px-3 py-6 text-center text-sm text-muted">No events in {monthName} with these filters.</p>}</div>}
       <p className="mt-2 text-xs text-muted">Dashed italic entries are still awaiting approval and are only visible to their organizer and approvers.</p>
     </Section>
@@ -9193,12 +9193,12 @@ const NT_LEVELS = [
 ];
 const ntInfo = k => NT_LEVELS.find(l => l.key === k);
 const ntLabel = k => (ntInfo(k) || {}).label || k;
-const audEmoji = a => a === 'nationalteam' ? '🍁' : a === 'public' ? '🌐' : ROLES[a].emoji;
+const audEmoji = a => a === 'nationalteam' ? '🇨🇦' : a === 'public' ? '🌐' : ROLES[a].emoji;
 function NationalTeamBadge({ user, large }) {
   if (!user || !hasRole(user, 'boxer') || !user.nationalTeam) return null;
   const l = ntInfo(user.nationalTeam.level); if (!l) return null;
   return <span title={`Boxing Canada National Team Program: ${l.label}`} className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold text-white shadow-sm', large ? 'px-3 py-1 text-sm' : 'px-2 py-0.5 text-[11px]')} style={{ background: l.color }}>
-    <span aria-hidden="true">🍁</span>{large ? 'National Team Program · ' : 'NT · '}{l.label}
+    <span aria-hidden="true">🇨🇦</span>{large ? 'National Team Program · ' : 'NT · '}{l.label}
   </span>;
 }
 function setNationalTeam(d, boxerId, level, by, note) {
@@ -9374,7 +9374,7 @@ function AddAdminModal({ onClose }) {
     <div className="space-y-4">
       {err && <Banner tone="bad">{err}</Banner>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Administrator for"><select className="field" value={kind} disabled={!nso} onChange={e => { setKind(e.target.value); setErr(''); }}><option value="nsoadmin">🍁 Boxing Canada (NSO Administrator)</option><option value="ptso">🏛 A PTSO (PTSO Administrator)</option></select></Field>
+        <Field label="Administrator for"><select className="field" value={kind} disabled={!nso} onChange={e => { setKind(e.target.value); setErr(''); }}><option value="nsoadmin">🇨🇦 Boxing Canada (NSO Administrator)</option><option value="ptso">🏛 A PTSO (PTSO Administrator)</option></select></Field>
         {kind === 'ptso' && <Field label="Province or territory"><select className="field" value={prov} disabled={!nso} onChange={e => { setProv(e.target.value); setErr(''); }}><option value="">Choose…</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name} ({PROVINCE_INFO[c].ptso})</option>)}</select></Field>}
       </div>
       <div className="flex gap-1">{[['member', 'An existing registered participant'], ['new', 'Someone new']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMode(k); setErr(''); }} aria-pressed={mode === k} className={cx('rounded-md border px-3 py-1.5 text-sm font-semibold', mode === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk')}>{l}</button>)}</div>
@@ -10482,7 +10482,7 @@ function OrgDirectoryView() {
     <nav aria-label="Organizations" className="lg:sticky lg:top-28">
       <select className="field lg:hidden" value={sel} onChange={e => setSel(e.target.value)} aria-label="Organization">{codes.map(c => <option key={c} value={c}>{orgName(c)}</option>)}</select>
       <ul className="hidden overflow-hidden rounded-lg border border-line bg-surface lg:block">{codes.map(c => <li key={c}><button type="button" onClick={() => setSel(c)} aria-current={sel === c ? 'page' : undefined} className={cx('flex w-full items-center gap-2 border-l-4 px-3 py-2 text-left text-sm', sel === c ? 'border-maple bg-maplesoft font-semibold' : 'border-transparent hover:bg-sunk', c === 'NSO' && 'border-b border-b-line')}>
-        <span className="w-8 shrink-0 text-xs font-bold text-muted">{c === 'NSO' ? '🍁' : c}</span><span className="min-w-0 flex-1 truncate">{orgName(c)}</span>{!has(c) && <span className="text-[10px] text-muted">empty</span>}{canEdit(c) && <Badge tone="info">yours</Badge>}</button></li>)}</ul>
+        <span className="w-8 shrink-0 text-xs font-bold text-muted">{c === 'NSO' ? '🇨🇦' : c}</span><span className="min-w-0 flex-1 truncate">{orgName(c)}</span>{!has(c) && <span className="text-[10px] text-muted">empty</span>}{canEdit(c) && <Badge tone="info">yours</Badge>}</button></li>)}</ul>
       {WP && viewer.role === 'nsoadmin' && <Btn size="sm" className="mt-2 w-full" onClick={() => setBoards(true)}>Update boards from a file</Btn>}
     </nav>
     <div className="min-w-0"><OrgProfileView key={sel} code={sel} canEdit={canEdit(sel)} onEdit={() => setEdit(true)} /></div>
@@ -11068,7 +11068,7 @@ function LivestreamCards({ compact }) {
     <div className="flex flex-wrap items-center gap-2">
       {today ? <span className="inline-flex items-center gap-1.5 rounded-full bg-maple px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-white"><span className="live-dot h-2 w-2 rounded-full bg-white" aria-hidden="true" />Live today</span>
         : <Badge tone="info">{days === 1 ? 'Tomorrow' : `In ${days} days`}</Badge>}
-      <Badge tone={level === 'NSO' ? 'bad' : 'neutral'}>{level === 'NSO' ? '🍁 Boxing Canada national event' : PROVINCE_INFO[ev.province] ? PROVINCE_INFO[ev.province].ptso : 'Provincial event'}</Badge>
+      <Badge tone={level === 'NSO' ? 'bad' : 'neutral'}>{level === 'NSO' ? '🇨🇦 Boxing Canada national event' : PROVINCE_INFO[ev.province] ? PROVINCE_INFO[ev.province].ptso : 'Provincial event'}</Badge>
     </div>
     <h4 className="mt-2 font-display text-xl font-bold leading-tight">{ev.name}</h4>
     <p className="text-sm text-muted">{fmtDate(ev.date)}{ev.firstBoutTime ? `, first bout ${ev.firstBoutTime}` : ''} · {ev.location}</p>
@@ -11805,7 +11805,7 @@ const FR_DICT = {
 "Tomorrow": "Demain",
 "Watch live": "Regarder en direct",
 "Open livestream page": "Ouvrir la page de diffusion",
-"🍁 Boxing Canada national event": "🍁 Événement national de Boxe Canada",
+"🇨🇦 Boxing Canada national event": "🇨🇦 Événement national de Boxe Canada",
 "No livestreams are scheduled in the next few weeks. Check back soon.": "Aucune diffusion n’est prévue dans les prochaines semaines. Revenez bientôt.",
 "Your province or territory": "Votre province ou territoire",
 "Choose…": "Choisir…",
