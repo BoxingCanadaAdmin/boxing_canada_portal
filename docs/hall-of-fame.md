@@ -65,7 +65,8 @@ goes on a profile by itself. The same part is never loaded twice.
     "sources": ["https://…"], "check": "A note for the person who approves; it is not published." } ] }
 ```
 
-`member` is the last part of the profile's address. `slot` is head, boxing or more; pictures are JPG, PNG or WebP. `fields` may hold first, last, cats, clubs, born, died, bio and record (the last four also with `_fr`).
+`member` is the last part of the profile's address. An entry with `"new": true` and a `"year"` adds the member when there is no profile at that address (`fields` needs the name). The profile is hidden until
+its texts are approved. `slot` is head, boxing or more; pictures are JPG, PNG or WebP. `fields` may hold first, last, cats, clubs, born, died, bio and record (the last four also with `_fr`).
 
 ## Profiles and photos
 
