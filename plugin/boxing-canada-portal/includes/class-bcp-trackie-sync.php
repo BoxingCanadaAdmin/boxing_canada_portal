@@ -705,6 +705,14 @@ class BCP_Trackie_Sync {
 						$u['roles'] = $all;
 					}
 				}
+				if ( 'former' === self::g( $u, 'status' ) && '' !== $ex && $ex >= $ref ) { // added for a boxing book, and registered again: now an account
+					$u['status'] = 'invited';
+					unset( $u['nonMember'] );
+					foreach ( array( 'email' => self::row_email( $r ), 'dob' => substr( self::g( $r, 'DATE OF BIRTH' ), 0, 10 ), 'gender' => '' === self::g( $r, 'GENDER' ) ? '' : ( 'F' === self::g( $r, 'GENDER' ) ? 'F' : 'M' ), 'club' => self::g( $r, 'CLUB NAME' ), 'province' => self::prov_of( $r ) ) as $k => $v ) {
+						$u[ $k ] = '' !== $v ? $v : self::g( $u, $k );
+					}
+					$created[ $id ] = true; // saved with the new ones, and welcomed like them
+				}
 				// Only records that changed are saved, so frequent runs stay quick and browsers fetch little.
 				if ( wp_json_encode( $u ) !== $before ) {
 					$u['trackieSyncedAt'] = $now;
