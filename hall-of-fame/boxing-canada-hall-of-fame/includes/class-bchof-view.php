@@ -30,7 +30,7 @@ class BCHOF_View {
 			$desc  = BCHOF_Text::t( 'The Canadian boxing champions of every year, by weight class.' );
 			$body  = BCHOF_Champions::html( $slug, function ( $s ) {
 				return self::url( $s );
-			}, ! isset( $o['heading'] ) || $o['heading'] );
+			}, ! isset( $o['heading'] ) || $o['heading'], $o['manage'] ?? '' );
 		} elseif ( '' !== $slug && ! $m ) {
 			$status = 404;
 			$body   = '<p class="bchof-none">' . esc_html( BCHOF_Text::t( isset( BCHOF_Champions::PAGES[ $slug ] ) ? 'This page doesn’t exist.' : 'This profile doesn’t exist.' ) ) . '</p><p><a class="bchof-btn" href="' . self::url() . '">' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';

@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class BCHOF_Champions {
 
 	/** The page of each level. BCHOF_Store::add() keeps members away from these addresses. */
-	const PAGES  = array( 'champions' => 'elite', 'champions-u19' => 'u19', 'champions-u17' => 'u17' );
-	const LEVELS = array( 'elite' => 'Elite', 'u19' => 'U19', 'u17' => 'U17' );
+	const PAGES  = array( 'champions' => 'elite', 'champions-u23' => 'u23', 'champions-u19' => 'u19', 'champions-u17' => 'u17' );
+	const LEVELS = array( 'elite' => 'Elite', 'u23' => 'U23', 'u19' => 'U19', 'u17' => 'U17' );
 	const PROV   = array(
 		'BC' => array( 'British Columbia', 'Colombie-Britannique' ),
 		'AB' => array( 'Alberta', 'Alberta' ),
@@ -52,9 +52,27 @@ class BCHOF_Champions {
 		if ( ! add_option( 'bchof_champions_loaded', current_time( 'mysql', true ), '', false ) ) {
 			return;
 		}
+		self::load();
+	}
+
+	private static function load( $level = '' ) {
 		foreach ( (array) json_decode( (string) preg_replace( '/^.*\n/', '', (string) file_get_contents( BCHOF_DIR . 'content/champions.php' ), 1 ), true ) as $e ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
-			self::save( 0, $e, 0, 'Published results' );
+			if ( '' === $level || $level === $e['level'] ) {
+				self::save( 0, $e, 0, 'Published results' );   // refuses a year that is already there
+			}
 		}
+	}
+
+	/** U23 came later: websites that had read the starting list before get it too, hidden until someone has checked it. Once per website. */
+	public static function add_u23() {
+		if ( ! add_option( 'bchof_champions_u23', current_time( 'mysql', true ), '', false ) ) {
+			return;
+		}
+		$hidden = (array) BCHOF_Store::settings()['hidden_levels'];
+		if ( ! in_array( 'u23', $hidden, true ) ) {
+			BCHOF_Store::save_settings( array( 'hidden_levels' => array_merge( $hidden, array( 'u23' ) ) ) );
+		}
+		self::load( 'u23' );
 	}
 
 	/** Corrections for websites that read the starting list before it was corrected. Changes nothing that someone edited. */
@@ -229,8 +247,8 @@ class BCHOF_Champions {
 		return strtolower( remove_accents( str_replace( array( '’', "'", '-', '.' ), array( '', '', ' ', '' ), $s ) ) );
 	}
 
-	/** Every year of one level. hof.js shows one year at a time and adds the search. */
-	public static function html( $slug, $url, $heading ) {
+	/** Every year of one level. hof.js shows one year at a time, adds the search and draws the timeline. $manage: address of the management, or empty. */
+	public static function html( $slug, $url, $heading, $manage = '' ) {
 		$t     = function ( $s, $v = array() ) {
 			return esc_html( BCHOF_Text::t( $s, $v ) );
 		};
@@ -238,11 +256,11 @@ class BCHOF_Champions {
 		$level = self::PAGES[ $slug ];
 		$all   = self::all( $level );
 		$out   = self::tabs( $slug, $url ) . '<div class="bchof-top"><h1' . ( $heading ? '' : ' class="bchof-sr"' ) . '>' . $t( 'National champions' ) . '</h1>';
-		$out  .= '<nav class="bchof-seg" aria-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '">';
+		$out  .= '<div class="bchof-bar"><nav class="bchof-seg" aria-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '">';
 		foreach ( self::levels() as $k => $label ) {
 			$out .= '<a href="' . $url( array_search( $k, self::PAGES, true ) ) . '"' . ( $k === $level ? ' aria-current="page"' : '' ) . '>' . $t( $label ) . '</a>';
 		}
-		$out .= '</nav>';
+		$out .= '</nav>' . ( $manage ? '<a class="bchof-btn bchof-manage" href="' . esc_url( $manage ) . '" aria-label="' . esc_attr( BCHOF_Text::t( 'Manage the champions' ) ) . '"><span class="bchof-wide">' . $t( 'Manage the champions' ) . '</span><span class="bchof-narrow">' . $t( 'Manage' ) . '</span></a>' : '' ) . '</div>';
 		$old  = array( 'u19' => 'U19 was called Youth before.', 'u17' => 'U17 was called Junior before.' );
 		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . ( self::hidden( $level ) ? '<p class="bchof-err">' . $t( 'Hidden: only the people who manage the Hall of Fame see this page.' ) . '</p>' : '' ) . '</div>';
 
@@ -282,7 +300,11 @@ class BCHOF_Champions {
 			$body .= '</div></section>';
 		}
 
-		$out .= '<form class="bchof-find" data-champions role="search" hidden><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+		$words = array();
+		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years without this class: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class' ) as $s ) {
+			$words[ $s ] = BCHOF_Text::t( $s );
+		}
+		$out .= '<form class="bchof-find" data-champions role="search" hidden data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
 		foreach ( $all as $e ) {
 			$out .= '<option>' . $e['year'] . '</option>';
 		}

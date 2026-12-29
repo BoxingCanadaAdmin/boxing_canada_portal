@@ -4,12 +4,16 @@ Public pages: `/hall-of-fame/` and `/hall-of-fame/<name>/`. Management: `/hall-o
 
 ## National champions
 
-`/hall-of-fame/champions/` (Elite), `/hall-of-fame/champions-u19/` and `/hall-of-fame/champions-u17/`; add `#y1988` for one year. They show wherever a
-profile can: use `champions`, `champions-u19` or `champions-u17` as the member in the shortcode or in `data-member`.
+`/hall-of-fame/champions/` (Elite), `/hall-of-fame/champions-u23/`, `/hall-of-fame/champions-u19/` and `/hall-of-fame/champions-u17/`; add `#y1988` for one year. They show wherever a
+profile can: use `champions`, `champions-u23`, `champions-u19` or `champions-u17` as the member in the shortcode or in `data-member`.
 
-U19 and U17 are hidden from visitors until an administrator shows them (Management > Champions; setting `hidden_levels`).
+`#timeline` opens the timeline, `#timeline=m50,w48,m+90` with these weight classes. hof.js draws it from the list on the page. The classes to choose
+from are those of the latest championships of the age group. A year without that class shows the closest lighter class of that year, or its lightest
+class when nothing was lighter; an open class (+90) follows the open class of each year.
 
-`content/champions.php` holds the published results and is read once per website (option `bchof_champions_loaded`). After that the website is the
+U23, U19 and U17 are hidden from visitors until an administrator shows them (Management > Champions; setting `hidden_levels`).
+
+`content/champions.php` holds the published results and is read once per website (options `bchof_champions_loaded` and, for U23, `bchof_champions_u23`). After that the website is the
 source: Management > Champions. A `check` note only shows to the people who manage the Hall of Fame, but this repository is public: write nothing private in the file.
 A champion with the same name as a member links to the profile (Elite only); `member` names the profile when the names differ.
 

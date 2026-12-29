@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.7.0
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -10,7 +10,7 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 == Description ==
 
 * A list with search and filters, and a profile for every member: headshot, boxing photo, more photos, biography, boxing record, clubs and links to other websites.
-* The national champions of every year in each weight class: Elite, U19 and U17, with a search by name, year or weight class.
+* The national champions of every year in each weight class: Elite, U23, U19 and U17, with a search by name, year or weight class, and a timeline of who was champion when.
 * Visitors suggest text, links and photos. Each part shows only after someone approves it.
 * The whole Hall of Fame in any page with the shortcode [boxing_canada_hall_of_fame], and on other websites with one line of code (Manage > Share).
 * Every change to a profile keeps the version before it.
@@ -18,6 +18,11 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.7.0 =
+* National champions has a timeline: choose one or more of the current weight classes and see who was champion when. In years without that class it shows the closest class, lighter where possible.
+* U23 is a new age group, with the champions of 2024, 2025 and 2026. It is hidden from visitors until an administrator shows it under Manage > Champions.
+* The age groups and Manage the champions are on one row.
 
 = 0.6.0 =
 * Manage > Suggestions > Load suggestions from a file also takes photos, with their caption and credit. Each photo waits for approval like the texts.

@@ -18,7 +18,7 @@ class BCHOF_Store {
 		'intro_fr'  => 'Le Panthéon de Boxe Canada rend hommage aux athlètes qui ont obtenu des résultats exceptionnels dans le ring, ainsi qu’aux entraîneurs, aux officiels et aux bâtisseurs qui ont apporté une contribution remarquable à la boxe au Canada.',
 		'suggest'   => true,       // people may send suggestions
 		'embed'     => true,       // other websites may show the Hall of Fame
-		'hidden_levels' => array( 'u19', 'u17' ),   // national champions that visitors don't see until they are verified
+		'hidden_levels' => array( 'u23', 'u19', 'u17' ),   // national champions that visitors don't see until they are verified
 		'reviewers' => array(),    // email addresses: may manage the Hall of Fame too
 		'notify'    => array(),    // email addresses told about each new suggestion; nobody to start with
 	);
@@ -82,6 +82,7 @@ class BCHOF_Store {
 		update_option( 'bchof_db_version', BCHOF_DB_VERSION );
 		self::load_starting_content();
 		BCHOF_Champions::load_starting_list();
+		BCHOF_Champions::add_u23();
 		BCHOF_Champions::correct_starting_list();
 	}
 

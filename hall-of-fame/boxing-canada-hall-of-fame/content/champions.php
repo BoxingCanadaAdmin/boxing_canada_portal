@@ -1288,5 +1288,47 @@
 {"sex": "w", "kg": "63", "name": "Katelyn Vanderlaan", "prov": "ON"},
 {"sex": "w", "kg": "70", "name": "Charlie Cavanagh", "prov": "NB"},
 {"sex": "w", "kg": "+80", "name": "Victoria Mercado", "prov": "QC"}
+]},
+{"level": "u23", "year": 2026, "place": "Calgary, AB", "place_fr": "Calgary (AB)", "dates": "March 18–21, 2026", "dates_fr": "18–21 mars 2026", "rows": [
+{"sex": "m", "kg": "50", "name": "Alexis Montoya", "prov": "QC"},
+{"sex": "m", "kg": "55", "name": "Julian Agelakis", "prov": "BC", "check": "Also written Angelakis in the results"},
+{"sex": "m", "kg": "60", "name": "Logan Walsh", "prov": "NS"},
+{"sex": "m", "kg": "65", "name": "Owen Paquette", "prov": "ON"},
+{"sex": "m", "kg": "70", "name": "Jacob Pagaling", "prov": "AB"},
+{"sex": "m", "kg": "75", "name": "Kervens Nerestant", "prov": "QC"},
+{"sex": "m", "kg": "80", "name": "Ilia Aliakbari", "prov": "ON"},
+{"sex": "m", "kg": "90", "name": "Iszack Miganeh", "prov": "QC"},
+{"sex": "m", "kg": "+90", "name": "Yassine Belmekki", "prov": "QC"},
+{"sex": "w", "kg": "48", "name": "Zoé Courchesne", "prov": "QC", "check": "Written Couchesne in the results"},
+{"sex": "w", "kg": "51", "name": "Jade Delgado-John", "prov": "ON"},
+{"sex": "w", "kg": "57", "name": "Daphnée Jutras", "prov": "QC"},
+{"sex": "w", "kg": "60", "name": "Sadia Masoomi", "prov": "QC"},
+{"sex": "w", "kg": "70", "name": "Tovah Clift Vom Hagen", "prov": "NS"}
+]},
+{"level": "u23", "year": 2025, "place": "Quebec City, QC", "place_fr": "Québec (QC)", "dates": "May 29 – June 1, 2025", "dates_fr": "29 mai – 1er juin 2025", "rows": [
+{"sex": "m", "kg": "55", "name": "Gabriel Rodriguez", "prov": "ON"},
+{"sex": "m", "kg": "60", "name": "Aayan Khokhar", "prov": "ON"},
+{"sex": "m", "kg": "65", "name": "Gabriel Aly-Labrie", "prov": "QC"},
+{"sex": "m", "kg": "70", "name": "Vincent Santoriello", "prov": "QC"},
+{"sex": "m", "kg": "75", "name": "Joshua Ofori", "prov": "AB"},
+{"sex": "m", "kg": "80", "name": "Younes Chetouani", "prov": "QC"},
+{"sex": "w", "kg": "48", "name": "Maxim Lessard", "prov": "QC", "check": "Also written Maxime in the results"},
+{"sex": "w", "kg": "54", "name": "Rosalind Canty", "prov": "ON"},
+{"sex": "w", "kg": "57", "name": "Victoria Vergos", "prov": "ON"},
+{"sex": "w", "kg": "60", "name": "Simran Takhar", "prov": "ON"},
+{"sex": "w", "kg": "65", "name": "Tovah Clift Vom Hagen", "prov": "NS", "check": "Written Clift Von Hagen in the results"}
+]},
+{"level": "u23", "year": 2024, "place": "Sarnia, ON", "place_fr": "Sarnia (ON)", "dates": "November 19–23, 2024", "dates_fr": "19–23 novembre 2024", "rows": [
+{"sex": "m", "kg": "55", "name": "Alexis Turbide", "prov": "QC"},
+{"sex": "m", "kg": "60", "name": "Esteban Rodriguez", "prov": "QC", "check": "Written Rodrigues in the results"},
+{"sex": "m", "kg": "65", "name": "Omar Zaatiti", "prov": "QC"},
+{"sex": "m", "kg": "70", "name": "Jacob Blais", "prov": "QC", "check": "Written Jabob in the results"},
+{"sex": "m", "kg": "75", "name": "Michael White", "prov": "ON"},
+{"sex": "m", "kg": "80", "name": "Umar Carcamo", "prov": "ON"},
+{"sex": "w", "kg": "48", "name": "Zoé Courchesne", "prov": "QC"},
+{"sex": "w", "kg": "54", "name": "Sabrina Simmons", "prov": "BC"},
+{"sex": "w", "kg": "57", "name": "Lola Brouillette", "prov": "BC"},
+{"sex": "w", "kg": "60", "name": "Alessia Mansueto", "prov": "QC"},
+{"sex": "w", "kg": "70", "name": "Sam Bumbaca", "prov": "ON"}
 ]}
 ]
