@@ -57,6 +57,16 @@ class BCHOF_Page {
 		return array( 'key' => 'hall-of-fame', 'label' => 'Hall of Fame', 'labelFr' => 'Panthéon', 'url' => self::url( '', array( 'portal' => 1 ) + ( $view_as ? array( 'view_as' => rawurlencode( $view_as ) ) : array() ) ) );
 	}
 
+	/** The national champions are a section of their own there, next to the Hall of Fame. */
+	public static function champions_link( $view_as = '' ) {
+		return array( 'key' => 'national-champions', 'label' => 'National champions', 'labelFr' => 'Champions nationaux', 'url' => self::url( 'champions', array( 'portal' => 1 ) + ( $view_as ? array( 'view_as' => rawurlencode( $view_as ) ) : array() ) ) );
+	}
+
+	/** Is this page in a Portal that has that section? An older Portal only has the Hall of Fame, which then holds both. */
+	public static function apart() {
+		return '' !== self::q( 'portal' ) && class_exists( 'BCP_REST' ) && defined( 'BCP_REST::TAB_NAMES' ) && isset( BCP_REST::TAB_NAMES['CHAMPS'] );
+	}
+
 	private static function ver() {
 		return BCHOF_VERSION . ( defined( 'WP_DEBUG' ) && WP_DEBUG ? '.' . max( array_map( 'filemtime', glob( BCHOF_DIR . 'assets/*.*' ) ) ) : '' );
 	}
@@ -154,6 +164,7 @@ class BCHOF_Page {
 	}
 
 	private static function html( $r, $slug, $lang, $embed, $portal ) {
+		$champs = BCHOF_Champions::PAGES[ $slug ] ?? '';
 		$name = 'fr' === $lang ? 'Panthéon de Boxe Canada' : 'Boxing Canada Hall of Fame';
 		$m    = $r['member'];
 		$s    = BCHOF_Store::settings();
@@ -173,7 +184,7 @@ class BCHOF_Page {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo esc_html( $slug ? $r['title'] . ' – ' . $name : $name ); ?></title>
-<?php if ( $embed || $portal || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) || ( isset( BCHOF_Champions::PAGES[ $slug ] ) && BCHOF_Champions::hidden( BCHOF_Champions::PAGES[ $slug ] ) ) ) : ?>
+<?php if ( $embed || $portal || $form || 200 !== $r['status'] || ( $m && 'shown' !== $m['status'] ) || ( $champs && BCHOF_Champions::hidden( $champs ) ) ) : ?>
 <meta name="robots" content="noindex">
 <?php endif; ?>
 <link rel="canonical" href="<?php echo esc_url( $here ); ?>">
@@ -196,7 +207,7 @@ class BCHOF_Page {
 echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
 // (an NSO Administrator who views the Portal as someone else sees what that person sees)
 if ( ! $embed && '' === self::q( 'view_as' ) && BCHOF_Access::manages() ) {
-	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : ( isset( BCHOF_Champions::PAGES[ $slug ] ) ? '#champions/' . BCHOF_Champions::PAGES[ $slug ] : '' ) ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : ( isset( BCHOF_Champions::PAGES[ $slug ] ) ? 'Manage the champions' : 'Manage the Hall of Fame' ) ) ) . '</a></p>';
+	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', ( $portal ? self::portal_args( $lang ) : array() ) + ( $champs && self::apart() ? array( 'part' => 'champions' ) : array() ) ) . ( $m ? '#member/' . $m['id'] : ( $champs ? '#champions/' . $champs : '' ) ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : ( $champs ? 'Manage the champions' : 'Manage the Hall of Fame' ) ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
 ?>
@@ -229,12 +240,14 @@ echo '<main>' . $r['html'] . '</main>';
 			$cats[] = array( $k, $x[ 'fr' === $lang ? 1 : 0 ] );
 		}
 		$portal = '' !== self::q( 'portal' );
+		$part   = self::apart() ? ( 'champions' === self::q( 'part' ) ? 'champions' : 'members' ) : '';   // which section of the Portal this is
 		$cfg    = array(
+			'part'      => $part,
 			'rest'      => esc_url_raw( rest_url( BCHOF_REST::NS ) ),
 			'nonce'     => wp_create_nonce( 'wp_rest' ),
 			'page'      => self::url( 'manage' ),
 			'public'    => self::url(),
-			'portal'    => $portal ? self::url( '', self::portal_args( $lang ) ) : '',
+			'portal'    => $portal ? self::url( 'champions' === $part ? 'champions' : '', self::portal_args( $lang ) ) : '',
 			'photo'     => self::url( 'manage', array( 'photo' => 'FILE' ) ),
 			'profile'   => self::url( 'member-name' ),
 			'embed'     => self::url( '', array( 'embed' => 1 ) ),

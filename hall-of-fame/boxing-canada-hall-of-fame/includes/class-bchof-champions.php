@@ -203,10 +203,10 @@ class BCHOF_Champions {
 
 	/* ------------------------------------------------ the public page */
 
-	/** The switch between the members and the champions. Empty while there are no champions. */
+	/** The switch between the members and the champions. Empty while there are no champions, and in the Portal, where each is a section. */
 	public static function tabs( $on, $url ) {
 		$levels = self::levels();
-		if ( ! $levels ) {
+		if ( ! $levels || BCHOF_Page::apart() ) {
 			return '';
 		}
 		$first = array_search( key( $levels ), self::PAGES, true );

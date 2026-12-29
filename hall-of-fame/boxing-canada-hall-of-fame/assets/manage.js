@@ -73,14 +73,16 @@
   function copy(text) { return navigator.clipboard.writeText(text).then(function () { toast(t('Copied.')); }, function () { throw new Error(t('Select the text and copy it.')); }); }
 
   /* ---- frame ---- */
-  var TABS = [['members', 'Members'], ['champions', 'Champions'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']];
+  var TABS = [['members', 'Members'], ['champions', 'Champions'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']].filter(function (x) { return !C.part || (x[0] === 'champions') === (C.part === 'champions'); });
+  // in the Portal the champions are a section of their own, with nothing but the champions
+  var HOME = TABS[0][0], NAME = C.part === 'champions' ? 'National champions' : 'Hall of Fame';
   function frame(tab, crumbs, title, body) {
     dirty = false;
     root.replaceChildren(
-      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#members' }, t('Hall of Fame')), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', C.portal ? { href: C.portal } : { href: C['public'], target: '_blank' }, t('See the Hall of Fame')))),
-        h('nav.bcu-tabs', TABS.map(function (x) { return h('a', { href: '#' + x[0], 'aria-current': x[0] === tab ? 'page' : null }, t(x[1]), x[0] === 'suggestions' && data.waiting ? h('span.bcu-count', data.waiting) : null); }))),
-      h('main.m-in', h('nav.bcu-crumbs', h('a', { href: '#members' }, t('Hall of Fame')), crumbs.map(function (c, i) { return [h('span.bcu-sep', '›'), i === crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : h('a', { href: c[1] }, c[0])]; })), h('h1.bcu-title', title), body));
-    document.title = title + ' – ' + t('Hall of Fame');
+      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#' + HOME }, t(NAME)), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', C.portal ? { href: C.portal } : { href: C['public'], target: '_blank' }, t(C.part === 'champions' ? 'See the page' : 'See the Hall of Fame')))),
+        TABS.length < 2 ? null : h('nav.bcu-tabs', TABS.map(function (x) { return h('a', { href: '#' + x[0], 'aria-current': x[0] === tab ? 'page' : null }, t(x[1]), x[0] === 'suggestions' && data.waiting ? h('span.bcu-count', data.waiting) : null); }))),
+      h('main.m-in', h('nav.bcu-crumbs', h('a', { href: '#' + HOME }, t(NAME)), crumbs.map(function (c, i) { return [h('span.bcu-sep', '›'), i === crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : h('a', { href: c[1] }, c[0])]; })), h('h1.bcu-title', title), body));
+    document.title = title + ' – ' + t(NAME);
   }
   var here = location.hash;
   window.addEventListener('beforeunload', function (e) { if (dirty) e.preventDefault(); });
@@ -88,13 +90,13 @@
     if (location.hash === here) return;
     if (!dirty) { here = location.hash; return go(); }
     var to = location.hash;
-    history.replaceState(null, '', here || '#members');
+    history.replaceState(null, '', here || '#' + HOME);
     ask(t('Your changes on this page are not saved.'), t('Leave without saving'), true).then(function (y) { if (y) { dirty = false; here = to; history.replaceState(null, '', to); go(); } });
   });
   function go() {
     var p = location.hash.slice(1).split('/'), me = ++seq;
     here = location.hash;
-    var show = { members: members, member: member, champions: champions, champion: champion, suggestions: suggestions, share: share, settings: settings }[p[0]] || members;
+    var show = { members: members, member: member, champions: champions, champion: champion, suggestions: suggestions, share: share, settings: settings }[p[0]] || (HOME === 'champions' ? champions : members);
     api('GET', '/manage').then(function (d) { data = d; if (me === seq) return show(p[1], function () { return me === seq; }, p[2]); }).catch(oops).then(function () { if (me === seq) window.scrollTo(0, 0); });
   }
 

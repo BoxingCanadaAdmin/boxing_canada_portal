@@ -91,6 +91,14 @@
     run();
   });
 
+  /* ---- a profile opened from the national champions: back to them ---- */
+  each('.bchof-back a', function (a) {
+    if (!a.closest('.bchof').querySelector('.bchof-profile') || !/(\/hall-of-fame\/|[?&](bchof|hof)=)champions(-u1[79])?(?![\w-])/.test(document.referrer)) return;
+    a.href = document.referrer;
+    a.textContent = '← ' + (a.closest('.bchof').lang === 'fr' ? 'Champions nationaux' : 'National champions');
+    a.addEventListener('click', function (e) { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && history.length > 1) { e.preventDefault(); history.back(); } });
+  });
+
   /* ---- a photo, larger ---- */
   each('.bchof-zoom', function (a) {
     a.addEventListener('click', function (e) {

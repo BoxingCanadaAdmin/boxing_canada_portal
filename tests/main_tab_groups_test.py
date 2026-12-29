@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     check(t[:5] == ['National Overview', 'Participants', 'Competition', 'Programs', 'Resources'] and len(t) == 5, 'an NSO Administrator has five main tabs, the first keeping its own name')
     check(group_row(p) == [], 'National Overview has no row of sections under it')
     main(p, 'Resources'); r = group_row(p); print('Resources', r)
-    check([x for x in r if x != 'Hall of Fame'] == ['Safe Sport', 'Document Library', 'Clubs', 'Boxing Canada & PTSOs'], 'Resources holds Safe Sport, Document Library, Clubs and Boxing Canada & PTSOs')
+    check([x for x in r if x not in ('Hall of Fame', 'National champions')] == ['Safe Sport', 'Document Library', 'Clubs', 'Boxing Canada & PTSOs'], 'Resources holds Safe Sport, Document Library, Clubs and Boxing Canada & PTSOs')
     p.screenshot(path='/tmp/shots/nso-resources.png')
     main(p, 'Participants'); r = group_row(p); print('Participants', r)
     check(r == ['Registered Participants', 'Approvals', 'Screening'], 'Participants holds Registered Participants, Approvals and Screening')
@@ -57,7 +57,7 @@ with sync_playwright() as pw:
     items = clean(p.get_by_role('menuitem').all_inner_texts()); print('phone menu', items)
     check([x.replace('✓', '').strip() for x in items] == ['National Overview', 'Participants', 'Competition', 'Programs', 'Resources'], 'on a phone the menu lists the five main tabs')
     p.get_by_role('menuitem', name=re.compile('Resources')).click(); p.wait_for_timeout(500)
-    check(p.locator('[data-testid="group-sections"]').is_visible() and len([x for x in group_row(p) if x != 'Hall of Fame']) == 4,  # Hall of Fame: only with its plugin
+    check(p.locator('[data-testid="group-sections"]').is_visible() and len([x for x in group_row(p) if x not in ('Hall of Fame', 'National champions')]) == 4,  # Hall of Fame and National champions: only with their plugin
           'and the row of sections shows on a phone too')
     p.screenshot(path='/tmp/shots/phone-resources.png')
     ctx.close()
