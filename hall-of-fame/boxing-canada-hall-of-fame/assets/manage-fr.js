@@ -61,7 +61,7 @@ window.BCHOF_FR = {
   'This year is already in the list. Open it there.': 'Cette année est déjà dans la liste. Ouvrez-la à cet endroit.', 'This year isn’t in the list any more.': 'Cette année n’est plus dans la liste.',
   'Someone else changed this year in the meantime. Reload the page to see their version.': 'Quelqu’un d’autre a modifié cette année entre-temps. Rechargez la page pour voir sa version.',
   'added': 'ajouté', 'declined': 'refusé', '{n} members': '{n} membres',
-  'Already here before: {n}.': 'Déjà présentes : {n}.', 'For texts that were prepared in a file. Each one waits here until you approve it.': 'Pour des textes préparés dans un fichier. Chacun attend ici votre approbation.',
+  'Photos that could not be read: {n}.': 'Photos illisibles : {n}.', 'Already here before: {n}.': 'Déjà présentes : {n}.', 'For texts and photos that were prepared in a file. Each one waits here until you approve it.': 'Pour des textes et des photos préparés dans un fichier. Chacun attend ici votre approbation.',
   'Load suggestions from a file': 'Charger des suggestions à partir d’un fichier', 'No profile found for: {n}.': 'Aucun profil trouvé pour : {n}.', 'On the profile now: ': 'Dans le profil actuel : ', 'Profile': 'Profil',
   'Read it and change anything you like, in both languages. It shows to visitors once you approve it.': 'Lisez-le et modifiez ce que vous voulez, dans les deux langues. Les visiteurs le verront une fois que vous l’aurez approuvé.',
   'Suggestions added: {n}.': 'Suggestions ajoutées : {n}.', 'This is not a file with Hall of Fame suggestions.': 'Ce fichier ne contient pas de suggestions pour le Panthéon.', 'Where this comes from': 'Sources'

@@ -118,6 +118,20 @@ with sync_playwright() as pw:
     d = doc(); ok('approved with the change', (d['bio'], d['bio_fr'], d['last'], d['cats'], d['notes'], len(d['links'])), ('A new life, edited.', 'Une nouvelle vie.', 'Boxeur', ['coach'], 'secret note', 2))
     m.set_input_files('.m-load input', good); m.wait_for_selector('text=Already here before: 1.'); ok('nor after a decision', js('BCHOF_Suggest::waiting()'), 0)
     wp('$x=BCHOF_Store::by_slug("test-boxer"); BCHOF_Store::save($x["id"],["last"=>"Boxer","cats"=>["athlete"]],$x["rev"],"test"); BCHOF_Suggest::load(json_decode(\'{"hall_of_fame":"suggestions","from":"R","suggestions":[{"member":"test-boxer","fields":{"born":"1950","born_fr":"1950","clubs":"A"}}]}\',true));')
+    # photos in a file: private until approved, never loaded twice, a broken one is counted
+    import base64
+    shot = lambda b, **k: dict(data=base64.b64encode(b).decode(), slot='head', caption='At home', caption_fr='À la maison', credit='A. Photographer', check='May we use it?', **k)
+    pics = json.dumps({'hall_of_fame': 'suggestions', 'from': 'R', 'suggestions': [{'member': 'test-boxer', 'photos': [shot(png(1, 200, 1)), shot(b'<?php echo 1;')]}]})
+    load = lambda: js("BCHOF_Suggest::load(json_decode('%s',true))" % pics)
+    kept = doc()['photos']; old = js('BCHOF_Suggest::all("waiting")[0]["id"]'); r = load(); ok('a photo from a file waits, a broken one is counted', (r['added'], r['photos']), (1, 1))
+    x = [s for s in js('BCHOF_Suggest::all("waiting")') if s['id'] != old][0]; pf = x['items'][0]['file']
+    ok('visitors cannot open it yet', p.request.get(js('BCHOF_Photos::url("%s")' % pf)).headers.get('content-type', '').startswith('image/'), False)
+    m.goto('/hall-of-fame/manage/#suggestions/%d' % x['id']); m.reload(); m.wait_for_selector('.m-sent')
+    ok('its note and French caption show', ('May we use it?' in m.locator('.m-sent').inner_text(), m.locator('.m-sent input').nth(1).input_value()), (True, 'À la maison'))
+    m.locator('.m-sent').get_by_role('button', name=yes).click(); m.wait_for_function("!document.querySelector('.m-sent')")
+    ok('approved: it is the headshot now', [(y['file'], y['credit'], 'sha' in y) for y in doc()['photos'] if y['slot'] == 'head'], [(pf, 'A. Photographer', False)])
+    load(); ok('and never loaded twice', js('count(BCHOF_Suggest::all("waiting"))'), 1)
+    wp('$x=BCHOF_Store::by_slug("test-boxer"); $d=$x["doc"]; $d["photos"]=json_decode(\'%s\',true); BCHOF_Store::save($x["id"],$d,$x["rev"],"test");' % json.dumps(kept))
     waits = js('BCHOF_Suggest::all("waiting")[0]["id"]')
 
     # editing by hand, earlier versions, two people at once, a new member

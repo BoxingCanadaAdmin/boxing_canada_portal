@@ -122,10 +122,10 @@ class BCHOF_Suggest {
 	}
 
 	/**
-	 * Suggestions prepared in a file (docs/hall-of-fame.md has the format): texts in both languages for many profiles at once,
+	 * Suggestions prepared in a file (docs/hall-of-fame.md has the format): texts in both languages, links and photos for many profiles at once,
 	 * with their sources. They wait for approval like any other. What was loaded before, or is on the profile already, is left out.
 	 *
-	 * @return array|WP_Error { added, again, unknown: names without a profile }
+	 * @return array|WP_Error { added, again, unknown: names without a profile, photos: how many could not be read }
 	 */
 	public static function load( $in ) {
 		global $wpdb;
@@ -137,7 +137,7 @@ class BCHOF_Suggest {
 			return mb_substr( sanitize_text_field( is_string( $v ) ? $v : '' ), 0, $max );
 		};
 		$from = $line( $in['from'] ?? '', 150 );
-		$out  = array( 'added' => 0, 'again' => 0, 'unknown' => array() );
+		$out  = array( 'added' => 0, 'again' => 0, 'unknown' => array(), 'photos' => 0 );
 		foreach ( $list as $x ) {
 			$slug = is_array( $x ) && is_string( $x['member'] ?? null ) ? sanitize_title( $x['member'] ) : '';
 			$m    = $slug ? BCHOF_Store::by_slug( $slug ) : null;
@@ -162,13 +162,34 @@ class BCHOF_Suggest {
 					$items[] = array( 'type' => 'link' ) + $l;
 				}
 			}
+			$pics = array();
+			foreach ( array_slice( array_filter( (array) ( $x['photos'] ?? array() ), 'is_array' ), 0, self::PHOTOS ) as $p ) {
+				if ( is_string( $p['data'] ?? null ) ) {
+					$pics[ hash( 'sha256', $p['data'] ) ] = $p;
+				}
+			}
 			foreach ( self::for_member( $m['id'] ) as $s ) {   // the same part, whatever was decided about it
 				foreach ( $s['items'] as $old ) {
-					unset( $old['state'] );
+					unset( $old['state'], $pics[ $old['sha'] ?? '' ] );
 					$items = array_filter( $items, function ( $i ) use ( $old ) {
 						return $i != $old; // phpcs:ignore
 					} );
 				}
+			}
+			$kept = array();
+			$bad  = 0;
+			foreach ( $pics as $sha => $p ) {
+				$file = BCHOF_Photos::from_text( $p['data'] );
+				if ( is_wp_error( $file ) ) {
+					++$bad;
+					continue;
+				}
+				$kept[]  = $file;
+				$items[] = array( 'type' => 'photo', 'sha' => $sha, 'check' => $line( $p['check'] ?? '', 500 ) ) + array_diff_key( BCHOF_Member::photo( array( 'file' => $file ) + $p ), array( 'pos' => 1 ) );
+			}
+			$out['photos'] += $bad;
+			if ( ! $items && $bad ) {
+				continue;
 			}
 			if ( ! $items ) {
 				++$out['again'];
@@ -179,6 +200,7 @@ class BCHOF_Suggest {
 			}
 			$ok = $wpdb->insert( BCHOF_Store::t( 'suggestions' ), array( 'member_id' => $m['id'], 'state' => 'waiting', 'items' => wp_json_encode( array_values( $items ) ), 'name' => $from, 'email' => '', 'source' => '', 'lang' => 'en', 'sent_at' => current_time( 'mysql', true ) ) );
 			if ( ! $ok ) {
+				BCHOF_Photos::delete( $kept );
 				return new WP_Error( 'save', 'Something went wrong on the website. Try again.', array( 'status' => 500 ) );
 			}
 			++$out['added'];
