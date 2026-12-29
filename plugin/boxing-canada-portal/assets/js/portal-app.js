@@ -9911,9 +9911,10 @@ function MyEvaluationsView() {
                 React.createElement("h4", { className: "mb-1 font-display text-base font-bold" },
                     "Your progress toward ",
                     lvName(next)),
-                React.createElement(EvalChart, { user: viewer, level: next, requestUrl: requested.includes(next.id) ? '' : reqUrl }))),
-        viewer.role === 'coach' && React.createElement(Section, { title: "My NCCP transcript", sub: "From The Locker, the Coaching Association of Canada\u2019s database." },
-            React.createElement(NccpSummaryBlock, { no: nccpOf(viewer), full: true })),
+                React.createElement(EvalChart, { user: viewer, level: next, requestUrl: requested.includes(next.id) ? '' : reqUrl })),
+            viewer.role === 'coach' && React.createElement("div", { className: "mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3" }, /^\d+$/.test(String(nccpOf(viewer) || '').trim())
+                ? React.createElement(LinkBtn, { variant: "secondary", size: "md", className: "max-md:w-full", href: `https://thelocker.coach.ca/account/detail/${String(nccpOf(viewer)).trim()}`, target: "_blank", rel: "noopener noreferrer" }, "View my NCCP record in The Locker \u2197")
+                : React.createElement("p", { className: "text-sm text-muted" }, "Add your NCCP # to your profile to get a link to your record in The Locker."))),
         prog.kind === 'coach' ? null : prog.evaluationsEnabled && prog.requestUrl ? React.createElement(Section, { title: "Request an evaluation", sub: "Evaluations are requested and paid in the Boxing Canada store." },
             React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
                 React.createElement(LinkBtn, { variant: "primary", size: "md", className: "max-md:w-full", href: prog.requestUrl, target: "_blank", rel: "noopener noreferrer" }, "Open the Boxing Canada store \u2197"),
@@ -19174,6 +19175,8 @@ const FR_DICT = {
     "Certification & Evaluations": "Certification et évaluations",
     "Coaching Courses": "Cours d’entraîneur",
     "Request an Evaluation": "Demander une évaluation",
+    "No boxers yet. Accept a coaching request after the boxer sends it to you.": "Aucun boxeur pour l’instant. Acceptez une demande d’entraînement une fois que le boxeur vous l’a envoyée.",
+    "View my NCCP record in The Locker ↗": "Voir mon dossier PNCE dans le Casier ↗",
     "My Evaluation Assignments": "Mes évaluations assignées",
     "Coach Programs": "Programmes des entraîneurs",
     "Officials Programs": "Programmes des officiels",
@@ -20889,7 +20892,7 @@ function CoachBoxersView() {
                 React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5 md:justify-end" },
                     React.createElement(Btn, { size: "sm", variant: "rope", className: "max-md:flex-1", onClick: () => setRecordId(b.id) }, "Open Record Book"),
                     React.createElement(CoachEndButton, { b: b })));
-        })) : React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted" }, "No boxers yet. Accept a boxer\u2019s request or send one below.")),
+        })) : React.createElement("p", { className: "rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted" }, "No boxers yet. Accept a coaching request after the boxer sends it to you.")),
         compose && React.createElement(Section, { title: `Ask ${fullName(compose)} to train with you`, sub: `${isMinorBoxer(compose) && guardianEmailOf(compose) ? `${compose.firstName} is under 18, so a parent or guardian approves first. Then ` : ''}${compose.firstName} accepts or declines on their My Coaches tab.` },
             React.createElement(Field, { label: "Message (optional)", hint: "Shared with the boxer and, for boxers under 18, their parent or guardian." },
                 React.createElement("textarea", { rows: 3, className: "field", value: note, onChange: e => setNote(e.target.value) })),

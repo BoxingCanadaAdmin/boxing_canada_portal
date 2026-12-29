@@ -6207,8 +6207,11 @@ function MyEvaluationsView() {
       </div>
       <Pathway prog={prog} current={current} user={viewer} requestUrl={reqUrl} requested={requested} />
       {prog.kind === 'coach' && next && <div className="mt-3 max-w-2xl"><h4 className="mb-1 font-display text-base font-bold">Your progress toward {lvName(next)}</h4><EvalChart user={viewer} level={next} requestUrl={requested.includes(next.id) ? '' : reqUrl} /></div>}
+      {/* Chris (Dec 29 2026): the coach's own record in The Locker replaces the "My NCCP transcript" sub-tab */}
+      {viewer.role === 'coach' && <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">{/^\d+$/.test(String(nccpOf(viewer) || '').trim())
+        ? <LinkBtn variant="secondary" size="md" className="max-md:w-full" href={`https://thelocker.coach.ca/account/detail/${String(nccpOf(viewer)).trim()}`} target="_blank" rel="noopener noreferrer">View my NCCP record in The Locker ↗</LinkBtn>
+        : <p className="text-sm text-muted">Add your NCCP # to your profile to get a link to your record in The Locker.</p>}</div>}
     </Section>
-    {viewer.role === 'coach' && <Section title="My NCCP transcript" sub="From The Locker, the Coaching Association of Canada’s database."><NccpSummaryBlock no={nccpOf(viewer)} full /></Section>}
     {prog.kind === 'coach' ? null : prog.evaluationsEnabled && prog.requestUrl ? <Section title="Request an evaluation" sub="Evaluations are requested and paid in the Boxing Canada store.">
       <div className="flex flex-wrap items-center gap-3"><LinkBtn variant="primary" size="md" className="max-md:w-full" href={prog.requestUrl} target="_blank" rel="noopener noreferrer">Open the Boxing Canada store ↗</LinkBtn>
         <p className="max-w-prose text-sm text-muted">Choose <b>Regular Evaluation</b> if you’ve completed the boxing course and all NCCP Multi-Sport modules, enter your NCCP # ({nccpOf(viewer) || 'find it in The Locker'}) and the level. Your request appears here within minutes, and an evaluator will email you.</p></div>
@@ -11679,6 +11682,8 @@ const FR_DICT = {
 "Certification & Evaluations": "Certification et évaluations",
 "Coaching Courses": "Cours d’entraîneur",
 "Request an Evaluation": "Demander une évaluation",
+"No boxers yet. Accept a coaching request after the boxer sends it to you.": "Aucun boxeur pour l’instant. Acceptez une demande d’entraînement une fois que le boxeur vous l’a envoyée.",
+"View my NCCP record in The Locker ↗": "Voir mon dossier PNCE dans le Casier ↗",
 "My Evaluation Assignments": "Mes évaluations assignées",
 "Coach Programs": "Programmes des entraîneurs",
 "Officials Programs": "Programmes des officiels",
@@ -12948,7 +12953,7 @@ function CoachBoxersView() {
         <div className="flex flex-wrap items-center gap-2"><span aria-hidden="true">🥊</span><span className="font-semibold">{fullName(b)}</span><ClassBadge u={b} /><NationalTeamBadge user={b} /><span className="text-xs text-muted">age {ageOn(b.dob, REF_DATE)}, {b.club || '—'}, {b.province}</span><Badge tone={el.tone}>{el.label}</Badge><ScatBadge u={b} />
           </div>
         <div className="mt-2 flex flex-wrap gap-1.5 md:justify-end"><Btn size="sm" variant="rope" className="max-md:flex-1" onClick={() => setRecordId(b.id)}>Open Record Book</Btn><CoachEndButton b={b} /></div>
-      </li>; })}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No boxers yet. Accept a boxer’s request or send one below.</p>}
+      </li>; })}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No boxers yet. Accept a coaching request after the boxer sends it to you.</p>}
     </Section>
     {compose && <Section title={`Ask ${fullName(compose)} to train with you`} sub={`${isMinorBoxer(compose) && guardianEmailOf(compose) ? `${compose.firstName} is under 18, so a parent or guardian approves first. Then ` : ''}${compose.firstName} accepts or declines on their My Coaches tab.`}>
       <Field label="Message (optional)" hint="Shared with the boxer and, for boxers under 18, their parent or guardian."><textarea rows={3} className="field" value={note} onChange={e => setNote(e.target.value)} /></Field>
