@@ -6206,8 +6206,11 @@ function MyEvaluationsView() {
       </div>
       <Pathway prog={prog} current={current} user={viewer} requestUrl={reqUrl} requested={requested} />
       {prog.kind === 'coach' && next && <div className="mt-3 max-w-2xl"><h4 className="mb-1 font-display text-base font-bold">Your progress toward {lvName(next)}</h4><EvalChart user={viewer} level={next} requestUrl={requested.includes(next.id) ? '' : reqUrl} /></div>}
+      {/* Chris (Dec 29 2026): the coach's own record in The Locker replaces the "My NCCP transcript" sub-tab */}
+      {viewer.role === 'coach' && <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">{/^\d+$/.test(String(nccpOf(viewer) || '').trim())
+        ? <LinkBtn variant="secondary" size="md" className="max-md:w-full" href={`https://thelocker.coach.ca/account/detail/${String(nccpOf(viewer)).trim()}`} target="_blank" rel="noopener noreferrer">View my NCCP record in The Locker ↗</LinkBtn>
+        : <p className="text-sm text-muted">Add your NCCP # to your profile to get a link to your record in The Locker.</p>}</div>}
     </Section>
-    {viewer.role === 'coach' && <Section title="My NCCP transcript" sub="From The Locker, the Coaching Association of Canada’s database."><NccpSummaryBlock no={nccpOf(viewer)} full /></Section>}
     {prog.kind === 'coach' ? null : prog.evaluationsEnabled && prog.requestUrl ? <Section title="Request an evaluation" sub="Evaluations are requested and paid in the Boxing Canada store.">
       <div className="flex flex-wrap items-center gap-3"><LinkBtn variant="primary" size="md" className="max-md:w-full" href={prog.requestUrl} target="_blank" rel="noopener noreferrer">Open the Boxing Canada store ↗</LinkBtn>
         <p className="max-w-prose text-sm text-muted">Choose <b>Regular Evaluation</b> if you’ve completed the boxing course and all NCCP Multi-Sport modules, enter your NCCP # ({nccpOf(viewer) || 'find it in The Locker'}) and the level. Your request appears here within minutes, and an evaluator will email you.</p></div>
@@ -11536,6 +11539,7 @@ const FR_DICT = {
 "Certification & Evaluations": "Certification et évaluations",
 "Coaching Courses": "Cours d’entraîneur",
 "Request an Evaluation": "Demander une évaluation",
+"View my NCCP record in The Locker ↗": "Voir mon dossier PNCE dans le Casier ↗",
 "My Evaluation Assignments": "Mes évaluations assignées",
 "Coach Programs": "Programmes des entraîneurs",
 "Officials Programs": "Programmes des officiels",

@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.30.0
+Stable tag: 0.30.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.30.1 =
+* Coaching Courses: the "My NCCP transcript" sub-tab is gone. A "View my NCCP record in The Locker" button at the bottom of the coaching pathway opens the coach's own page in The Locker (thelocker.coach.ca/account/detail/<NCCP #>). Coaches without an NCCP # on file are asked to add it to their profile.
 
 = 0.30.0 =
 * Clubs: "Clubs named in Trackie that aren’t listed yet" makes the club list from participants’ Trackie records. Spellings of the same club are counted together, possible doubles can be merged, names can be corrected, and all the ticked clubs are added at once. The list can also be downloaded as a spreadsheet.
