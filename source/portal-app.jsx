@@ -75,7 +75,7 @@ TAB_LABELS.boxer.COACHES = 'My Coaches';
 /* Screening Policy: NSO Administrators always have the Screening tab; anyone Boxing Canada adds to screening gets My Screening. */
 Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin' ? 'Screening' : 'My Screening'; });
 let SCREENING_USERS = new Set(); // members with a screening record (set from the data on every redraw of the app)
-TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
+TAB_LABELS.coach.EVALS = 'Coaching Courses'; TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 Object.values(TAB_LABELS).forEach(t => { t.COACHPROG = 'Coach Programs'; t.OFFPROG = 'Officials Programs'; });
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
@@ -5302,7 +5302,7 @@ function levelProgress(d, user, level, request) {
 function readyLevel(d, user, prog) { let best = null; prog.levels.forEach(l => { if (levelProgress(d, user, l).complete) best = l; }); return best; }
 
 /* The pathway chart from the evaluation emails, with the coach's status filled in. */
-function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
+function EvalChart({ user, level, request, tasks, onOverride, compact, lang, requestUrl }) {
   const { data } = useApp();
   const pr = levelProgress(data, user, level, request);
   const [noteFor, setNoteFor] = useState(null); const [note, setNote] = useState('');
@@ -5316,10 +5316,12 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
     </tr>; };
   const cols = onOverride ? 4 : 3;
   const [all, setAll] = useState(false); const metN = pr.items.filter(i => i.st.met).length;
-  const head = text => <tr key={'h' + text}><td colSpan={cols} className="bg-sunk px-2 py-1 text-xs font-bold italic text-muted">{text}</td></tr>;
+  const head = (text, btn) => <tr key={'h' + text}><td colSpan={cols} className="bg-sunk px-2 py-1 text-xs font-bold italic text-muted">{text}{btn && <RequestEvalBtn url={requestUrl} className="ml-2 not-italic" />}</td></tr>;
+  // the "Trained" row offers the evaluation once everything else on the chart is done
+  const evalReady = !!requestUrl && pr.trained && pr.complete && level.evaluated !== false;
   const ts = tasks || [];
   return <div className="overflow-x-auto rounded-md border border-line">{metN > 0 && <div className="flex items-center justify-between gap-2 border-b border-line bg-oksoft px-3 py-1.5 text-sm font-semibold text-ok md:hidden"><span>{`✓ ${metN} complete`}</span><Btn size="xs" aria-expanded={all} onClick={() => setAll(x => !x)}>{all ? 'Hide completed' : 'Show completed'}</Btn></div>}<table className="w-full text-sm"><tbody className="divide-y divide-line">
-    {CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang)) : null]; })}
+    {CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang), s.key === 'training' && evalReady) : null]; })}
     {ts.length > 0 && ts.map(t => { const st = taskState(t); return <tr key={t.id}><td className="w-7 px-2 py-1.5 text-center align-top"><span className={cx('font-bold', st === 'complete' ? 'text-ok' : 'text-muted')}>{st === 'complete' ? '✓' : '○'}</span></td><td className="px-2 py-1.5 align-top"><span className="mr-1 text-xs font-bold text-muted">{t.step}</span><span className="font-semibold">{tr(t, 'title', lang)}</span></td><td className="px-2 py-1.5 align-top text-xs text-muted" colSpan={onOverride ? 2 : 1}>{TASK_STATUS[st].label}</td></tr>; })}
     {!ts.length && (level.tasks || []).length > 0 && <tr><td /><td className="px-2 py-1.5 text-xs text-muted" colSpan={cols - 1}>{(isFr(lang) ? 'Tâches d’évaluation : ' : 'Evaluation tasks: ') + level.tasks.map(t => t.step).join(', ')}</td></tr>}
     {head(`${lvName(level, lang)} ${isFr(lang) ? '« certifié »' : '“Certified”'}`)}
@@ -6187,23 +6189,26 @@ function MyEvaluationsView() {
   const active = mine.filter(r => EVAL_OPEN.includes(r.status));
   const next = prog.levels.slice(curIdx + 1).find(l => lvOffered(l) && l.evaluated !== false);
   const t = trackieOf(viewer);
+  // coaches request an evaluation from the button on a Trained level, not from a sub-tab
+  const reqUrl = prog.kind === 'coach' && viewer.role === 'coach' && prog.evaluationsEnabled && prog.requestUrl ? prog.requestUrl : '';
+  const requested = active.map(r => r.levelId); // a level with an evaluation already under way doesn't offer another
   return <div className="space-y-4">
     {active.map(r => { const lv = levelOf(data, r.programId, r.levelId); const st = EVAL_STATUS[r.status]; const n = (r.tasks || []).length, dn = (r.tasks || []).filter(x => taskState(x) === 'complete').length, nw = (r.tasks || []).filter(x => taskState(x) === 'needs_work').length; return <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="block w-full rounded-lg border-2 border-maple bg-surface p-4 text-left hover:bg-maplesoft max-md:p-3">
       <div className="flex flex-wrap items-center gap-2"><span className="font-display text-xl font-extrabold">{lvName(lv)} evaluation</span><Badge tone={st.tone}>{st.label}</Badge>{nw > 0 && <Badge tone="bad">{nw} task{nw === 1 ? '' : 's'} need more work</Badge>}<span className={btnClass('primary', 'sm', 'ml-auto')}>Open</span></div>
       {n > 0 && <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunk"><div className="h-full rounded-full bg-ok" style={{ width: `${Math.round(dn / n * 100)}%` }} /></div>}
       <p className="mt-1 text-xs text-muted">{n ? `${dn} of ${n} tasks complete` : r.status === 'not_ready' ? 'A few steps to complete before your evaluation' : 'Waiting for your evaluator'}{r.evaluatorContact ? ` · Evaluator: ${r.evaluatorContact.name}` : ''}</p>
     </button>; })}
-    <Section logo title={prog.name} sub={viewer.role === 'coach' ? 'Your NCCP coaching pathway. Request an evaluation in the Boxing Canada store when you’re ready.' : 'Your officiating pathway.'}>
+    <Section logo title={prog.name} sub={viewer.role === 'coach' ? 'Your NCCP coaching pathway. A “Request an Evaluation” button appears on a level once you’re Trained.' : 'Your officiating pathway.'}>
       <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <div><span className="text-muted">Certified level: </span><b>{curIdx >= 0 ? lvName(prog.levels[curIdx]) : 'Not yet certified'}</b></div>
         {viewer.role === 'coach' && <div><span className="text-muted">NCCP #: </span><b>{nccpOf(viewer) || 'Not on file'}</b></div>}
         {(t['COACH LEVEL'] || t['OFFICIAL LEVEL']) && <div><span className="text-muted">Trackie record: </span><b>{t['COACH LEVEL'] || t['OFFICIAL LEVEL']}</b></div>}
       </div>
-      <Pathway prog={prog} current={current} user={viewer} />
-      {prog.kind === 'coach' && next && <div className="mt-3 max-w-2xl"><h4 className="mb-1 font-display text-base font-bold">Your progress toward {lvName(next)}</h4><EvalChart user={viewer} level={next} /></div>}
+      <Pathway prog={prog} current={current} user={viewer} requestUrl={reqUrl} requested={requested} />
+      {prog.kind === 'coach' && next && <div className="mt-3 max-w-2xl"><h4 className="mb-1 font-display text-base font-bold">Your progress toward {lvName(next)}</h4><EvalChart user={viewer} level={next} requestUrl={requested.includes(next.id) ? '' : reqUrl} /></div>}
     </Section>
     {viewer.role === 'coach' && <Section title="My NCCP transcript" sub="From The Locker, the Coaching Association of Canada’s database."><NccpSummaryBlock no={nccpOf(viewer)} full /></Section>}
-    {prog.evaluationsEnabled && prog.requestUrl ? <Section title="Request an evaluation" sub="Evaluations are requested and paid in the Boxing Canada store.">
+    {prog.kind === 'coach' ? null : prog.evaluationsEnabled && prog.requestUrl ? <Section title="Request an evaluation" sub="Evaluations are requested and paid in the Boxing Canada store.">
       <div className="flex flex-wrap items-center gap-3"><LinkBtn variant="primary" size="md" className="max-md:w-full" href={prog.requestUrl} target="_blank" rel="noopener noreferrer">Open the Boxing Canada store ↗</LinkBtn>
         <p className="max-w-prose text-sm text-muted">Choose <b>Regular Evaluation</b> if you’ve completed the boxing course and all NCCP Multi-Sport modules, enter your NCCP # ({nccpOf(viewer) || 'find it in The Locker'}) and the level. Your request appears here within minutes, and an evaluator will email you.</p></div>
     </Section> : !prog.evaluationsEnabled && <Section title="Evaluations" sub="Coming soon."><Banner tone="info">Evaluations for this pathway aren’t open yet.</Banner></Section>}
@@ -6214,6 +6219,11 @@ function MyEvaluationsView() {
   </div>;
 }
 
+/* "Request an Evaluation" (Chris, Dec 29 2026): shown to a coach on their own pathway once a level is Trained;
+   it opens the Boxing Canada store, where evaluations are requested and paid. */
+function RequestEvalBtn({ url, className }) {
+  return <LinkBtn variant="primary" size="xs" className={className} href={url} target="_blank" rel="noopener noreferrer" title="Opens the Boxing Canada store: choose Regular Evaluation, then enter your NCCP # and the level.">Request an Evaluation</LinkBtn>;
+}
 /* Each level's status on the pathway (Chris, Dec 2026): Certified 🎓 green, Trained 🥊 yellow, In-Training 📚 red.
    A level is certified at or below the member's portal level, or when The Locker's Certification report says so. */
 const PATHWAY_STATUS = {
@@ -6221,7 +6231,7 @@ const PATHWAY_STATUS = {
   trained: { emoji: '🥊', label: 'Trained', box: 'border-warn bg-warnsoft', text: 'text-warn' },
   in_training: { emoji: '📚', label: 'In-Training', box: 'border-maple bg-maplesoft', text: 'text-maple' }
 };
-function Pathway({ prog, current, user }) {
+function Pathway({ prog, current, user, requestUrl, requested = [] }) {
   const { data } = useApp();
   const idx = prog.levels.findIndex(l => l.id === current);
   return <ol className="flex flex-wrap items-stretch gap-1.5">{prog.levels.map((l, i) => { const off = !lvOffered(l); const up = lvUpcoming(l);
@@ -6233,6 +6243,7 @@ function Pathway({ prog, current, user }) {
     {lvFormer(l) && <span className="text-[11px] text-muted">formerly {lvFormer(l)}</span>}{up && <span className="text-[11px] text-rope">“{isFr() && up.nameFr ? up.nameFr : up.name}” from {fmtDate(up.from)}</span>}
     {ps ? <span className={cx('mt-auto flex items-center gap-1 pt-1 text-xs font-bold', ps.text)}><span aria-hidden="true">{ps.emoji}</span><span>{ps.label}</span></span>
       : <span className="mt-auto pt-1 text-[11px] font-semibold text-muted">{off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'}</span>}
+    {requestUrl && key === 'trained' && l.evaluated !== false && !requested.includes(l.id) && <RequestEvalBtn url={requestUrl} className="mt-1.5 self-start" />}
     {pr && key !== 'certified' && (l.reqs || []).length > 0 && <span className="mt-1"><span className="block h-1 overflow-hidden rounded-full bg-sunk"><span className="block h-full bg-ok" style={{ width: `${Math.round(pr.met / Math.max(1, pr.total) * 100)}%` }} /></span><span className="text-[11px] text-muted">{pr.met}/{pr.total} requirements{pr.complete ? ', ready' : ''}</span></span>}
   </li>; })}</ol>;
 }
@@ -11459,6 +11470,8 @@ const FR_DICT = {
 "Document Library": "Bibliothèque de documents",
 "Boxing Canada & PTSOs": "Boxe Canada et OPTS",
 "Certification & Evaluations": "Certification et évaluations",
+"Coaching Courses": "Cours d’entraîneur",
+"Request an Evaluation": "Demander une évaluation",
 "My Evaluation Assignments": "Mes évaluations assignées",
 "Coach Programs": "Programmes des entraîneurs",
 "Officials Programs": "Programmes des officiels",
