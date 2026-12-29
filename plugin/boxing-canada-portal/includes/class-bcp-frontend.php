@@ -259,6 +259,8 @@ class BCP_Frontend {
 				'jsqr'    => BCP_URL . 'assets/js/vendor/jsQR.js?ver=1.4.0',
 				'scanner' => BCP_URL . 'assets/js/card-scanner.js?ver=' . BCP_VERSION,
 				'bookCamera' => BCP_URL . 'assets/js/book-camera.js?ver=' . BCP_VERSION,
+				'bookUpload' => BCP_URL . 'assets/js/book-upload.js?ver=' . BCP_VERSION,
+				'heic'    => BCP_URL . 'assets/js/vendor/heic-to.js?ver=1.6.7',
 				'logo'    => BCP_URL . 'assets/img/icon.png',
 				'flags'   => BCP_URL . 'assets/img/flags/',
 				'fonts'   => BCP_URL . 'assets/fonts/',
