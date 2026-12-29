@@ -368,12 +368,12 @@
       if (!f) return;
       b.disabled = true;
       f.text().then(function (s) { try { return JSON.parse(s); } catch (e) { throw new Error(t('This is not a file with Hall of Fame suggestions.')); } }).then(function (d) { return api('POST', '/suggestions/load', d); }).then(function (r) {
-        loaded = [t('Suggestions added: {n}.', { n: r.added }), r.again ? t('Already here before: {n}.', { n: r.again }) : '', r.unknown.length ? t('No profile found for: {n}.', { n: r.unknown.join(', ') }) : ''].join(' ').trim();
+        loaded = [t('Suggestions added: {n}.', { n: r.added }), r.again ? t('Already here before: {n}.', { n: r.again }) : '', r.unknown.length ? t('No profile found for: {n}.', { n: r.unknown.join(', ') }) : '', r.photos ? t('Photos that could not be read: {n}.', { n: r.photos }) : ''].join(' ').trim();
         return go();
       }).catch(oops).then(function () { b.disabled = false; });
     };
     b = btn(t('Load suggestions from a file'), '', function () { pick.click(); });
-    out.textContent = loaded || t('For texts that were prepared in a file. Each one waits here until you approve it.'); loaded = '';
+    out.textContent = loaded || t('For texts and photos that were prepared in a file. Each one waits here until you approve it.'); loaded = '';
     return h('div.m-load', b, pick, out);
   }
   var loaded = '';
@@ -384,10 +384,11 @@
       h('div.m-row', btn(t('Approve and add to the profile'), 'bcu-btn-primary', function () { return decide(s, n, true, { rev: m.rev, link: l }); }), btn(t('Decline'), '', function () { return decide(s, n, false); })));
   }
   function photoItem(s, x, n, m) {
-    var p = { slot: x.slot, caption: s.lang === 'fr' ? '' : x.caption, caption_fr: s.lang === 'fr' ? x.caption : '', credit: x.credit }, warn = h('p.m-hint');
+    var p = { slot: x.slot, caption: s.lang === 'fr' ? '' : x.caption, caption_fr: x.caption_fr || (s.lang === 'fr' ? x.caption : ''), credit: x.credit }, warn = h('p.m-hint');
     function look() { warn.textContent = p.slot !== 'more' && m.doc.photos.some(function (y) { return y.slot === p.slot; }) ? t('The photo that is there now moves to More photos.') : ''; }
     look();
     return h('div.m-item.m-sent', h('h3', t('Photo')), h('a', { href: pic(x.file), target: '_blank' }, h('img', { src: pic(x.file), alt: t('The photo that was sent') })),
+      x.check ? h('p.m-verify', h('strong', t('To check') + ': '), x.check) : null,
       field(t('Where it goes'), h('select.bcu-field', { value: p.slot, onchange: function () { p.slot = this.value; look(); } }, ['head', 'boxing', 'more'].map(function (k) { return h('option', { value: k }, t(SLOTS[k])); }))), warn,
       h('div.m-pair', field(t('Caption, English'), input(p, 'caption')), field(t('Caption, French'), input(p, 'caption_fr'))), field(t('Photo credit'), input(p, 'credit')),
       h('div.m-row', btn(t('Approve and add to the profile'), 'bcu-btn-primary', function () { return decide(s, n, true, { rev: m.rev, photo: p }); }),

@@ -57,10 +57,11 @@ goes on a profile by itself. The same part is never loaded twice.
   "suggestions": [ { "member": "test-boxer",
     "fields": { "bio": "…", "bio_fr": "…", "born": "May 1, 1950", "born_fr": "1er mai 1950", "cats": ["athlete"] },
     "links": [ { "url": "https://…", "title": "…", "title_fr": "…" } ],
+    "photos": [ { "data": "<the picture as base64>", "slot": "head", "caption": "…", "caption_fr": "…", "credit": "…", "check": "…" } ],
     "sources": ["https://…"], "check": "A note for the person who approves; it is not published." } ] }
 ```
 
-`member` is the last part of the profile's address. `fields` may hold first, last, cats, clubs, born, died, bio and record (the last four also with `_fr`).
+`member` is the last part of the profile's address. `slot` is head, boxing or more; pictures are JPG, PNG or WebP. `fields` may hold first, last, cats, clubs, born, died, bio and record (the last four also with `_fr`).
 
 ## Profiles and photos
 

@@ -25,11 +25,12 @@
 
 /* the list */
 .bchof-top{margin-bottom:20px}.bchof-top h1{font-size:clamp(34px,6cqi,54px);margin-bottom:12px}
-.bchof-intro{max-width:70ch;font-size:18px}
+.bchof-intro{font-size:18px}
 .bchof-find{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 8px;padding:14px 0;border-top:1px solid var(--hof-line);border-bottom:1px solid var(--hof-line)}
 .bchof label > span{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
 .bchof-find .bchof-q{flex:1 1 220px}
 .bchof input[type=text],.bchof input[type=email],.bchof input[type=search],.bchof select,.bchof textarea{width:100%;min-height:44px;margin:0;padding:9px 12px;border:1px solid #9BA7B8;border-radius:6px;background:#fff;color:var(--hof-ink);font:400 16px/1.4 Barlow,system-ui,sans-serif;box-shadow:none;height:auto}
+.bchof select{appearance:none;-webkit-appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23172031' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center}
 .bchof-count{margin:0 0 10px !important;color:var(--hof-muted);font-weight:600;white-space:nowrap}
 .bchof-year{margin-top:30px}
 .bchof-year > h2{display:flex;align-items:center;gap:14px;margin-bottom:14px}.bchof-year > h2::after{content:"";flex:1;height:1px;background:var(--hof-line)}

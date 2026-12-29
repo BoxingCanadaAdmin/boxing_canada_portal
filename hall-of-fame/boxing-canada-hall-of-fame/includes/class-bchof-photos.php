@@ -54,18 +54,37 @@ class BCHOF_Photos {
 
 	/** Keeps an uploaded picture in "private": saved again at a sensible size, without hidden details such as where it was taken. */
 	public static function take( $file ) {
+		if ( ! is_array( $file ) || ! empty( $file['error'] ) || empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			return new WP_Error( 'photo', 'The picture did not arrive. It may be too large for this website.', array( 'status' => 400 ) );
+		}
+		return self::keep( $file['tmp_name'] );
+	}
+
+	/** The same for a picture inside a file with suggestions, written as base64. */
+	public static function from_text( $data ) {
+		$raw = is_string( $data ) && strlen( $data ) <= self::MAX * 4 / 3 + 4 ? base64_decode( $data, true ) : false; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$tmp = $raw ? tempnam( get_temp_dir(), 'bchof' ) : '';
+		if ( ! $tmp || strlen( $raw ) !== file_put_contents( $tmp, $raw ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( $tmp ) {
+				wp_delete_file( $tmp );
+			}
+			return new WP_Error( 'photo', 'The picture could not be read.', array( 'status' => 400 ) );
+		}
+		$name = self::keep( $tmp );
+		wp_delete_file( $tmp );
+		return $name;
+	}
+
+	private static function keep( $path ) {
 		$no = function ( $text, $status ) {
 			return new WP_Error( 'photo', $text, array( 'status' => $status ) );
 		};
-		if ( ! is_array( $file ) || ! empty( $file['error'] ) || empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
-			return $no( 'The picture did not arrive. It may be too large for this website.', 400 );
-		}
-		$size = @getimagesize( $file['tmp_name'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$size = @getimagesize( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( ! $size || ! isset( self::TYPES[ $size[2] ] ) ) {
 			return $no( 'Use a JPG, PNG or WebP picture.', 415 );
 		}
 		// a small file can hold an enormous picture that would use up the memory
-		if ( filesize( $file['tmp_name'] ) > self::MAX || $size[0] * $size[1] > 60000000 ) {
+		if ( filesize( $path ) > self::MAX || $size[0] * $size[1] > 60000000 ) {
 			return $no( 'This picture is too large.', 413 );
 		}
 		if ( ! self::ready() ) {
@@ -73,7 +92,7 @@ class BCHOF_Photos {
 		}
 		wp_raise_memory_limit( 'image' );
 		$ext = self::TYPES[ $size[2] ];
-		$ed  = wp_get_image_editor( $file['tmp_name'], array( 'mime_type' => $size['mime'] ) );
+		$ed  = wp_get_image_editor( $path, array( 'mime_type' => $size['mime'] ) );
 		if ( is_wp_error( $ed ) ) {
 			return $no( 'The website could not save the picture.', 500 );
 		}
