@@ -33,7 +33,7 @@ with sync_playwright() as pw:
     g = sec.get_by_role('tablist', name='Merged record groups').get_by_role('tab').all_inner_texts(); print(g)
     check(g == ['Ready to fix (2)', 'Has certifications (1)', 'Needs a decision (1)'], 'records are grouped: ready to fix, with certifications, needing a decision')
     check('Shawn Fairweather' in sec.inner_text() and 'Jordan Fairweather has their own record (#36743)' in sec.inner_text(), 'each row shows both people and the other record')
-    check('They are not duplicates' in sec.inner_text() and 'Only one participant can activate a portal account with an email' in sec.inner_text(), 'the page says what the records are, and that a shared email is separate')
+    check('They are not duplicates' in sec.inner_text() and 'Any other adult needs their own' in sec.inner_text(), 'the page says what the records are, and that a shared email is separate')
     check('This becomes Dana Quill’s record, participant number 41002 (now 41001)' in sec.inner_text() and 'The participant number stays 36741' in sec.inner_text(), 'each row says what giving the record does')
     sec.get_by_role('button', name='Fix all 2').click(); p.wait_for_timeout(2500)
     j = get('u-mj'); r = get('u-mr')

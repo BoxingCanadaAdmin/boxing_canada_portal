@@ -45,19 +45,122 @@ class BCP_Accounts {
 		return BCP_Store::get( 's_users', BCP_Store::safe_id( $pid ) );   // one record, not the whole membership
 	}
 
-	/** Find a member by email address or membership ID. */
+	/**
+	 * Find a member by participant number, email address or an older ID, in that order. Several people can have the
+	 * same email on their record: the email means the one whose sign-in uses it, then an activated adult.
+	 */
 	public static function find_member( $login ) {
 		$login = strtolower( trim( (string) $login ) );
 		if ( '' === $login ) {
 			return null;
 		}
-		return BCP_Store::find(
-			's_users',
-			function ( $u ) use ( $login ) {
-				return strtolower( (string) ( isset( $u['email'] ) ? $u['email'] : '' ) ) === $login || strtolower( (string) ( isset( $u['membershipId'] ) ? $u['membershipId'] : '' ) ) === $login
-					|| ( isset( $u['legacyIds'] ) && is_array( $u['legacyIds'] ) && in_array( $login, array_map( 'strtolower', $u['legacyIds'] ), true ) );
+		$legacy = null;
+		$emails = array();
+		foreach ( BCP_Store::all( 's_users' ) as $u ) {
+			if ( ! is_array( $u ) || ! isset( $u['id'] ) ) {
+				continue;
 			}
-		);
+			if ( strtolower( (string) ( isset( $u['membershipId'] ) ? $u['membershipId'] : '' ) ) === $login ) {
+				return $u;
+			}
+			if ( self::email_of( $u ) === $login ) {
+				$emails[] = $u;
+			} elseif ( ! $legacy && isset( $u['legacyIds'] ) && is_array( $u['legacyIds'] ) && in_array( $login, array_map( 'strtolower', $u['legacyIds'] ), true ) ) {
+				$legacy = $u;
+			}
+		}
+		if ( ! $emails ) {
+			return $legacy;
+		}
+		if ( 1 === count( $emails ) ) {
+			return $emails[0];
+		}
+		$wp     = get_user_by( 'email', $login );
+		$holder = $wp ? (string) get_user_meta( $wp->ID, 'bcp_user_id', true ) : '';
+		$best   = null;
+		$top    = -1;
+		foreach ( $emails as $u ) {
+			if ( '' !== $holder && $u['id'] === $holder ) {
+				return $u;
+			}
+			$rank = ( 'approved' === ( isset( $u['status'] ) ? $u['status'] : '' ) ? 2 : 0 ) + ( self::is_minor( $u ) ? 0 : 1 );
+			if ( $rank > $top ) {
+				$top  = $rank;
+				$best = $u;
+			}
+		}
+		return $best;
+	}
+
+	public static function email_of( $u ) {
+		return strtolower( trim( (string) ( isset( $u['email'] ) ? $u['email'] : '' ) ) );
+	}
+
+	/** Under 18 today. Without a usable date of birth, a person counts as an adult. */
+	public static function is_minor( $u ) {
+		$dob = isset( $u['dob'] ) ? substr( (string) $u['dob'], 0, 10 ) : '';
+		if ( ! preg_match( '/^(\d{4})-(\d{2}-\d{2})$/', $dob, $m ) ) {
+			return false;
+		}
+		$ref = BCP_Plugin::ref_date();
+		$age = (int) substr( $ref, 0, 4 ) - (int) $m[1] - ( substr( $ref, 5 ) < $m[2] ? 1 : 0 );
+		return $age >= 0 && $age < 18;
+	}
+
+	/**
+	 * Whether this member signs in with their participant number only: their account has no email of its own, or,
+	 * before they activate, they are under 18 and someone else's account already uses the email.
+	 */
+	public static function signs_in_by_number( $doc ) {
+		$wp = self::wp_user_for( $doc );
+		if ( $wp ) {
+			return '' === (string) $wp->user_email;
+		}
+		$email = self::email_of( $doc );
+		return self::is_minor( $doc ) && '' !== $email && (bool) email_exists( $email );
+	}
+
+	/** Change the email of a member's WordPress account ('' for none), without WordPress's own notice about it. */
+	private static function set_wp_email( $wp, $email ) {
+		add_filter( 'send_email_change_email', '__return_false', 99 );
+		$r = wp_update_user( array( 'ID' => $wp->ID, 'user_email' => $email ) );
+		remove_filter( 'send_email_change_email', '__return_false', 99 );
+		return ! is_wp_error( $r );
+	}
+
+	/** An ordinary portal member's account: never a website administrator's or a portal administrator's. */
+	private static function plain_account( $wp, $doc ) {
+		return array( 'bcp_member' ) === array_values( (array) $wp->roles ) && ! array_intersect( BCP_Access::roles_of( $doc ), BCP_Access::ADMIN_ROLES );
+	}
+
+	/** After an email was changed in the portal, the account's own email follows it (when no other account has it). */
+	public static function sync_wp_email( $wp, $doc ) {
+		$email = sanitize_email( self::email_of( $doc ) );
+		if ( '' === (string) $wp->user_email || strtolower( $wp->user_email ) === $email || ! is_email( $email ) || email_exists( $email ) || ! self::plain_account( $wp, $doc ) ) {
+			return $wp;
+		}
+		self::set_wp_email( $wp, $email );
+		return get_user_by( 'id', $wp->ID );
+	}
+
+	/**
+	 * Free an email for an adult who is activating, when the account using it should no longer have it: its owner's
+	 * email was changed in the portal, or its owner is under 18 (they then sign in with their participant number).
+	 */
+	private static function release_email( $wp, $email ) {
+		$holder = self::portal_user_for_wp( $wp->ID );
+		if ( ! $holder || ! self::plain_account( $wp, $holder ) ) {
+			return false;
+		}
+		if ( self::email_of( $holder ) !== strtolower( $email ) ) {
+			$new = sanitize_email( self::email_of( $holder ) );
+			return self::set_wp_email( $wp, is_email( $new ) && ! email_exists( $new ) ? $new : '' );
+		}
+		if ( ! self::is_minor( $holder ) || ! self::set_wp_email( $wp, '' ) ) {
+			return false;
+		}
+		BCP_REST::send_number_notice( $holder );
+		return true;
 	}
 
 	/** The WordPress user linked to a member, if any. */
@@ -88,14 +191,19 @@ class BCP_Accounts {
 		if ( $email && email_exists( $email ) ) {
 			$existing = get_user_by( 'email', $email );
 			$linked   = get_user_meta( $existing->ID, 'bcp_user_id', true );
-			if ( $linked && $linked !== $doc['id'] ) {
-				return new WP_Error( 'bcp_email_taken', 'This email is already used by another portal registered participant.' );
+			if ( self::is_minor( $doc ) ) {
+				$email = ''; // a parent's email: the account has none of its own, and signs in with the participant number
+			} elseif ( $linked && $linked !== $doc['id'] ) {
+				if ( ! self::release_email( $existing, $email ) ) {
+					return new WP_Error( 'bcp_email_taken', 'Another adult already uses this email for their portal account. Ask your PTSO or Boxing Canada to put your own email on your record, then activate again.' );
+				}
+			} else {
+				update_user_meta( $existing->ID, 'bcp_user_id', $doc['id'] );
+				if ( $password ) {
+					wp_set_password( $password, $existing->ID );
+				}
+				return get_user_by( 'id', $existing->ID );
 			}
-			update_user_meta( $existing->ID, 'bcp_user_id', $doc['id'] );
-			if ( $password ) {
-				wp_set_password( $password, $existing->ID );
-			}
-			return get_user_by( 'id', $existing->ID );
 		}
 		$login = sanitize_user( strtolower( isset( $doc['membershipId'] ) && $doc['membershipId'] ? $doc['membershipId'] : $doc['id'] ), true );
 		if ( username_exists( $login ) ) {
