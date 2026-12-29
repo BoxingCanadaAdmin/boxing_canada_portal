@@ -63,11 +63,23 @@ class BCP_REST {
 			return $done;
 		}
 		if ( $wp ) {
+			$wp       = $doc ? BCP_Accounts::sync_wp_email( $wp, $doc ) : $wp;
+			// An under-18's account that shares a parent's email has none of its own: the link goes to the one on their record.
+			$to_doc   = $doc && '' === (string) $wp->user_email && is_email( BCP_Accounts::email_of( $doc ) ) ? function ( $m ) use ( $doc ) {
+				$m['to'] = BCP_Accounts::email_of( $doc );
+				return $m;
+			} : null;
+			if ( $to_doc ) {
+				add_filter( 'retrieve_password_notification_email', $to_doc, 99 );
+			}
 			self::$portal_reset = true;
 			self::$reset_return = self::return_url( (string) $req->get_param( 'return' ) );
 			add_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99, 4 );
 			retrieve_password( $wp->user_login );
 			remove_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99 );
+			if ( $to_doc ) {
+				remove_filter( 'retrieve_password_notification_email', $to_doc, 99 );
+			}
 			self::$portal_reset = false;
 		}
 		return $done; // the same answer either way, so nobody can test which addresses have accounts
@@ -85,9 +97,11 @@ class BCP_REST {
 			$args['return'] = rawurlencode( self::$reset_return );
 		}
 		$link = add_query_arg( $args, self::portal_url() );
+		$num  = $doc && '' === (string) $user->user_email ? $doc['membershipId'] : '';
+		$num  = '' === $num ? '' : ( $fr ? "\n\nPour vous connecter, utilisez votre numéro de participant, {$num}, et non ce courriel." : "\n\nTo sign in, use your participant ID, {$num}, not this email." );
 		return $fr
-			? "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada"
-			: "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada";
+			? "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}{$num}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada"
+			: "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}{$num}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada";
 	}
 
 	public static function password_reset( WP_REST_Request $req ) {
@@ -427,7 +441,7 @@ class BCP_REST {
 		if ( self::too_many_attempts( $login ) ) {
 			return self::err( 'bcp_login_limit', 'Too many attempts. Wait 15 minutes and try again.', 429 );
 		}
-		$bad = 'Email, participant ID or password is incorrect.';
+		$bad = 'Email, participant ID or password is incorrect. If you’re under 18 and share a parent’s email, sign in with your participant ID.';
 		$doc = BCP_Accounts::find_member( $login );
 		$wp  = $doc ? BCP_Accounts::wp_user_for( $doc ) : null;
 		if ( ! $doc ) {
@@ -598,7 +612,7 @@ class BCP_REST {
 		if ( strtotime( $u['activation']['expiresAt'] ) < time() ) {
 			return self::err( 'bcp_expired', 'That code has expired. Request a new one below.', 410 );
 		}
-		return array( 'ok' => true, 'member' => array( 'id' => $u['id'], 'firstName' => $u['firstName'], 'membershipId' => $u['membershipId'], 'role' => $u['role'], 'province' => $u['province'], 'email' => $u['email'] ) );
+		return array( 'ok' => true, 'member' => array( 'id' => $u['id'], 'firstName' => $u['firstName'], 'membershipId' => $u['membershipId'], 'role' => $u['role'], 'province' => $u['province'], 'email' => $u['email'], 'byNumber' => BCP_Accounts::signs_in_by_number( $u ) ) );
 	}
 
 	public static function activate( WP_REST_Request $req ) {
@@ -615,6 +629,9 @@ class BCP_REST {
 			return self::err( 'bcp_wp', $wp->get_error_message() );
 		}
 		self::mark_activated( $u );
+		if ( '' === (string) $wp->user_email ) {
+			self::send_number_notice( $u );
+		}
 		self::notify( 'role:nsoadmin', "{$u['firstName']} {$u['lastName']} activated their portal account.", 'USERS' );
 		wp_set_current_user( $wp->ID );
 		wp_set_auth_cookie( $wp->ID, true, is_ssl() );
@@ -631,9 +648,12 @@ class BCP_REST {
 		if ( ! $email || self::too_many_attempts( 'resend' . $email ) ) {
 			return array( 'ok' => true, 'message' => $msg );
 		}
-		$u = BCP_Store::find( 's_users', function ( $x ) use ( $email ) { return in_array( $x['status'], array( 'invited', 'lapsed' ), true ) && strtolower( (string) $x['email'] ) === $email; } );
-		if ( $u ) {
-			self::send_activation( $u );
+		// Everyone on this email who hasn't activated gets their own code (each email names its person).
+		$n = 0;
+		foreach ( BCP_Store::all( 's_users' ) as $x ) {
+			if ( is_array( $x ) && in_array( isset( $x['status'] ) ? $x['status'] : '', array( 'invited', 'lapsed' ), true ) && BCP_Accounts::email_of( $x ) === $email && $n++ < 6 ) {
+				self::send_activation( $x );
+			}
 		}
 		return array( 'ok' => true, 'message' => $msg );
 	}
@@ -738,10 +758,24 @@ class BCP_REST {
 			$d   = is_array( $c['doc'] ) ? $c['doc'] : array();
 			$who = trim( ( isset( $d['firstName'] ) ? $d['firstName'] : '' ) . ' ' . ( isset( $d['lastName'] ) ? $d['lastName'] : '' ) );
 			self::notify( 'role:nsoadmin', "{$u['firstName']} {$u['lastName']}’s portal account was activated by " . ( $who ? $who : 'an administrator' ) . '.', 'USERS' );
-			return array( 'ok' => true, 'login' => ! empty( $u['email'] ) ? $u['email'] : $u['membershipId'], 'membershipId' => $u['membershipId'] );
+			return array( 'ok' => true, 'login' => '' !== (string) $wp->user_email ? $wp->user_email : $u['membershipId'], 'membershipId' => $u['membershipId'] );
 		}
 		$a = self::issue_activation( $u );
 		return array( 'ok' => true, 'code' => $a['code'], 'link' => self::portal_url() . '#activate-' . $a['code'], 'expiresAt' => $a['expiresAt'] );
+	}
+
+	/** Tells someone under 18 whose account shares a parent's email to sign in with their participant number. */
+	public static function send_number_notice( $u ) {
+		if ( ! is_email( BCP_Accounts::email_of( $u ) ) ) {
+			return;
+		}
+		$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
+		$no   = $u['membershipId'];
+		$link = self::portal_url();
+		$body = $fr
+			? "Bonjour {$u['firstName']},\n\nCe courriel est aussi celui d’une autre personne inscrite à Boxe Canada. Pour vous connecter au portail, utilisez votre numéro de participant, {$no}, et votre mot de passe, et non ce courriel.\n\nPortail : $link\n\nBoxe Canada"
+			: "Hi {$u['firstName']},\n\nThis email is also used by another Boxing Canada registered participant. To sign in to the portal, use your participant ID, {$no}, and your password, not this email.\n\nPortal: $link\n\nBoxing Canada";
+		self::queue_mail( array( 'kind' => 'signin_number', 'to' => BCP_Accounts::email_of( $u ), 'userId' => $u['id'], 'subject' => $fr ? "Boxe Canada : {$u['firstName']}, connectez-vous avec votre numéro de participant" : "Boxing Canada: {$u['firstName']}, sign in with your participant ID", 'body' => $body ) );
 	}
 
 	/** A fresh 14-day activation code for a member who hasn't activated yet (replaces any earlier code). */

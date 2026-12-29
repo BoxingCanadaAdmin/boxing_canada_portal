@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.27.0
+Stable tag: 0.28.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,13 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.28.0 =
+* Participants under 18 can activate their portal account with a parent’s email. They sign in with their participant ID, which the activation page shows and an email confirms. The parent can activate before or after them. Two adults still can’t share an email.
+* On a shared email, sign-in finds the person whose account uses it (it could say the account wasn’t activated), a new-code request sends each person their own code, and an under-18’s password link goes to the email on their record. A participant ID always means its current owner.
+* An email changed in the portal is free for the next person, and password links follow the change.
+* Registered Participants, Shared emails: the adults who need their own email, with a place to enter it and a download. PTSO Administrators see and change their own province.
+* Edit account no longer refuses to save someone because their unchanged email is shared.
 
 = 0.27.0 =
 * Coach Programs, Connections, Record facilitators: one checkbox selects every course in the list, meaning all that match the search and filter, including those not shown yet.
