@@ -19,7 +19,10 @@ EV = {'x-1': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-05-10',
       'x-6': ('Boxing Instruction - Beginners Module', 'Inst-Beg', '2025-10-01', [12]),             # already recorded
       'x-7': ('Boxing Instruction - Beginners Evaluation', 'Inst-Beg', '2025-05-12', [1])}          # an evaluation: not the facilitator
 no = lambda i: str(9000000 + i)
+CERT = {7: ('certified', '2025-07-20'), 8: ('certified', '2019-01-01'), 9: ('trained', '2025-07-20')}  # 10: another level only; 11: nothing
 recs = {no(i): dict(no=no(i), firstName=f'Coach{i}', lastName='Madeup', region='ON', modules=[], events=[dict(eventId=k, event=e[0], context=e[1], date=e[2], region='ON') for k, e in EV.items() if i in e[3]]) for i in range(1, 13)}
+for i, (st, at) in CERT.items(): recs[no(i)]['certs'] = {'Inst-Beg': dict(status=st, label=st, level='1', date=at, firstDate=at)}
+recs[no(10)]['certs'] = {'Comp-Int': dict(status='certified', label='', level='1', date='2025-07-20', firstDate='2025-07-20')}
 php('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); BCP_Store::wipe(); $s=json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true); $s["nccp"]["records"] = $s["nccp"]["records"] + json_decode(\'' + json.dumps(recs) + '\', true); BCP_Store::import_dataset($s); BCP_Coach_Eval::migrate(); BCP_Accounts::create_demo_logins();' + lead('x-6', K))
 wb = openpyxl.Workbook(); wb.active.title = 'Other'; wb.active.append(['Evaluator', 'CC#']); wb.active.append(['x', 'SECRET-1'])
 ws = wb.create_sheet('Event Attendees'); ws.append(['Course Date', 'Course Name', 'Column 1', 'LF/E', 'NCCP#', 'First Name', 'Last Name', 'Birthday', 'Email'])
@@ -34,10 +37,15 @@ row('2025-11-20', IB, 'Pat Visitor', 1); row('2025-11-20', IB, '', 2); ws.append
 # past evaluations: a second sheet, its headings lower down. 5512093 is Marc (d-102 is his evaluation in The Locker, 2026-01-14)
 we = wb.create_sheet('Evaluation requests')
 for _ in range(3): we.append(['Total', 3])
-we.append(['Date Recorded', 'First Name', 'NCCP#', 'Level', 'Date Evaluator Assigned', 'Evaluator', 'CC#', 'Date Evaluation completed ? DD/MM/YYYY'])
-def ev(n, level, who, done): we.append(['', 'secret', n, level, datetime.date(2025, 1, 1), who, 'SECRET-2', datetime.date.fromisoformat(done) if done and done[0] == '2' else done])
+we.append(['Date Recorded', 'First Name', 'NCCP#', 'Level', 'Date Evaluator Assigned', 'Evaluator', 'CC#', 'Date Evaluation completed ? DD/MM/YYYY', 'Check'])
+def ev(n, level, who, done, check=None): we.append(['', 'secret', n, level, datetime.date(2025, 1, 1), who, 'SECRET-2', datetime.date.fromisoformat(done) if done and done[0] == '2' else done, check])
 ev(5512093, IB, 'Kevin MacDonald', '2026-01-10'); ev(9000001, IB, 'Kevin MacDonald', '2025-05-01'); ev(9000001, IB, 'Pat Visitor', '2025-05-12')
 ev(9000002, CI + ' Challenge', 'Pat Visitor', '2025-07-01'); ev(9000003, IB, 'Pat Visitor', None); ev(9000004, IB, 'Pat Visitor', 'He paid'); ev(9000005, IB, 'Pat Visitor', '2099-01-01'); ev(9000006, IB, '', '2025-07-01'); ev(9999999, IB, 'Pat Visitor', '2025-07-01')
+# a second file: evaluations to check against the NCCP records
+wc = openpyxl.Workbook(); we = wc.active; we.append(['Date', 'Name', 'NCCP#', 'Level', 'x', 'Evaluator', 'CC#', 'Date Evaluation Completed', 'Check'])
+for i in (7, 8, 9, 10, 11): ev(9000000 + i, IB, 'Pat Visitor', '2025-07-01', 'NCCP certification')
+ev(9000001, IB, 'Kevin MacDonald', '2025-05-20', 'x'); ev(9000012, CI, 'Pat Visitor', '2025-07-01')
+CHECK = os.path.join(tempfile.mkdtemp(), 'check.xlsx'); wc.save(CHECK)
 XLSX = os.path.join(tempfile.mkdtemp(), 'attendees.xlsx'); wb.save(XLSX); CSV = XLSX.replace('.xlsx', '.csv'); open(CSV, 'w').write('Name,Date\nA,2025-01-01\n')
 fails = []
 def check(ok, msg):
@@ -94,7 +102,14 @@ with sync_playwright() as pw:
     for r, want in [('ptso', 'deny'), ('coach', 'deny'), ('nsoadmin', 'ok')]:
         check(php(f'$c=array("role"=>"{r}","id"=>"x","province"=>"ON","club"=>"","clubBoxers"=>array(),"coached"=>array(),"evalFor"=>array(),"evalNccp"=>array()); $d=BCP_Store::get("s_pastEvals","pe-5512093-Inst-Beg-2026-01-10"); $w=BCP_Access::write("s_pastEvals",$d["id"],$d,$d,$c); echo $w[0];').strip() == want, f'{r} changing one: {want}')
     p.get_by_role('tab', name=re.compile('Record facilitators')).click(); p.get_by_role('button', name='See the 3 saved').click(); p.wait_for_timeout(300); dlg.locator('tr', has_text='Coach2').get_by_role('button', name='Remove').click(); p.wait_for_timeout(2000)
-    check(int(php('echo count(BCP_Store::all("s_pastEvals"));')) == 2, 'a mistake can be removed'); check(not p.errs, f'no page errors {p.errs[:2]}')
+    check(int(php('echo count(BCP_Store::all("s_pastEvals"));')) == 2, 'a mistake can be removed'); dlg.get_by_role('button', name='Done').click()
+    # evaluations to check against the NCCP records
+    ue.set_input_files(CHECK); p.wait_for_timeout(700); t = dlg.inner_text(); print(t)
+    check('Completed evaluations: 3.' in t and 'confirmed by the NCCP certification records: 2.' in t and 'select them: 4.' in t, 'checked against NCCP: certified then or evaluated in The Locker is confirmed; certified long before, trained, another level and nothing are not')
+    p.screenshot(path=SHOTS + 'evaluations-nccp.png'); dlg.get_by_role('checkbox', name='Add Coach9 Madeup').check(); dlg.get_by_role('button', name='Save 4 evaluations').click(); p.wait_for_timeout(2500)
+    ids = sorted(json.loads(php('echo wp_json_encode(array_values(array_map(function($x){return $x["id"];}, BCP_Store::all("s_pastEvals"))));')))
+    check(ids == ['pe-5512093-Inst-Beg-2026-01-10', 'pe-9000001-Inst-Beg-2025-05-20', 'pe-9000007-Inst-Beg-2025-07-01', 'pe-9000009-Inst-Beg-2025-07-01', 'pe-9000012-Comp-Int-2025-07-01'], f'only confirmed ones and the one added by hand are added, a corrected date replaces the old one {ids}')
+    check(not p.errs, f'no page errors {p.errs[:2]}')
     m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('[data-testid=section-menu]', timeout=20000); m.wait_for_timeout(800)
     m.locator('[data-testid=section-menu]').click(); m.locator('[role=menuitem]', has_text='Programs').click(); m.wait_for_timeout(500)
     pill = m.locator('[data-testid="group-sections"]').get_by_role('button', name='Coach Programs')

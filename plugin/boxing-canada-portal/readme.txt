@@ -22,6 +22,9 @@ Full instructions are in INSTALL.md inside the plugin folder.
 == Changelog ==
 
 = 0.24.0 =
+* Add past evaluations: rows with something in an optional Check column are compared with the NCCP records from The Locker. They count when the coach has an evaluation there around that date, or was certified at that level then. The others are listed with their NCCP status and left out unless selected.
+
+= 0.24.0 =
 * National champions is a section of its own, next to the Hall of Fame (under Resources for administrators), with its own column in Sections by type of access. Everyone who had the Hall of Fame has it at first. Needs the Boxing Canada Hall of Fame plugin 0.5.0.
 
 = 0.23.0 =
