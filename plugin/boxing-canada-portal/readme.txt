@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.22.0
+Stable tag: 0.22.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.22.1 =
+* Only NSO Administrators can print participant cards: from My card, a participant's card, Manage cards, the print queue and Print by purchase date. The card links file (CSV) for printing companies is theirs too. PTSO Administrators still issue and replace cards, and print Record Book stickers and mailing labels. Everyone can still show their card and save it as an image.
 
 = 0.22.0 =
 * Boxing books: NSO Administrators upload many photos at once (Approvals, Boxing books, Upload photos). One folder for each boxer, or a ZIP file of the folders. Boxers are matched by name, iPhone photos (HEIC) work, each photo is straightened, and a photo that is already there isn't added twice.
