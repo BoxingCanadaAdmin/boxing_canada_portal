@@ -7824,6 +7824,7 @@ function MembershipProfileModal({ userId, onClose }) {
     const show = v => /^https?:\/\//.test(v) ? React.createElement("span", { className: "break-all text-rope" }, "File on Trackie") : v;
     return React.createElement(Modal, { size: "xl", title: self ? 'My Membership Profile' : 'Membership Record', subtitle: `${fullName(u)}, ${u.membershipId}. Source: Trackie membership database${u.trackieSyncedAt ? `, last imported ${fmtStamp(u.trackieSyncedAt)}` : ''}.`, onClose: onClose },
         React.createElement("div", { className: "space-y-4" },
+            u.photo && u.photo.url && (self || adminHere) && React.createElement(PersonPhoto, { p: { name: fullName(u), photo: u.photo.url }, size: "h-24 w-24" }),
             React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                 React.createElement(RoleChip, { role: u.role }),
                 React.createElement(Badge, { tone: "info" },
@@ -16029,7 +16030,7 @@ function PublicAccessAdmin() {
 const ORG_SECTION_TYPES = { board: 'Board', committee: 'Committee', staff: 'Staff', other: 'Other' };
 const normUrl = u => !u ? '' : /^https?:\/\//i.test(u) ? u : 'https://' + u.replace(/^\/+/, '');
 const orgName = code => code === 'NSO' ? 'Boxing Canada' : PROVINCE_INFO[code].ptso;
-const isPresident = p => /president|présidente?/i.test(p.title || '') && !/vice/i.test(p.title || '');
+const isPresident = p => /president|présidente?/i.test(p.title || '') && !/vice|past|former|immediate|ancien|sortant|honorary|honoraire/i.test(p.title || '');
 const P = (name, title, email, phone, publicContact, note) => ({ id: uid('pp'), name, title, email: email || '', phone: phone || '', publicContact: publicContact !== false, note: note || '' });
 const S = (type, title, people) => ({ id: uid('os'), type, title, people });
 function blankOrg(code) { return { name: orgName(code), about: '', website: '', email: '', phone: '', address: '', links: [], sections: [S('board', 'Board of Directors', [P('', 'President')]), S('staff', 'Staff', [])] }; }
@@ -16056,19 +16057,30 @@ function makeOrgProfiles() {
 }
 function upgradeTo13(d) { if (!d.orgProfiles)
     d.orgProfiles = makeOrgProfiles(); d.version = 13; return d; }
-function OrgPersonCard({ p, showContact, featured }) {
-    return React.createElement("div", { className: cx('rounded-md border p-3 max-md:px-3 max-md:py-2', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface') },
-        React.createElement("div", { className: "font-semibold leading-tight" }, p.name || React.createElement("span", { className: "text-muted" }, "Vacant")),
-        p.title && React.createElement("div", { className: cx('text-sm', featured ? 'font-semibold text-maple' : 'text-muted') }, p.title),
-        p.note && React.createElement("p", { className: "mt-1 text-xs text-muted" }, p.note),
-        showContact ? (p.email || p.phone) && React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5" },
-            p.email && React.createElement(LinkBtn, { size: "xs", href: 'mailto:' + p.email },
-                React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
-                React.createElement("span", { className: "break-all" }, p.email)),
-            p.phone && React.createElement(LinkBtn, { size: "xs", href: 'tel:' + p.phone.replace(/[^\d+]/g, '') },
-                React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCDE"),
-                p.phone))
-            : (p.email || p.phone) ? React.createElement("div", { className: "mt-1.5 text-xs text-muted" }, "Contact through the office.") : null);
+const initialsOf = name => { const w = String(name || '').replace(/^(dr|dre|mr|mrs|ms|me)\.?\s+/i, '').split(/[\s]+/).filter(Boolean); return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : ''; };
+/* A square photo, or the initials where the others on the page have a photo. */
+function PersonPhoto({ p, size = 'h-16 w-16', blank }) {
+    const [bad, setBad] = useState(false);
+    if (p.photo && !bad)
+        return React.createElement("img", { src: p.photo, alt: "", loading: "lazy", onError: () => setBad(true), className: cx(size, 'shrink-0 rounded-md border border-line bg-white object-cover') });
+    return blank ? React.createElement("span", { "aria-hidden": "true", "data-i18n-skip": "", className: cx(size, 'flex shrink-0 items-center justify-center rounded-md border border-line bg-sunk font-display text-lg font-bold text-muted') }, initialsOf(p.name)) : null;
+}
+function OrgPersonCard({ p, showContact, featured, photos }) {
+    const pic = photos && p.name;
+    return React.createElement("div", { className: cx('rounded-md border p-3 max-md:px-3 max-md:py-2', pic && 'flex items-start gap-3', featured ? 'border-maple bg-maplesoft' : 'border-line bg-surface') },
+        pic && React.createElement(PersonPhoto, { p: p, blank: true, size: featured ? 'h-24 w-24' : 'h-16 w-16' }),
+        React.createElement("div", { className: "min-w-0 flex-1" },
+            React.createElement("div", { className: "font-semibold leading-tight" }, p.name || React.createElement("span", { className: "text-muted" }, "Vacant")),
+            p.title && React.createElement("div", { className: cx('text-sm', featured ? 'font-semibold text-maple' : 'text-muted') }, p.title),
+            p.note && React.createElement("p", { className: "mt-1 text-xs text-muted" }, p.note),
+            showContact ? (p.email || p.phone) && React.createElement("div", { className: "mt-2 flex flex-wrap gap-1.5" },
+                p.email && React.createElement(LinkBtn, { size: "xs", href: 'mailto:' + p.email },
+                    React.createElement("span", { "aria-hidden": "true" }, "\u2709"),
+                    React.createElement("span", { className: "break-all" }, p.email)),
+                p.phone && React.createElement(LinkBtn, { size: "xs", href: 'tel:' + p.phone.replace(/[^\d+]/g, '') },
+                    React.createElement("span", { "aria-hidden": "true" }, "\uD83D\uDCDE"),
+                    p.phone))
+                : (p.email || p.phone || p.contactHidden) ? React.createElement("div", { className: "mt-1.5 text-xs text-muted" }, "Contact through the office.") : null));
 }
 function OrgProfileView({ code, onEdit, canEdit }) {
     const { data, viewer } = useApp();
@@ -16084,6 +16096,7 @@ function OrgProfileView({ code, onEdit, canEdit }) {
                 !pub && code !== 'NSO' ? ` Contact: ${PROVINCE_INFO[code].email}` : ''));
     const president = prof.sections.filter(s => s.type === 'board').flatMap(s => s.people).find(isPresident);
     const groups = ['board', 'committee', 'staff', 'other'];
+    const photos = prof.sections.some(s => s.people.some(p => p.photo));
     return React.createElement("div", { className: "space-y-4" },
         React.createElement("header", { className: "overflow-hidden rounded-lg border border-line bg-surface" },
             React.createElement("div", { className: "rope-rule" }),
@@ -16112,7 +16125,7 @@ function OrgProfileView({ code, onEdit, canEdit }) {
                     " ",
                     React.createElement("b", { className: "font-semibold" }, prof.address)))),
         president && president.name && React.createElement("div", { className: "max-w-sm" },
-            React.createElement(OrgPersonCard, { p: president, showContact: showC(president), featured: true })),
+            React.createElement(OrgPersonCard, { p: president, showContact: showC(president), featured: true, photos: photos })),
         groups.map(g => {
             const secs = prof.sections.filter(s => s.type === g && s.people.length);
             if (!secs.length)
@@ -16120,7 +16133,7 @@ function OrgProfileView({ code, onEdit, canEdit }) {
             return React.createElement(Section, { key: g, title: g === 'board' ? 'Board' : g === 'committee' ? 'Committees' : g === 'staff' ? 'Staff' : 'More' },
                 React.createElement("div", { className: "space-y-4" }, secs.map(s => React.createElement("div", { key: s.id },
                     (secs.length > 1 || g === 'committee') && React.createElement("h4", { className: "mb-2 font-display text-base font-bold" }, s.title),
-                    React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" }, s.people.map(p => React.createElement(OrgPersonCard, { key: p.id, p: p, showContact: showC(p) })))))));
+                    React.createElement("div", { className: "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" }, s.people.map(p => React.createElement(OrgPersonCard, { key: p.id, p: p, showContact: showC(p), photos: photos })))))));
         }),
         React.createElement("p", { className: "text-xs text-muted" },
             "Last updated ",
@@ -16259,11 +16272,217 @@ function OrgEditorModal({ code, onClose }) {
                                     React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: p.publicContact, onChange: e => sp('publicContact', e.target.checked) }),
                                     "Public contact"),
                                 React.createElement(Btn, { size: "xs", variant: "ghost", disabled: pi === 0, onClick: () => setSec(si, x => { [x.people[pi - 1], x.people[pi]] = [x.people[pi], x.people[pi - 1]]; }), "aria-label": "Move up" }, "\u2191"),
-                                React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setSec(si, x => { x.people.splice(pi, 1); }), "aria-label": `Remove ${p.name || 'person'}` }, "\u2715")));
+                                React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => setSec(si, x => { x.people.splice(pi, 1); }), "aria-label": `Remove ${p.name || 'person'}` }, "\u2715")),
+                            WP && React.createElement(OrgPhotoField, { p: p, onChange: url => sp('photo', url) }));
                     })),
                     React.createElement("div", { className: "px-3 py-2" },
                         React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setSec(si, x => { x.people.push(P('', '')); }) }, "Add person"))))))),
         importing && React.createElement(CommitteeImportModal, { current: o, onClose: () => setImporting(false), onImport: picked => { const r = mergeCommittees(o, picked); setO(r.o); setImporting(false); notify(`${[r.added && `${r.added} committee${r.added === 1 ? '' : 's'} added`, r.updated && `${r.updated} updated`].filter(Boolean).join(', ')}. Review, then Save & publish.`); } }));
+}
+/* One person's photo in the editor: add one from the computer, or take it off. */
+function OrgPhotoField({ p, onChange }) {
+    const { notify } = useApp();
+    const [busy, setBusy] = useState(false);
+    const pick = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f)
+        return; setBusy(true); uploadLeaderPhoto(f).then(onChange).catch(x => notify(x.message, 'bad')).finally(() => setBusy(false)); };
+    return React.createElement("div", { className: "flex items-center gap-2 sm:col-span-2 lg:col-span-5" },
+        p.photo && React.createElement(PersonPhoto, { p: p, size: "h-10 w-10" }),
+        React.createElement("label", { className: cx(btnClass('ghost', 'xs'), 'cursor-pointer focus-within:ring-2') },
+            React.createElement("span", null, busy ? 'Saving the photo…' : p.photo ? 'Change the photo' : 'Add a photo'),
+            React.createElement("input", { type: "file", className: "sr-only", accept: "image/jpeg,image/png,image/webp", disabled: busy, onChange: pick, "aria-label": `Photo of ${p.name || 'person'}` })),
+        p.photo && React.createElement(Btn, { size: "xs", variant: "ghost", onClick: () => onChange('') }, "Remove the photo"));
+}
+async function uploadLeaderPhoto(file, retried) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const r = await fetch(WP.rest + 'leaders/photo', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() }, body: fd });
+    let j = null;
+    try {
+        j = await r.json();
+    }
+    catch (e) { }
+    if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce())
+        return uploadLeaderPhoto(file, true);
+    if (!r.ok || !j || !j.url)
+        throw new Error((j && j.message) || 'The photo wasn’t saved. Check your connection and try again.');
+    return j.url;
+}
+/* ---------- Boards from a file ----------
+   A file with the boards as the associations' own websites list them (kind "bc-leaders"). Boxing Canada checks what
+   changes and which participant each person is. The photo from the website, or else the profile photo that Trackie links
+   to, is saved on the participant's record and shown on the page. */
+const nearName = (a, b) => { if (Math.abs(a.length - b.length) > 2)
+    return false; let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+        next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+} return row[b.length] <= 2; };
+const leaderName = n => pdName(String(n || '').replace(/^(dr|dre)\.?\s+/i, ''));
+/* Who a board member may be. sure = the only participant with exactly this name, in this province (any province for Boxing Canada). */
+function leaderMatches(users, code, name) {
+    const n = leaderName(name);
+    if (!n)
+        return { list: [], sure: null };
+    const last = n.split(' ').pop();
+    const same = [], near = [];
+    users.forEach(({ u, key }) => { if (key === n)
+        same.push(u);
+    else if ((key.endsWith(' ' + last) && key[0] === n[0] && (code === 'NSO' || u.province === code)) || nearName(key, n))
+        near.push(u); });
+    const here = same.filter(u => code === 'NSO' || u.province === code);
+    return { list: [...here, ...same.filter(u => !here.includes(u)), ...near].slice(0, 12), sure: same.length === 1 && here.length === 1 ? here[0] : null };
+}
+const trackiePhoto = u => { const v = u ? String(trackieOf(u)['PROFILE PHOTO'] || '').trim() : ''; return /^https?:\/\//i.test(v) && u.dob && ageOn(u.dob, REF_DATE) >= 18 ? v : ''; };
+const isDemoContact = v => /\.example\b|-555-/i.test(String(v || ''));
+/* The page with the file's groups in place of the same kind of groups. Committees and other groups stay, except the made-up ones of the demo. */
+function mergeLeaders(code, old, inc) {
+    const demo = makeOrgProfiles()[code];
+    const demoKeys = new Set(demo ? demo.sections.flatMap(s => s.people.map(p => p.name + '|' + p.title)) : []);
+    const o = structuredClone(old || { ...blankOrg(code), sections: [] });
+    ['website', 'email', 'phone', 'address'].forEach(k => { if (!o[k] || isDemoContact(o[k]))
+        o[k] = inc[k] || (isDemoContact(o[k]) ? '' : o[k] || ''); });
+    o.links = (o.links || []).filter(l => !isDemoContact(l.url));
+    const was = o.sections.flatMap(s => s.people).filter(p => p.name && !demoKeys.has(p.name + '|' + p.title));
+    const types = new Set((inc.sections || []).map(s => s.type));
+    const keep = o.sections.map(s => ({ ...s, people: s.people.filter(p => !demoKeys.has(p.name + '|' + p.title)) })).filter(s => !types.has(s.type) && s.people.some(p => p.name));
+    const fresh = (inc.sections || []).map(s => ({ ...S(s.type, s.title, s.people.map(p => { const w = was.find(x => leaderName(x.name) === leaderName(p.name)); return { ...P(p.name, p.title, p.email || (w && w.email) || '', (w && w.phone) || '', w ? w.publicContact : true, (w && w.note) || ''), ...(w && w.photo ? { photo: w.photo } : {}), ...(w && w.memberId ? { memberId: w.memberId } : {}), src: p }; })) }));
+    const board = fresh.filter(s => s.type === 'board'), rest = fresh.filter(s => s.type !== 'board');
+    const names = new Set(fresh.flatMap(s => s.people.map(p => leaderName(p.name))));
+    return { org: { ...o, sections: [...(types.has('board') ? board : []), ...keep, ...rest] }, gone: was.filter(p => p.name && !names.has(leaderName(p.name)) && !keep.some(s => s.people.some(x => x.id === p.id))) };
+}
+function LeadersFileModal({ onClose }) {
+    const { data, update, viewer, notify } = useApp();
+    const [file, setFile] = useState(null);
+    const [err, setErr] = useState('');
+    const [on, setOn] = useState({});
+    const [pick, setPick] = useState({});
+    const [run, setRun] = useState(null);
+    const [done, setDone] = useState(null);
+    const users = useMemo(() => data.users.filter(u => u.firstName || u.lastName).map(u => ({ u, key: pdName(fullName(u)) })), [data.users]);
+    const plan = useMemo(() => !file ? [] : ['NSO', ...PROVINCE_CODES].filter(c => file.orgs[c]).map(code => {
+        const m = mergeLeaders(code, (data.orgProfiles || {})[code], file.orgs[code]);
+        return { code, inc: file.orgs[code], ...m, rows: m.org.sections.flatMap(s => s.people.filter(p => p.src).map(p => ({ id: code + '|' + p.src.name, p, group: s.title, ...leaderMatches(users, code, p.src.name) }))) };
+    }), [file]);
+    const open = e => {
+        const f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!f)
+            return;
+        setErr('');
+        f.text().then(t => {
+            let j = null;
+            try {
+                j = JSON.parse(t);
+            }
+            catch (x) { }
+            const ok = j && j.kind === 'bc-leaders' && j.orgs && typeof j.orgs === 'object' && Object.values(j.orgs).every(o => o && (o.sections || []).every(s => ORG_SECTION_TYPES[s.type] && Array.isArray(s.people) && s.people.every(p => typeof p.name === 'string' && typeof p.title === 'string')));
+            if (!ok) {
+                setErr('That isn’t a file of boards. Choose the file that ends in .json.');
+                return;
+            }
+            setPick({});
+            setOn(Object.fromEntries(Object.keys(j.orgs).map(c => [c, true])));
+            setFile(j);
+        }).catch(() => setErr('The file couldn’t be opened.'));
+    };
+    const userOf = r => { const id = pick[r.id] !== undefined ? pick[r.id] : r.p.memberId || (r.sure ? r.sure.id : ''); return id ? data.users.find(u => u.id === id) || null : null; };
+    const chosen = plan.filter(o => on[o.code]);
+    const rows = chosen.flatMap(o => o.rows);
+    const apply = async () => {
+        const got = {}, failed = [], byUrl = {};
+        const jobs = rows.map(r => ({ r, u: userOf(r) })).filter(x => x.r.p.src.photo || trackiePhoto(x.u));
+        for (let i = 0; i < jobs.length; i++) {
+            const { r, u } = jobs[i], site = r.p.src.photo;
+            setRun({ n: i + 1, of: jobs.length });
+            const tries = [...(site ? [{ url: site, crop: r.p.src.crop || '', source: 'website' }] : []), ...(trackiePhoto(u) ? [{ url: trackiePhoto(u), crop: '', source: 'trackie' }] : [])];
+            for (const t of tries) {
+                const k = t.url + '|' + t.crop;
+                try {
+                    byUrl[k] = byUrl[k] || (await wpApi('leaders/photo', { url: t.url, crop: t.crop })).url;
+                    got[r.id] = { url: byUrl[k], source: t.source, from: t.source === 'website' ? t.url : '', at: nowIso() };
+                    break;
+                }
+                catch (e) { }
+            }
+            if (!got[r.id])
+                failed.push(r.p.name);
+        }
+        const now = nowIso();
+        update(d => {
+            d.orgProfiles = d.orgProfiles || {};
+            chosen.forEach(o => {
+                const m = mergeLeaders(o.code, d.orgProfiles[o.code], o.inc);
+                m.org.sections.forEach(s => { s.people = s.people.map(p => { if (!p.src)
+                    return p; const { src, ...q } = p; const r = o.rows.find(x => x.id === o.code + '|' + src.name), u = r && userOf(r); if (u)
+                    q.memberId = u.id;
+                else
+                    delete q.memberId; if (got[r.id])
+                    q.photo = got[r.id].url; return q; }); });
+                d.orgProfiles[o.code] = { ...m.org, updatedAt: now, updatedBy: viewer.id };
+            });
+            rows.forEach(r => { const u = userOf(r); if (u && got[r.id]) {
+                const x = d.users.find(y => y.id === u.id);
+                if (x)
+                    x.photo = { ...got[r.id], by: viewer.id };
+            } });
+        });
+        const saved = rows.filter(r => got[r.id]);
+        setRun(null);
+        setDone({ orgs: chosen.length, people: rows.length, photos: saved.length, records: saved.filter(r => userOf(r)).length, failed: [...new Set(failed)] });
+        notify('The boards are updated.');
+    };
+    const footer = done ? React.createElement(Btn, { variant: "primary", onClick: onClose }, "Close") : React.createElement(React.Fragment, null,
+        React.createElement(Btn, { onClick: onClose, disabled: !!run }, "Cancel"),
+        file && React.createElement(Btn, { variant: "primary", disabled: !!run || !chosen.length, onClick: apply }, run ? `Saving photo ${run.n} of ${run.of}…` : 'Update these pages'));
+    return React.createElement(Modal, { size: "xl", title: "Update boards from a file", subtitle: "The boards as each association\u2019s website lists them.", onClose: run ? () => { } : onClose, footer: footer }, done ? React.createElement("div", { className: "space-y-2 text-sm", "data-testid": "leaders-done" },
+        React.createElement(Banner, { tone: "ok" }, `Pages updated: ${done.orgs}. People listed: ${done.people}.`),
+        React.createElement("p", null, `Photos on the pages: ${done.photos}. Of these, saved on a participant’s record: ${done.records}.`),
+        done.failed.length > 0 && React.createElement(Banner, { tone: "warn" },
+            React.createElement("span", null, "These photos couldn\u2019t be copied. Add them with \u201CEdit this page\u201D:"),
+            " ",
+            React.createElement("span", { "data-i18n-skip": "" }, done.failed.join(', '))))
+        : !file ? React.createElement("div", { className: "space-y-3" },
+            React.createElement("p", { className: "text-sm" }, "Nothing changes until you have checked the list."),
+            React.createElement("label", { className: cx(btnClass('primary', 'md'), 'cursor-pointer focus-within:ring-2') },
+                React.createElement("span", null, "Choose the file"),
+                React.createElement("input", { type: "file", className: "sr-only", accept: ".json,application/json", onChange: open })),
+            err && React.createElement(Banner, { tone: "bad" }, err))
+            : React.createElement("div", { className: "space-y-4" },
+                React.createElement("p", { className: "text-sm" }, "Check who each person is. Their photo is saved on that participant\u2019s record and shown to the public on the page. Without a photo on the website, the profile photo from Trackie is used."),
+                plan.map(o => {
+                    const now = ((data.orgProfiles || {})[o.code] || { sections: [] }).sections.filter(s => s.type === 'board').flatMap(s => s.people).find(isPresident), next = o.org.sections.filter(s => s.type === 'board').flatMap(s => s.people).find(isPresident);
+                    return React.createElement("section", { key: o.code, "data-testid": 'leaders-' + o.code, className: "rounded-md border border-line" },
+                        React.createElement("label", { className: "flex flex-wrap items-center gap-2 border-b border-line bg-sunk px-3 py-2" },
+                            React.createElement("input", { type: "checkbox", className: "h-4 w-4", checked: !!on[o.code], disabled: !!run, onChange: e => setOn({ ...on, [o.code]: e.target.checked }) }),
+                            React.createElement("b", { className: "font-display text-base" }, orgName(o.code)),
+                            next && React.createElement("span", { className: "text-sm" }, now && now.name && leaderName(now.name) !== leaderName(next.name) ? React.createElement(React.Fragment, null,
+                                React.createElement("span", null, "President:"),
+                                " ",
+                                React.createElement("span", { "data-i18n-skip": "" },
+                                    React.createElement("s", { className: "text-muted" }, now.name),
+                                    " ",
+                                    next.name)) : React.createElement(React.Fragment, null,
+                                React.createElement("span", null, "President:"),
+                                " ",
+                                React.createElement("span", { "data-i18n-skip": "" }, next.name)))),
+                        o.inc.note && React.createElement("p", { className: "px-3 pt-2 text-xs text-muted", "data-i18n-skip": "" }, o.inc.note),
+                        o.gone.length > 0 && React.createElement("p", { className: "px-3 pt-2 text-xs text-warn" },
+                            React.createElement("span", null, "Taken off the page:"),
+                            " ",
+                            React.createElement("span", { "data-i18n-skip": "" }, o.gone.map(p => p.name + (p.title ? ` (${p.title})` : '')).join(', '))),
+                        !o.rows.length ? React.createElement("p", { className: "px-3 py-2 text-sm text-muted" }, "No board is listed. Only the contact details are filled in.") : React.createElement("ul", { className: "divide-y divide-line" }, o.rows.map(r => {
+                            const u = userOf(r);
+                            return React.createElement("li", { key: r.id, className: "grid items-center gap-2 px-3 py-2 text-sm md:grid-cols-[1.2fr_1.4fr_8rem]" },
+                                React.createElement("div", { "data-i18n-skip": "" },
+                                    React.createElement("b", null, r.p.name),
+                                    React.createElement("span", { className: "block text-xs text-muted" }, r.p.title)),
+                                React.createElement("select", { className: cx('field py-1.5', !u && r.list.length > 0 && pick[r.id] === undefined && 'border-warn'), disabled: !!run, "aria-label": `Participant record of ${r.p.name}`, value: u ? u.id : '', onChange: e => setPick({ ...pick, [r.id]: e.target.value }) },
+                                    React.createElement("option", { value: "" }, r.list.length ? 'Not linked: choose the record if it is one of these' : 'No participant with this name'),
+                                    (u && !r.list.includes(u) ? [u, ...r.list] : r.list).map(x => React.createElement("option", { key: x.id, value: x.id }, `${fullName(x)}, ${x.membershipId || ''}, ${x.province || ''}, ${ROLES[x.role] ? ROLES[x.role].label : x.role}`))),
+                                React.createElement(Badge, { className: "justify-self-start", tone: r.p.src.photo || trackiePhoto(u) ? 'ok' : 'neutral' }, r.p.src.photo ? 'Photo: website' : trackiePhoto(u) ? 'Photo: Trackie' : 'No photo'));
+                        })));
+                })));
 }
 /* ---------- Clubs ----------
    A directory of boxing clubs. Everyone can browse it; PTSO Administrators keep their province's clubs up to date
@@ -17305,6 +17524,7 @@ function OrgDirectoryView() {
     const canEdit = code => viewer.role === 'nsoadmin' || (viewer.role === 'ptso' && viewer.province === code);
     const has = code => !!(data.orgProfiles || {})[code];
     const codes = ['NSO', ...PROVINCE_CODES];
+    const [boards, setBoards] = useState(false);
     return React.createElement("div", { className: "grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]" },
         React.createElement("nav", { "aria-label": "Organizations", className: "lg:sticky lg:top-28" },
             React.createElement("select", { className: "field lg:hidden", value: sel, onChange: e => setSel(e.target.value), "aria-label": "Organization" }, codes.map(c => React.createElement("option", { key: c, value: c }, orgName(c)))),
@@ -17313,10 +17533,12 @@ function OrgDirectoryView() {
                     React.createElement("span", { className: "w-8 shrink-0 text-xs font-bold text-muted" }, c === 'NSO' ? '🍁' : c),
                     React.createElement("span", { className: "min-w-0 flex-1 truncate" }, orgName(c)),
                     !has(c) && React.createElement("span", { className: "text-[10px] text-muted" }, "empty"),
-                    canEdit(c) && React.createElement(Badge, { tone: "info" }, "yours")))))),
+                    canEdit(c) && React.createElement(Badge, { tone: "info" }, "yours"))))),
+            WP && viewer.role === 'nsoadmin' && React.createElement(Btn, { size: "sm", className: "mt-2 w-full", onClick: () => setBoards(true) }, "Update boards from a file")),
         React.createElement("div", { className: "min-w-0" },
             React.createElement(OrgProfileView, { key: sel, code: sel, canEdit: canEdit(sel), onEdit: () => setEdit(true) })),
-        edit && React.createElement(OrgEditorModal, { code: sel, onClose: () => setEdit(false) }));
+        edit && React.createElement(OrgEditorModal, { code: sel, onClose: () => setEdit(false) }),
+        boards && React.createElement(LeadersFileModal, { onClose: () => setBoards(false) }));
 }
 /* ---------- NSO: edit any member's portal account ---------- */
 function EditUserModal({ userId, onClose }) {
@@ -18755,6 +18977,28 @@ const FR_DICT = {
     "Go to My Screening": "Aller à Ma vérification",
     "Open My Screening": "Ouvrir Ma vérification",
     "Screening: what you still need to do": "Vérification : ce qu’il vous reste à faire",
+    "Update boards from a file": "Mettre à jour les conseils à partir d’un fichier",
+    "The boards as each association’s website lists them.": "Les conseils tels qu’affichés sur le site Web de chaque association.",
+    "Nothing changes until you have checked the list.": "Rien ne change tant que vous n’avez pas vérifié la liste.",
+    "Choose the file": "Choisir le fichier",
+    "Update these pages": "Mettre à jour ces pages",
+    "Check who each person is. Their photo is saved on that participant’s record and shown to the public on the page. Without a photo on the website, the profile photo from Trackie is used.": "Vérifiez qui est chaque personne. Sa photo est enregistrée dans le dossier de ce participant et affichée au public sur la page. S’il n’y a pas de photo sur le site Web, la photo de profil de Trackie est utilisée.",
+    "President:": "Présidence :",
+    "Taken off the page:": "Retiré de la page :",
+    "No board is listed. Only the contact details are filled in.": "Aucun conseil n’est affiché. Seules les coordonnées sont remplies.",
+    "Not linked: choose the record if it is one of these": "Non lié : choisissez le dossier s’il figure ici",
+    "No participant with this name": "Aucun participant de ce nom",
+    "Photo: website": "Photo : site Web",
+    "Photo: Trackie": "Photo : Trackie",
+    "No photo": "Aucune photo",
+    "The boards are updated.": "Les conseils sont à jour.",
+    "These photos couldn’t be copied. Add them with “Edit this page”:": "Ces photos n’ont pas pu être copiées. Ajoutez-les avec « Modifier cette page » :",
+    "That isn’t a file of boards. Choose the file that ends in .json.": "Ce n’est pas un fichier de conseils. Choisissez le fichier qui se termine par .json.",
+    "The file couldn’t be opened.": "Le fichier n’a pas pu être ouvert.",
+    "Add a photo": "Ajouter une photo",
+    "Change the photo": "Changer la photo",
+    "Remove the photo": "Retirer la photo",
+    "Saving the photo…": "Enregistrement de la photo…",
     "Boxing Canada Screening Policy": "Politique de vérification de Boxe Canada",
     "Later": "Plus tard",
     "Step 1: Your role": "Étape 1 : votre rôle",
@@ -19722,7 +19966,7 @@ const FR_DICT = {
     "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
     "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^Sign in with participant ID (\\d+), not the email\\.$"), "Connectez-vous avec le numéro de participant {1}, et non le courriel."], [new RegExp("^Select all (\\d+) courses in this list$"), "Sélectionner les {1} cours de cette liste"], [new RegExp("^Also selected, not in this list: (\\d+)\\.$"), "Aussi sélectionnés, hors de cette liste : {1}."], [new RegExp("^Of those, confirmed by the NCCP certification records: (\\d+)\\.$"), "Dont confirmées par les dossiers de certification PNCE : {1}."], [new RegExp("^Not confirmed by the NCCP certification records, left out unless you select them: (\\d+)\\.$"), "Non confirmées par les dossiers de certification PNCE, exclues sauf si vous les sélectionnez : {1}."], [new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"], [new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."], [new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"], [new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."], [new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."], [new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."], [new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."], [new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."], [new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) boxers left to choose$"), "{1} boxeurs à choisir"], [new RegExp("^Upload (\\d+) photos$"), "Téléverser {1} photos"], [new RegExp("^Uploading: (\\d+) of (\\d+)$"), "Téléversement : {1} sur {2}"], [new RegExp("^Done: (\\d+) of (\\d+)$"), "Terminé : {1} sur {2}"], [new RegExp("^Photos added: (\\d+)\\. Pages with bouts are now in the queue\\.$"), "Photos ajoutées : {1}. Les pages de combats sont maintenant dans la file."], [new RegExp("^Already uploaded before, so left out: (\\d+)\\.$"), "Déjà téléversées, donc ignorées : {1}."], [new RegExp("^(\\d+) of bouts, (\\d+) other$"), "{1} de combats, {2} autre(s)"], [new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"], [new RegExp("^(\\d+) pages$"), "{1} pages"], [new RegExp("^File (\\d+)$"), "Fichier {1}"], [new RegExp("^(\\d+) of (\\d+) read$"), "{1} sur {2} lues"], [new RegExp("^(.+) is already on file\\. Choose them instead, or add another person with this name\\.$"), "{1} a déjà un dossier. Choisissez cette personne, ou ajoutez une autre personne de ce nom."], [new RegExp("^(.+) already has a record with this membership number\\. Choose them instead\\.$"), "{1} a déjà un dossier avec ce numéro de membre. Choisissez cette personne."], [new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"], [new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"], [new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."], [new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."], [new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."], [new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."], [new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."], [new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."], [new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."], [new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"], [new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."], [new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."], [new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."], [new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"], [new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
+const FR_PATTERNS = [[new RegExp("^Pages updated: (\\d+)\\. People listed: (\\d+)\\.$"), "Pages mises à jour : {1}. Personnes affichées : {2}."], [new RegExp("^Photos on the pages: (\\d+)\\. Of these, saved on a participant’s record: (\\d+)\\.$"), "Photos sur les pages : {1}, dont {2} enregistrées dans un dossier de participant."], [new RegExp("^Saving photo (\\d+) of (\\d+)…$"), "Enregistrement de la photo {1} sur {2}…"], [new RegExp("^Sign in with participant ID (\\d+), not the email\\.$"), "Connectez-vous avec le numéro de participant {1}, et non le courriel."], [new RegExp("^Select all (\\d+) courses in this list$"), "Sélectionner les {1} cours de cette liste"], [new RegExp("^Also selected, not in this list: (\\d+)\\.$"), "Aussi sélectionnés, hors de cette liste : {1}."], [new RegExp("^Of those, confirmed by the NCCP certification records: (\\d+)\\.$"), "Dont confirmées par les dossiers de certification PNCE : {1}."], [new RegExp("^Not confirmed by the NCCP certification records, left out unless you select them: (\\d+)\\.$"), "Non confirmées par les dossiers de certification PNCE, exclues sauf si vous les sélectionnez : {1}."], [new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"], [new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."], [new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"], [new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."], [new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."], [new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."], [new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."], [new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."], [new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) boxers left to choose$"), "{1} boxeurs à choisir"], [new RegExp("^Upload (\\d+) photos$"), "Téléverser {1} photos"], [new RegExp("^Uploading: (\\d+) of (\\d+)$"), "Téléversement : {1} sur {2}"], [new RegExp("^Done: (\\d+) of (\\d+)$"), "Terminé : {1} sur {2}"], [new RegExp("^Photos added: (\\d+)\\. Pages with bouts are now in the queue\\.$"), "Photos ajoutées : {1}. Les pages de combats sont maintenant dans la file."], [new RegExp("^Already uploaded before, so left out: (\\d+)\\.$"), "Déjà téléversées, donc ignorées : {1}."], [new RegExp("^(\\d+) of bouts, (\\d+) other$"), "{1} de combats, {2} autre(s)"], [new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"], [new RegExp("^(\\d+) pages$"), "{1} pages"], [new RegExp("^File (\\d+)$"), "Fichier {1}"], [new RegExp("^(\\d+) of (\\d+) read$"), "{1} sur {2} lues"], [new RegExp("^(.+) is already on file\\. Choose them instead, or add another person with this name\\.$"), "{1} a déjà un dossier. Choisissez cette personne, ou ajoutez une autre personne de ce nom."], [new RegExp("^(.+) already has a record with this membership number\\. Choose them instead\\.$"), "{1} a déjà un dossier avec ce numéro de membre. Choisissez cette personne."], [new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"], [new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"], [new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."], [new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."], [new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."], [new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."], [new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."], [new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."], [new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."], [new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"], [new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."], [new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."], [new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."], [new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"], [new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
