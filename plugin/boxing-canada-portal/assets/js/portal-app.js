@@ -81,7 +81,8 @@ TAB_LABELS.boxer.COACHES = 'My Coaches';
 /* Screening Policy: NSO Administrators always have the Screening tab; anyone Boxing Canada adds to screening gets My Screening. */
 Object.keys(TAB_LABELS).forEach(k => { TAB_LABELS[k].SCREENING = k === 'nsoadmin' ? 'Screening' : 'My Screening'; });
 let SCREENING_USERS = new Set(); // members with a screening record (set from the data on every redraw of the app)
-TAB_LABELS.coach.EVALS = TAB_LABELS.official.EVALS = 'Certification & Evaluations';
+TAB_LABELS.coach.EVALS = 'Coaching Courses';
+TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 Object.values(TAB_LABELS).forEach(t => { t.COACHPROG = 'Coach Programs'; t.OFFPROG = 'Officials Programs'; });
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
 Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
@@ -8270,7 +8271,7 @@ function levelProgress(d, user, level, request) {
 function readyLevel(d, user, prog) { let best = null; prog.levels.forEach(l => { if (levelProgress(d, user, l).complete)
     best = l; }); return best; }
 /* The pathway chart from the evaluation emails, with the coach's status filled in. */
-function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
+function EvalChart({ user, level, request, tasks, onOverride, compact, lang, requestUrl }) {
     const { data } = useApp();
     const pr = levelProgress(data, user, level, request);
     const [noteFor, setNoteFor] = useState(null);
@@ -8301,8 +8302,12 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
     const cols = onOverride ? 4 : 3;
     const [all, setAll] = useState(false);
     const metN = pr.items.filter(i => i.st.met).length;
-    const head = text => React.createElement("tr", { key: 'h' + text },
-        React.createElement("td", { colSpan: cols, className: "bg-sunk px-2 py-1 text-xs font-bold italic text-muted" }, text));
+    const head = (text, btn) => React.createElement("tr", { key: 'h' + text },
+        React.createElement("td", { colSpan: cols, className: "bg-sunk px-2 py-1 text-xs font-bold italic text-muted" },
+            text,
+            btn && React.createElement(RequestEvalBtn, { url: requestUrl, className: "ml-2 not-italic" })));
+    // the "Trained" row offers the evaluation once everything else on the chart is done
+    const evalReady = !!requestUrl && pr.trained && pr.complete && level.evaluated !== false;
     const ts = tasks || [];
     return React.createElement("div", { className: "overflow-x-auto rounded-md border border-line" },
         metN > 0 && React.createElement("div", { className: "flex items-center justify-between gap-2 border-b border-line bg-oksoft px-3 py-1.5 text-sm font-semibold text-ok md:hidden" },
@@ -8310,7 +8315,7 @@ function EvalChart({ user, level, request, tasks, onOverride, compact, lang }) {
             React.createElement(Btn, { size: "xs", "aria-expanded": all, onClick: () => setAll(x => !x) }, all ? 'Hide completed' : 'Show completed')),
         React.createElement("table", { className: "w-full text-sm" },
             React.createElement("tbody", { className: "divide-y divide-line" },
-                CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang)) : null]; }),
+                CE_STAGES.map(s => { const rows = pr.items.filter(i => (i.stage || 'start') === s.key); return [rows.map(row), s.key !== 'evaluation' ? head(s.heading(level, lang), s.key === 'training' && evalReady) : null]; }),
                 ts.length > 0 && ts.map(t => { const st = taskState(t); return React.createElement("tr", { key: t.id },
                     React.createElement("td", { className: "w-7 px-2 py-1.5 text-center align-top" },
                         React.createElement("span", { className: cx('font-bold', st === 'complete' ? 'text-ok' : 'text-muted') }, st === 'complete' ? '✓' : '○')),
@@ -9863,6 +9868,9 @@ function MyEvaluationsView() {
     const active = mine.filter(r => EVAL_OPEN.includes(r.status));
     const next = prog.levels.slice(curIdx + 1).find(l => lvOffered(l) && l.evaluated !== false);
     const t = trackieOf(viewer);
+    // coaches request an evaluation from the button on a Trained level, not from a sub-tab
+    const reqUrl = prog.kind === 'coach' && viewer.role === 'coach' && prog.evaluationsEnabled && prog.requestUrl ? prog.requestUrl : '';
+    const requested = active.map(r => r.levelId); // a level with an evaluation already under way doesn't offer another
     return React.createElement("div", { className: "space-y-4" },
         active.map(r => {
             const lv = levelOf(data, r.programId, r.levelId);
@@ -9886,7 +9894,7 @@ function MyEvaluationsView() {
                     n ? `${dn} of ${n} tasks complete` : r.status === 'not_ready' ? 'A few steps to complete before your evaluation' : 'Waiting for your evaluator',
                     r.evaluatorContact ? ` · Evaluator: ${r.evaluatorContact.name}` : ''));
         }),
-        React.createElement(Section, { logo: true, title: prog.name, sub: viewer.role === 'coach' ? 'Your NCCP coaching pathway. Request an evaluation in the Boxing Canada store when you’re ready.' : 'Your officiating pathway.' },
+        React.createElement(Section, { logo: true, title: prog.name, sub: viewer.role === 'coach' ? 'Your NCCP coaching pathway. A “Request an Evaluation” button appears on a level once you’re Trained.' : 'Your officiating pathway.' },
             React.createElement("div", { className: "mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" },
                 React.createElement("div", null,
                     React.createElement("span", { className: "text-muted" }, "Certified level: "),
@@ -9897,15 +9905,15 @@ function MyEvaluationsView() {
                 (t['COACH LEVEL'] || t['OFFICIAL LEVEL']) && React.createElement("div", null,
                     React.createElement("span", { className: "text-muted" }, "Trackie record: "),
                     React.createElement("b", null, t['COACH LEVEL'] || t['OFFICIAL LEVEL']))),
-            React.createElement(Pathway, { prog: prog, current: current, user: viewer }),
+            React.createElement(Pathway, { prog: prog, current: current, user: viewer, requestUrl: reqUrl, requested: requested }),
             prog.kind === 'coach' && next && React.createElement("div", { className: "mt-3 max-w-2xl" },
                 React.createElement("h4", { className: "mb-1 font-display text-base font-bold" },
                     "Your progress toward ",
                     lvName(next)),
-                React.createElement(EvalChart, { user: viewer, level: next }))),
+                React.createElement(EvalChart, { user: viewer, level: next, requestUrl: requested.includes(next.id) ? '' : reqUrl }))),
         viewer.role === 'coach' && React.createElement(Section, { title: "My NCCP transcript", sub: "From The Locker, the Coaching Association of Canada\u2019s database." },
             React.createElement(NccpSummaryBlock, { no: nccpOf(viewer), full: true })),
-        prog.evaluationsEnabled && prog.requestUrl ? React.createElement(Section, { title: "Request an evaluation", sub: "Evaluations are requested and paid in the Boxing Canada store." },
+        prog.kind === 'coach' ? null : prog.evaluationsEnabled && prog.requestUrl ? React.createElement(Section, { title: "Request an evaluation", sub: "Evaluations are requested and paid in the Boxing Canada store." },
             React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
                 React.createElement(LinkBtn, { variant: "primary", size: "md", className: "max-md:w-full", href: prog.requestUrl, target: "_blank", rel: "noopener noreferrer" }, "Open the Boxing Canada store \u2197"),
                 React.createElement("p", { className: "max-w-prose text-sm text-muted" },
@@ -9919,6 +9927,11 @@ function MyEvaluationsView() {
         React.createElement(Section, { title: "My evaluations" },
             React.createElement(Table, { head: ['Level', 'Status', 'Tasks', 'Requested', ''], isEmpty: !mine.length, empty: "No evaluation requests yet." }, mine.map(r => React.createElement(EvalRow, { key: r.id, r: r, onOpen: setOpenId, who: "coach" })))));
 }
+/* "Request an Evaluation" (Chris, Dec 29 2026): shown to a coach on their own pathway once a level is Trained;
+   it opens the Boxing Canada store, where evaluations are requested and paid. */
+function RequestEvalBtn({ url, className }) {
+    return React.createElement(LinkBtn, { variant: "primary", size: "xs", className: className, href: url, target: "_blank", rel: "noopener noreferrer", title: "Opens the Boxing Canada store: choose Regular Evaluation, then enter your NCCP # and the level." }, "Request an Evaluation");
+}
 /* Each level's status on the pathway (Chris, Dec 2026): Certified 🎓 green, Trained 🥊 yellow, In-Training 📚 red.
    A level is certified at or below the member's portal level, or when The Locker's Certification report says so. */
 const PATHWAY_STATUS = {
@@ -9926,7 +9939,7 @@ const PATHWAY_STATUS = {
     trained: { emoji: '🥊', label: 'Trained', box: 'border-warn bg-warnsoft', text: 'text-warn' },
     in_training: { emoji: '📚', label: 'In-Training', box: 'border-maple bg-maplesoft', text: 'text-maple' }
 };
-function Pathway({ prog, current, user }) {
+function Pathway({ prog, current, user, requestUrl, requested = [] }) {
     const { data } = useApp();
     const idx = prog.levels.findIndex(l => l.id === current);
     return React.createElement("ol", { className: "flex flex-wrap items-stretch gap-1.5" }, prog.levels.map((l, i) => {
@@ -9950,6 +9963,7 @@ function Pathway({ prog, current, user }) {
                 React.createElement("span", { "aria-hidden": "true" }, ps.emoji),
                 React.createElement("span", null, ps.label))
                 : React.createElement("span", { className: "mt-auto pt-1 text-[11px] font-semibold text-muted" }, off ? `New from ${fmtDate(l.offeredFrom)}` : l.evaluated === false ? 'Online test in The Locker' : 'Evaluation'),
+            requestUrl && key === 'trained' && l.evaluated !== false && !requested.includes(l.id) && React.createElement(RequestEvalBtn, { url: requestUrl, className: "mt-1.5 self-start" }),
             pr && key !== 'certified' && (l.reqs || []).length > 0 && React.createElement("span", { className: "mt-1" },
                 React.createElement("span", { className: "block h-1 overflow-hidden rounded-full bg-sunk" },
                     React.createElement("span", { className: "block h-full bg-ok", style: { width: `${Math.round(pr.met / Math.max(1, pr.total) * 100)}%` } })),
@@ -18815,6 +18829,8 @@ const FR_DICT = {
     "Document Library": "Bibliothèque de documents",
     "Boxing Canada & PTSOs": "Boxe Canada et OPTS",
     "Certification & Evaluations": "Certification et évaluations",
+    "Coaching Courses": "Cours d’entraîneur",
+    "Request an Evaluation": "Demander une évaluation",
     "My Evaluation Assignments": "Mes évaluations assignées",
     "Coach Programs": "Programmes des entraîneurs",
     "Officials Programs": "Programmes des officiels",

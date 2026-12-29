@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.29.2
+Stable tag: 0.29.3
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.29.3 =
+* Coaches: the "Certification & Evaluations" tab is now called "Coaching Courses" (officials keep "Certification & Evaluations").
+* The "Request an evaluation" sub-tab is gone for coaches. Instead, a "Request an Evaluation" button (it opens the Boxing Canada store) appears on a level of the coach's pathway once they are Trained, and next to the "Trained" row of their progress checklist once every other requirement is met. It doesn't show for a level that already has an evaluation under way.
 
 = 0.29.2 =
 * National Overview: the numbers in the row of totals at the top now line up at the top of each box, whether the label under them takes one line or two.

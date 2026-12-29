@@ -17,7 +17,7 @@ with sync_playwright() as pw:
         if not ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'}).ok: ctx.close(); continue
         p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e)))
         p.goto(BASE + '/portal/?subtabs=off'); p.wait_for_selector('nav[aria-label="Sections"]', state='attached', timeout=20000); p.wait_for_timeout(800)
-        open_section(p, 'Certification & Evaluations'); p.wait_for_timeout(800)
+        open_section(p, 'Coaching Courses'); p.wait_for_timeout(800)
         lis = p.locator('ol li')
         rows = [(lis.nth(i).get_attribute('data-status'), ' '.join(lis.nth(i).inner_text().split()), lis.nth(i).evaluate('e => getComputedStyle(e).backgroundColor')) for i in range(lis.count())]
         print(login, rows)
