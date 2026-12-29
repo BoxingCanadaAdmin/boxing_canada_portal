@@ -21,7 +21,7 @@ class BCP_Access {
 	const ADMIN_ONLY_COL = array( 's_programs', 's_nccp', 's_logos', 's_docs', 's_interests' );
 
 	/** User fields only administrators can change. */
-	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember', 'paperBook', 'eventAdmin', 'adminLog', 'clubAuditor' );
+	const PROTECTED_USER_FIELDS = array( 'role', 'status', 'province', 'membershipId', 'nationalTeam', 'ntHistory', 'certs', 'certHistory', 'evaluatorPrograms', 'clubManagerOf', 'clubManagerSince', 'activation', 'trackie', 'trackieSyncedAt', 'classification', 'classHistory', 'testData', 'wpUserId', 'nccp', 'roles', 'nccpLinked', 'cssp', 'trackieEdits', 'trackieHeld', 'legacyIds', 'materials', 'offQuals', 'nonMember', 'paperBook', 'eventAdmin', 'adminLog', 'clubAuditor', 'photo' );
 
 	/** Fields of a member visible to other members. */
 	const PROFILE_FIELDS = array( 'id', 'firstName', 'lastName', 'honorific', 'role', 'gender', 'province', 'club', 'membershipId', 'status', 'classification', 'nationalTeam', 'certs', 'evaluatorPrograms', 'clubManagerOf', 'nccp', 'roles', '_o' );
@@ -323,6 +323,12 @@ class BCP_Access {
 			case 'meta':
 				if ( 'nccp' === $doc_id ) {
 					return $authd ? $d : null;
+				}
+				if ( 'orgProfiles' === $doc_id && ! $authd ) {
+					if ( isset( $d['v'] ) && is_array( $d['v'] ) ) {
+						$d['v'] = BCP_Leader_Photos::for_public( $d['v'] );
+					}
+					return $d;
 				}
 				return $d;
 

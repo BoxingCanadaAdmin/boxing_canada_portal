@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.30.2
+Stable tag: 0.31.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -21,6 +21,11 @@ Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
 
+= 0.31.0 =
+* Boxing Canada & PTSOs: people on a page can have a photo. Administrators add one with "Edit this page".
+* NSO Administrators: "Update boards from a file" fills in the boards of Boxing Canada and the PTSOs from a file, after a check of what changes and which participant each person is. A photo from the association's website, or else the profile photo that Trackie links to, is saved on the participant's record and shown on the page. The demo people and contacts on those pages are taken off.
+* A past president is no longer featured as the president.
+* Contact details that aren't marked "Public contact" are no longer sent to visitors who aren't signed in (they were hidden on the screen only).
 = 0.30.2 =
 * My Boxers (coaches): with no boxers yet, the note now says "Accept a coaching request after the boxer sends it to you." (it pointed to a form "below" that isn't there).
 

@@ -50,6 +50,7 @@ python3 tests/screening_ui_test.py  # needs Playwright: sign-in reminder, upload
 python3 tests/club_audits_test.py  # needs Playwright: Club Audits: auditors, filling in, review, certification, who can read
 python3 tests/connections_test.py  # needs Playwright: Connections: the flow chart, recording facilitators, the flags
 python3 tests/facilitator_import_test.py  # needs Playwright and openpyxl: Connections: filling in facilitators from a spreadsheet
+python3 tests/leaders_photos_test.py  # needs Playwright: boards from a file, photos, who sees what on the Boxing Canada & PTSOs pages
 python3 tests/passkeys_test.py   # needs Playwright: Face ID and passkeys: adding, signing in, removing, what is refused
 php tests/learning_logic_test.php  # Learning: paths, quizzes and scores (no site needed)
 python3 tests/learning_test.py   # needs Playwright: Learning, from import to a live class
