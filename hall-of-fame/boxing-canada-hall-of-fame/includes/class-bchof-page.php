@@ -2,7 +2,7 @@
 /**
  * Where the Hall of Fame can be seen:
  *  - /hall-of-fame/ and /hall-of-fame/name-of-a-member/ on this website, and /hall-of-fame/manage/ for the people who run it
- *  - /hall-of-fame/champions/, champions-u19/ and champions-u17/: the national champions, everywhere the profiles show too
+ *  - /hall-of-fame/champions/, champions-u23/, champions-u19/ and champions-u17/: the national champions, everywhere the profiles show too
  *  - in the Member Portal, as a section (portal_link(); ?portal=1 on the same addresses, without the site header)
  *  - in any page, with [boxing_canada_hall_of_fame]
  *  - on other websites: ?embed=1 on the same addresses, put there by assets/embed.js or in an iframe
@@ -134,11 +134,13 @@ class BCHOF_Page {
 		}
 		// inside another website there are no cookies of ours: the language travels in the address
 		$keep = $embed ? array_filter( array( 'embed' => 1, 'lang' => $lang, 'cat' => sanitize_key( self::q( 'cat' ) ), 'year' => (int) self::q( 'year' ) ) ) : ( $portal ? self::portal_args( $lang ) : array() );
+		$champs = BCHOF_Champions::PAGES[ $slug ] ?? '';
 		$r    = BCHOF_View::draw( array(
 			'slug'      => $slug,
 			'suggest'   => '' !== self::q( 'suggest' ),
 			'heading'   => ! $portal,   // the Portal names the section itself
 			'footer'    => $embed,
+			'manage'    => $champs && self::staff( $embed ) ? self::url( 'manage', ( $portal ? self::portal_args( $lang ) : array() ) + ( self::apart() ? array( 'part' => 'champions' ) : array() ) ) . '#champions/' . $champs : '',
 			'link'      => function ( $slug, $args = array() ) use ( $keep ) {
 				return self::url( $slug, $args + $keep );
 			},
@@ -161,6 +163,11 @@ class BCHOF_Page {
 	/** What the addresses carry while someone moves around inside the Portal's frame. */
 	private static function portal_args( $lang ) {
 		return array_filter( array( 'portal' => 1, 'lang' => $lang, 'view_as' => rawurlencode( self::q( 'view_as' ) ) ) );
+	}
+
+	/** Whether the page offers its management. An NSO Administrator who views the Portal as someone else sees what that person sees. */
+	private static function staff( $embed ) {
+		return ! $embed && '' === self::q( 'view_as' ) && BCHOF_Access::manages();
 	}
 
 	private static function html( $r, $slug, $lang, $embed, $portal ) {
@@ -205,9 +212,8 @@ class BCHOF_Page {
 <body class="bchof-page<?php echo $embed ? ' is-embed' : ''; ?>">
 <?php
 echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
-// (an NSO Administrator who views the Portal as someone else sees what that person sees)
-if ( ! $embed && '' === self::q( 'view_as' ) && BCHOF_Access::manages() ) {
-	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', ( $portal ? self::portal_args( $lang ) : array() ) + ( $champs && self::apart() ? array( 'part' => 'champions' ) : array() ) ) . ( $m ? '#member/' . $m['id'] : ( $champs ? '#champions/' . $champs : '' ) ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : ( $champs ? 'Manage the champions' : 'Manage the Hall of Fame' ) ) ) . '</a></p>';
+if ( ! $champs && self::staff( $embed ) ) {
+	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
 ?>

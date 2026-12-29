@@ -26,7 +26,7 @@ wp('''activate_plugin("boxing-canada-portal/boxing-canada-portal.php"); activate
 foreach(["ann"=>"Ann Coach","bob"=>"Bob Judge"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
 global $wpdb; foreach(["members","versions","suggestions","champions"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_$t");
 $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list();
-BCHOF_Store::save_settings(["suggest"=>true,"embed"=>true,"reviewers"=>"ann@example.org","notify"=>"","hidden_levels"=>["u19","u17"]] + BCHOF_Store::settings());
+BCHOF_Store::save_settings(["suggest"=>true,"embed"=>true,"reviewers"=>"ann@example.org","notify"=>"","hidden_levels"=>["u23","u19","u17"]] + BCHOF_Store::settings());
 foreach([["Test","Boxer","2001",["athlete"],"shown"],["Éloïse","Côté-O’Neil","2010",["coach","builder"],"shown"],["Hidden","Person","2020",["athlete"],"hidden"]] as $m)
   BCHOF_Store::add(["first"=>$m[0],"last"=>$m[1],"year"=>$m[2],"cats"=>$m[3],"bio"=>"First line.\\nSecond line.","bio_fr"=>"Première ligne.\\nDeuxième ligne.","notes"=>"secret note","links"=>[["url"=>"https://example.org/x","title"=>"A story","title_fr"=>"Une histoire"]]],"test",$m[4]);
 if(!get_page_by_path("hof-test")) wp_insert_post(["post_type"=>"page","post_status"=>"publish","post_name"=>"hof-test","post_title"=>"Our Hall","post_content"=>"[boxing_canada_hall_of_fame]"]);''')
@@ -162,15 +162,37 @@ with sync_playwright() as pw:
     p.fill('[name=q]', 'zzzz'); p.click('.bchof-none button'); ok('nothing found leads back to the latest year', p.locator('.bchof-champs h2:visible').inner_text(), years[1])
     ok('a year has its own address', (p.goto('/hall-of-fame/champions/?x=1#y1988').status, p.locator('.bchof-champs h2:visible').inner_text()), (200, '1988'))
     ok('Siaca holds the 2024 title at 50 kg', p.request.get('/wp-json/bchof/v1/champions').text().count('Elias Siaca'), 1)
+    # the timeline
+    p.goto('/hall-of-fame/champions/'); p.click('text=Timeline'); lane = lambda k: p.locator('.bchof-lane[data-k="%s"]' % k)
+    ok('the timeline opens with the first class of men and of women', (p.locator('.bchof-lane').count(), p.locator('.bchof-champs:visible').count()), (2, 0))
+    latest = js('BCHOF_Champions::all("elite")[0]["doc"]["rows"]'); ok('the classes are those of the latest championships', p.locator('.bchof-pills button:not([data-k$=all])').count(), len(latest))
+    p.click('[data-k="w48"]'); p.click('[data-k="m+90"]')
+    who = lambda k, n: lane(k).locator('[data-key="%s"]' % n)
+    ok('50 kg goes back to the 48 kg champions', (who('m50', 'domenic filane').count(), who('m50', 'domenic filane').locator('.is-near').count(), who('m50', 'elias siaca').locator('.is-near').count()), (1, 1, 0))
+    ok('the open class follows the open class', who('m+90', 'lennox lewis').count(), 1)
+    p.click('[data-k="m80"]'); ok('80 kg takes the class below, not 81 kg', '75' in lane('m80').locator('.bchof-eras').inner_text() and '81' not in lane('m80').locator('.bchof-eras').inner_text())
+    ok('several classes at once', p.locator('.bchof-lane h3').all_inner_texts(), ['Men 50 kg', 'Men 80 kg', 'Men +90 kg'])
+    who('m+90', 'lennox lewis').click(); ok('a champion opens the years and the class', '1988' in p.locator('.bchof-tip').inner_text() and '+91 kg' in p.locator('.bchof-tip').inner_text())
+    p.keyboard.press('Escape'); ok('and closes', p.locator('.bchof-tip').is_visible(), False)
+    p.reload(); ok('the choice is in the address', p.locator('.bchof-lane').count(), 3)
+    p.locator('.bchof-pills button[data-k=mall]').click(); ok('all classes of men', p.locator('.bchof-lane').count(), len([r for r in latest if r['sex'] == 'm']))
+    p.locator('.bchof-pills button[data-k=mall]').click(); ok('and none', 'Choose one or more' in p.locator('.bchof-scroll').inner_text())
+    p.click('.bchof-views button >> nth=0'); ok('back to the list', (p.locator('.bchof-champs:visible').count(), '#' in p.url), (1, False))
+    f.goto('/hall-of-fame/champions/#timeline=m50,m75,w57'); f.wait_for_selector('.bchof-lane'); ok('the timeline in French on a phone, no sideways scrolling of the page', (f.locator('.bchof-lane h3').first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), ('Hommes 50 kg', True))
+    # a website that had the champions before U23
+    wp('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_champions WHERE level=\'u23\'"); delete_option("bchof_champions_u23"); BCHOF_Store::save_settings(["hidden_levels"=>["u17"]]); update_option("bchof_db_version","3");')
+    p.goto('/hall-of-fame/'); ok('an update adds U23, hidden, and leaves the other age groups as they were', (js('count(BCHOF_Champions::all("u23"))'), js('BCHOF_Store::settings()["hidden_levels"]')), (3, ['u23', 'u17']))
+    wp('BCHOF_Store::save_settings(["hidden_levels"=>["u23","u19","u17"]]);'); p.goto('/hall-of-fame/champions/')
     young = lambda: [p.request.get('/hall-of-fame/' + u).status for u in ('champions-u19/', 'champions-u17/', 'champions-u19/?embed=1')]
-    ok('U19 and U17 are hidden at first', (young(), p.locator('.bchof-seg a').count(), {e['level'] for e in p.request.get('/wp-json/bchof/v1/champions').json()}), ([404] * 3, 1, {'elite'}))
+    ok('U23, U19 and U17 are hidden at first', (p.request.get('/hall-of-fame/champions-u23/').status, young(), p.locator('.bchof-seg a').count(), {e['level'] for e in p.request.get('/wp-json/bchof/v1/champions').json()}), (404, [404] * 3, 1, {'elite'}))
     ok('the starting list has no web address', p.request.get('/wp-content/plugins/boxing-canada-hall-of-fame/content/champions.php').text().strip(), '')
     boss = open_as('admin'); boss.goto('/hall-of-fame/champions-u19/'); ok('who manages sees them, marked as hidden', (boss.locator(seen).count() > 5, 'Hidden:' in boss.locator('.bchof-top').inner_text()), (True, True))
+    one = lambda q: boss.evaluate('(q) => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }', q); ok('the age groups and the management on one row', abs(one('.bchof-bar .bchof-seg') - one('.bchof-manage')) < 3)
     boss.goto('/hall-of-fame/champions-u19/?portal=1&view_as=coach'); ok('not when viewing as someone else', boss.locator('.bchof-champs').count(), 0)
-    for u in ('u19', 'u17'):
+    for u in ('u23', 'u19', 'u17'):
         boss.goto('/hall-of-fame/manage/#champions/' + u); boss.reload(); boss.get_by_role('button', name='Show %s to visitors' % u.upper()).click(); boss.locator('dialog').get_by_role('button', name='Show', exact=True).click(); boss.wait_for_selector('text=Hide %s from visitors' % u.upper())
     ok('shown by an administrator', young(), [200] * 3)
-    for u in ('champions-u19', 'champions-u17'): p.goto('/hall-of-fame/%s/' % u); ok(u + ' shows champions', p.locator(seen).count() > 5)
+    for u in ('champions-u23', 'champions-u19', 'champions-u17'): p.goto('/hall-of-fame/%s/' % u); ok(u + ' shows champions', p.locator(seen).count() > 5)
     p.goto('/hall-of-fame/champions-u17/'); ok('the level shown is marked', p.locator('.bchof-seg [aria-current]').inner_text(), 'U17')
     ok('notes on champions are not public', any('Also written' in p.request.get(u).text() for u in ('/hall-of-fame/champions-u17/', '/hall-of-fame/champions-u19/', '/wp-json/bchof/v1/champions')), False)
     ok('the list for programs', len(p.request.get('/wp-json/bchof/v1/champions').json()), js('count(BCHOF_Champions::all())'))

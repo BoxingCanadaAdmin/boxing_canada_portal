@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Hall of Fame
  * Description:       The Boxing Canada Hall of Fame in English and French: a list of its members, a full profile for each, the national champions of every year, suggestions from the public that are approved first, and a version other websites can show.
- * Version:           0.6.0
+ * Version:           0.7.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCHOF_VERSION', '0.6.0' );
-define( 'BCHOF_DB_VERSION', '3' );
+define( 'BCHOF_VERSION', '0.7.0' );
+define( 'BCHOF_DB_VERSION', '4' );
 define( 'BCHOF_FILE', __FILE__ );
 define( 'BCHOF_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCHOF_URL', plugin_dir_url( __FILE__ ) );
