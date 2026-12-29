@@ -24,6 +24,10 @@ Full instructions are in INSTALL.md inside the plugin folder.
 = 0.23.0 =
 * Coach Programs, Connections, Record facilitators: Add past evaluations. An NSO Administrator chooses an Excel or CSV file with one row per evaluation (NCCP#, Level, Evaluator, Date Evaluation Completed), and the charts show who evaluated each coach. Only evaluations with a completion date are taken. One that is also in The Locker or was done in the portal is counted once. The list is checked before saving, and a mistake can be removed. Coaches only receive their own, and the file isn't uploaded or kept.
 
+= 0.22.0 =
+* Boxing books: NSO Administrators upload many photos at once (Approvals, Boxing books, Upload photos). One folder for each boxer, or a ZIP file of the folders. Boxers are matched by name, iPhone photos (HEIC) work, each photo is straightened, and a photo that is already there isn't added twice.
+* Read with Claude is now always shown, also when no pages are waiting.
+
 = 0.21.0 =
 * Boxing books without a charge for each page: photos of bouts wait in a queue (Approvals, Boxing books). An NSO Administrator downloads a batch as one PDF, gives it to Claude in an ordinary Claude account with the message the portal prepares, and pastes the answer back. Each result goes to its own photo and boxer by the code printed under the photo.
 * The same batch can be read a second time: whatever the two readings disagree on is marked.

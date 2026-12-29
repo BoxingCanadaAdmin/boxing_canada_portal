@@ -1622,11 +1622,15 @@ const bookResult = r => (BOOK_RESULTS.find(x => x[0] === r) || [0, r])[1];
 const bookTone = r => r === 'win' ? 'ok' : r === 'loss' ? 'bad' : 'neutral';
 const bookDate = d => !d ? '—' : d.length === 10 ? fmtDate(d) : d;
 const bookPhotoUrl = id => `${WP.rest}books/photo/${id}?_wpnonce=${WP.nonce}${viewAsQuery()}`;
-async function uploadBookPhoto(boxerId, kind, blob, info, retried) {
+async function uploadBookPhoto(boxerId, kind, blob, info, name, retried) {
     const fd = new FormData();
     fd.append('boxerId', boxerId);
     fd.append('kind', kind);
     fd.append('info', JSON.stringify(info));
+    if (name !== undefined) {
+        fd.append('upload', '1');
+        fd.append('name', name);
+    }
     fd.append('file', blob, kind + '.jpg');
     const r = await fetch(WP.rest + 'books/photo', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': WP.nonce, ...viewAsHeaders() }, body: fd });
     let j = null;
@@ -1635,10 +1639,10 @@ async function uploadBookPhoto(boxerId, kind, blob, info, retried) {
     }
     catch (e) { }
     if (!r.ok && !retried && j && j.code === 'rest_cookie_invalid_nonce' && await refreshWpNonce())
-        return uploadBookPhoto(boxerId, kind, blob, info, true);
+        return uploadBookPhoto(boxerId, kind, blob, info, name, true);
     if (!r.ok || !j || !j.ok)
         throw new Error((j && j.message) || 'The photo wasn’t saved. Check your connection and try again.');
-    return j.page;
+    return j.had ? { ...j.page, had: true } : j.page;
 }
 /* The book of one boxer; asks again by itself while a page is being read. */
 function useBook(boxerId) {
@@ -1831,6 +1835,7 @@ function BookQueueSection() {
     const [page, setPage] = useState(null);
     const [settings, setSettings] = useState(false);
     const [batch, setBatch] = useState(null);
+    const [many, setMany] = useState(false);
     const [who, setWho] = useState(null);
     const [size, setSize] = useState(10);
     const [busy, setBusy] = useState(false);
@@ -1847,14 +1852,15 @@ function BookQueueSection() {
             React.createElement(Badge, { tone: q && q.total ? 'warn' : 'ok' }, `${q ? q.total : 0} waiting`),
             nso && React.createElement(Btn, { size: "sm", onClick: () => setSettings(true) }, "Automatic reading")) },
         err && React.createElement(Banner, { tone: "bad", className: "mb-3" }, err),
-        b && (b.waiting > 0 || b.open.length > 0) && React.createElement("div", { className: "mb-4 rounded-md border border-line bg-sunk p-3", "data-testid": "book-batches" },
+        b && React.createElement("div", { className: "mb-4 rounded-md border border-line bg-sunk p-3", "data-testid": "book-batches" },
             React.createElement("h4", { className: "font-display text-base font-bold" }, "Read with Claude"),
-            React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Give a batch of photos to Claude in your usual Claude account, then load its answer here. There is no charge for each page."),
+            React.createElement("p", { className: "mb-2 text-sm text-muted" }, "Upload photos of boxing books, or wait for those that boxers and officials take. Then give a batch to Claude in your usual Claude account and load its answer here. There is no charge for each page."),
             React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                 React.createElement("span", { className: "text-sm font-semibold" }, b.waiting === 1 ? '1 page to read' : `${b.waiting} pages to read`),
                 b.waiting > 0 && React.createElement(React.Fragment, null,
                     React.createElement("select", { "aria-label": "Pages in a batch", className: "field", style: { width: 'auto' }, value: size, onChange: e => setSize(Number(e.target.value)) }, b.sizes.map(n => React.createElement("option", { key: n, value: n }, `Up to ${n} pages`))),
-                    React.createElement(Btn, { variant: "primary", disabled: busy, onClick: make }, "Make a batch"))),
+                    React.createElement(Btn, { variant: "primary", disabled: busy, onClick: make }, "Make a batch")),
+                React.createElement(Btn, { variant: b.waiting > 0 ? 'secondary' : 'primary', onClick: () => setMany(true) }, "Upload photos")),
             b.open.length > 0 && React.createElement("ul", { className: "mt-3 divide-y divide-line border-t border-line", "aria-label": "Batches under way" }, b.open.map(x => React.createElement("li", { key: x.batch, className: "flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm" },
                 React.createElement("span", { className: "min-w-0 flex-1" },
                     React.createElement("b", null, `Batch ${x.batch}`),
@@ -1865,12 +1871,12 @@ function BookQueueSection() {
             return React.createElement("tr", { key: p.id },
                 React.createElement(Td, { className: "whitespace-nowrap" }, fmtDate(p.at.slice(0, 10))),
                 React.createElement(Td, { className: "font-semibold" },
-                    React.createElement("span", { "data-i18n-skip": "" }, p.boxer),
+                    React.createElement("span", { "data-i18n-skip": "" }, p.boxer || '—'),
                     !p.boxerId && React.createElement("div", null,
                         React.createElement(Badge, { tone: "warn" }, "Not matched to a boxer"))),
                 React.createElement(Td, null,
                     React.createElement("span", { "data-i18n-skip": "" }, p.byName),
-                    p.official && React.createElement("div", { className: "text-xs text-muted" }, "At a competition")),
+                    (p.official || p.uploaded) && React.createElement("div", { className: "text-xs text-muted" }, p.official ? 'At a competition' : 'Uploaded')),
                 React.createElement(Td, null,
                     React.createElement(Badge, { tone: st[1] }, st[0]),
                     p.batch && byHand && React.createElement("div", { className: "mt-1 text-xs text-muted" }, `Batch ${p.batch}`),
@@ -1881,7 +1887,137 @@ function BookQueueSection() {
         page && React.createElement(BookPageModal, { key: page.full.id, page: page.full, boxerName: page.name, verify: true, reader: page.reader, onClose: () => setPage(null), onSaved: () => { setPage(null); load(); } }),
         settings && React.createElement(BookReaderModal, { onClose: () => { setSettings(false); load(); } }),
         batch && React.createElement(BookBatchModal, { batch: batch, onClose: () => { setBatch(null); load(); } }),
+        many && React.createElement(BookUploadModal, { onClose: () => { setMany(false); load(); } }),
         who && React.createElement(BookBoxerModal, { page: who, onClose: () => setWho(null), onSaved: () => { setWho(null); load(); } }));
+}
+/* Many photos from a computer: a folder for each boxer (or a ZIP of folders), matched to the registered boxers by name. */
+function BookUploadModal({ onClose }) {
+    const { data } = useApp();
+    const [groups, setGroups] = useState(null);
+    const [err, setErr] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [over, setOver] = useState(false);
+    const [run, setRun] = useState(null); // while and after uploading: { done, total, added, had, hard: [names], failed: [{ g, p, why }], going }
+    const stop = useRef(false);
+    useEffect(() => () => { stop.current = true; }, []);
+    const going = !!(run && run.going);
+    useEffect(() => { if (!going)
+        return undefined; const f = e => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f); }, [going]);
+    const others = useMemo(() => data.users.filter(u => u.role !== 'boxer' && !(u.roles || []).includes('boxer')).map(u => u.id), [data.users]);
+    const take = async (read) => {
+        setBusy(true);
+        setErr('');
+        try {
+            await loadBookUpload();
+            const l = window.BCPBookUpload.groups(await read());
+            if (!l.length)
+                throw new Error('No photos were found there. Choose photos (JPEG, PNG or HEIC), a folder or a ZIP file.');
+            const m = await wpApi('books/match', { names: l.map(g => g.name) });
+            setGroups(l.map((g, i) => { const c = m.match[i], sure = c.length > 0 && c[0].score === 100 && (c.length < 2 || c[1].score < 100); return { ...g, like: c, boxer: sure ? c[0] : null, auto: sure, later: false }; }));
+        }
+        catch (e) {
+            setErr(e.message);
+        }
+        setBusy(false);
+    };
+    const files = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length)
+        take(() => window.BCPBookUpload.fromFiles(l)); };
+    const drop = e => { e.preventDefault(); setOver(false); const dt = e.dataTransfer; if (busy || !dt)
+        return; const got = window.BCPBookUpload ? window.BCPBookUpload.fromDrop(dt) : null; if (got)
+        take(() => got); };
+    useEffect(() => { loadBookUpload().catch(() => { }); }, []); // what is dropped can only be read at that very moment
+    const change = (i, c) => setGroups(l => l.map((g, n) => n === i ? { ...g, ...c } : g));
+    const kindOf = (i, k, v) => setGroups(l => l.map((g, n) => n === i ? { ...g, photos: g.photos.map((p, x) => x === k ? { ...p, kind: v } : p) } : g));
+    const total = groups ? groups.reduce((n, g) => n + g.photos.length, 0) : 0, open = groups ? groups.filter(g => !g.boxer && !g.later).length : 0;
+    const send = async (jobs) => {
+        stop.current = false;
+        setErr('');
+        setRun({ done: 0, total: jobs.length, added: 0, had: 0, hard: [], failed: [], going: true });
+        const next = jobs.slice(), step = f => setRun(x => f({ ...x, done: x.done + 1 }));
+        const worker = async () => {
+            while (next.length && !stop.current) {
+                const { g, p } = next.shift(), label = [g.name, p.name].filter(Boolean).join(', ');
+                try {
+                    const x = await window.BCPBookUpload.prepare(p, cardAssets().heic);
+                    const page = await uploadBookPhoto(g.boxer ? g.boxer.id : '', p.kind, x.blob, x.info, g.name);
+                    const hard = p.kind === 'book-bouts' && x.info.problems.some(k => k === 'dark' || k === 'blur');
+                    step(r => page.had ? { ...r, had: r.had + 1 } : { ...r, added: r.added + 1, hard: hard ? [...r.hard, label] : r.hard });
+                }
+                catch (e) {
+                    step(r => ({ ...r, failed: [...r.failed, { g, p, label, why: e.message }] }));
+                }
+            }
+        };
+        await Promise.all([worker(), worker()]); // one is opened while the other is on its way
+        setRun(x => ({ ...x, going: false }));
+    };
+    const footer = going ? React.createElement(Btn, { onClick: () => { stop.current = true; } }, "Stop")
+        : run ? React.createElement(React.Fragment, null,
+            run.failed.length > 0 && React.createElement(Btn, { onClick: () => send(run.failed) }, "Try the failed photos again"),
+            React.createElement(Btn, { variant: "primary", onClick: onClose }, "Finished"))
+            : React.createElement(React.Fragment, null,
+                React.createElement(Btn, { onClick: groups ? () => setGroups(null) : onClose }, groups ? 'Back' : 'Cancel'),
+                groups && React.createElement(React.Fragment, null,
+                    open > 0 && React.createElement("span", { className: "text-sm font-semibold text-warn" }, open === 1 ? '1 boxer left to choose' : `${open} boxers left to choose`),
+                    React.createElement(Btn, { variant: "primary", disabled: open > 0, onClick: () => send(groups.flatMap(g => g.photos.map(p => ({ g, p })))) }, total === 1 ? 'Upload 1 photo' : `Upload ${total} photos`)));
+    return React.createElement(Modal, { title: "Upload photos of boxing books", onClose: going ? () => { stop.current = true; } : onClose, footer: footer },
+        err && React.createElement(Banner, { tone: "bad", className: "mb-3" }, err),
+        run ? React.createElement("div", { className: "space-y-3 text-sm", "aria-live": "polite" },
+            React.createElement("p", { className: "font-semibold" }, going ? `Uploading: ${run.done} of ${run.total}` : `Done: ${run.done} of ${run.total}`),
+            React.createElement("div", { className: "h-3 overflow-hidden rounded-full bg-sunk", role: "progressbar", "aria-label": "Upload", "aria-valuemin": 0, "aria-valuemax": run.total, "aria-valuenow": run.done },
+                React.createElement("div", { className: "h-full bg-rope", style: { width: `${100 * run.done / Math.max(1, run.total)}%` } })),
+            going && React.createElement("p", { className: "text-muted" }, "Keep this window open. Each photo is straightened first, which takes a few seconds."),
+            !going && run.added > 0 && React.createElement(Banner, { tone: "ok" }, `Photos added: ${run.added}. Pages with bouts are now in the queue.`),
+            run.had > 0 && React.createElement("p", null, `Already uploaded before, so left out: ${run.had}.`),
+            !going && run.done < run.total && React.createElement("p", null, "Stopped. Upload the same photos again to continue: those already added are left out."),
+            run.hard.length > 0 && React.createElement("div", null,
+                React.createElement("p", { className: "font-semibold" }, "These may be hard to read:"),
+                React.createElement("ul", { className: "list-disc pl-5", "data-i18n-skip": "" }, run.hard.map(x => React.createElement("li", { key: x }, x)))),
+            run.failed.length > 0 && React.createElement("div", null,
+                React.createElement("p", { className: "font-semibold text-maple" }, "These weren\u2019t uploaded:"),
+                React.createElement("ul", { className: "list-disc pl-5" }, run.failed.map((x, i) => React.createElement("li", { key: i },
+                    React.createElement("span", { "data-i18n-skip": "" }, x.label),
+                    ": ",
+                    React.createElement("span", null, x.why)))))) : !groups ? React.createElement("div", { className: cx('rounded-md border-2 border-dashed p-5 text-center text-sm', over ? 'border-rope bg-sunk' : 'border-line'), onDragOver: e => { e.preventDefault(); setOver(true); }, onDragLeave: () => setOver(false), onDrop: drop },
+            React.createElement("p", { className: "mb-3" }, "Put each boxer\u2019s photos in a folder with the boxer\u2019s name. Then choose the folder that holds them all, or a ZIP file of it."),
+            busy ? React.createElement("p", { className: "font-semibold" }, "Looking through the photos\u2026") : React.createElement("div", { className: "flex flex-wrap justify-center gap-2" },
+                React.createElement("label", { className: cx(btnClass('primary', 'md'), 'cursor-pointer focus-within:ring-2') },
+                    React.createElement("span", null, "Choose a folder"),
+                    React.createElement("input", { type: "file", className: "sr-only", multiple: true, ref: e => { if (e)
+                            e.webkitdirectory = true; }, onChange: files })),
+                React.createElement("label", { className: cx(btnClass('secondary', 'md'), 'cursor-pointer focus-within:ring-2') },
+                    React.createElement("span", null, "Choose photos or a ZIP file"),
+                    React.createElement("input", { type: "file", className: "sr-only", multiple: true, accept: "image/*,.heic,.heif,.zip", onChange: files }))),
+            React.createElement("p", { className: "mt-3 text-xs text-muted" }, "You can also drop them here. iPhone photos (HEIC) work too.")) : React.createElement("div", { className: "space-y-3 text-sm" },
+            React.createElement("p", null, "Check whose photos these are. A photo with the same name as its folder is kept as the page with the boxer\u2019s photo. All others are read as bouts, so leave out medical pages or change what they show."),
+            open > 1 && React.createElement(Btn, { size: "sm", onClick: () => setGroups(l => l.map(g => g.boxer ? g : { ...g, later: true })) }, "Choose the others later"),
+            groups.map((g, i) => {
+                const ids = g.photos.filter(p => p.kind === 'book-bouts').length;
+                return React.createElement("article", { key: g.key, "data-testid": "upload-group", className: cx('rounded-md border p-3', g.boxer || g.later ? 'border-line' : 'border-warn') },
+                    React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                        React.createElement("h4", { className: "min-w-0 flex-1 font-bold" },
+                            g.name ? React.createElement("span", { "data-i18n-skip": "" }, g.name) : React.createElement("span", null, "Photos without a name"),
+                            React.createElement("span", { className: "block text-xs font-normal text-muted" }, `${ids} of bouts, ${g.photos.length - ids} other`)),
+                        g.boxer ? React.createElement(React.Fragment, null,
+                            React.createElement("span", null,
+                                React.createElement(Badge, { tone: "ok" }, g.auto ? 'Matched' : 'Chosen'),
+                                " ",
+                                React.createElement("b", { "data-i18n-skip": "" }, [g.boxer.name, g.boxer.province].filter(Boolean).join(', '))),
+                            React.createElement(Btn, { size: "sm", onClick: () => change(i, { boxer: null, auto: false }) }, "Change")) : g.later ? React.createElement(React.Fragment, null,
+                            React.createElement(Badge, { tone: "neutral" }, "No boxer yet"),
+                            React.createElement(Btn, { size: "sm", onClick: () => change(i, { later: false }) }, "Change")) : null),
+                    !g.boxer && !g.later && React.createElement("div", { className: "mt-2 space-y-2" },
+                        g.like.length > 0 && React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                            React.createElement("span", { className: "text-xs text-muted" }, "Similar names"),
+                            g.like.map(m => React.createElement(Btn, { key: m.id, size: "sm", "data-i18n-skip": "", onClick: () => change(i, { boxer: m, auto: false }) }, [m.name, m.province].filter(Boolean).join(', ')))),
+                        React.createElement(MemberLookup, { exclude: others, onPick: u => change(i, { boxer: { id: u.id, name: fullName(u), province: u.province }, auto: false }) }),
+                        React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => change(i, { later: true }) }, "Not registered, or choose later")),
+                    React.createElement("details", { className: "mt-2" },
+                        React.createElement("summary", { className: "cursor-pointer text-xs font-semibold text-muted" }, "What the photos show"),
+                        React.createElement("ul", { className: "mt-2 space-y-1.5" }, g.photos.map((p, k) => React.createElement("li", { key: p.path, className: "flex flex-wrap items-center gap-2" },
+                            React.createElement("span", { className: "min-w-0 flex-1 break-all text-xs", "data-i18n-skip": "" }, p.name),
+                            React.createElement("select", { "aria-label": p.name, className: "field", style: { width: 'auto', maxWidth: '100%' }, value: p.kind, onChange: e => kindOf(i, k, e.target.value) }, Object.keys(BOOK_KINDS).map(x => React.createElement("option", { key: x, value: x }, BOOK_KINDS[x]))))))));
+            })));
 }
 /* One batch: the photos and the message for Claude, and its answer back. */
 function BookBatchModal({ batch, onClose }) {
@@ -1979,7 +2115,7 @@ function BookBoxerModal({ page, onClose, onSaved }) {
             React.createElement(Btn, { onClick: onClose }, "Cancel"),
             React.createElement(Btn, { variant: "primary", disabled: !pick || busy, onClick: save }, "Add to this boxer")) },
         err && React.createElement(Banner, { tone: "bad", className: "mb-3" }, err),
-        React.createElement("p", { className: "mb-3 text-sm" }, "This athlete of the competition wasn\u2019t found among the registered boxers. All photos taken of them there go to the boxer you choose."),
+        React.createElement("p", { className: "mb-3 text-sm" }, page.uploaded ? 'These photos were uploaded without a boxer. All photos uploaded under this name go to the boxer you choose.' : 'This athlete of the competition wasn’t found among the registered boxers. All photos taken of them there go to the boxer you choose.'),
         React.createElement("a", { href: bookPhotoUrl(page.id), target: "_blank", rel: "noopener" },
             React.createElement("img", { src: bookPhotoUrl(page.id), alt: "Photo of the page", className: "mb-3 max-h-48 rounded border border-line", "data-rec-private": "" })),
         pick ? React.createElement("div", { className: "flex flex-wrap items-center gap-2 rounded-md bg-sunk p-3 text-sm" },
@@ -19016,8 +19152,38 @@ const FR_DICT = {
     "Nothing waiting for review.": "Rien à examiner.",
     "Boxing book": "Livret de boxe",
     "Boxing books": "Livrets de boxe",
+    "Upload photos of boxing books, or wait for those that boxers and officials take. Then give a batch to Claude in your usual Claude account and load its answer here. There is no charge for each page.": "Téléversez des photos de livrets de boxe ou attendez celles que prennent les boxeurs et les officiels. Confiez ensuite un lot à Claude dans votre compte Claude habituel et chargez sa réponse ici. Il n’y a pas de frais par page.",
+    "Upload photos": "Téléverser des photos",
+    "Upload photos of boxing books": "Téléverser des photos de livrets de boxe",
+    "Uploaded": "Téléversée",
+    "These photos were uploaded without a boxer. All photos uploaded under this name go to the boxer you choose.": "Ces photos ont été téléversées sans boxeur. Toutes les photos téléversées sous ce nom iront au boxeur choisi.",
+    "No photos were found there. Choose photos (JPEG, PNG or HEIC), a folder or a ZIP file.": "Aucune photo trouvée. Choisissez des photos (JPEG, PNG ou HEIC), un dossier ou un fichier ZIP.",
+    "This ZIP file can’t be opened. Unpack it and choose the folder instead.": "Ce fichier ZIP ne peut pas être ouvert. Décompressez-le et choisissez plutôt le dossier.",
+    "This photo can’t be opened.": "Cette photo ne peut pas être ouverte.",
+    "The tool for iPhone photos couldn’t be loaded. Check your connection and try again.": "L’outil pour les photos d’iPhone n’a pas pu être chargé. Vérifiez votre connexion et réessayez.",
+    "Try the failed photos again": "Réessayer les photos en échec",
+    "1 boxer left to choose": "1 boxeur à choisir",
+    "Upload 1 photo": "Téléverser 1 photo",
+    "Keep this window open. Each photo is straightened first, which takes a few seconds.": "Gardez cette fenêtre ouverte. Chaque photo est d’abord redressée, ce qui prend quelques secondes.",
+    "Stopped. Upload the same photos again to continue: those already added are left out.": "Arrêté. Téléversez de nouveau les mêmes photos pour continuer : celles déjà ajoutées sont ignorées.",
+    "These may be hard to read:": "Celles-ci pourraient être difficiles à lire :",
+    "These weren’t uploaded:": "Celles-ci n’ont pas été téléversées :",
+    "Put each boxer’s photos in a folder with the boxer’s name. Then choose the folder that holds them all, or a ZIP file of it.": "Placez les photos de chaque boxeur dans un dossier à son nom. Choisissez ensuite le dossier qui les contient tous, ou son fichier ZIP.",
+    "Looking through the photos…": "Examen des photos…",
+    "Choose a folder": "Choisir un dossier",
+    "Choose photos or a ZIP file": "Choisir des photos ou un fichier ZIP",
+    "You can also drop them here. iPhone photos (HEIC) work too.": "Vous pouvez aussi les déposer ici. Les photos d’iPhone (HEIC) conviennent aussi.",
+    "Check whose photos these are. A photo with the same name as its folder is kept as the page with the boxer’s photo. All others are read as bouts, so leave out medical pages or change what they show.": "Vérifiez à qui sont ces photos. Une photo qui porte le nom de son dossier est conservée comme page avec la photo du boxeur. Toutes les autres sont lues comme des combats : retirez les pages médicales ou changez ce qu’elles montrent.",
+    "Photos without a name": "Photos sans nom",
+    "Matched": "Associé",
+    "Chosen": "Choisi",
+    "No boxer yet": "Pas encore de boxeur",
+    "Choose the others later": "Choisir les autres plus tard",
+    "Not registered, or choose later": "Non inscrit, ou choisir plus tard",
+    "What the photos show": "Ce que montrent les photos",
+    "Stop": "Arrêter",
+    "Finished": "Terminé",
     "Read with Claude": "Lire avec Claude",
-    "Give a batch of photos to Claude in your usual Claude account, then load its answer here. There is no charge for each page.": "Confiez un lot de photos à Claude dans votre compte Claude habituel, puis chargez sa réponse ici. Il n’y a pas de frais par page.",
     "1 page to read": "1 page à lire",
     "Pages in a batch": "Pages par lot",
     "Make a batch": "Créer un lot",
@@ -19135,7 +19301,7 @@ const FR_DICT = {
     "© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
     "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada."
 };
-const FR_PATTERNS = [[new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"], [new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."], [new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"], [new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."], [new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."], [new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."], [new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."], [new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."], [new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"], [new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"], [new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"], [new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"], [new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."], [new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."], [new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."], [new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."], [new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."], [new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."], [new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."], [new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"], [new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."], [new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."], [new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."], [new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"], [new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
+const FR_PATTERNS = [[new RegExp("^Save (\\d+) evaluations?$"), "Enregistrer {1} évaluation(s)"], [new RegExp("^Saved (\\d+) evaluations?\\.$"), "{1} évaluation(s) enregistrée(s)."], [new RegExp("^See the (\\d+) saved$"), "Voir les {1} enregistrées"], [new RegExp("^Completed evaluations: (\\d+)\\.$"), "Évaluations terminées : {1}."], [new RegExp("^Already saved: (\\d+)\\.$"), "Déjà enregistrées : {1}."], [new RegExp("^Not completed \\(no completion date\\), left out: (\\d+)\\.$"), "Non terminées (sans date d’achèvement), exclues : {1}."], [new RegExp("^Coaches whose NCCP # isn’t in the portal or The Locker’s records, skipped: (\\d+)\\.$"), "Entraîneurs dont le numéro PNCE n’est ni dans le portail ni dans les dossiers du Casier, ignorés : {1}."], [new RegExp("^Listed twice, counted once: (\\d+)\\.$"), "Inscrites deux fois, comptées une fois : {1}."], [new RegExp("^Rows without an evaluator, skipped: (\\d+)\\.$"), "Lignes sans évaluateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, level or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le niveau ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) boxers left to choose$"), "{1} boxeurs à choisir"], [new RegExp("^Upload (\\d+) photos$"), "Téléverser {1} photos"], [new RegExp("^Uploading: (\\d+) of (\\d+)$"), "Téléversement : {1} sur {2}"], [new RegExp("^Done: (\\d+) of (\\d+)$"), "Terminé : {1} sur {2}"], [new RegExp("^Photos added: (\\d+)\\. Pages with bouts are now in the queue\\.$"), "Photos ajoutées : {1}. Les pages de combats sont maintenant dans la file."], [new RegExp("^Already uploaded before, so left out: (\\d+)\\.$"), "Déjà téléversées, donc ignorées : {1}."], [new RegExp("^(\\d+) of bouts, (\\d+) other$"), "{1} de combats, {2} autre(s)"], [new RegExp("^(\\d+) pages to read$"), "{1} pages à lire"], [new RegExp("^Up to (\\d+) pages$"), "Jusqu’à {1} pages"], [new RegExp("^Batch ([A-Z]{4})$"), "Lot {1}"], [new RegExp("^(.+) · (\\d+) of (\\d+) read$"), "{1} · {2} sur {3} lues"], [new RegExp("^(\\d+) pages read\\. Check them in the list\\.$"), "{1} pages lues. Vérifiez-les dans la liste."], [new RegExp("^Second reading added to (\\d+) pages\\. What differs is marked in yellow\\.$"), "Deuxième lecture ajoutée à {1} page(s). Les différences sont en jaune."], [new RegExp("^Photos without bouts: (\\d+)\\. Enter them by hand or take them again\\.$"), "Photos sans combats : {1}. Saisissez-les à la main ou reprenez-les."], [new RegExp("^Already loaded before: (\\d+)\\.$"), "Déjà chargées : {1}."], [new RegExp("^Not in a batch any more, so left out: (.+)\\.$"), "Plus dans un lot, donc ignorées : {1}."], [new RegExp("^Still missing: (.+)\\. Ask Claude to continue, then load that answer too\\.$"), "Il manque : {1}. Demandez à Claude de continuer, puis chargez aussi cette réponse."], [new RegExp("^(\\d+) photos added to the boxer’s book\\.$"), "{1} photos ajoutées au livret du boxeur."], [new RegExp("^Save (\\d+) courses?$"), "Enregistrer {1} cours"], [new RegExp("^Courses from The Locker matched: (\\d+)\\.$"), "Cours du Casier associés : {1}."], [new RegExp("^Already have somebody recorded, left as they are: (\\d+)\\.$"), "Ont déjà quelqu’un d’inscrit, laissés tels quels : {1}."], [new RegExp("^Courses in the spreadsheet not found in The Locker’s records: (\\d+)\\.$"), "Cours du tableur introuvables dans les dossiers du Casier : {1}."], [new RegExp("^Rows without a facilitator, skipped: (\\d+)\\.$"), "Lignes sans animateur, ignorées : {1}."], [new RegExp("^Rows skipped because the date, course or NCCP # couldn’t be read: (\\d+)\\.$"), "Lignes ignorées car la date, le cours ou le numéro PNCE n’a pas pu être lu : {1}."], [new RegExp("^(\\d+) days apart$"), "{1} jours d’écart"], [new RegExp("^led (\\d+) of the (\\d+) courses and evaluations that have a name recorded\\.$"), "a dirigé {1} des {2} cours et évaluations dont le responsable est inscrit."], [new RegExp("^Courses from The Locker with nobody recorded as facilitator: (\\d+)\\. Until they’re filled in, the charts are incomplete\\.$"), "Cours du Casier sans animateur inscrit : {1}. D’ici à ce qu’ils soient remplis, les schémas sont incomplets."], [new RegExp("^(\\d+) courses?$"), "{1} cours"], [new RegExp("^(\\d+) evaluations?$"), "{1} évaluation(s)"], [new RegExp("^(\\d+) of (\\d+)$"), "{1} sur {2}"], [new RegExp("^Set who led the (\\d+) selected$"), "Inscrire le responsable des {1} choisis"], [new RegExp("^Mostly one person \\((\\d+)\\)$"), "Surtout une personne ({1})"], [new RegExp("^Trained and evaluated by the same person \\((\\d+)\\)$"), "Formé et évalué par la même personne ({1})"], [new RegExp("^(\\d+) with the same person$"), "{1} avec la même personne"], [new RegExp("^With them (\\d+) times or more$"), "Avec eux {1} fois ou plus"], [new RegExp("^⚠ (\\d+) of (\\d+)$"), "⚠ {1} sur {2}"], [new RegExp("^⚠ (\\d+) together$"), "⚠ {1} ensemble"], [new RegExp("^✓ (\\d+) complete$"), "✓ {1} terminé(s)"], [new RegExp("^(\\d+) active$"), "{1} en cours"], [new RegExp("^No password\\? Email me a sign-in code \\((.+)\\)$"), "Pas de mot de passe? Envoyez-moi un code de connexion ({1})"], [new RegExp("^Notifications, (\\d+) unread$"), "Notifications, {1} non lue(s)"], [new RegExp("^Membership interest \\((\\d+) new\\)$"), "Intérêt pour l’adhésion ({1} nouveau(x))"], [new RegExp("^Account activation \\((\\d+) waiting\\)$"), "Activation des comptes ({1} en attente)"], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified, and so has their parent or guardian\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée, ainsi que son parent ou tuteur."], [new RegExp("^You’re no longer (.+)’s coach\\. .+ has been notified\\.$"), "Vous n’êtes plus l’entraîneur de {1}. Cette personne a été avisée."], [new RegExp("^Download the certificate of (.+)$"), "Télécharger le certificat de {1}"], [new RegExp("^Club audit: (.+)$"), "Audit de club : {1}"], [new RegExp("^Audits of (.+)$"), "Audits de {1}"], [new RegExp("^Certified until (.+)$"), "Certifié jusqu’au {1}"], [new RegExp("^Audit of (.+) submitted\\. Boxing Canada will review it\\.$"), "Audit de {1} soumis. Boxe Canada l’examinera."], [new RegExp("^Every audit submitted for a club in (.+)\\.$"), "Tous les audits soumis pour un club : {1}."], [new RegExp("^Club audit submitted: (.+) \\((..)\\)\\. Boxing Canada will review it\\.$"), "Audit de club soumis : {1} ({2}). Boxe Canada l’examinera."], [new RegExp("^Club audit to review: (.+)\\.$"), "Audit de club à examiner : {1}."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\. Its certificate is in Club Audits\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}. Son certificat se trouve dans Audits de club."], [new RegExp("^Boxing Canada confirmed the audit of (.+)\\. It is a Boxing Canada Certified Club until (.+)\\.$"), "Boxe Canada a confirmé l’audit de {1}. C’est un club certifié de Boxe Canada jusqu’au {2}."], [new RegExp("^Boxing Canada reviewed the audit of (.+)\\. The club did not pass\\.$"), "Boxe Canada a examiné l’audit de {1}. Le club n’a pas réussi."], [new RegExp("^Boxing Canada reopened your audit of (.+) so you can correct it\\.$"), "Boxe Canada a rouvert votre audit de {1} pour que vous puissiez le corriger."], [new RegExp("^Notes: (.+)$"), "Notes : {1}"], [new RegExp("^You’re viewing the portal as (.+)\\.$"), "Vous voyez le portail en tant que {1}."], [new RegExp("^Not public yet \\((\\d+)\\)$"), "Pas encore publics ({1})"], [new RegExp("^Issue cards \\((\\d+) without one\\)$"), "Émettre des cartes ({1} sans carte)"], [new RegExp("^Print cards \\((\\d+)\\)$"), "Imprimer des cartes ({1})"], [new RegExp("^Printed (.+)$"), "Imprimée le {1}"], [new RegExp("^Issued (.+)$"), "Émise le {1}"], [new RegExp("^Available in (\\d+) days?$"), "Disponible dans {1} jour(s)"], [new RegExp("^🔒 Available in (\\d+) days?$"), "🔒 Disponible dans {1} jour(s)"], [new RegExp("^Available in (\\d+) hours?$"), "Disponible dans {1} heure(s)"], [new RegExp("^In (\\d+) days$"), "Dans {1} jours"], [new RegExp("^Expires in (\\d+) days$"), "Expire dans {1} jours"], [new RegExp("^Opens (.+)$"), "Ouverture : {1}"], [new RegExp("^Open until (.+)$"), "Ouvert jusqu’au {1}"], [new RegExp("^24h window: (.+)$"), "Période de 24 h : {1}"], [new RegExp("^(\\d+) completed bouts?$"), "{1} combat(s) terminé(s)"], [new RegExp("^(\\d+) waiting$"), "{1} en attente"], [new RegExp("^(\\d+) lines left to check$"), "{1} lignes à vérifier"], [new RegExp("^(\\d+) photos saved\\.$"), "{1} photos enregistrées."], [new RegExp("^Includes (\\d+) verified from the paper boxing book$"), "Dont {1} vérifié(s) du livret de boxe papier"], [new RegExp("^Showing the 10 most recent of (\\d+)\\. The others are under Boxing book\\.$"), "Les 10 plus récents sur {1}. Les autres sont sous Livret de boxe."], [new RegExp("^(\\d+) saved\\. (\\d+) were already on file from another page\\.$"), "{1} enregistré(s). {2} étaient déjà au dossier d’une autre page."], [new RegExp("^Write the date of bout (.+) as year-month-day, for example 2023-10-28\\.$"), "Écrivez la date du combat {1} sous la forme année-mois-jour, par exemple 2023-10-28."]];
 const LangCtx = createContext({ lang: 'en', setLang: () => { } });
 function frText(t) {
     const k = String(t).trim();
@@ -20758,6 +20924,7 @@ const cardAssets = () => (WP && WP.cardAssets) || null;
 const loadScriptOnce = (() => { const p = {}; return src => p[src] || (p[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => { delete p[src]; rej(new Error('Couldn’t load the card tools. Check your connection and try again.')); }; document.head.appendChild(s); })); })();
 const loadQrLib = () => window.qrcode ? Promise.resolve() : loadScriptOnce(cardAssets().qrcode);
 const loadCamera = () => window.BCPBookCamera ? Promise.resolve() : loadScriptOnce(cardAssets().bookCamera);
+const loadBookUpload = () => loadCamera().then(() => window.BCPBookUpload ? null : loadScriptOnce(cardAssets().bookUpload));
 const loadScanner = () => window.BCPCardScanner ? Promise.resolve() : loadScriptOnce(cardAssets().jsqr).then(() => loadScriptOnce(cardAssets().scanner));
 let cardLogoData = null;
 const cardLogoDataUrl = () => cardLogoData || (cardLogoData = fetch(cardAssets().logo, { credentials: 'same-origin' }).then(r => r.blob()).then(b => readFileAsDataUrl(b)).catch(() => ''));
