@@ -77,7 +77,19 @@ class BCHOF_Champions {
 
 	/** Corrections for websites that read the starting list before it was corrected. Changes nothing that someone edited. */
 	public static function correct_starting_list() {
+		// members whose profile has another name than the results
+		$known = array( 'Domenic Filane' => 'domenic-filane-figliomeni', 'Willie DeWitt' => 'willie-de-wit', 'Jackie Callura' => 'jimmy-callura' );
 		foreach ( self::all( 'elite' ) as $e ) {
+			$n = 0;
+			foreach ( $e['doc']['rows'] as $i => $r ) {
+				if ( isset( $known[ $r['name'] ] ) && '' === $r['member'] ) {
+					$e['doc']['rows'][ $i ]['member'] = $known[ $r['name'] ];
+					$n++;
+				}
+			}
+			if ( $n ) {
+				self::save( $e['id'], array( 'level' => 'elite', 'year' => $e['year'] ) + $e['doc'], $e['rev'], 'Boxing Canada' );
+			}
 			foreach ( 2024 === $e['year'] ? $e['doc']['rows'] : array() as $i => $r ) {
 				if ( 'm' === $r['sex'] && '50' === $r['kg'] && '' === $r['name'] ) {   // confirmed by Boxing Canada
 					$e['doc']['rows'][ $i ] = array( 'name' => 'Elias Siaca', 'prov' => 'QC', 'check' => '' ) + $r;

@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.11.0
+Stable tag: 0.11.1
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -19,6 +19,9 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.11.1 =
+* National champions: Domenic Filane, Willie DeWitt and Jackie Callura link to their Hall of Fame profile, which has a slightly different name.
 
 = 0.11.0 =
 * National champions: each year can have a link to its published results. Add or change it under Manage > Champions. The results that boxingcanada.org already publishes are filled in.
