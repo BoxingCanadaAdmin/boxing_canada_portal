@@ -34,7 +34,7 @@ with sync_playwright() as pw:
     check(p.get_by_role('tablist', name='Sections').count() == 1, 'the section still has its own sub-tabs under the row')
     p.screenshot(path='/tmp/shots/nso-participants.png')
     main(p, 'Competition'); r = group_row(p); print('Competition', r)
-    check(r == ['Competition Events', 'Sanction Approvals', 'International Travel Passes', 'Calendar'], 'Competition holds Events, Sanction Approvals, Travel Passes and Calendar')
+    check(r == ['Competition Events', 'Bout Finder', 'Sanction Approvals', 'International Travel Passes', 'Calendar'], 'Competition holds Events, Bout Finder, Sanction Approvals, Travel Passes and Calendar')
     main(p, 'Programs'); r = group_row(p); print('Programs', r)
     check(r[:4] == ['Coach Programs', 'Officials Programs', 'Safe Sport Programs', 'NSO Uploads'], 'Programs holds Coach, Officials and Safe Sport Programs and NSO Uploads')
     sec(p, 'NSO Uploads'); main(p, 'Resources'); sec(p, 'Clubs'); main(p, 'Programs')

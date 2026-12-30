@@ -586,6 +586,11 @@ class BCP_Access {
 				// Boxing books have their own requests (BCP_Books), so they never travel with everything else.
 				return null;
 
+			case 's_boutRequests':
+			case 's_boutMatches':
+				// So does the Bout Finder (BCP_Bout_Finder): contact details and ratings are given out one by one.
+				return null;
+
 			case 's_screening':
 				// Screening Policy files (criminal record checks, disclosures): Boxing Canada and the member only.
 				if ( 'nsoadmin' === $role ) {
@@ -799,6 +804,9 @@ class BCP_Access {
 
 		if ( 's_bookPages' === $coll || 's_bookBouts' === $coll ) {
 			return $deny( 'Boxing books are changed through their own screens.' );
+		}
+		if ( 's_boutRequests' === $coll || 's_boutMatches' === $coll ) {
+			return $deny( 'The Bout Finder is changed through its own screens.' );
 		}
 		if ( 's_clubAudits' === $coll ) {
 			return BCP_Club_Audits::write( $doc_id, $old, $new, $c );

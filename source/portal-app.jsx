@@ -65,6 +65,8 @@ Object.values(TAB_LABELS).forEach(t => { t.AUDITS = 'Club Audits'; }); // admini
 ROLES.boxer.tabs.splice(ROLES.boxer.tabs.indexOf('EVENTS') + 1, 0, 'COACHES');
 ROLES.coach.tabs.splice(ROLES.coach.tabs.indexOf('DASHBOARD') + 1, 0, 'BOXERS');
 TAB_LABELS.coach.BOXERS = 'My Boxers';
+ROLES.coach.tabs.splice(ROLES.coach.tabs.indexOf('BOXERS') + 1, 0, 'BOUTS'); ROLES.nsoadmin.tabs.splice(ROLES.nsoadmin.tabs.indexOf('EVENTS') + 1, 0, 'BOUTS'); // hidden from coaches until it's ticked in WordPress (Sections by type of access)
+TAB_LABELS.coach.BOUTS = TAB_LABELS.nsoadmin.BOUTS = 'Bout Finder';
 TAB_LABELS.coach.CLUB = TAB_LABELS.official.CLUB = 'Club Manager';
 Object.keys(ROLES).forEach(k => { const t = ROLES[k].tabs; if (!t.includes('SAFESPORT')) t.splice(t.indexOf('DOCS'), 0, 'SAFESPORT'); TAB_LABELS[k].SAFESPORT = 'Safe Sport'; });
 TAB_LABELS.boxer.COACHES = 'My Coaches';
@@ -85,7 +87,7 @@ Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; t.COMMITTEES =
 const TAB_GROUPS = [
   { key: 'G_OVERVIEW', label: 'Overview', tabs: ['DASHBOARD', 'COMMITTEES'] },
   { key: 'G_PEOPLE', label: 'Participants', tabs: ['USERS', 'APPROVALS', 'SCREENING'] },
-  { key: 'G_COMPETITION', label: 'Competition', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'MEDICALS', 'CALENDAR'] },
+  { key: 'G_COMPETITION', label: 'Competition', tabs: ['EVENTS', 'BOUTS', 'SANCTIONS', 'TRAVEL', 'MEDICALS', 'CALENDAR'] },
   { key: 'G_PROGRAMS', label: 'Programs', tabs: ['COACHPROG', 'OFFPROG', 'SSPROG', 'UPLOADS', 'EVALUATOR', 'AUDITS'] },
   { key: 'G_RESOURCES', label: 'Resources', tabs: ['SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'CLUB'] }
 ];
@@ -13199,6 +13201,225 @@ function CoachBoxersView() {
   </div>;
 }
 
+/* ---------- Bout Finder ----------
+   Coaches post a request for one of their boxers; the server (class-bcp-bout-finder.php) pairs requests that fit and
+   decides what each coach may see. These records don't travel with the portal's other data: every request answers with
+   the whole, current state of the screen. */
+const BF_LEVELS = { high: { label: 'Highly reliable', tone: 'ok' }, some: { label: 'Somewhat reliable', tone: 'warn' }, low: { label: 'Unreliable', tone: 'bad' } };
+const BF_PURPOSES = { competition: 'Competition bout', sparring: 'Sparring', training: 'Training together' };
+const BF_REASONS = { noshow: 'Didn’t show up', weight: 'Missed the agreed weight', late: 'Arrived late', cancelled: 'Cancelled late', other: 'Something else' };
+const BF_GROUPS = { U15: 'Under 15', U17: 'U17', U19: 'U19', Elite: 'Elite', Masters: 'Masters' };
+const bfKg = (a, b) => a === b ? `${a} kg` : `${a} to ${b} kg`;
+const bfProvinces = l => l.length === PROVINCE_CODES.length ? 'Anywhere in Canada' : l.join(', ');
+const bfPost = (path, body) => wpApi('bout-finder/' + path, body || {});
+
+function BfRating({ rating }) {
+  if (!rating) return <Badge>No reliability ratings yet</Badge>;
+  const l = BF_LEVELS[rating.level];
+  return <span className="inline-flex flex-wrap items-center gap-1.5"><Badge tone={l.tone}>{l.label}</Badge><span className="text-xs text-muted">{rating.n === 1 ? '1 rating' : `${rating.n} ratings`}</span></span>;
+}
+function BfRatingDetail({ rating }) {
+  return <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">{Object.entries(BF_LEVELS).map(([k, l]) => <li key={k} className="flex items-center gap-1.5"><Badge tone={l.tone}>{l.label}</Badge><b className="tabular-nums">{rating[k]}</b></li>)}</ul>;
+}
+/* A boxer on a request. Under 18, other coaches get no name until both have accepted (the server leaves it out). */
+function BfBoxer({ b }) {
+  const rec = `${b.wins}–${b.losses}${b.draws ? '–' + b.draws : ''}`;
+  return <div className="min-w-0">
+    <div className="flex flex-wrap items-center gap-1.5"><b className="font-display text-lg leading-tight">{b.name || 'Boxer under 18'}</b><Badge tone={b.class === 'open' ? 'info' : 'neutral'}>{b.class === 'open' ? 'Open class' : 'Novice'}</Badge>{b.group && <Badge>{BF_GROUPS[b.group]}</Badge>}</div>
+    <p className="mt-0.5 text-sm text-muted">{[b.gender === 'F' ? 'Female' : b.gender ? 'Male' : '', b.age != null ? `age ${b.age}` : '', b.club, b.province].filter(Boolean).map((x, i) => <React.Fragment key={i}>{i > 0 && ', '}<span>{x}</span></React.Fragment>)}</p>
+    <p className="mt-0.5 text-sm"><span>{b.draws ? 'Wins, losses and draws on record:' : 'Wins and losses on record:'}</span> <b className="tabular-nums">{rec}</b>{b.declared != null && <> <span className="text-muted">{`(${b.declared} bouts declared at registration)`}</span></>}</p>
+  </div>;
+}
+function BfTerms({ r }) {
+  const rows = [['Weight', bfKg(r.min, r.max)], ['Looking for', r.purposes.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<span>{BF_PURPOSES[p]}</span></React.Fragment>)], ['Can box in', bfProvinces(r.provinces)], ['Available', `${fmtDate(r.from)} to ${fmtDate(r.until)}`]];
+  return <div className="space-y-1.5 text-sm">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 lg:grid-cols-4">{rows.map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>
+    {r.travel && <p className="break-words"><span className="text-muted">Travel:</span> <span data-i18n-skip="">{r.travel}</span></p>}
+    {r.note && <p className="break-words"><span className="text-muted">Note:</span> <span data-i18n-skip="">{r.note}</span></p>}
+  </div>;
+}
+const BfCoach = ({ c }) => <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"><span><span className="text-muted">Coach:</span> <b>{c.name}</b></span><span className="text-muted">{[c.club, c.province].filter(Boolean).join(', ')}</span><BfRating rating={c.rating} /></p>;
+
+function BfRecordModal({ request, onClose }) {
+  const [st, setSt] = useState({});
+  useEffect(() => { let on = true; wpApi(`bout-finder/request/${request.id}/record`).then(rec => on && setSt({ rec })).catch(e => on && setSt({ error: e.message })); return () => { on = false; }; }, [request.id]);
+  const RESULT = { win: ['Win', 'ok'], loss: ['Loss', 'bad'], draw: ['Draw', 'neutral'] };
+  return <Modal title="Bout record" subtitle={request.boxer.name || 'Boxer under 18'} onClose={onClose} footer={<Btn onClick={onClose}>Close</Btn>}>
+    {st.error ? <Banner tone="bad">{st.error}</Banner> : !st.rec ? <p className="text-sm text-muted">Loading…</p> : <div className="space-y-3">
+      <p className="text-sm text-muted">Results recorded in the portal and results verified from the paper boxing book. Medical information and opponents’ names are not shared.</p>
+      <Table head={['Date', 'Event', 'Weight', 'Result']} isEmpty={!st.rec.bouts.length} empty="No bouts on record.">{st.rec.bouts.map((x, i) => <tr key={i}><Td className="whitespace-nowrap">{fmtDate(x.date)}</Td><Td>{x.event || '—'}</Td><Td>{x.weight || '—'}</Td><Td><Badge tone={RESULT[x.result][1]}>{RESULT[x.result][0]}</Badge></Td></tr>)}</Table>
+    </div>}
+  </Modal>;
+}
+
+function BfRequestModal({ start, boxers, today, onSave, onClose }) {
+  const [f, setF] = useState(start); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const toggle = (k, v) => setF(p => ({ ...p, [k]: p[k].includes(v) ? p[k].filter(x => x !== v) : [...p[k], v] }));
+  const pick = id => { const b = boxers.find(x => x.id === id); setF(p => ({ ...p, boxerId: id, provinces: b && !p.provinces.includes(b.province) ? [...p.provinces, b.province] : p.provinces })); };
+  const all = f.provinces.length === PROVINCE_CODES.length;
+  const save = async () => { setBusy(true); setErr(''); try { await onSave(f); } catch (e) { setErr(e.message); setBusy(false); } };
+  const box = 'flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold';
+  return <Modal title={f.id ? 'Change request' : 'Post a bout request'} subtitle="Other coaches see this request in the Bout Finder." onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={save}>{f.id ? 'Save request' : 'Post request'}</Btn></>}>
+    <div className="space-y-4">
+      {err && <Banner tone="bad">{err}</Banner>}
+      {f.id ? <p className="text-sm"><span className="text-muted">Boxer:</span> <b>{f.name}</b></p> : <Field label="Boxer" required hint={boxers.length ? 'The boxers you coach in the portal.' : undefined}><select className="field" value={f.boxerId} onChange={e => pick(e.target.value)}><option value="">Choose…</option>{boxers.map(b => <option key={b.id} value={b.id}>{fullName(b)}</option>)}</select></Field>}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Lowest weight (kg)" required><input className="field" inputMode="decimal" value={f.min} onChange={e => set('min', e.target.value)} /></Field>
+        <Field label="Highest weight (kg)" required><input className="field" inputMode="decimal" value={f.max} onChange={e => set('max', e.target.value)} /></Field>
+      </div>
+      <fieldset><legend className="mb-1 text-xs font-semibold text-muted">Looking for</legend><div className="flex flex-wrap gap-2">{Object.entries(BF_PURPOSES).map(([k, l]) => <label key={k} className={cx(box, f.purposes.includes(k) ? 'border-rope bg-ropesoft text-rope' : 'border-line')}><input type="checkbox" checked={f.purposes.includes(k)} onChange={() => toggle('purposes', k)} />{l}</label>)}</div></fieldset>
+      <fieldset><legend className="mb-1 text-xs font-semibold text-muted">Provinces and territories where this boxer can box, home included</legend>
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">{PROVINCE_CODES.map(p => <label key={p} title={PROVINCE_INFO[p].name} className={cx(box, 'justify-center px-1', f.provinces.includes(p) ? 'border-rope bg-ropesoft text-rope' : 'border-line')}><input type="checkbox" aria-label={PROVINCE_INFO[p].name} checked={f.provinces.includes(p)} onChange={() => toggle('provinces', p)} />{p}</label>)}</div>
+        <Btn size="sm" variant="ghost" className="mt-2" onClick={() => set('provinces', all ? [] : [...PROVINCE_CODES])}>{all ? 'Clear all' : 'Anywhere in Canada'}</Btn>
+      </fieldset>
+      <Field label="Travel details (optional)" hint="For example how far you can drive, or whether your club can host."><input className="field" maxLength={300} value={f.travel} onChange={e => set('travel', e.target.value)} /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Available from" required><input type="date" className="field" value={f.from} onChange={e => set('from', e.target.value)} /></Field>
+        <Field label="Until" required hint="The request closes by itself after this day."><input type="date" className="field" min={today} value={f.until} onChange={e => set('until', e.target.value)} /></Field>
+      </div>
+      <Field label="Note to other coaches (optional)" hint="Every coach can read this. Leave out health information and, for a boxer under 18, their name."><textarea rows={3} className="field" maxLength={600} value={f.note} onChange={e => set('note', e.target.value)} /></Field>
+    </div>
+  </Modal>;
+}
+
+function BfAcceptModal({ m, contact, onSave, onClose }) {
+  const [email, setEmail] = useState(contact.email); const [phone, setPhone] = useState(contact.phone);
+  const [use, setUse] = useState({ email: !!contact.email, phone: false });
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); setErr(''); try { await onSave({ answer: 'yes', email: use.email ? email : '', phone: use.phone ? phone : '' }); } catch (e) { setErr(e.message); setBusy(false); } };
+  return <Modal size="md" title="Accept this match" subtitle={m.other.coach.name} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={save}>Accept match</Btn></>}>
+    <div className="space-y-3">
+      {err && <Banner tone="bad">{err}</Banner>}
+      <p className="text-sm">Choose what to share. The other coach sees it only once you have both accepted, and you see what they chose to share.</p>
+      <label className="flex min-h-[40px] items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={use.email} onChange={e => setUse(p => ({ ...p, email: e.target.checked }))} />Share my email address</label>
+      {use.email && <Field label="Email address"><input type="email" className="field" value={email} onChange={e => setEmail(e.target.value)} /></Field>}
+      <label className="flex min-h-[40px] items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={use.phone} onChange={e => setUse(p => ({ ...p, phone: e.target.checked }))} />Share my phone number</label>
+      {use.phone && <Field label="Phone number"><input type="tel" className="field" value={phone} onChange={e => setPhone(e.target.value)} /></Field>}
+    </div>
+  </Modal>;
+}
+
+function BfRateModal({ m, today, onSave, onClose }) {
+  const r = m.rated || {};
+  const [f, setF] = useState({ level: r.level || '', happened: r.happened !== false, date: m.date && m.date <= today ? m.date : '', reasons: r.reasons || [], note: r.note || '' });
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const save = async () => { setBusy(true); setErr(''); try { await onSave(f); } catch (e) { setErr(e.message); setBusy(false); } };
+  const opt = (on, tone) => cx('flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold', on ? tone : 'border-line');
+  const TONES = { high: 'border-ok bg-oksoft text-ok', some: 'border-warn bg-warnsoft text-warn', low: 'border-maple bg-maplesoft text-maple' };
+  return <Modal size="md" title="Rate this coach" subtitle={m.other.coach.name} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !f.level} onClick={save}>Save rating</Btn></>}>
+    <div className="space-y-4">
+      {err && <Banner tone="bad">{err}</Banner>}
+      <fieldset><legend className="mb-1 text-xs font-semibold text-muted">Did it take place?</legend><div className="grid grid-cols-2 gap-2">{[[true, 'Yes'], [false, 'No, it fell through']].map(([v, l]) => <label key={l} className={opt(f.happened === v, 'border-rope bg-ropesoft text-rope')}><input type="radio" name="bf-happened" checked={f.happened === v} onChange={() => set('happened', v)} />{l}</label>)}</div></fieldset>
+      {f.happened && <Field label="Day it took place" required><input type="date" className="field" max={today} value={f.date} onChange={e => set('date', e.target.value)} /></Field>}
+      <fieldset><legend className="mb-1 text-xs font-semibold text-muted">How reliable was this coach?</legend><div className="grid gap-2 sm:grid-cols-3">{Object.entries(BF_LEVELS).map(([k, l]) => <label key={k} className={opt(f.level === k, TONES[k])}><input type="radio" name="bf-level" checked={f.level === k} onChange={() => set('level', k)} />{l.label}</label>)}</div></fieldset>
+      {f.level && f.level !== 'high' && <fieldset><legend className="mb-1 text-xs font-semibold text-muted">What happened? (optional)</legend><div className="grid gap-1 sm:grid-cols-2">{Object.entries(BF_REASONS).map(([k, l]) => <label key={k} className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={f.reasons.includes(k)} onChange={() => set('reasons', f.reasons.includes(k) ? f.reasons.filter(x => x !== k) : [...f.reasons, k])} />{l}</label>)}</div></fieldset>}
+      <Field label="Note for Boxing Canada (optional)"><textarea rows={2} className="field" maxLength={600} value={f.note} onChange={e => set('note', e.target.value)} /></Field>
+      <p className="text-xs text-muted">Coaches see only the totals of each other’s ratings. The reasons and the note go to Boxing Canada only. Your rating counts once you have both rated, or after 14 days; until then you can change it.</p>
+    </div>
+  </Modal>;
+}
+
+function BfMatch({ m, today, act, open }) {
+  const [date, setDate] = useState(m.date || '');
+  useEffect(() => { setDate(m.date || ''); }, [m.date]);
+  const due = m.state === 'agreed' && !m.rated && m.date && m.date <= today;
+  const badge = m.state === 'agreed' ? ['ok', 'Both accepted'] : m.state === 'declined' ? ['neutral', m.declinedBy === 'me' ? 'You declined' : 'The other coach declined'] : m.myAnswer === 'yes' ? ['info', 'Waiting for the other coach'] : m.otherAccepted ? ['warn', 'The other coach accepted'] : ['warn', 'New match'];
+  return <li className="space-y-3 rounded-lg border border-line bg-surface p-4 max-md:p-3" data-match={m.id}>
+    <div className="flex flex-wrap items-center gap-2 text-sm"><span><span className="text-muted">Match for</span> <b>{m.mine.boxer.name}</b></span><Badge tone={badge[0]}>{badge[1]}</Badge></div>
+    <BfBoxer b={m.other.boxer} />
+    <BfCoach c={m.other.coach} />
+    {m.state !== 'declined' && <>
+      {m.state === 'open' && <p className="rounded-md bg-ropesoft px-3 py-2 text-sm text-rope"><b>What fits both:</b> <span>{bfKg(m.both.min, m.both.max)}</span>, <span>{bfProvinces(m.both.provinces)}</span>, <span>{`${fmtDate(m.both.from)} to ${fmtDate(m.both.until)}`}</span></p>}
+      <BfTerms r={m.other.request} />
+    </>}
+    {m.state === 'agreed' && <div className="space-y-3 rounded-md border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2"><b className="text-sm max-md:w-full">Contact the coach</b>{m.contact.email && <LinkBtn variant="rope" href={'mailto:' + m.contact.email}>{m.contact.email}</LinkBtn>}{m.contact.phone && <LinkBtn variant="rope" href={'tel:' + m.contact.phone.replace(/[^\d+]/g, '')}>{m.contact.phone}</LinkBtn>}</div>
+      {!m.rated && <div className="flex flex-wrap items-end gap-2"><Field label="Date you agreed on"><input type="date" className="field w-auto" value={date} onChange={e => setDate(e.target.value)} /></Field>{date && date !== m.date && <Btn onClick={() => act(`match/${m.id}/date`, { date }, 'Date saved. The other coach was told.')}>Save date</Btn>}</div>}
+      <div className="flex flex-wrap items-center gap-2 text-sm">{m.rated ? <><span className="text-muted">You rated this coach:</span><Badge tone={BF_LEVELS[m.rated.level].tone}>{BF_LEVELS[m.rated.level].label}</Badge>{!m.locked && <Btn size="xs" variant="ghost" onClick={() => open({ kind: 'rate', m })}>Change rating</Btn>}</> : <><Btn size="sm" variant={due ? 'primary' : 'secondary'} onClick={() => open({ kind: 'rate', m })}>Rate this coach</Btn><span className="text-xs text-muted">Once it has taken place, or if it fell through.</span></>}</div>
+    </div>}
+    <div className="flex flex-wrap gap-2">
+      {m.state === 'open' && m.myAnswer !== 'yes' && <Btn size="sm" variant="rope" className="max-md:flex-1" onClick={() => open({ kind: 'accept', m })}>Accept…</Btn>}
+      {m.state === 'open' && <Btn size="sm" className="max-md:flex-1" onClick={() => act(`match/${m.id}/answer`, { answer: 'no' }, 'Match declined.')}>{m.myAnswer === 'yes' ? 'Withdraw' : 'Decline'}</Btn>}
+      {m.state !== 'declined' && <Btn size="sm" variant="ghost" className="max-md:flex-1" onClick={() => open({ kind: 'record', request: { ...m.other.request, boxer: m.other.boxer } })}>Bout record</Btn>}
+    </div>
+  </li>;
+}
+
+function BoutFinderView() {
+  const { data, viewer, notify } = useApp();
+  const [st, setSt] = useState(null); const [err, setErr] = useState(''); const [modal, setModal] = useState(null);
+  const [kg, setKg] = useState(''); const [gender, setGender] = useState(''); const [prov, setProv] = useState('');
+  const load = useCallback(() => { if (WP) wpApi('bout-finder').then(s => { setSt(s); setErr(''); }).catch(e => setErr(e.message)); }, []);
+  // again when a notification arrives, and when the person comes back to the page
+  const bell = (data.notifications || []).filter(n => n.tab === 'BOUTS').length;
+  useEffect(() => { load(); }, [bell, load]);
+  useEffect(() => { const f = () => { if (!document.hidden) load(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [load]);
+  if (!WP) return <Banner tone="info">The Bout Finder works on the website only.</Banner>;
+  if (!st) return err ? <Banner tone="bad">{err}</Banner> : <p className="text-sm text-muted">Loading…</p>;
+  const send = async (path, body, done) => { const s = await bfPost(path, body); setSt(s); setModal(null); if (done) notify(typeof done === 'function' ? done(s) : done); };
+  const act = (path, body, done) => send(path, body, done).catch(e => notify(e.message, 'bad'));
+  const w = parseFloat(kg.replace(',', '.'));
+  const board = st.board.filter(r => (!gender || r.boxer.gender === gender) && (!prov || r.provinces.includes(prov)) && (isNaN(w) || (w >= r.min && w <= r.max)));
+  const nso = st.role === 'nsoadmin';
+  const boardSection = <Section id="bf-board" title="All requests" sub={nso ? 'Every open request, as the coaches posted it.' : 'Open requests from other coaches. When one suits your boxer, post a request for them: the match appears by itself for you both.'}>
+    <div className="mb-3 grid grid-cols-3 gap-2 md:flex md:flex-wrap">
+      <input className="field min-w-0 md:w-32" inputMode="decimal" placeholder="Weight (kg)" aria-label="Weight (kg)" value={kg} onChange={e => setKg(e.target.value)} />
+      <select className="field min-w-0 md:w-auto" aria-label="Gender" value={gender} onChange={e => setGender(e.target.value)}><option value="">All genders</option><option value="F">Female</option><option value="M">Male</option></select>
+      <select className="field min-w-0 md:w-auto" aria-label="Province" value={prov} onChange={e => setProv(e.target.value)}><option value="">All provinces</option>{PROVINCE_CODES.map(c => <option key={c} value={c}>{PROVINCE_INFO[c].name}</option>)}</select>
+    </div>
+    {board.length ? <ul className="space-y-3">{board.slice(0, 60).map(r => <li key={r.id} data-request={r.id} className="space-y-2.5 rounded-lg border border-line p-4 max-md:p-3"><BfBoxer b={r.boxer} /><BfCoach c={r.coach} /><BfTerms r={r} /><div className="flex flex-wrap gap-2"><Btn size="sm" variant="ghost" onClick={() => setModal({ kind: 'record', request: r })}>Bout record</Btn>{nso ? <Btn size="sm" variant="danger" onClick={() => act(`request/${r.id}/status`, { status: 'closed' }, 'Request closed. Its coach was told.')}>Close request</Btn> : <Btn size="sm" onClick={() => setModal(newRequest({ min: r.min, max: r.max, purposes: r.purposes }))}>Post a request for my boxer</Btn>}</div></li>)}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">{st.board.length ? 'No requests match these choices.' : 'No open requests right now.'}</p>}
+    {board.length > 60 && <p className="mt-2 text-xs text-muted">{`Showing 60 of ${board.length}. Narrow the list with the choices above.`}</p>}
+  </Section>;
+  const recordModal = modal && modal.kind === 'record' && <BfRecordModal request={modal.request} onClose={() => setModal(null)} />;
+  if (nso) return <div className="space-y-4">
+    {hiddenTabs('coach').includes('BOUTS') && <Banner tone="info">Coaches don’t see the Bout Finder yet. To open it to them, tick Bout Finder for Coach under Sections by type of access in the portal’s WordPress settings.</Banner>}
+    {err && <Banner tone="bad">{err}</Banner>}
+    {boardSection}
+    <Section id="bf-ratings" title="Reliability ratings" sub="How coaches rated each other. Coaches only see the totals. Remove a rating if it is unfair: it no longer counts, and it stays here, marked.">
+      <p className="mb-2 text-sm"><span className="text-muted">Matches both coaches accepted:</span> <b>{st.agreed}</b></p>
+      <Table head={['Coach', 'Rating', 'Rated by', 'What happened', 'Totals', '']} isEmpty={!st.ratings.length} empty="No ratings yet.">{st.ratings.map(r => <tr key={r.match + r.by}>
+        <Td className="font-semibold">{r.of}</Td><Td><Badge tone={BF_LEVELS[r.level].tone}>{BF_LEVELS[r.level].label}</Badge>{r.removed ? <div className="mt-1 text-xs text-muted">Removed</div> : !r.counts && <div className="mt-1 text-xs text-muted">Doesn’t count yet</div>}</Td>
+        <Td>{r.byName}<div className="text-xs text-muted">{fmtDate(r.at)}</div></Td>
+        <Td><span>{r.happened ? 'It took place' : 'It fell through'}</span>{r.reasons.map(k => <div key={k} className="text-xs">{BF_REASONS[k]}</div>)}{r.note && <div className="mt-1 break-words text-xs text-muted" data-i18n-skip="">{r.note}</div>}</Td>
+        <Td><BfRating rating={r.total} /></Td>
+        <Td>{!r.removed && <Btn size="sm" variant="danger" onClick={() => act(`match/${r.match}/remove-rating`, { by: r.by }, 'Rating removed.')}>Remove rating</Btn>}</Td>
+      </tr>)}</Table>
+    </Section>
+    {recordModal}
+  </div>;
+
+  const busyIds = new Set(st.mine.filter(r => r.open).map(r => r.boxerId));
+  const boxers = boxersOf(data, viewer.id).filter(b => !busyIds.has(b.id)).sort((a, b) => a.lastName.localeCompare(b.lastName));
+  function newRequest(more) { return { kind: 'request', start: { boxerId: '', min: '', max: '', purposes: ['competition'], provinces: [viewer.province].filter(p => PROVINCE_CODES.includes(p)), travel: '', from: st.today, until: addDays(st.today, 60), note: '', ...more } }; }
+  const saveRequest = f => send('request', f, s => s.found ? (s.found === 1 ? 'Request saved. 1 new match found.' : `Request saved. ${s.found} new matches found.`) : 'Request saved. You’ll get a notification when another coach’s request fits.');
+  const postBtn = <Btn variant="primary" onClick={() => setModal(newRequest())}>Post a request</Btn>;
+  const rank = m => m.state === 'open' ? (m.myAnswer === 'yes' ? 2 : 0) : m.state === 'agreed' ? (m.rated ? 3 : 1) : 4;
+  const live = st.matches.filter(m => rank(m) < 3).sort((a, b) => rank(a) - rank(b)), past = st.matches.filter(m => rank(m) >= 3);
+  const cards = l => <ul className="space-y-3">{l.map(m => <BfMatch key={m.id} m={m} today={st.today} act={act} open={setModal} />)}</ul>;
+  return <div className="space-y-4">
+    {err && <Banner tone="bad">{err}</Banner>}
+    <Section logo id="bf-matches" title="Matches" sub="Requests from other coaches that fit yours: gender, age group, weight, place and dates. Contact details are shared only when you both accept." actions={postBtn}>
+      {live.length ? cards(live) : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">{busyIds.size ? 'No matches yet. You’ll get a notification when another coach’s request fits yours.' : 'Post a request for one of your boxers to be matched with other coaches.'}</p>}
+      {past.length > 0 && <details className="mt-3 rounded-md border border-line"><summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold">{`Finished and declined (${past.length})`}</summary><div className="border-t border-line p-3 max-md:p-2">{cards(past)}</div></details>}
+      <div className="mt-4 space-y-2 border-t border-line pt-3"><h4 className="font-display text-base font-bold">Your reliability, as other coaches see it</h4>{st.rating ? <><BfRating rating={st.rating} /><BfRatingDetail rating={st.rating} /></> : <p className="text-sm text-muted">No ratings yet. Coaches you were matched with rate you after the bout.</p>}</div>
+    </Section>
+    <Section id="bf-mine" title="My requests" actions={postBtn}>
+      {st.mine.length ? <ul className="space-y-3">{st.mine.map(r => <li key={r.id} data-request={r.id} className={cx('space-y-2.5 rounded-lg border border-line p-4 max-md:p-3', !r.open && 'bg-sunk')}>
+        <div className="flex flex-wrap items-start gap-2"><div className="min-w-0 flex-1"><BfBoxer b={r.boxer} /></div><Badge tone={r.open ? 'ok' : 'neutral'}>{r.open ? 'Open now' : r.status === 'closed' ? 'Closed' : !r.coached ? 'You no longer coach this boxer' : 'Ended'}</Badge></div>
+        <BfTerms r={r} />
+        {r.coached && <div className="flex flex-wrap gap-2"><Btn size="sm" variant="rope" onClick={() => setModal({ kind: 'request', start: { ...r, id: r.id, name: r.boxer.name, min: String(r.min), max: String(r.max), from: r.open || r.from > st.today ? r.from : st.today, until: r.until < st.today ? addDays(st.today, 60) : r.until } })}>{r.open ? 'Change' : 'Open again'}</Btn>{r.open && <Btn size="sm" onClick={() => act(`request/${r.id}/status`, { status: 'closed' }, 'Request closed.')}>Close request</Btn>}</div>}
+      </li>)}</ul> : <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-sm text-muted">You haven’t posted a request yet.</p>}
+    </Section>
+    {boardSection}
+    {modal && modal.kind === 'request' && <BfRequestModal start={modal.start} boxers={boxers} today={st.today} onClose={() => setModal(null)} onSave={saveRequest} />}
+    {modal && modal.kind === 'accept' && <BfAcceptModal m={modal.m} contact={st.contact} onClose={() => setModal(null)} onSave={b => send(`match/${modal.m.id}/answer`, b, s => (s.matches.find(x => x.id === modal.m.id) || {}).state === 'agreed' ? 'You both accepted. The other coach’s contact details are on the match.' : 'Accepted. You’ll get a notification when the other coach answers.')} />}
+    {modal && modal.kind === 'rate' && <BfRateModal m={modal.m} today={st.today} onClose={() => setModal(null)} onSave={b => send(`match/${modal.m.id}/rate`, b, 'Rating saved.')} />}
+    {recordModal}
+  </div>;
+}
+
 /* ---------- Coach relationship history (kept on the boxer, visible to PTSO and NSO administrators) ---------- */
 function coachSnap(d, id) { const c = d.users.find(u => u.id === id); return c ? { id, name: fullName(c), club: c.club || '', province: c.province || '' } : { id, name: 'Former participant', club: '', province: '' }; }
 function logCoach(d, boxerId, coachId, action, via, by, byName, note) {
@@ -15271,6 +15492,7 @@ function App() {
   if (tab === 'AUDITS') main = <ClubAuditsView />;
   if (tab === 'COACHES') main = <MyCoachesView />;
   if (tab === 'BOXERS') main = <CoachBoxersView />;
+  if (tab === 'BOUTS') main = <BoutFinderView />;
   if (tab === 'CLUB') main = <ClubManagerView />;
   if (tab === 'SAFESPORT') main = <SafeSportView />;
   if (tab === 'EVALS') main = <MyEvaluationsView />;

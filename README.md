@@ -48,6 +48,7 @@ python3 tests/cards_ui_test.py   # needs Playwright and ffmpeg: My card, camera 
 python3 tests/screening_test.py  # Screening Policy: who sees records and files, what members may change
 python3 tests/screening_ui_test.py  # needs Playwright: sign-in reminder, uploading a document, approving it
 python3 tests/club_audits_test.py  # needs Playwright: Club Audits: auditors, filling in, review, certification, who can read
+python3 tests/bout_finder_test.py  # needs Playwright: Bout Finder: requests, matching, what coaches see of each other, contact details, ratings
 python3 tests/connections_test.py  # needs Playwright: Connections: the flow chart, recording facilitators, the flags
 python3 tests/facilitator_import_test.py  # needs Playwright and openpyxl: Connections: filling in facilitators from a spreadsheet
 python3 tests/leaders_photos_test.py  # needs Playwright: boards from a file, photos, who sees what on the Boxing Canada & PTSOs pages

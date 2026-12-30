@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.36.0
+Stable tag: 0.37.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.37.0 =
+* New section for coaches, Bout Finder. A coach posts a request for one of their boxers: weight range, competition, sparring or training, where they can travel, and until when. Requests of different coaches that fit each other (gender, age group, weight, place, dates) are matched automatically, and both coaches accept or decline. Contact details are shared only when both accept, and boxers under 18 are shown without their name until then.
+* Reliability: after the bout, each coach rates the other as highly reliable, somewhat reliable or unreliable. Coaches see each other's totals; NSO Administrators see every rating and can remove one.
+* The section is off for coaches until it is ticked under "Sections by type of access". NSO Administrators have it under Competition.
 
 = 0.36.0 =
 * My Committees: a new tab for everyone who is named to a committee in the Boxing Canada Committees plugin (needs its 4.62.0), whatever their type of access. It shows each of their committees with its current projects, upcoming meetings and latest meetings; choosing one opens it in Governance. People who are on no committee don't have the tab.
