@@ -25,7 +25,7 @@ def png(r, g, b, w=300, h=360):   # a plain picture
 wp('''activate_plugin("boxing-canada-portal/boxing-canada-portal.php"); activate_plugin("boxing-canada-hall-of-fame/boxing-canada-hall-of-fame.php");
 foreach(["ann"=>"Ann Coach","bob"=>"Bob Judge"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
 global $wpdb; foreach(["members","versions","suggestions","champions","awards"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_$t");
-$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list(); delete_option("bchof_champions_details"); BCHOF_Champions::add_details(); delete_option("bchof_awards_loaded"); BCHOF_Awards::load_starting_list();
+$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list(); delete_option("bchof_champions_details"); BCHOF_Champions::add_details(); delete_option("bchof_champions_results"); BCHOF_Champions::add_results(); delete_option("bchof_awards_loaded"); BCHOF_Awards::load_starting_list();
 BCHOF_Store::save_settings(["suggest"=>true,"embed"=>true,"reviewers"=>"ann@example.org","notify"=>"","hidden_levels"=>["u23","u19","u17"]] + BCHOF_Store::settings());
 foreach([["Test","Boxer","2001",["athlete"],"shown"],["Éloïse","Côté-O’Neil","2010",["coach","builder"],"shown"],["Hidden","Person","2020",["athlete"],"hidden"]] as $m)
   BCHOF_Store::add(["first"=>$m[0],"last"=>$m[1],"year"=>$m[2],"cats"=>$m[3],"bio"=>"First line.\\nSecond line.","bio_fr"=>"Première ligne.\\nDeuxième ligne.","notes"=>"secret note","links"=>[["url"=>"https://example.org/x","title"=>"A story","title_fr"=>"Une histoire"]]],"test",$m[4]);
@@ -209,6 +209,11 @@ with sync_playwright() as pw:
     wp("""foreach (BCHOF_Champions::all("elite") as $e) if (2024===$e["year"]) { foreach ($e["doc"]["rows"] as $i=>$r) { $e["doc"]["rows"][$i]["club"] = "Karan Sembhi"===$r["name"] ? "My own club" : ""; } BCHOF_Champions::save($e["id"], ["level"=>"elite","year"=>2024]+$e["doc"], $e["rev"], "test"); } delete_option("bchof_champions_details"); update_option("bchof_db_version","5");""")
     p.goto('/hall-of-fame/champions/'); c24 = js('array_column(array_values(array_filter(BCHOF_Champions::all("elite"), function($e){ return 2024===$e["year"]; }))[0]["doc"]["rows"], "club", "name")')
     ok('an update adds the clubs and keeps what someone wrote', (c24['Elias Siaca'], c24['Karan Sembhi']), ('Pound4Pound', 'My own club'))
+    # the link to the published results
+    res = lambda pg, y: pg.locator('#y%d .bchof-results a' % y)
+    ok('known results are linked, other years have none', (res(p, 2019).get_attribute('href'), res(p, 2019).get_attribute('target'), res(p, 1988).count()), ('https://boxingcanada.org/wp-content/uploads/2019/05/2019-Canadian-champions-medalists.pdf', '_blank', 0))
+    wp('''foreach (BCHOF_Champions::all("elite") as $e) if (in_array($e["year"], [2019, 2017], true)) BCHOF_Champions::save($e["id"], ["level"=>"elite","year"=>$e["year"],"results"=>2019===$e["year"] ? "https://example.org/mine" : ""]+$e["doc"], $e["rev"], "test"); delete_option("bchof_champions_results"); update_option("bchof_db_version","6");''')
+    p.goto('/hall-of-fame/champions/'); ok('an update adds links only where there is none', (res(p, 2019).get_attribute('href'), res(p, 2017).get_attribute('href')[-23:]), ('https://example.org/mine', 'NATIONAUX-2017-MEDALS.pdf'[-23:]))
     # a website that had the champions before U23
     wp('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_champions WHERE level=\'u23\'"); delete_option("bchof_champions_u23"); BCHOF_Store::save_settings(["hidden_levels"=>["u17"]]); update_option("bchof_db_version","3");')
     p.goto('/hall-of-fame/'); ok('an update adds U23, hidden, and leaves the other age groups as they were', (js('count(BCHOF_Champions::all("u23"))'), js('BCHOF_Store::settings()["hidden_levels"]')), (3, ['u23', 'u17']))
@@ -231,11 +236,13 @@ with sync_playwright() as pw:
     f.goto('/hall-of-fame/champions/'); ok('champions in French on a phone, no sideways scrolling', ('Femmes' in f.locator('.bchof-champs:visible').inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
     f.select_option('[name=kg]', 'm63.5'); ok('nor with one weight class', ('63,5 kg' in f.locator(seen).first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
     m.goto('/hall-of-fame/manage/#champions/u17'); m.reload(); m.click('text=Add a year'); m.wait_for_selector('.m-short'); m.locator('.m-short input').first.fill('2015')
-    m.fill('.m-pair textarea >> nth=0', 'Regina, SK')
+    m.fill('.m-pair textarea >> nth=0', 'Regina, SK'); m.get_by_label('Link to the published results').fill('not a link')
     m.locator('textarea[rows="4"]').fill('54kg\tTest  Boxer\tON\n+80 kg, Marie-Ève O’Neil, QC\nWomen\t63,5\tSara Two Names\nno weight here\n60 kg Jo Space (AB), Some Gym, East\n48 kg+ Al Plus NS'); m.click('text=Add these champions')
     ok('a pasted club is read', m.locator('.m-champ input[aria-label="Boxing club"]').evaluate_all('l => l.map(x => x.value).filter(Boolean)'), ['Some Gym, East'])
     ok('pasted lines become champions, others stay', (m.locator('.m-champ').count(), m.locator('textarea[rows="4"]').input_value()), (5, 'no weight here'))
-    m.locator('textarea[rows="4"]').fill(''); m.get_by_role('button', name='Save', exact=True).click(); m.wait_for_selector('text=Last change')
+    m.locator('textarea[rows="4"]').fill(''); m.get_by_role('button', name='Save', exact=True).click(); m.wait_for_selector('text=The link to the results is not a web address'); ok('a wrong link is refused', True)
+    m.get_by_label('Link to the published results').fill('example.org/2015.pdf'); m.get_by_role('button', name='Save', exact=True).click(); m.wait_for_selector('text=Last change')
+    p.goto('/hall-of-fame/champions-u17/#y2015'); p.reload(); ok('the link shows under the year', (p.locator('.bchof-results a:visible').inner_text().startswith('Published results'), res(p, 2015).get_attribute('href')), (True, 'https://example.org/2015.pdf'))
     row = lambda: js('array_values(array_filter(BCHOF_Champions::all("u17"), function($e){ return 2015===$e["year"]; }))[0]')
     ok('saved, men first and lightest first', [(r['sex'], r['kg'], r['name'], r['prov']) for r in row()['doc']['rows']], [('m', '+48', 'Al Plus', 'NS'), ('m', '54', 'Test Boxer', 'ON'), ('m', '60', 'Jo Space', 'AB'), ('m', '+80', 'Marie-Ève O’Neil', 'QC'), ('w', '63.5', 'Sara Two Names', '')])
     late = open_as('admin'); late.goto('/hall-of-fame/manage/#champion/%d' % row()['id']); late.wait_for_selector('.m-champ')

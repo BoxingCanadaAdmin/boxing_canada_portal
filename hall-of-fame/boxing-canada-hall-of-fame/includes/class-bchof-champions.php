@@ -94,6 +94,33 @@ class BCHOF_Champions {
 		}
 	}
 
+	/** The results that boxingcanada.org already links to (Nationals page) or holds, for years without a link. Once per website. */
+	public static function add_results() {
+		if ( ! add_option( 'bchof_champions_results', current_time( 'mysql', true ), '', false ) ) {
+			return;
+		}
+		$young = array( 'u23', 'u19', 'u17' );
+		$three = array( 'elite', 'u19', 'u17' );
+		$list  = array(
+			array( 2026, array( 'elite' ), 'https://boxingcanada.org/2026-elite-nationals/' ),
+			array( 2026, $young, 'https://docs.google.com/spreadsheets/d/15XldncDOhlw_jMNkbU--SNj_tIZKv4xdzWQmXHBDH3Q/edit?gid=1735202257#gid=1735202257' ),
+			array( 2025, array( 'elite' ), 'https://boxingcanada.org/results/2025-elite-nationals-results/' ),
+			array( 2025, $young, 'https://docs.google.com/spreadsheets/d/1EdIPVZc46b65_P7JTPmbNVwHYdgAXWr7wyuInCSud7Y/edit?usp=sharing' ),
+			array( 2024, array( 'elite', 'u23' ), 'http://amateur-boxing.strefa.pl/Nationalchamps/Canada2024.pdf' ),
+			array( 2023, array( 'elite' ), 'https://docs.google.com/spreadsheets/d/1LQ5OajkmdON_aROdMUfvzatTVM27BNRCzLs8ubg7xjQ/edit?usp=sharing' ),
+			array( 2019, $three, 'https://boxingcanada.org/wp-content/uploads/2019/05/2019-Canadian-champions-medalists.pdf' ),
+			array( 2017, $three, 'https://boxingcanada.org/wp-content/uploads/2017/05/NATIONAUX-2017-MEDALS.pdf' ),
+			array( 2016, $three, 'https://boxingcanada.org/wp-content/uploads/2016/04/Medals-table-Nationals.pdf' ),
+		);
+		foreach ( self::all() as $e ) {
+			foreach ( $list as $x ) {
+				if ( $x[0] === $e['year'] && in_array( $e['level'], $x[1], true ) && empty( $e['doc']['results'] ) ) {
+					self::save( $e['id'], array( 'level' => $e['level'], 'year' => $e['year'], 'results' => $x[2] ) + $e['doc'], $e['rev'], 'Published results' );
+				}
+			}
+		}
+	}
+
 	/**
 	 * Fills in clubs, provinces and notes: [{ level, year, sex, kg, name, club, prov, check, rename }]. Only where the list has none, and only for
 	 * a champion who is still there under that name, so nothing that someone wrote is replaced.
@@ -199,11 +226,16 @@ class BCHOF_Champions {
 		return mb_substr( trim( sanitize_text_field( is_scalar( $s ) ? (string) $s : '' ) ), 0, $max );
 	}
 
-	/** @return array|WP_Error { place, place_fr, dates, dates_fr, rows: [{ sex, kg, name, prov, club, member, check }] }: men first, lightest first */
+	/** @return array|WP_Error { place, place_fr, dates, dates_fr, results (web address), rows: [{ sex, kg, name, prov, club, member, check }] }: men first, lightest first */
 	private static function clean( $in ) {
 		$d = array();
 		foreach ( array( 'place', 'place_fr', 'dates', 'dates_fr' ) as $k ) {
 			$d[ $k ] = self::text( $in[ $k ] ?? '', 150 );
+		}
+		$link         = self::text( $in['results'] ?? '', 1001 );
+		$d['results'] = BCHOF_Member::url( $link );
+		if ( '' !== $link && '' === $d['results'] ) {
+			return new WP_Error( 'results', 'The link to the results is not a web address. Copy it from the address bar of the page with the results.', array( 'status' => 400 ) );
 		}
 		$rows = array();
 		foreach ( array_slice( (array) ( $in['rows'] ?? array() ), 0, 200 ) as $r ) {
@@ -357,7 +389,7 @@ class BCHOF_Champions {
 		foreach ( $all as $e ) {
 			$d     = $e['doc'];
 			$where = array_filter( array( $fr && $d['place_fr'] ? $d['place_fr'] : $d['place'], $fr && $d['dates_fr'] ? $d['dates_fr'] : $d['dates'] ) );
-			$body .= '<section class="bchof-champs" id="y' . $e['year'] . '" data-year="' . $e['year'] . '"><h2>' . $e['year'] . '</h2>' . ( $where ? '<p class="bchof-where">' . esc_html( implode( $fr ? ', ' : ' · ', $where ) ) . '</p>' : '' ) . '<div class="bchof-two">';
+			$body .= '<section class="bchof-champs" id="y' . $e['year'] . '" data-year="' . $e['year'] . '"><h2>' . $e['year'] . '</h2>' . ( $where ? '<p class="bchof-where">' . esc_html( implode( $fr ? ', ' : ' · ', $where ) ) . '</p>' : '' ) . ( empty( $d['results'] ) ? '' : '<p class="bchof-results"><a href="' . esc_url( $d['results'] ) . '" target="_blank" rel="noopener noreferrer" title="' . esc_attr( BCHOF_Text::t( 'Opens in a new tab' ) ) . '">' . $t( 'Published results' ) . '<span class="bchof-sr"> ' . $e['year'] . '</span></a></p>' ) . '<div class="bchof-two">';
 			foreach ( array( 'm' => 'Men', 'w' => 'Women' ) as $sex => $label ) {
 				$rows = array_filter( $d['rows'], function ( $r ) use ( $sex ) {
 					return $sex === $r['sex'];

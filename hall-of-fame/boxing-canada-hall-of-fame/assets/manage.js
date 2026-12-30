@@ -287,7 +287,7 @@
     return { rows: rows, bad: bad };
   }
   function champion(id, still, level) {
-    var get = id === 'new' ? Promise.resolve({ id: 0, rev: 0, level: level || 'elite', year: new Date().getFullYear(), doc: { place: '', place_fr: '', dates: '', dates_fr: '', rows: [] } }) : api('GET', '/champions/' + (+id));
+    var get = id === 'new' ? Promise.resolve({ id: 0, rev: 0, level: level || 'elite', year: new Date().getFullYear(), doc: { place: '', place_fr: '', dates: '', dates_fr: '', results: '', rows: [] } }) : api('GET', '/champions/' + (+id));
     return get.then(function (e) {
       if (!still()) return;
       var d = e.doc, l = C.levels.filter(function (x) { return x[0] === e.level; })[0] || C.levels[0], box = h('div'), paste = { text: '', sex: 'm' };
@@ -306,7 +306,8 @@
       var area = input(paste, 'text', { rows: 4, placeholder: '54, ' + t('First name') + ' ' + t('Last name') + ', ON, ' + t('Boxing club') }, 'textarea');
       var title = l[1] + ' ' + (e.id ? e.year : '– ' + t('Add a year'));
       frame('champions', [[t('Champions'), '#champions/' + l[0]], [e.id ? title : t('Add a year')]], title, h('div',
-        h('section.bcu-card', h('div.m-short', field(t('Year'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))), pair(d, 'place', t('Where')), pair(d, 'dates', t('Dates'))),
+        h('section.bcu-card', h('div.m-short', field(t('Year'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))), pair(d, 'place', t('Where')), pair(d, 'dates', t('Dates')),
+          field(t('Link to the published results'), input(d, 'results', { inputmode: 'url', maxlength: 1000, placeholder: 'https://', autocapitalize: 'none', spellcheck: 'false' }), t('A page, PDF or spreadsheet that everyone can open without signing in. It shows under the year.'))),
         h('section.bcu-card', h('h2', t('Champions')), h('p.m-hint', t('Leave the name empty when a weight class was uncontested. Visitors don’t see what is under To check. A champion with the same name as a member of the Hall of Fame gets a link to the profile.')), box,
           btn(t('Add a champion'), '', function () { d.rows.push({ sex: d.rows.length ? d.rows[d.rows.length - 1].sex : 'm', kg: '', name: '', prov: '', club: '', check: '' }); dirty = true; draw(); box.lastChild.querySelectorAll('input')[0].focus(); })),
         h('section.bcu-card', h('h2', t('Paste a list')), h('p.m-hint', t('Copy the rows from a spreadsheet, or write one champion per line: weight class, name, province, club.')),
