@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.33.0
+Stable tag: 0.34.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.34.0 =
+* French: every screen and message of the portal shows in French when French is chosen. The texts that still showed in English were found by opening every tab as each type of user.
+* French: the portal opens in French when French was chosen in Competitions, Committees or another part of the site.
 
 = 0.33.0 =
 * Boxing Canada & PTSOs: each PTSO's page shows its registrations by season: the number of registered participants, and the registrations in each category. The seasons from 2019 to 2026 come from Boxing Canada's Membership Report; Boxing Canada and the PTSO itself also see the season under way.

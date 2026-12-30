@@ -39,7 +39,7 @@ def login(b, who, w=1366, h=950):
 def menu(p, name): p.locator('[data-testid=section-menu]').click(); p.wait_for_timeout(200); p.locator('[role=menu] [role=menuitem]').filter(has_text=name).first.click(); p.wait_for_timeout(500)
 def org(p, code):
     if p.viewport_size['width'] < 1024: p.get_by_label('Organization', exact=True).select_option(code)
-    else: p.locator('nav[aria-label="Organizations"] li button', has=p.get_by_text(code, exact=True)).first.click()
+    else: p.locator('nav:is([aria-label="Organizations"], [aria-label="Organismes"]) li button', has=p.get_by_text(code, exact=True)).first.click()
     p.wait_for_timeout(500)
 cols = lambda p: p.locator('[data-testid="season-columns"] li').evaluate_all('l => l.map(x => x.title)')
 hist = lambda p, name: p.locator('article', has=p.get_by_role('heading', name=name, exact=True)).locator('[data-testid="club-history"]')
