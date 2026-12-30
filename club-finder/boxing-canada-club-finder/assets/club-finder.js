@@ -42,7 +42,8 @@
 
     var map = null, markers = {}, youMark = null;
     if (L) {
-      map = L.map(mapBox, { scrollWheelZoom: false });
+      map = L.map(mapBox, { scrollWheelZoom: false, zoomControl: false });
+      L.control.zoom(cfg.lang === 'fr' ? { zoomInTitle: 'Zoom avant', zoomOutTitle: 'Zoom arrière' } : {}).addTo(map);
       L.tileLayer(cfg.tiles, { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
       var icon = L.icon({ iconUrl: cfg.images + 'marker-icon.png', iconRetinaUrl: cfg.images + 'marker-icon-2x.png', shadowUrl: cfg.images + 'marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41] });
       clubs.forEach(function (c) { if (!c._has) return; var m = L.marker([c.lat, c.lng], { icon: icon, title: c.name, alt: c.name }); m.bindPopup(function () { return pop(c); }, { maxWidth: 260, autoPanPadding: [16, 16] }); m.on('click', function () { highlight(c, false); }); markers[c._i] = m; });
