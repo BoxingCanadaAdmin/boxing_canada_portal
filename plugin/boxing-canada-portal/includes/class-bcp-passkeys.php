@@ -349,11 +349,12 @@ class BCP_Passkeys {
 		if ( empty( $doc['email'] ) || ! is_email( $doc['email'] ) ) {
 			return;
 		}
-		$fr   = isset( $doc['lang'] ) && 'fr' === $doc['lang'];
 		$on   = 'Passkey' === $label ? '' : ( " ({$label})" );
-		$body = $fr
-			? "Bonjour {$doc['firstName']},\n\nUne clé d’accès{$on} a été ajoutée à votre compte du portail de Boxe Canada. Vous pouvez maintenant vous connecter avec votre visage, votre empreinte ou le verrouillage de votre appareil.\n\nSi ce n’est pas vous, connectez-vous au portail, ouvrez Mon profil, retirez la clé d’accès, puis changez votre mot de passe.\n\nBoxe Canada"
-			: "Hi {$doc['firstName']},\n\nA passkey{$on} was added to your Boxing Canada portal account. You can now sign in with your face, your fingerprint or your device’s screen lock.\n\nIf this wasn’t you, sign in to the portal, open My profile, remove the passkey, then change your password.\n\nBoxing Canada";
-		BCP_REST::send_mail( array( 'to' => $doc['email'], 'userId' => $doc['id'], 'kind' => 'passkey_added', 'subject' => $fr ? 'Une clé d’accès a été ajoutée à votre compte' : 'A passkey was added to your account', 'body' => $body ) );
+		$w    = BCP_Accounts::mail_words(
+			$doc,
+			array( 'A passkey was added to your account', "Hi {$doc['firstName']},\n\nA passkey{$on} was added to your Boxing Canada portal account. You can now sign in with your face, your fingerprint or your device’s screen lock.\n\nIf this wasn’t you, sign in to the portal, open My profile, remove the passkey, then change your password.\n\nBoxing Canada" ),
+			array( 'Une clé d’accès a été ajoutée à votre compte', "Bonjour {$doc['firstName']},\n\nUne clé d’accès{$on} a été ajoutée à votre compte du portail de Boxe Canada. Vous pouvez maintenant vous connecter avec votre visage, votre empreinte ou le verrouillage de votre appareil.\n\nSi ce n’est pas vous, connectez-vous au portail, ouvrez Mon profil, retirez la clé d’accès, puis changez votre mot de passe.\n\nBoxe Canada" )
+		);
+		BCP_REST::send_mail( array( 'to' => $doc['email'], 'userId' => $doc['id'], 'kind' => 'passkey_added', 'subject' => $w[0], 'body' => $w[1] ) );
 	}
 }

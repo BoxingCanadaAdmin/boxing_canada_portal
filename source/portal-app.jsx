@@ -694,6 +694,7 @@ function AppBar() {
   const pick = k => {
     try { document.cookie = 'btm_lang=' + k + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch (e) { /* ignore */ }
     setLang(k);
+    if (WP.portalUserId && !VIEW_AS) wpApi('me/lang', { lang: k }).catch(() => {});   // their emails follow it
   };
   return <div className="bcu-appbar" role="banner" data-i18n-skip="">
     <a className="bcu-site" href={home} rel="home">{WP.siteLogo && <img className="bcu-logo" src={WP.siteLogo} alt="" width="40" height="40" />}<span className="bcu-name">{fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services'}</span></a>
@@ -5152,7 +5153,16 @@ const quietTest = (d, to, nav) => { const r = nav && nav.evalId && (d.evalReques
 const notifyUsers = (d, to, text, tab, nav) => { if (quietTest(d, to, nav)) return; d.notifications = d.notifications || []; d.notifications.unshift({ id: uid('nt'), to, text, tab, nav: nav || null, at: nowIso(), readBy: [] }); };
 const reqNccp = (d, r) => (r && r.nccp) || nccpOf(getUser(d, r.requesterId) || {});
 const evalPortalUrl = () => (WP && WP.portalUrl) || (typeof location !== 'undefined' ? location.href.split('#')[0] : '');
-const langOf = u => { if (!u) return 'en'; const t = trackieOf(u); const l = String(u.lang || t['LANGUAGE'] || t['PREFERRED LANGUAGE'] || '').toLowerCase(); return l ? (l.startsWith('fr') ? 'fr' : 'en') : u.province === 'QC' ? 'fr' : 'en'; };
+/* The language of someone's emails: on their record when it's known (chosen in the portal, set by an administrator, or in Trackie), else the
+   likelier one (French in Québec). mailWords picks { subject, body } in it, or puts both together when it isn't known. The server
+   has the same in BCP_Accounts (lang_known, lang_of, mail_words). */
+const langKnown = u => { const t = trackieOf(u); const l = [u && u.lang, t['LANGUAGE'], t['PREFERRED LANGUAGE']].map(x => String(x || '').trim().toLowerCase()).find(Boolean); return !l ? '' : l.startsWith('fr') ? 'fr' : 'en'; };
+const langOf = u => { if (!u) return 'en'; return langKnown(u) || (u.province === 'QC' ? 'fr' : 'en'); };
+const mailWords = (u, en, fr) => {
+  const l = langKnown(u); if (l) return l === 'fr' ? fr : en;
+  const [a, b] = langOf(u) === 'fr' ? [fr, en] : [en, fr];
+  return { subject: `${a.subject} / ${b.subject}`, body: `${a.body}\n\n----------------------------------------\n\n${b.body}` };
+};
 
 function upgradeTo8(d) {
   const add = u => { if (!d.users.some(x => x.id === u.id)) d.users.push(u); };
@@ -5364,7 +5374,7 @@ function evalVars(d, req, lang) {
 function queueEvalMail(d, req, kind, subject, body, by, html) {
   const coach = getUser(d, req.requesterId);
   const m = { id: uid('mail'), kind, requestId: req.id, to: coach ? coach.email : '', userId: req.requesterId, subject, body, at: nowIso() };
-  if (req.test && !req.coachInvolved) { const me = getUser(d, by); Object.assign(m, { to: me ? me.email : '', userId: by, subject: `[TEST, would go to ${fullName(coach || {})}] ${subject}` }); } // the server does the same
+  if (req.test && !req.coachInvolved) { const me = getUser(d, by); Object.assign(m, { to: me ? me.email : '', userId: by, subject: `[TEST, ${langOf(me) === 'fr' ? 'serait envoyé à' : 'would go to'} ${fullName(coach || {})}] ${subject}` }); } // the server does the same
   if (html) m.html = html;
   d.outbox = d.outbox || []; d.outbox.unshift(m);
   req.emails = [...(req.emails || []), { id: uid('em'), kind, subject, at: m.at, by }];
@@ -9290,26 +9300,29 @@ function queueActivation(d, u) {
   const code = genCode();
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
-  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Welcome to Boxing Canada: activate your portal account',
-    body: `Hi ${u.firstName},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), ...mailWords(u,
+    { subject: 'Welcome to Boxing Canada: activate your portal account', body: `Hi ${u.firstName},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` },
+    { subject: 'Bienvenue à Boxe Canada : activez votre compte du portail', body: `Bonjour ${u.firstName},\n\nVotre inscription à Boxe Canada est confirmée. Activez votre compte du portail pour voir votre livret de boxe, vos événements et vos documents.\n\nLien d’activation : ${activationLink(code)}\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : ${code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada` }) });
   return code;
 }
 function queueGuestEvaluatorActivation(d, u, progName) {
-  const code = genCode(); const fr = langOf(u) === 'fr';
+  const code = genCode();
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
   d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(),
-    subject: fr ? 'Portail de Boxe Canada : activez votre compte d’évaluateur' : 'Boxing Canada portal: activate your evaluator account',
-    body: fr ? `Bonjour ${u.firstName},\n\nBoxe Canada vous a ajouté comme évaluateur (${progName}) dans son portail national. Activez votre compte pour choisir votre mot de passe. Vous y verrez les évaluations qui vous sont confiées : le dossier PNCE de chaque candidat, ses travaux, les outils d’évaluation et les courriels à envoyer.\n\nLien d’activation : ${activationLink(code)}\nOu allez sur le portail, choisissez « Activer mon compte » et entrez ce code : ${code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada`
-      : `Hi ${u.firstName},\n\nBoxing Canada has added you as an evaluator (${progName}) in its National Portal. Activate your account to set your password. You’ll see the evaluations assigned to you there: each candidate’s NCCP record, their submitted work, the evaluation tools and the emails to send.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+    ...mailWords(u,
+      { subject: 'Boxing Canada portal: activate your evaluator account', body: `Hi ${u.firstName},\n\nBoxing Canada has added you as an evaluator (${progName}) in its National Portal. Activate your account to set your password. You’ll see the evaluations assigned to you there: each candidate’s NCCP record, their submitted work, the evaluation tools and the emails to send.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` },
+      { subject: 'Portail de Boxe Canada : activez votre compte d’évaluateur', body: `Bonjour ${u.firstName},\n\nBoxe Canada vous a ajouté comme évaluateur (${frText(progName) || progName}) dans son portail national. Activez votre compte pour choisir votre mot de passe. Vous y verrez les évaluations qui vous sont confiées : le dossier PNCE de chaque candidat, ses travaux, les outils d’évaluation et les courriels à envoyer.\n\nLien d’activation : ${activationLink(code)}\nOu allez sur le portail, choisissez « Activer mon compte » et entrez ce code : ${code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada` }) });
 }
 function queueAdminActivation(d, u) {
   const code = genCode();
   const what = u.role === 'nsoadmin' ? 'a Boxing Canada NSO Administrator' : `a ${PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].ptso : 'PTSO'} PTSO Administrator`;
+  const quoi = u.role === 'nsoadmin' ? 'administrateur national (Boxe Canada)' : `administrateur provincial (${PROVINCE_INFO[u.province] ? PROVINCE_INFO[u.province].ptso : 'OPTS'})`;
   u.activation = { code, createdAt: nowIso(), expiresAt: new Date(Date.now() + 14 * DAY).toISOString() };
   d.outbox = d.outbox || [];
-  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), subject: 'Boxing Canada portal: activate your administrator account',
-    body: `Hi ${u.firstName},\n\nYou’ve been added to the Boxing Canada National Portal as ${what}. Activate your account to set your password and sign in.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` });
+  d.outbox.unshift({ id: uid('mail'), kind: 'activation', to: u.email, userId: u.id, code, at: nowIso(), ...mailWords(u,
+    { subject: 'Boxing Canada portal: activate your administrator account', body: `Hi ${u.firstName},\n\nYou’ve been added to the Boxing Canada National Portal as ${what}. Activate your account to set your password and sign in.\n\nActivation link: ${activationLink(code)}\nOr go to the portal, choose “Activate my account” and enter this code: ${code}\n\nThe code expires in 14 days.\n\nBoxing Canada` },
+    { subject: 'Portail de Boxe Canada : activez votre compte d’administrateur', body: `Bonjour ${u.firstName},\n\nVous avez été ajouté au portail national de Boxe Canada à titre d’${quoi}. Activez votre compte pour choisir votre mot de passe et vous connecter.\n\nLien d’activation : ${activationLink(code)}\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : ${code}\n\nLe code expire dans 14 jours.\n\nBoxe Canada` }) });
   return code;
 }
 /* ---------- Administrators: NSO Administrators add NSO or PTSO administrators; a PTSO Administrator adds
@@ -12850,6 +12863,7 @@ const isMinorBoxer = b => ageOn(b.dob, REF_DATE) < 18;
 const guardianEmailOf = b => trackieOf(b)['PARENT/GUARDIAN EMAIL'] || '';
 const crOpen = r => ['awaiting_guardian', 'pending_coach', 'pending_boxer', 'pending_both', 'pending_admin'].includes(r.status);
 const crFromCoach = r => r.requestedBy && r.requestedBy === r.coachId;
+/* why: the reason for the email, [English, French]. */
 function queueGuardianAccess(d, b, why) {
   const email = guardianEmailOf(b); if (!email) return null;
   const code = genCode();
@@ -12857,8 +12871,9 @@ function queueGuardianAccess(d, b, why) {
   d.guardianCodes.push({ code, boxerId: b.id, email, createdAt: nowIso(), expiresAt: new Date(Date.now() + 7 * DAY).toISOString() });
   d.outbox = d.outbox || [];
   const link = (() => { let base = ''; try { base = window.location.origin + window.location.pathname; } catch (e) {} return base + '#guardian-' + code; })();
-  d.outbox.unshift({ id: uid('mail'), kind: 'guardian', to: email, userId: b.id, code, at: nowIso(), subject: `Boxing Canada: ${b.firstName}’s coach relationships`,
-    body: `Hello,\n\n${why}\n\nAs the parent or guardian of ${fullName(b)} (${b.membershipId}), you approve coach changes while they are under 18. You can also end any coach relationship immediately.\n\nOpen this link: ${link}\nOr go to the portal, choose “Parents & Guardians” and enter this code: ${code}\n\nThe link works for 7 days.\n\nBoxing Canada` });
+  d.outbox.unshift({ id: uid('mail'), kind: 'guardian', to: email, userId: b.id, code, at: nowIso(), ...mailWords(b,
+    { subject: `Boxing Canada: ${b.firstName}’s coach relationships`, body: `Hello,\n\n${why[0]}\n\nAs the parent or guardian of ${fullName(b)} (${b.membershipId}), you approve coach changes while they are under 18. You can also end any coach relationship immediately.\n\nOpen this link: ${link}\nOr go to the portal, choose “Parents & Guardians” and enter this code: ${code}\n\nThe link works for 7 days.\n\nBoxing Canada` },
+    { subject: `Boxe Canada : les entraîneurs de ${b.firstName}`, body: `Bonjour,\n\n${why[1]}\n\nEn tant que parent ou tuteur de ${fullName(b)} (${b.membershipId}), vous approuvez les changements d’entraîneur jusqu’à ses 18 ans. Vous pouvez aussi mettre fin à une relation d’entraînement en tout temps, avec effet immédiat.\n\nOuvrez ce lien : ${link}\nOu allez au portail, choisissez « Parents et tuteurs » et entrez ce code : ${code}\n\nLe lien est valide pendant 7 jours.\n\nBoxe Canada` }) });
   return code;
 }
 function crNotifyNext(d, r) {
@@ -12868,7 +12883,7 @@ function crNotifyNext(d, r) {
   if (r.status === 'pending_boxer') notifyUsers(d, b.id, `${fullName(c)} invited you to add them as your coach. Accept or decline on My Coaches.`, 'COACHES');
   if (r.status === 'pending_coach') notifyUsers(d, c.id, r.type === 'start' ? `${fullName(b)} asked you to be their coach. Accept or decline on My Boxers.` : `${fullName(b)} asked to end your coaching relationship. Please confirm on My Boxers.`, 'BOXERS');
   if (r.status === 'pending_admin') { d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)}.`, 'APPROVALS')); notifyUsers(d, 'role:nsoadmin', `Urgent coach removal requested: ${fullName(b)} and ${fullName(c)} (${b.province}).`, 'APPROVALS'); }
-  if (r.status === 'awaiting_guardian') queueGuardianAccess(d, b, r.type === 'start' ? (crFromCoach(r) ? `Coach ${fullName(c)} invited ${b.firstName} to train with them.` : `${b.firstName} asked ${fullName(c)} to be their coach.`) : `${b.firstName} asked to end coaching with ${fullName(c)}.`);
+  if (r.status === 'awaiting_guardian') queueGuardianAccess(d, b, r.type === 'start' ? (crFromCoach(r) ? [`Coach ${fullName(c)} invited ${b.firstName} to train with them.`, `${fullName(c)} propose d’entraîner ${b.firstName}.`] : [`${b.firstName} asked ${fullName(c)} to be their coach.`, `${b.firstName} a demandé à ${fullName(c)} de l’entraîner.`]) : [`${b.firstName} asked to end coaching with ${fullName(c)}.`, `${b.firstName} a demandé de mettre fin à l’entraînement avec ${fullName(c)}.`]);
 }
 function crCreate(d, { boxerId, coachId, type, by, note, viaClub, clubName }) {
   const b = d.users.find(u => u.id === boxerId);
@@ -12941,7 +12956,7 @@ function BoxerCoachesView({ boxerId }) {
     setCompose(null); setNote(''); setErr('');
   };
   const cancel = r => update(d => { const x = d.coachRequests.find(y => y.id === r.id); x.status = 'cancelled'; x.history.push({ at: nowIso(), by: viewer.id, text: 'Cancelled' }); });
-  const askGuardian = () => { update(d => queueGuardianAccess(d, b, `${b.firstName} asked you to review their coach relationships.`)); notify(`An email with a secure link was sent to your parent or guardian (${maskEmail(gEmail)}).`); };
+  const askGuardian = () => { update(d => queueGuardianAccess(d, b, [`${b.firstName} asked you to review their coach relationships.`, `${b.firstName} vous demande d’examiner ses relations d’entraînement.`])); notify(`An email with a secure link was sent to your parent or guardian (${maskEmail(gEmail)}).`); };
   const openFor = c => open.find(r => r.coachId === c.id);
   return <div className="space-y-4">
     {minor && <Banner tone="info">Because you’re under 18, your parent or guardian approves every coach change by email{gEmail ? ` (${maskEmail(gEmail)})` : ''}. They can also end a coach relationship immediately.{gEmail ? <> <button type="button" className={QUIET} onClick={askGuardian}>Email them a link now</button>.</> : ' No parent or guardian email is on your membership record. Ask your PTSO to add one.'}</Banner>}
@@ -13023,7 +13038,7 @@ function GuardianView({ initialCode }) {
   const requestLink = () => {
     const m = mid.trim().toUpperCase(), e = email.trim().toLowerCase();
     if (WP) { wpApi('guardian/request', { membershipId: m, email: e }).then(r => setSent(r.message)).catch(x => setSent(x.message)); return; }
-    update(d => { const kid = d.users.find(u => hasRole(u, 'boxer') && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e) queueGuardianAccess(d, kid, 'You asked for access to your child’s coach relationships.'); });
+    update(d => { const kid = d.users.find(u => hasRole(u, 'boxer') && u.membershipId.toUpperCase() === m); if (kid && guardianEmailOf(kid).toLowerCase() === e && e) queueGuardianAccess(d, kid, ['You asked for access to your child’s coach relationships.', 'Vous avez demandé l’accès aux relations d’entraînement de votre enfant.']); });
     setSent('If that participant ID and email match our records, a secure link is on its way to that email.');
   };
   if (!b) return <div className="mx-auto max-w-lg space-y-4"><Section logo title="Parents & Guardians" sub="Approve coach changes for a boxer under 18, or end a coach relationship immediately.">
@@ -13090,7 +13105,7 @@ function coachEndsRelationship(d, coachId, boxerId, reason) {
   logCoach(d, boxerId, coachId, 'removed', 'Ended by the coach', coachId, fullName(c), reason || '');
   (d.coachRequests || []).forEach(x => { if (x !== r && x.boxerId === boxerId && x.coachId === coachId && crOpen(x)) { x.status = 'cancelled'; x.history.push({ at: nowIso(), by: coachId, text: 'Cancelled: the coach ended the relationship' }); } });
   notifyUsers(d, b.id, `${fullName(c)} ended your coaching relationship${reason ? `: ${reason}` : '.'} You can request a new coach on My Coaches.`, 'COACHES');
-  if (isMinorBoxer(b)) queueGuardianAccess(d, b, `${fullName(c)} ended their coaching relationship with ${b.firstName}${reason ? ` (“${reason}”)` : ''}.`);
+  if (isMinorBoxer(b)) queueGuardianAccess(d, b, [`${fullName(c)} ended their coaching relationship with ${b.firstName}${reason ? ` (“${reason}”)` : ''}.`, `${fullName(c)} a mis fin à sa relation d’entraînement avec ${b.firstName}${reason ? ` (« ${frText(reason) || reason} »)` : ''}.`]);
 }
 function CoachEndButton({ b }) {
   const { update, viewer, notify } = useApp();
@@ -13220,7 +13235,7 @@ function clubEndNow(d, manager, boxerId, coachId, reason) {
   d.coachRequests = d.coachRequests || []; d.coachRequests.unshift(r);
   crFinish(d, r, true, manager.id, reason, fullName(manager));
   (d.coachRequests || []).forEach(x => { if (x !== r && x.boxerId === boxerId && x.coachId === coachId && crOpen(x)) { x.status = 'cancelled'; x.history.push({ at: nowIso(), by: manager.id, text: 'Cancelled: the club manager ended the relationship' }); } });
-  if (isMinorBoxer(b)) queueGuardianAccess(d, b, `The club manager at ${manager.clubManagerOf} ended ${b.firstName}’s coaching relationship with ${fullName(c)}.`);
+  if (isMinorBoxer(b)) queueGuardianAccess(d, b, [`The club manager at ${manager.clubManagerOf} ended ${b.firstName}’s coaching relationship with ${fullName(c)}.`, `Le gestionnaire du club ${manager.clubManagerOf} a mis fin à la relation d’entraînement entre ${b.firstName} et ${fullName(c)}.`]);
   d.users.filter(u => u.role === 'ptso' && u.province === b.province && u.status === 'approved').forEach(p => notifyUsers(d, p.id, `Club manager ${fullName(manager)} (${manager.clubManagerOf}) ended ${fullName(b)}’s coaching relationship with ${fullName(c)}.`, 'USERS'));
 }
 function upgradeTo23(d) {

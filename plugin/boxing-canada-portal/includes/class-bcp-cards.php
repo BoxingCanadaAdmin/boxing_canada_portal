@@ -813,11 +813,12 @@ class BCP_Cards {
 			}
 			$code = str_pad( (string) wp_rand( 0, 999999 ), 6, '0', STR_PAD_LEFT );
 			set_transient( $code_key, array( 'hash' => wp_hash_password( $code ), 'tries' => 0 ), 10 * MINUTE_IN_SECONDS );
-			$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
-			$body = $fr
-				? "Bonjour {$u['firstName']},\n\nVotre code de connexion au portail de Boxe Canada est : {$code}\n\nIl est valide pendant 10 minutes. Si vous n’avez pas essayé de vous connecter avec votre carte de participant, ignorez ce courriel et remplacez votre carte sous Ma carte.\n\nBoxe Canada"
-				: "Hi {$u['firstName']},\n\nYour Boxing Canada portal sign-in code is: {$code}\n\nIt works for 10 minutes. If you didn’t try to sign in with your participant card, ignore this email and replace your card under My card.\n\nBoxing Canada";
-			BCP_REST::send_mail( array( 'to' => $email, 'userId' => $u['id'], 'kind' => 'card_signin', 'subject' => $fr ? 'Votre code de connexion Boxe Canada' : 'Your Boxing Canada sign-in code', 'body' => $body ) );
+			$w    = BCP_Accounts::mail_words(
+				$u,
+				array( 'Your Boxing Canada sign-in code', "Hi {$u['firstName']},\n\nYour Boxing Canada portal sign-in code is: {$code}\n\nIt works for 10 minutes. If you didn’t try to sign in with your participant card, ignore this email and replace your card under My card.\n\nBoxing Canada" ),
+				array( 'Votre code de connexion Boxe Canada', "Bonjour {$u['firstName']},\n\nVotre code de connexion au portail de Boxe Canada est : {$code}\n\nIl est valide pendant 10 minutes. Si vous n’avez pas essayé de vous connecter avec votre carte de participant, ignorez ce courriel et remplacez votre carte sous Ma carte.\n\nBoxe Canada" )
+			);
+			BCP_REST::send_mail( array( 'to' => $email, 'userId' => $u['id'], 'kind' => 'card_signin', 'subject' => $w[0], 'body' => $w[1] ) );
 			return array( 'sent' => true, 'email' => self::mask_email( $email ) );
 		}
 		if ( 'finish' !== $step ) {

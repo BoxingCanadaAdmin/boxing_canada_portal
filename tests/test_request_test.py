@@ -41,13 +41,13 @@ r['assignedEvaluatorId'] = 'u-c2'; r['status'] = 'assigned'
 out = write(nso, 's_evalRequests', r)
 check(out['status'] == 'ok', 'evaluator assigned')
 mails = [m for m in nso.docs('s_outbox').values() if m.get('requestId') == rid and m.get('kind') == 'eval_assigned']
-check(mails and mails[0]['subject'].startswith('[TEST]') and 'TEST EVALUATION REQUEST' in mails[0]['body'], 'the evaluator’s assignment email is marked TEST')
+check(mails and mails[0]['subject'].startswith('[TEST]') and 'DEMANDE D’ÉVALUATION TEST' in mails[0]['body'], 'the evaluator’s assignment email is marked TEST (in French: an evaluator in Québec)')
 
 # The evaluator emails the coach: it comes back to the evaluator.
 check(rid in ev.docs('s_evalRequests'), 'the evaluator sees the request')
 write(ev, 's_outbox', {'id': 'mail-t1', 'kind': 'eval_ready', 'requestId': rid, 'to': 'priya.shah@example.ca', 'userId': 'u-c4', 'subject': 'You’re ready', 'body': 'Hello'})
 m = get('s_outbox', 'mail-t1')
-check(m['to'] == 'sarah.lin@example.ca' and m['subject'].startswith('[TEST, would go to Priya Shah]'), f'email to the coach went to the evaluator ({m["to"]}: {m["subject"]})')
+check(m['to'] == 'sarah.lin@example.ca' and m['subject'].startswith('[TEST, serait envoyé à Priya Shah]'), f'email to the coach went to the evaluator ({m["to"]}: {m["subject"]})')
 
 # Certifying doesn't change the coach's record.
 r = get('s_evalRequests', rid)
