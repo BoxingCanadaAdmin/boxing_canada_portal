@@ -83,6 +83,12 @@ try:
         php('$d=BCP_Store::get("meta","orgProfiles"); $d["v"]["MB"]["sections"][0]["people"][0]["email"]="secret@mb.test"; $d["v"]["MB"]["sections"][0]["people"][0]["publicContact"]=false; BCP_Store::put("meta","orgProfiles",$d);')
         ctx = b.new_context(viewport={'width': 390, 'height': 844}); r = ctx.request.get(BASE + '/wp-json/bcp/v1/sync?since=0').text(); check('Zoe Testpresident' in r and 'secret@mb.test' not in r and 'memberId' not in r, 'the public gets the names, not private contacts or participants’ ids')
         p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e))); p.goto(BASE + '/portal/'); p.wait_for_timeout(1500); p.locator('nav[aria-label="Public sections"] button').locator('visible=true').first.click(); p.wait_for_timeout(300); p.get_by_text('Boxing Canada & PTSOs').locator('visible=true').first.click(); p.get_by_label('Organization', exact=True).select_option('MB'); p.wait_for_timeout(1000)
+        flag = lambda: p.locator('main img[alt^="Flag of"], img[alt^="Flag of"]').first.evaluate('i => [i.src.split("/").pop().split("?")[0], i.naturalWidth > 0, i.offsetHeight]')
+        check(flag() == ['MB.png', True, 64], 'the provincial flag, for the public too')
+        for c in ['AB', 'BC', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT']:
+            p.get_by_label('Organization', exact=True).select_option(c); p.wait_for_timeout(250); f1 = flag()
+            if f1 != [c + '.png', True, 64]: check(False, 'the flag of ' + c + ' ' + str(f1))
+        p.get_by_label('Organization', exact=True).select_option('MB'); p.wait_for_timeout(500)
         check(p.locator('img[src*="bcp-leaders"]').count() >= 4 and p.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'photos on the public page, on a phone'); p.screenshot(path='/tmp/leaders-phone.png'); ctx.close()
         check(not errs, 'no page errors ' + '; '.join(errs[:2])); b.close()
 finally:
