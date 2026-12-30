@@ -186,6 +186,7 @@ with sync_playwright() as pw:
     p.click('[data-k="m80"]'); ok('80 kg takes the class below, not 81 kg', '75' in lane('m80').locator('.bchof-eras').inner_text() and '81' not in lane('m80').locator('.bchof-eras').inner_text())
     ok('several classes at once', p.locator('.bchof-lane h3').all_inner_texts(), ['Men 50 kg', 'Men 80 kg', 'Men +90 kg'])
     who('m+90', 'lennox lewis').click(); ok('a champion opens the years and the class', '1988' in p.locator('.bchof-tip').inner_text() and '+91 kg' in p.locator('.bchof-tip').inner_text())
+    ok('a class that existed but had no champion stays empty', p.evaluate('''() => [...document.querySelectorAll('.bchof-lane[data-k=m50] [data-key]')].filter(b => /201[279]/.test(b.getAttribute('aria-label'))).length'''), 0)
     p.keyboard.press('Escape'); ok('and closes', p.locator('.bchof-tip').is_visible(), False)
     p.reload(); ok('the choice is in the address', p.locator('.bchof-lane').count(), 3)
     p.locator('.bchof-pills button[data-k=mall]').click(); ok('all classes of men', p.locator('.bchof-lane').count(), len([r for r in latest if r['sex'] == 'm']))
@@ -205,6 +206,7 @@ with sync_playwright() as pw:
     for u in ('u23', 'u19', 'u17'):
         boss.goto('/hall-of-fame/manage/#champions/' + u); boss.reload(); boss.get_by_role('button', name='Show %s to visitors' % u.upper()).click(); boss.locator('dialog').get_by_role('button', name='Show', exact=True).click(); boss.wait_for_selector('text=Hide %s from visitors' % u.upper())
     ok('shown by an administrator', young(), [200] * 3)
+    p.goto('/hall-of-fame/champions-u23/#timeline=m50,m55,m90,w51'); p.wait_for_selector('.bchof-lane'); ok('U23: nobody from another class', (p.locator('.is-near').count(), p.locator('.bchof-lane[data-k=m50] [data-key]').count(), p.locator('.bchof-lane[data-k=m55] [data-key]').count()), (0, 1, 3))
     for u in ('champions-u23', 'champions-u19', 'champions-u17'): p.goto('/hall-of-fame/%s/' % u); ok(u + ' shows champions', p.locator(seen).count() > 5)
     p.goto('/hall-of-fame/champions-u17/'); ok('the level shown is marked', p.locator('.bchof-seg [aria-current]').inner_text(), 'U17')
     ok('notes on champions are not public', any('Also written' in p.request.get(u).text() for u in ('/hall-of-fame/champions-u17/', '/hall-of-fame/champions-u19/', '/wp-json/bchof/v1/champions')), False)

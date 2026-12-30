@@ -24,6 +24,9 @@ The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of
 * Awards: the annual awards of Boxing Canada, each with a main picture, more pictures and its winners year by year. Under Manage > Awards you add awards, winners and pictures, change the order, and hide an award. It starts with Performance of the Year, National Team Rookie of the Year (men, women) and U19 Nationals Most Courageous Boxer (men, women).
 * In the Member Portal, Awards is a section of its own next to National champions (Portal 0.32.0 or later).
 
+= 0.8.2 =
+* Timeline of the national champions: a weight class that existed but had no competitors stays empty that year. The closest class only stands in for years when the weight class didn’t exist.
+
 = 0.8.1 =
 * Settings: clearer wording for the email addresses that receive new suggestions.
 

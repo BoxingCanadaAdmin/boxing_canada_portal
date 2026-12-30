@@ -49,6 +49,24 @@
     run();
   });
 
+  /* The weight classes that existed, from each year on until the next: a class that is missing in the results of a year may only have had
+     no competitors. The first list also covers earlier years. A new set of weight classes needs a line here. */
+  var OLD = '48 51 54 57 60 63.5 67 71 75 81 ', MEN = '50 55 60 65 70 75 80 85 90 +90', WOMEN = '48 51 54 57 60 65 70 75 80 +80', U17 = '46 48 50 52 54 57 60 63 66 70 ';
+  var MEN_TO_2023 = [[1930, '50.8 53.5 57.2 61.2 66.7 72.6 79.4 +79.4'], [1952, '51 54 57 60 63.5 67 71 75 81 +81'], [1968, OLD + '+81'], [1981, OLD + '91 +91'],
+    [2003, '48 51 54 57 60 64 69 75 81 91 +91'], [2011, '49 52 56 60 64 69 75 81 91 +91'], [2021, '48 51 54 57 60 63.5 67 71 75 80 86 92 +92']];
+  var WOMEN_TO_2023 = [[1996, '45 ' + OLD + '+81'], [2003, '46 48 50 52 54 57 60 63 66 70 75 80 86'], [2009, '46 48 51 54 57 60 64 69 75 81 +81'],
+    [2010, '48 51 54 57 60 64 69 75 81 +81']];
+  var CLASSES = {
+    elite: { m: MEN_TO_2023.concat([[2024, MEN]]), w: WOMEN_TO_2023.concat([[2021, '48 50 52 54 57 60 63 65 70 75 80 +80'], [2024, WOMEN]]) },
+    u23: { m: [[2024, MEN]], w: [[2024, WOMEN]] },
+    u19: { m: MEN_TO_2023.concat([[2025, MEN]]), w: WOMEN_TO_2023.concat([[2021, '48 50 52 54 57 60 63 66 70 75 80 +80'], [2025, WOMEN]]) },
+    u17: { m: [[2016, U17 + '75 80 +80']], w: [[2016, U17 + '75 80 +80'], [2024, U17 + '+70']] }
+  };
+  function existed(level, sex, year) {
+    var sets = CLASSES[level][sex];
+    return sets.reduce(function (now, x) { return x[0] <= year ? x : now; }, sets[0])[1].split(' ');
+  }
+
   /* ---- the national champions: one year at a time, or every year of a weight class or a name ---- */
   each('.bchof-find[data-champions]', function (form) {
     var box = form.closest('.bchof'), f = form.elements, years = [].slice.call(box.querySelectorAll('.bchof-champs')), none = box.querySelector('.bchof-none'), count = box.querySelector('.bchof-count');
@@ -112,16 +130,18 @@
       var d = data.filter(function (d) { return has(d.rows, sex).length; })[0], seen = {};
       classes[sex] = d ? has(d.rows, sex).map(function (r) { return r.kg; }).filter(function (k) { return seen[k] ? false : (seen[k] = true); }) : [];
     });
-    /* The champions of a year for one of today's classes. When that year had no such class: the closest lighter one, or the lightest when
-       nothing was lighter. The open class (+90) follows the open class of each year. */
+    /* Today's class in an earlier year: { kg, rows }. A class that existed and had no competitors has no champion that year. Only when the class
+       didn't exist, the closest lighter one of that year stands in, or the lightest when nothing was lighter, and again only if it had a champion.
+       The open class (+90) follows the open class of each year. */
     function champions(d, sex, kg) {
-      var rows = has(d.rows, sex), same = rows.filter(function (r) { return r.kg === kg; });
-      if (same.length || !rows.length) return same;
-      var pool = rows.filter(function (r) { return open(r.kg) === open(kg); });
-      if (!pool.length) return [];
-      var under = open(kg) ? pool : pool.filter(function (r) { return num(r.kg) < num(kg); });
-      var best = under.length ? Math.max.apply(null, under.map(function (r) { return num(r.kg); })) : Math.min.apply(null, pool.map(function (r) { return num(r.kg); }));
-      return pool.filter(function (r) { return num(r.kg) === best; });
+      var rows = has(d.rows, sex), all = existed(form.dataset.level, sex, d.year).concat(rows.map(function (r) { return r.kg; })), best = kg;
+      if (all.indexOf(kg) < 0) {
+        var pool = all.filter(function (k) { return open(k) === open(kg); }).sort(function (a, b) { return num(a) - num(b); });
+        if (!pool.length) return { kg: '', rows: [] };
+        var under = open(kg) ? pool : pool.filter(function (k) { return num(k) < num(kg); });
+        best = under.length ? under[under.length - 1] : pool[0];
+      }
+      return { kg: rows.length ? best : '', rows: rows.filter(function (r) { return r.kg === best; }) };
     }
 
     var panel = make('div', { 'class': 'bchof-time', hidden: '' }), pills = make('div', { 'class': 'bchof-pills' }), wrap = make('div', { 'class': 'bchof-chart' });
@@ -159,9 +179,9 @@
       order.filter(function (k) { return picked.indexOf(k) >= 0; }).forEach(function (k) {
         var sex = k[0], kg = k.slice(1), people = [], eras = [];
         data.slice().reverse().forEach(function (d) {
-          champions(d, sex, kg).forEach(function (r, i) {
-            var era = eras[eras.length - 1];
-            if (era && era.kg === r.kg) era.to = d.year; else if (!i) eras.push({ kg: r.kg, from: d.year, to: d.year });
+          var c = champions(d, sex, kg), era = eras[eras.length - 1];
+          if (era && era.kg === c.kg) era.to = d.year; else if (c.kg) eras.push({ kg: c.kg, from: d.year, to: d.year });
+          c.rows.forEach(function (r) {
             if (r.kg !== kg) any = true;
             if (!r.key) return;   // uncontested
             var p = people.filter(function (p) { return p.key === r.key && d.year - p.titles[p.titles.length - 1].year < 16; })[0];   // the same name a generation later is someone else
@@ -218,7 +238,7 @@
       });
       if (!picked.length) scroll.append(make('p', { 'class': 'bchof-none' }, T['Choose one or more weight classes.']));
       legend.textContent = ''; legend.hidden = !any;
-      if (any) [['', T['This weight class']], [' is-near', T['Years without this class: the closest class, lighter where possible']]].forEach(function (x) { var s = make('span', {}); s.append(make('i', { 'class': 'bchof-bit' + x[0] }), x[1]); legend.append(s); });
+      if (any) [['', T['This weight class']], [' is-near', T['Years when this class didn’t exist: the closest class, lighter where possible']]].forEach(function (x) { var s = make('span', {}); s.append(make('i', { 'class': 'bchof-bit' + x[0] }), x[1]); legend.append(s); });
       scroll.scrollLeft = scroll.scrollWidth - from;
     }
     function say(b, p, pin) {
