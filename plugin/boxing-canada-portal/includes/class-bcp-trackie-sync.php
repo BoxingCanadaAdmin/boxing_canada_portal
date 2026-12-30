@@ -621,7 +621,12 @@ class BCP_Trackie_Sync {
 			$regs = array_values( array_filter( array( isset( $base[4] ) ? (string) $base[4] : '', substr( self::g( $r, 'REGISTRATION DATE' ), 0, 10 ) ), function ( $x ) { return (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $x ); } ) );
 			sort( $regs );
 			$gen  = strtoupper( self::g( $r, 'GENDER' ) );
-			$val  = array( $type, self::prov_of( $r ), 0 === strpos( $gen, 'F' ) ? 'F' : ( 0 === strpos( $gen, 'N' ) ? 'X' : 'M' ), implode( ' ', $ids ), $regs ? $regs[0] : '' );
+			// The club, for each club's registrations by season: the first one this file names, else the one already kept.
+			$club = '';
+			foreach ( array( $prev && isset( $prev[5] ) ? $prev[5] : '', self::g( $r, 'CLUB NAME' ), $old && isset( $old[5] ) ? $old[5] : '' ) as $x ) {
+				$club = '' === $club ? trim( (string) $x ) : $club;
+			}
+			$val  = array( $type, self::prov_of( $r ), 0 === strpos( $gen, 'F' ) ? 'F' : ( 0 === strpos( $gen, 'N' ) ? 'X' : 'M' ), implode( ' ', $ids ), $regs ? $regs[0] : '', $club );
 			if ( $old !== $val ) {
 				$doc['members'][ $k ] = $val;
 				$sdirty[ $y ]         = true;
