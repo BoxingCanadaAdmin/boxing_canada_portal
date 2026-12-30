@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.35.0
+Stable tag: 0.36.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.36.0 =
+* My Committees: a new tab for everyone who is named to a committee in the Boxing Canada Committees plugin (needs its 4.62.0), whatever their type of access. It shows each of their committees with its current projects, upcoming meetings and latest meetings; choosing one opens it in Governance. People who are on no committee don't have the tab.
+* Settings › My Committees: untick the box to hide the tab for everyone. It shows by default.
 
 = 0.35.0 =
 * Emails in French: account activation (participants, administrators, evaluators), the parents' link, forgotten password (its subject too), sign-in codes and passkeys. Each person gets their own language: the one on their record, or the one they chose with the EN / FR button, which is now kept for their emails. When it isn't known, the email has both, French first in Québec.

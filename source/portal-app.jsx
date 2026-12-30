@@ -78,12 +78,12 @@ let SCREENING_USERS = new Set(); // members with a screening record (set from th
 TAB_LABELS.coach.EVALS = 'Coaching Courses'; TAB_LABELS.official.EVALS = 'Certification & Evaluations';
 Object.values(TAB_LABELS).forEach(t => { t.COACHPROG = 'Coach Programs'; t.OFFPROG = 'Officials Programs'; });
 TAB_LABELS.evaluator.EVALUATOR = TAB_LABELS.coach.EVALUATOR = TAB_LABELS.official.EVALUATOR = TAB_LABELS.nsoadmin.EVALUATOR = TAB_LABELS.ptso.EVALUATOR = 'My Evaluation Assignments';
-Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; });
+Object.values(TAB_LABELS).forEach(t => { t.CALENDAR = 'Calendar'; t.COMMITTEES = 'My Committees'; }); // My Committees: only for people the Committees app names to a committee (tabsFor)
 /* Administrators' main tabs come in groups (Dec 2026): each group is one main tab, and the sections in it show as a
    row of buttons under the main tabs (above the sub-tabs). The section keys stay the same everywhere else (links,
    counts, Sections by type of access). A group with one section left shows that section's own name. */
 const TAB_GROUPS = [
-  { key: 'G_OVERVIEW', label: 'Overview', tabs: ['DASHBOARD'] },
+  { key: 'G_OVERVIEW', label: 'Overview', tabs: ['DASHBOARD', 'COMMITTEES'] },
   { key: 'G_PEOPLE', label: 'Participants', tabs: ['USERS', 'APPROVALS', 'SCREENING'] },
   { key: 'G_COMPETITION', label: 'Competition', tabs: ['EVENTS', 'SANCTIONS', 'TRAVEL', 'MEDICALS', 'CALENDAR'] },
   { key: 'G_PROGRAMS', label: 'Programs', tabs: ['COACHPROG', 'OFFPROG', 'SSPROG', 'UPLOADS', 'EVALUATOR', 'AUDITS'] },
@@ -2846,6 +2846,43 @@ function useRing(on = true) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
   }, [on]);
   return st;
+}
+/* ---------- My Committees: the committees the Committees app (the website's Governance) names this person to ----------
+   Read only, from the server (FV_Mine there): it comes with the page and is read again when the person comes back to it.
+   No committee, no tab (tabsFor). Texts come in both languages. */
+const MYCOM = { state: (typeof window !== 'undefined' && window.BCP_WP && window.BCP_WP.myCommittees) || [], at: Date.now(), busy: false, subs: new Set() };
+function loadMyCommittees() {
+  if (!WP || !WP.portalUserId || MYCOM.busy || document.hidden || Date.now() - MYCOM.at < 60000) return;
+  MYCOM.busy = true;
+  wpApi('my-committees').then(r => { const l = r && r.committees; if (Array.isArray(l) && JSON.stringify(l) !== JSON.stringify(MYCOM.state)) { MYCOM.state = l; MYCOM.subs.forEach(f => f()); } })
+    .catch(() => { /* what's on screen stays; tried again at the next look */ }).finally(() => { MYCOM.at = Date.now(); MYCOM.busy = false; });
+}
+const myComSub = f => { MYCOM.subs.add(f); return () => MYCOM.subs.delete(f); };
+const useMyCommittees = () => useSyncExternalStore(myComSub, () => MYCOM.state);
+function MyCommitteesView() {
+  const list = useMyCommittees(); const { lang } = useContext(LangCtx);
+  const L = (o, k) => (lang === 'fr' && o[k + 'Fr']) || o[k];
+  useEffect(() => { loadMyCommittees(); }, []);
+  const row = (x, first, second, badge) => {
+    const inner = <><span className="min-w-0 flex-1"><span className={cx('block font-semibold leading-snug', x.url && 'text-rope group-hover:underline')}>{first}</span>{second && <span className="mt-0.5 block text-xs text-muted">{second}</span>}</span>{badge}{x.url && <span aria-hidden="true" className="text-muted">›</span>}</>;
+    const cls = 'flex min-h-[44px] items-center gap-2 px-3 py-2 text-sm';
+    return <li key={x.id}>{x.url ? <a href={x.url} className={cx('group no-underline hover:bg-sunk', cls)}>{inner}</a> : <div className={cls}>{inner}</div>}</li>;
+  };
+  const block = (title, items, none) => <div className="min-w-0">
+    <h4 className="mb-1.5 font-display text-base font-bold">{title}</h4>
+    {items.length ? <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">{items}</ul> : <p className="text-sm text-muted">{none}</p>}
+  </div>;
+  const meeting = m => row(m, L(m, 'title'), [L(m, 'when'), m.location].filter(Boolean).join(' · '), m.live ? <Badge tone="bad">In progress</Badge> : m.minutes ? <Badge tone="ok">Minutes approved</Badge> : null);
+  return <div className="space-y-4 max-md:space-y-3"><SubTabCtx.Provider value={null}>{/* every committee on one page, not one sub-tab each */}
+    {list.map(c => <Section key={c.id} id={'committee-' + c.id} title={L(c, 'name')} sub={[L(c, 'role'), c.title, L(c, 'term')].filter(Boolean).join(' · ')}
+      actions={c.url && <LinkBtn variant="rope" href={c.url}>Open committee</LinkBtn>}>
+      <div className="grid gap-5 lg:grid-cols-3 max-md:gap-4">
+        {block('Current projects', c.projects.map(p => row(p, L(p, 'title'), L(p, 'timeline'), <Badge tone={p.status === 'active' ? 'info' : 'neutral'}>{L(p, 'label')}</Badge>)), 'No current projects.')}
+        {block('Upcoming meetings', c.upcoming.map(meeting), 'No upcoming meetings.')}
+        {block('Recent meetings', c.recent.map(meeting), 'No recent meetings.')}
+      </div>
+    </Section>)}
+  </SubTabCtx.Provider></div>;
 }
 const ringKey = (name, date) => String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + '|' + (date || '');
 // the Events app's event for one of the portal's Competition Events
@@ -7829,7 +7866,7 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS')) base.splice(Math.min(1, base.length), 0, 'AUDITS'); ['COACHPROG', 'OFFPROG'].forEach(t => { if (!base.includes(t) && typeGives(v, t)) base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, t); }); return base; };
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS')) base.splice(Math.min(1, base.length), 0, 'AUDITS'); ['COACHPROG', 'OFFPROG'].forEach(t => { if (!base.includes(t) && typeGives(v, t)) base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, t); }); if (MYCOM.state.length) base.splice(Math.max(...['DASHBOARD', 'EVENTS', 'COACHES', 'BOXERS'].map(t => base.indexOf(t))) + 1 || Math.min(1, base.length), 0, 'COMMITTEES'); return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -15145,6 +15182,8 @@ function App() {
   const role = viewer && viewer.status === 'approved' ? ROLES[viewer.role] : null;
   SCREENING_USERS = new Set((data.screening || []).map(x => x.userId));
   AUDIT_VIEWERS = new Set(viewer && !isAdmin(viewer) && hasClubAudits(data, viewer) ? [viewer.id] : []);
+  useMyCommittees(); // named to a committee, or taken off one: the tabs change
+  useEffect(() => { document.addEventListener('visibilitychange', loadMyCommittees); return () => document.removeEventListener('visibilitychange', loadMyCommittees); }, []);
   const tab = role ? (tabsFor(viewer).includes(activeTab) || (/^LINK\d+$/.test(activeTab || '') && WP && Array.isArray(WP.links) && WP.links[Number(activeTab.slice(4))]) ? activeTab : (tabsFor(viewer).includes(role.defaultTab) ? role.defaultTab : (tabGroupsFor(viewer, tabsFor(viewer))[0] || { tabs: [] }).tabs[0])) : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
@@ -15219,6 +15258,7 @@ function App() {
   let main = null;
   if (tab === 'DASHBOARD') main = viewer.role === 'boxer' ? <RecordBook boxerId={viewer.id} /> : viewer.role === 'coach' ? <CoachDashboard /> : <DirectoryDashboard national={viewer.role === 'nsoadmin'} />;
   if (tab === 'EVENTS') main = <EventsView />;
+  if (tab === 'COMMITTEES') main = <MyCommitteesView />;
   if (tab === 'SANCTIONS') main = <SanctionSystemView />;
   if (tab === 'MEDICALS') main = <MedicalConsoleView />;
   if (tab === 'USERS') main = <UsersView part="members" />;

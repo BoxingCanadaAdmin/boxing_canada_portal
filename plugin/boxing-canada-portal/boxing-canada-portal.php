@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Update URI:        https://github.com/BoxingCanadaAdmin/boxing_canada_portal
  * Description:       The Boxing Canada National Portal: Digital Record Books, medical forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport. Add the [boxing_canada_portal] shortcode to a page, or use the page the plugin creates on activation.
- * Version:           0.35.0
+ * Version:           0.36.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCP_VERSION', '0.35.0' );
+define( 'BCP_VERSION', '0.36.0' );
 define( 'BCP_DB_VERSION', '8' ); // 8: Safe Sport Training from any Locker report on the Safe Sport requirements // 7: permanent member numbers (Trackie person number) // 6: Sport Integrity Canada Safe Sport alternative on the Safe Sport requirements
 define( 'BCP_FILE', __FILE__ );
 define( 'BCP_DIR', plugin_dir_path( __FILE__ ) );
@@ -63,6 +63,7 @@ class BCP_Plugin {
 			'email_live_to' => '',   // testers: these addresses get their own emails for real while everyone else is held or redirected
 			'email_copy_to' => '',   // limited testing: a copy of every email sent to a tester
 			'email_scope'   => 'site', // site: every email from this website; portal: only the portal's own emails.
+			'my_committees' => 1, // My Committees: shows to everyone the Committees plugin names to a committee. 0 hides the tab for all.
 			'view_as'     => 1,   // NSO Administrators can open the portal as any registered participant (testing before launch).
 			'page_id'     => 0,   // Page that shows the portal.
 			'from_name'   => 'Boxing Canada',

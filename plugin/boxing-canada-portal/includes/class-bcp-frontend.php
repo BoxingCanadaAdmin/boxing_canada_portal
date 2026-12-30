@@ -248,6 +248,7 @@ class BCP_Frontend {
 			'maxUpload'    => (int) min( BCP_Coach_Eval::MAX_FILE, wp_max_upload_size() ),
 			'links'        => BCP_View_As::run_as( $view, function () use ( $as, $doc, $view ) { return self::member_links( $as, $doc, $view ); } ),
 			'apps'         => BCP_View_As::run_as( $view, function () { return self::bcu_apps(); } ),
+			'myCommittees' => BCP_View_As::run_as( $view, function () { return BCP_REST::my_committees(); } ),
 			// the Boxing Canada Calendar plugin, if active: the portal's calendar sections open it
 			'calendar'     => function_exists( 'bccal_url' ) ? BCP_View_As::run_as( $view, function () { return array( 'url' => bccal_url(), 'pending' => bccal_pending() ); } ) : null,
 			'home'         => home_url( '/' ),
