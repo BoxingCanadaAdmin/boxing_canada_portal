@@ -463,7 +463,7 @@
     frame('settings', [[t('Settings')]], t('Settings'), h('div',
       h('section.bcu-card', h('h2', t('Introduction above the list')), pair(s, 'intro', t('Text'), false)),
       h('section.bcu-card', h('h2', t('Suggestions')), check('suggest', t('Visitors may suggest changes and additions'), t('Nothing changes on a profile before someone approves it.')),
-        field(t('Tell these people about each new suggestion'), input(s, 'notify', { rows: 2 }, 'textarea'), t('One email address per line. Leave it empty to send no email: the number of waiting suggestions always shows here.'))),
+        field(t('Send an email to these email addresses when a new suggestion is received for the HOF'), input(s, 'notify', { rows: 2 }, 'textarea'), t('One email address per line. Leave it empty to send no email: the number of waiting suggestions always shows here.'))),
       h('section.bcu-card', h('h2', t('Who may approve and edit')), h('p', t('NSO Administrators and WordPress administrators always can. Add others, such as the Hall of Fame Committee, with the email address of their account on this website.')), field(t('Email addresses, one per line'), input(s, 'reviewers', { rows: 3 }, 'textarea'))),
       h('section.bcu-card', h('h2', t('Other websites')), check('embed', t('Other websites may show the Hall of Fame'), t('The code for them is under Share.'))),
       h('div.m-save', btn(t('Save'), 'bcu-btn-primary', function () { return api('POST', '/settings', s).then(function () { dirty = false; toast(t('Saved.')); go(); }); }))));

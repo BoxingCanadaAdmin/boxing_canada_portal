@@ -36,7 +36,7 @@ window.BCHOF_FR = {
   'Settings': 'Réglages', 'Share': 'Partager', 'Show': 'Afficher', 'Showing the Hall of Fame on other websites is switched off in Settings.': 'L’affichage du Panthéon sur d’autres sites est désactivé dans les réglages.',
   'Someone else changed this profile in the meantime. Reload the page to see their version.': 'Quelqu’un d’autre a modifié ce profil entre-temps. Rechargez la page pour voir sa version.',
   'Something else': 'Autre chose', 'Something went wrong on the website. Try again.': 'Un problème est survenu sur le site. Réessayez.', 'Suggestion for {n}': 'Suggestion pour {n}', 'Suggestions': 'Suggestions',
-  'Tell these people about each new suggestion': 'Aviser ces personnes de chaque nouvelle suggestion', 'Text': 'Texte', 'Texts': 'Textes', 'The code for them is under Share.': 'Le code pour eux se trouve sous Partager.',
+  'Send an email to these email addresses when a new suggestion is received for the HOF': 'Envoyer un courriel à ces adresses lorsqu’une nouvelle suggestion est reçue pour le Panthéon', 'Text': 'Texte', 'Texts': 'Textes', 'The code for them is under Share.': 'Le code pour eux se trouve sous Partager.',
   'The entire Hall of Fame': 'Le Panthéon au complet', 'The entire Hall of Fame: ': 'Le Panthéon au complet : ', 'The photo that is there now moves to More photos.': 'La photo actuelle passe dans Autres photos.', 'The photo that was sent': 'La photo envoyée',
   'The picture did not arrive. It may be too large for this website.': 'La photo n’est pas arrivée. Elle est peut-être trop lourde pour ce site.',
   'The profile already says this. Change the text first, or decline the suggestion.': 'Le profil dit déjà cela. Modifiez d’abord le texte ou refusez la suggestion.',
