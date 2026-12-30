@@ -85,7 +85,7 @@ class BCHOF_Text {
 		'All'                          => 'Tous',
 		'Choose one or more weight classes.' => 'Choisissez une ou plusieurs catégories de poids.',
 		'This weight class'            => 'Cette catégorie de poids',
-		'Years without this class: the closest class, lighter where possible' => 'Années sans cette catégorie : la catégorie la plus proche, plus légère si possible',
+		'Years when this class didn’t exist: the closest class, lighter where possible' => 'Années où cette catégorie n’existait pas : la catégorie la plus proche, plus légère si possible',
 		// the form
 		'Your suggestion is read by Boxing Canada before anything changes on the profile.' => 'Boxe Canada lit votre proposition avant tout changement au profil.',
 		'Text'                         => 'Texte',

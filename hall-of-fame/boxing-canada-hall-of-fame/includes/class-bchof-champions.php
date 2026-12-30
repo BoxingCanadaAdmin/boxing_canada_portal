@@ -301,10 +301,10 @@ class BCHOF_Champions {
 		}
 
 		$words = array();
-		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years without this class: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class' ) as $s ) {
+		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years when this class didn’t exist: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class' ) as $s ) {
 			$words[ $s ] = BCHOF_Text::t( $s );
 		}
-		$out .= '<form class="bchof-find" data-champions role="search" hidden data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+		$out .= '<form class="bchof-find" data-champions role="search" hidden data-level="' . $level . '" data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
 		foreach ( $all as $e ) {
 			$out .= '<option>' . $e['year'] . '</option>';
 		}

@@ -8,8 +8,8 @@ Public pages: `/hall-of-fame/` and `/hall-of-fame/<name>/`. Management: `/hall-o
 profile can: use `champions`, `champions-u23`, `champions-u19` or `champions-u17` as the member in the shortcode or in `data-member`.
 
 `#timeline` opens the timeline, `#timeline=m50,w48,m+90` with these weight classes. hof.js draws it from the list on the page. The classes to choose
-from are those of the latest championships of the age group. A year without that class shows the closest lighter class of that year, or its lightest
-class when nothing was lighter; an open class (+90) follows the open class of each year.
+from are those of the latest championships of the age group. A class that existed in a year but had no champion stays empty. Only when
+it didn't exist (`CLASSES` in hof.js lists the classes of each period), the closest lighter class of that year stands in, or its lightest when nothing was lighter; an open class (+90) follows the open class of each year.
 
 U23, U19 and U17 are hidden from visitors until an administrator shows them (Management > Champions; setting `hidden_levels`).
 
