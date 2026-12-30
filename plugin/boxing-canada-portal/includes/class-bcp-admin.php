@@ -123,6 +123,11 @@ class BCP_Admin {
 				$msg = 'Sections saved. People see the change the next time they open the portal.';
 				break;
 
+			case 'my_committees':
+				BCP_Plugin::update_settings( array( 'my_committees' => empty( $_POST['my_committees'] ) ? 0 : 1 ) );
+				$msg = empty( $_POST['my_committees'] ) ? 'My Committees is hidden for everyone.' : 'My Committees shows to people who are on a committee.';
+				break;
+
 			case 'view_as':
 				BCP_Plugin::update_settings( array( 'view_as' => empty( $_POST['view_as'] ) ? 0 : 1 ) );
 				$msg = empty( $_POST['view_as'] ) ? '“View as” is off.' : '“View as” is on.';
@@ -363,6 +368,16 @@ class BCP_Admin {
 			}
 			$bcp_grid .= '</tbody></table></div><p class="description">Club Manager shows only for registered participants who manage a club, My Evaluation Assignments only for evaluators, and Club Audits only for administrators, club auditors, and the managers and contacts of audited clubs. Coach Programs and Officials Programs are view only for everyone but administrators: the pathway, and a person’s own officiating qualifications. Judging practice opens the Competitions plugin’s page and follows these boxes there too; someone given a judge level in Competitions keeps it even if their type isn’t ticked, unless they are an Official. Hall of Fame and National champions open the Boxing Canada Hall of Fame plugin’s pages, which anyone can also see on the website. This controls what people see in the portal’s menu; it doesn’t change who is allowed to read the data behind it.</p>';
 			$form( 'sections', $bcp_grid, 'Save sections' );
+			?>
+
+			<h2 id="bcp-my-committees">My Committees</h2>
+			<?php
+			$form(
+				'my_committees',
+				'<p><label><input type="checkbox" name="my_committees" value="1"' . checked( $s['my_committees'], 1, false ) . '> Show the My Committees tab</label></p>'
+				. '<p class="description">Ticked: the tab appears in the portal, whatever the type of access, for anyone who is named to a committee in the Boxing Canada Committees plugin, with the email of their portal account. It lists their committees with the current projects and the meetings. Unticked: nobody sees the tab. People see the change the next time they open the portal.</p>',
+				'Save My Committees'
+			);
 			?>
 
 			<h2 id="bcp-view-as">View as a registered participant</h2>

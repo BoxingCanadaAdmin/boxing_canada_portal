@@ -39,6 +39,7 @@ class BCP_REST {
 		$r( '/guardian/request', 'POST', 'guardian_request' );
 		$r( '/admin/password', 'POST', 'admin_password' );
 		$r( '/committees', 'GET', 'committees' );
+		$r( '/my-committees', 'GET', 'my_committees_rest' );
 	}
 
 	/* ------------------------------------------------------------------
@@ -321,6 +322,21 @@ class BCP_REST {
 			);
 		}
 		return array( 'committees' => array_values( $out ) );
+	}
+
+	/**
+	 * My Committees: the committees the Committee app names the signed-in person to, with their projects and meetings
+	 * (FV_Mine, Committees 4.62.0). The list decides whether the tab shows. In "View as" it is the viewed person's.
+	 */
+	public static function my_committees() {
+		$s = BCP_Plugin::settings();   // the tab can be hidden for everyone: Settings › My Committees
+		return ! empty( $s['my_committees'] ) && is_user_logged_in() && class_exists( 'FV_Mine' ) ? FV_Mine::committees( get_current_user_id() ) : array();
+	}
+
+	public static function my_committees_rest() {
+		$res = rest_ensure_response( array( 'committees' => self::my_committees() ) );
+		$res->header( 'Cache-Control', 'no-store' );
+		return $res;
 	}
 
 	/* ------------------------------------------------------------------ Email */
