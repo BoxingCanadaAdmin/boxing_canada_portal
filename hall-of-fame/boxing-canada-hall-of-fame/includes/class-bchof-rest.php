@@ -101,6 +101,9 @@ class BCHOF_REST {
 		self::add( 'POST', '/champions/(?P<id>\d+)', function ( $r ) {   // id 0 adds a year
 			return BCHOF_Champions::save( (int) $r['id'], (array) $r['doc'], (int) $r['rev'], self::by() );
 		} );
+		self::add( 'POST', '/champions/details', function ( $r ) {   // clubs and provinces from a file
+			return BCHOF_Champions::details( $r['list'], self::by() );
+		} );
 		self::add( 'DELETE', '/champions/(?P<id>\d+)', function ( $r ) {
 			BCHOF_Champions::remove( $r['id'] );
 			return array( 'ok' => true );

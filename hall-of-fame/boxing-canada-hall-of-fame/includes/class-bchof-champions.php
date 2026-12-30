@@ -87,6 +87,69 @@ class BCHOF_Champions {
 		}
 	}
 
+	/** The clubs and missing provinces of the Elite champions, found after the starting list. Once per website. */
+	public static function add_details() {
+		if ( add_option( 'bchof_champions_details', current_time( 'mysql', true ), '', false ) ) {
+			self::details( json_decode( (string) preg_replace( '/^.*\n/', '', (string) file_get_contents( BCHOF_DIR . 'content/champions-details.php' ), 1 ), true ), 'Published results' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
+	/**
+	 * Fills in clubs, provinces and notes: [{ level, year, sex, kg, name, club, prov, check, rename }]. Only where the list has none, and only for
+	 * a champion who is still there under that name, so nothing that someone wrote is replaced.
+	 *
+	 * @return array|WP_Error { changed: champions, unknown: [champions that are not in the list] }
+	 */
+	public static function details( $list, $by ) {
+		$todo = array();
+		foreach ( array_slice( is_array( $list ) ? $list : array(), 0, 5000 ) as $x ) {
+			if ( ! is_array( $x ) || ! isset( $x['level'], $x['year'], $x['sex'], $x['kg'], $x['name'] ) || array_filter( $x, 'is_array' ) ) {
+				return new WP_Error( 'file', 'This is not a file with details of champions.', array( 'status' => 400 ) );
+			}
+			$todo[ $x['level'] . (int) $x['year'] ][ $x['sex'] . self::kg( $x['kg'] ) . self::plain( $x['name'] ) ] = $x;
+		}
+		if ( ! $todo ) {
+			return new WP_Error( 'file', 'This is not a file with details of champions.', array( 'status' => 400 ) );
+		}
+		$changed = 0;
+		foreach ( self::all() as $e ) {
+			$mine = $todo[ $e['level'] . $e['year'] ] ?? array();
+			$n    = 0;
+			foreach ( $mine ? $e['doc']['rows'] : array() as $i => $r ) {
+				$k = $r['sex'] . $r['kg'] . self::plain( $r['name'] );
+				if ( ! isset( $mine[ $k ] ) ) {
+					continue;
+				}
+				$x   = $mine[ $k ];
+				$new = $r + array( 'club' => '' );
+				foreach ( array( 'club', 'prov' ) as $f ) {
+					$new[ $f ] = '' === $new[ $f ] ? (string) ( $x[ $f ] ?? '' ) : $new[ $f ];
+				}
+				$new['name'] = (string) ( $x['rename'] ?? '' ) ?: $r['name'];
+				$note        = (string) ( $x['check'] ?? '' );
+				// a note about a province is of no use when someone had filled it in already
+				if ( '' !== $note && ( '' === $r['prov'] || ! isset( $x['prov'] ) ) && false === strpos( $r['check'], $note ) ) {
+					$new['check'] = implode( '; ', array_filter( array( $r['check'], $note ) ) );
+				}
+				unset( $todo[ $e['level'] . $e['year'] ][ $k ] );
+				if ( $new !== $r + array( 'club' => '' ) ) {
+					$e['doc']['rows'][ $i ] = $new;
+					$n++;
+				}
+			}
+			if ( $n && ! is_wp_error( self::save( $e['id'], array( 'level' => $e['level'], 'year' => $e['year'] ) + $e['doc'], $e['rev'], $by ) ) ) {
+				$changed += $n;
+			}
+		}
+		$unknown = array();
+		foreach ( $todo as $left ) {
+			foreach ( $left as $x ) {
+				$unknown[] = self::text( $x['name'], 150 ) . ' (' . (int) $x['year'] . ')';
+			}
+		}
+		return array( 'changed' => $changed, 'unknown' => $unknown );
+	}
+
 	private static function row( $r ) {
 		return $r ? array( 'id' => (int) $r->id, 'level' => $r->level, 'year' => (int) $r->year, 'rev' => (int) $r->rev, 'updated_by' => $r->updated_by, 'updated_at' => $r->updated_at . 'Z', 'doc' => json_decode( $r->doc, true ) ) : null;
 	}
@@ -136,7 +199,7 @@ class BCHOF_Champions {
 		return mb_substr( trim( sanitize_text_field( is_scalar( $s ) ? (string) $s : '' ) ), 0, $max );
 	}
 
-	/** @return array|WP_Error { place, place_fr, dates, dates_fr, rows: [{ sex, kg, name, prov, member, check }] }: men first, lightest first */
+	/** @return array|WP_Error { place, place_fr, dates, dates_fr, rows: [{ sex, kg, name, prov, club, member, check }] }: men first, lightest first */
 	private static function clean( $in ) {
 		$d = array();
 		foreach ( array( 'place', 'place_fr', 'dates', 'dates_fr' ) as $k ) {
@@ -159,6 +222,7 @@ class BCHOF_Champions {
 				'kg'     => $kg,
 				'name'   => $name,
 				'prov'   => '' !== $name && isset( self::PROV[ $prov ] ) ? $prov : '',
+				'club'   => '' !== $name ? self::text( $r['club'] ?? '', 150 ) : '',
 				'member' => sanitize_title( self::text( $r['member'] ?? '', 150 ) ),
 				'check'  => self::text( $r['check'] ?? '', 500 ),
 			);
@@ -211,7 +275,7 @@ class BCHOF_Champions {
 		return array_map( function ( $e ) {
 			$d         = $e['doc'];
 			$d['rows'] = array_map( function ( $r ) {
-				return array( 'division' => 'w' === $r['sex'] ? 'women' : 'men', 'weight' => $r['kg'], 'name' => $r['name'], 'province' => $r['prov'] );
+				return array( 'division' => 'w' === $r['sex'] ? 'women' : 'men', 'weight' => $r['kg'], 'name' => $r['name'], 'province' => $r['prov'], 'club' => $r['club'] ?? '' );
 			}, $d['rows'] );
 			return array( 'level' => $e['level'], 'year' => $e['year'] ) + $d;
 		}, array_values( array_filter( self::all(), function ( $e ) {
@@ -269,7 +333,7 @@ class BCHOF_Champions {
 		return strtolower( remove_accents( str_replace( array( '’', "'", '-', '.' ), array( '', '', ' ', '' ), $s ) ) );
 	}
 
-	/** Every year of one level. hof.js shows one year at a time, adds the search and draws the timeline. $manage: address of the management, or empty. */
+	/** Every year of one level. hof.js shows one year at a time, adds the search, and draws the timeline and the most decorated champions. $manage: address of the management, or empty. */
 	public static function html( $slug, $url, $heading, $manage = '' ) {
 		$t     = function ( $s, $v = array() ) {
 			return esc_html( BCHOF_Text::t( $s, $v ) );
@@ -310,7 +374,7 @@ class BCHOF_Champions {
 						$who = '<a href="' . $url( $m ) . '" title="' . esc_attr( BCHOF_Text::t( 'In the Hall of Fame' ) ) . '">' . $who . '</a>';
 					}
 					$p     = self::PROV[ $r['prov'] ] ?? null;
-					$body .= '<li data-name="' . esc_attr( self::plain( $r['name'] ) ) . '" data-kg="' . $sex . esc_attr( $r['kg'] ) . '"><span class="bchof-yr">' . $e['year'] . '</span><span class="bchof-kg"><i>' . $t( $label ) . ' </i>' . esc_html( self::kg_text( $r['kg'] ) ) . '</span><strong>' . $who . '</strong><span class="bchof-prov">' . ( $p ? '<abbr title="' . esc_attr( $p[ $fr ? 1 : 0 ] ) . '">' . $r['prov'] . '</abbr>' : '' ) . '</span></li>';
+					$body .= '<li data-name="' . esc_attr( self::plain( $r['name'] ) ) . '" data-kg="' . $sex . esc_attr( $r['kg'] ) . '"><span class="bchof-yr">' . $e['year'] . '</span><span class="bchof-kg"><i>' . $t( $label ) . ' </i>' . esc_html( self::kg_text( $r['kg'] ) ) . '</span><strong>' . $who . '</strong><span class="bchof-prov">' . ( $p ? '<abbr title="' . esc_attr( $p[ $fr ? 1 : 0 ] ) . '">' . $r['prov'] . '</abbr>' : '' ) . '</span>' . ( empty( $r['club'] ) ? '' : '<span class="bchof-club">' . esc_html( $r['club'] ) . '</span>' ) . '</li>';
 				}
 				$body .= '</ul></div>';
 			}
@@ -318,10 +382,10 @@ class BCHOF_Champions {
 		}
 
 		$words = array();
-		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years when this class didn’t exist: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class' ) as $s ) {
+		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years when this class didn’t exist: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class', 'Most decorated', 'Overall', 'All weight classes', 'Classes that replaced one another over the years share one list. Overall counts every title in every class.', '1 title', '{n} titles', 'Show all {n}', 'Show fewer' ) as $s ) {
 			$words[ $s ] = BCHOF_Text::t( $s );
 		}
-		$out .= '<form class="bchof-find" data-champions role="search" hidden data-level="' . $level . '" data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+		$out .= '<form class="bchof-find" data-champions role="search" hidden data-level="' . $level . '" data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Most decorated' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
 		foreach ( $all as $e ) {
 			$out .= '<option>' . $e['year'] . '</option>';
 		}

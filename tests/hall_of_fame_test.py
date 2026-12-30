@@ -25,7 +25,7 @@ def png(r, g, b, w=300, h=360):   # a plain picture
 wp('''activate_plugin("boxing-canada-portal/boxing-canada-portal.php"); activate_plugin("boxing-canada-hall-of-fame/boxing-canada-hall-of-fame.php");
 foreach(["ann"=>"Ann Coach","bob"=>"Bob Judge"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
 global $wpdb; foreach(["members","versions","suggestions","champions","awards"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_$t");
-$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list(); delete_option("bchof_awards_loaded"); BCHOF_Awards::load_starting_list();
+$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list(); delete_option("bchof_champions_details"); BCHOF_Champions::add_details(); delete_option("bchof_awards_loaded"); BCHOF_Awards::load_starting_list();
 BCHOF_Store::save_settings(["suggest"=>true,"embed"=>true,"reviewers"=>"ann@example.org","notify"=>"","hidden_levels"=>["u23","u19","u17"]] + BCHOF_Store::settings());
 foreach([["Test","Boxer","2001",["athlete"],"shown"],["Éloïse","Côté-O’Neil","2010",["coach","builder"],"shown"],["Hidden","Person","2020",["athlete"],"hidden"]] as $m)
   BCHOF_Store::add(["first"=>$m[0],"last"=>$m[1],"year"=>$m[2],"cats"=>$m[3],"bio"=>"First line.\\nSecond line.","bio_fr"=>"Première ligne.\\nDeuxième ligne.","notes"=>"secret note","links"=>[["url"=>"https://example.org/x","title"=>"A story","title_fr"=>"Une histoire"]]],"test",$m[4]);
@@ -178,7 +178,7 @@ with sync_playwright() as pw:
     # the timeline
     p.goto('/hall-of-fame/champions/'); p.click('text=Timeline'); lane = lambda k: p.locator('.bchof-lane[data-k="%s"]' % k)
     ok('the timeline opens with the first class of men and of women', (p.locator('.bchof-lane').count(), p.locator('.bchof-champs:visible').count()), (2, 0))
-    latest = js('BCHOF_Champions::all("elite")[0]["doc"]["rows"]'); ok('the classes are those of the latest championships', p.locator('.bchof-pills button:not([data-k$=all])').count(), len(latest))
+    latest = js('BCHOF_Champions::all("elite")[0]["doc"]["rows"]'); ok('the classes are those of the latest championships', p.locator('.bchof-time .bchof-pills button:not([data-k$=all])').count(), len(latest))
     p.click('[data-k="w48"]'); p.click('[data-k="m+90"]')
     who = lambda k, n: lane(k).locator('[data-key="%s"]' % n)
     ok('50 kg goes back to the 48 kg champions', (who('m50', 'domenic filane').count(), who('m50', 'domenic filane').locator('.is-near').count(), who('m50', 'elias siaca').locator('.is-near').count()), (1, 1, 0))
@@ -193,6 +193,22 @@ with sync_playwright() as pw:
     p.locator('.bchof-pills button[data-k=mall]').click(); ok('and none', 'Choose one or more' in p.locator('.bchof-scroll').inner_text())
     p.click('.bchof-views button >> nth=0'); ok('back to the list', (p.locator('.bchof-champs:visible').count(), '#' in p.url), (1, False))
     f.goto('/hall-of-fame/champions/#timeline=m50,m75,w57'); f.wait_for_selector('.bchof-lane'); ok('the timeline in French on a phone, no sideways scrolling of the page', (f.locator('.bchof-lane h3').first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), ('Hommes 50 kg', True))
+    # clubs, provinces and the most decorated
+    p.goto('/hall-of-fame/champions/#y2024'); p.reload(); ok('the club shows under the name', 'Pound4Pound' in p.locator('.bchof-champs:visible li[data-name="elias siaca"]').inner_text())
+    ok('the club is in the list for programs', [r['club'] for y in p.request.get('/wp-json/bchof/v1/champions').json() if y['year'] == 2024 for r in y['rows'] if r['name'] == 'Elias Siaca'], ['Pound4Pound'])
+    ok('no two classes of one list in the same year', js("""array_values(array_filter(array_map(function($e){ foreach (["m"=>["48 49 50","50.8 51 52","53.5 54 55 56","57 57.2","60 61.2","63.5 64 65","66.7 67 69","70 71 72.6","79.4 80 81","85 86","90 91 92"],"w"=>["45 46","51 52","63 63.5 64","65 66 67","69 70 71","80 81"]] as $s=>$l) foreach ($l as $x) if (count(array_unique(array_filter(array_map(function($r) use ($s,$x){ return $r["sex"]===$s && in_array($r["kg"], explode(" ",$x), true) ? $r["kg"] : ""; }, $e["doc"]["rows"]))))>1) return $e["year"]; return 0; }, BCHOF_Champions::all("elite"))))"""), [])
+    top = lambda q, d: q.locator('section[data-d="%s"] li:visible' % d)
+    p.click('text=Most decorated'); ok('the most decorated start with men and women overall, ten of each', (top(p, 'm').count(), top(p, 'w').count(), p.locator('.bchof-champs:visible').count()), (10, 10, 0))
+    p.click('section[data-d=m] button')
+    n = [int(x.split()[0]) for x in p.locator('section[data-d=m] .bchof-n').all_inner_texts()]; ok('everyone shows, most titles first', (n == sorted(n, reverse=True), sum(n), n[0]), (True, js('array_sum(array_map(function($e){ return count(array_filter($e["doc"]["rows"], function($r){ return "m"===$r["sex"] && $r["name"]; })); }, BCHOF_Champions::all("elite")))'), 10))
+    ok('people with as many titles share a rank', p.locator('section[data-d=m] .bchof-rank').all_inner_texts()[:3], ['1', '1', '3'])
+    p.click('.bchof-deco [data-d=w51]'); p.click('.bchof-deco button[data-d="m48"]'); ok('each weight class has its own list', ([x.split(', ')[1] for x in p.locator('.bchof-deco h3').all_inner_texts()], 'Domenic Filane' in top(p, 'm48').first.inner_text(), p.url.split('#')[1]), (['48–50 kg', '51–52 kg'], True, 'decorated=w51,m48'))
+    p.reload(); ok('and its own address', p.locator('.bchof-deco section').count(), 2)
+    f.goto('/hall-of-fame/champions/#decorated'); f.reload(); ok('the most decorated in French on a phone', ('titres' in f.locator('.bchof-deco').inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
+    # a website that read the list before there were clubs: only what is empty is filled
+    wp("""foreach (BCHOF_Champions::all("elite") as $e) if (2024===$e["year"]) { foreach ($e["doc"]["rows"] as $i=>$r) { $e["doc"]["rows"][$i]["club"] = "Karan Sembhi"===$r["name"] ? "My own club" : ""; } BCHOF_Champions::save($e["id"], ["level"=>"elite","year"=>2024]+$e["doc"], $e["rev"], "test"); } delete_option("bchof_champions_details"); update_option("bchof_db_version","5");""")
+    p.goto('/hall-of-fame/champions/'); c24 = js('array_column(array_values(array_filter(BCHOF_Champions::all("elite"), function($e){ return 2024===$e["year"]; }))[0]["doc"]["rows"], "club", "name")')
+    ok('an update adds the clubs and keeps what someone wrote', (c24['Elias Siaca'], c24['Karan Sembhi']), ('Pound4Pound', 'My own club'))
     # a website that had the champions before U23
     wp('global $wpdb; $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_champions WHERE level=\'u23\'"); delete_option("bchof_champions_u23"); BCHOF_Store::save_settings(["hidden_levels"=>["u17"]]); update_option("bchof_db_version","3");')
     p.goto('/hall-of-fame/'); ok('an update adds U23, hidden, and leaves the other age groups as they were', (js('count(BCHOF_Champions::all("u23"))'), js('BCHOF_Store::settings()["hidden_levels"]')), (3, ['u23', 'u17']))
@@ -216,7 +232,8 @@ with sync_playwright() as pw:
     f.select_option('[name=kg]', 'm63.5'); ok('nor with one weight class', ('63,5 kg' in f.locator(seen).first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
     m.goto('/hall-of-fame/manage/#champions/u17'); m.reload(); m.click('text=Add a year'); m.wait_for_selector('.m-short'); m.locator('.m-short input').first.fill('2015')
     m.fill('.m-pair textarea >> nth=0', 'Regina, SK')
-    m.locator('textarea[rows="4"]').fill('54kg\tTest  Boxer\tON\n+80 kg, Marie-Ève O’Neil, QC\nWomen\t63,5\tSara Two Names\nno weight here\n60 kg Jo Space (AB)\n48 kg+ Al Plus NS'); m.click('text=Add these champions')
+    m.locator('textarea[rows="4"]').fill('54kg\tTest  Boxer\tON\n+80 kg, Marie-Ève O’Neil, QC\nWomen\t63,5\tSara Two Names\nno weight here\n60 kg Jo Space (AB), Some Gym, East\n48 kg+ Al Plus NS'); m.click('text=Add these champions')
+    ok('a pasted club is read', m.locator('.m-champ input[aria-label="Boxing club"]').evaluate_all('l => l.map(x => x.value).filter(Boolean)'), ['Some Gym, East'])
     ok('pasted lines become champions, others stay', (m.locator('.m-champ').count(), m.locator('textarea[rows="4"]').input_value()), (5, 'no weight here'))
     m.locator('textarea[rows="4"]').fill(''); m.get_by_role('button', name='Save', exact=True).click(); m.wait_for_selector('text=Last change')
     row = lambda: js('array_values(array_filter(BCHOF_Champions::all("u17"), function($e){ return 2015===$e["year"]; }))[0]')
@@ -228,6 +245,11 @@ with sync_playwright() as pw:
     late.locator('.m-champ input').nth(1).fill('Someone'); late.get_by_role('button', name='Save', exact=True).click(); late.wait_for_selector('.m-toast.bad'); ok('a second person does not overwrite a year', row()['doc']['rows'][0]['name'], '')
     late.reload(); late.wait_for_selector('.m-champ'); late.click('text=Delete this year'); late.locator('dialog').get_by_role('button', name='Delete').click(); late.wait_for_url('**/#champions/u17')
     ok('a year can be deleted by an administrator', js('count(BCHOF_Champions::all("u17"))'), 6)
+    u19 = js('BCHOF_Champions::all("u19")[0]'); one = [r for r in u19['doc']['rows'] if r['name']][0]
+    m.goto('/hall-of-fame/manage/#champions/u19'); m.reload(); m.wait_for_selector('.m-years')
+    m.locator('.m-load input').set_input_files({'name': 'clubs.json', 'mimeType': 'application/json', 'buffer': json.dumps([{'level': 'u19', 'year': u19['year'], 'sex': one['sex'], 'kg': one['kg'], 'name': one['name'], 'club': 'Test Club', 'prov': 'YT'}, {'level': 'u19', 'year': 2024, 'sex': 'm', 'kg': '54', 'name': 'No Body', 'club': 'X'}]).encode()})
+    m.wait_for_selector('text=Champions completed: 1.'); ok('a file adds clubs, keeps the province and names who is not there', ('No Body (2024)' in m.locator('.m-load').inner_text(), [(r['club'], r['prov']) for r in js('BCHOF_Champions::all("u19")[0]["doc"]["rows"]') if r['name'] == one['name']]), (True, [('Test Club', one['prov'])]))
+    ok('visitors cannot load one', p.request.post('/wp-json/bchof/v1/champions/details', data={'list': []}).status in (401, 403))
     ok('visitors cannot change champions', p.request.post('/wp-json/bchof/v1/champions/0', data={'doc': {}, 'rev': 0}).status in (401, 403))
     c0 = js('BCHOF_Champions::all("u19")[0]["id"]')
 

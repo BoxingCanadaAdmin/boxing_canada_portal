@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.9.0
+Stable tag: 0.10.0
 License: GPL-2.0-or-later
 
 The members of the Boxing Canada Hall of Fame, in English and French.
@@ -10,7 +10,7 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 == Description ==
 
 * A list with search and filters, and a profile for every member: headshot, boxing photo, more photos, biography, boxing record, clubs and links to other websites.
-* The national champions of every year in each weight class: Elite, U23, U19 and U17, with a search by name, year or weight class, and a timeline of who was champion when.
+* The national champions of every year in each weight class: Elite, U23, U19 and U17, with a search by name, year or weight class, a timeline of who was champion when, and the most decorated champions of each weight class.
 * The annual awards, each with its pictures and its winners year by year. Awards are added and changed under Manage > Awards.
 * Visitors suggest text, links and photos. Each part shows only after someone approves it.
 * The whole Hall of Fame in any page with the shortcode [boxing_canada_hall_of_fame], and on other websites with one line of code (Manage > Share).
@@ -19,6 +19,11 @@ The members of the Boxing Canada Hall of Fame, in English and French.
 The Hall of Fame is at /hall-of-fame/ on the website, its management at /hall-of-fame/manage/. NSO Administrators of the Member Portal and WordPress administrators manage it; others, such as the Hall of Fame Committee, are added by email address in Settings.
 
 == Changelog ==
+
+= 0.10.0 =
+* National champions show their boxing club at the time of the title, where it is known, and many more have their province. An update fills in only what is empty.
+* Most decorated: the champions with the most national titles first, with one list for each weight class and one for all classes together. Weight classes that replaced one another share a list.
+* Manage > Champions has a field for the club, reads a club after the province in pasted rows, and loads clubs and provinces from a file.
 
 = 0.9.0 =
 * Awards: the annual awards of Boxing Canada, each with a main picture, more pictures and its winners year by year. Under Manage > Awards you add awards, winners and pictures, change the order, and hide an award. It starts with Performance of the Year, National Team Rookie of the Year (men, women) and U19 Nationals Most Courageous Boxer (men, women).
