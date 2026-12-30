@@ -81,6 +81,8 @@ class BCHOF_Text {
 		'Weight class'                 => 'Catégorie de poids',
 		'All weight classes'           => 'Tous les poids',
 		'Uncontested'                  => 'Non disputé',
+		'Published results'            => 'Résultats publiés',
+		'Opens in a new tab'           => 'S’ouvre dans un nouvel onglet',
 		'1 title'                      => '1 titre',
 		'{n} titles'                   => '{n} titres',
 		'No champion matches.'         => 'Aucun champion ne correspond.',

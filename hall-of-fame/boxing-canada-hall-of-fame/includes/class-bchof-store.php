@@ -87,6 +87,7 @@ class BCHOF_Store {
 		BCHOF_Champions::add_u23();
 		BCHOF_Champions::correct_starting_list();
 		BCHOF_Champions::add_details();
+		BCHOF_Champions::add_results();
 		BCHOF_Awards::load_starting_list();
 	}
 

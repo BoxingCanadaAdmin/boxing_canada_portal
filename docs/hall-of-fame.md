@@ -18,6 +18,9 @@ replaced one another and so share a list; add a new class there.
 only what is empty. Management > Champions > Load clubs and provinces from a file does the same with a JSON file:
 `[{"level":"u19","year":2026,"sex":"m","kg":"50","name":"…","club":"…","prov":"ON"}]`. Clubs of U23, U19 and U17 are not in this public repository.
 
+`results` is the web address of a year's published results, shown under the year. `BCHOF_Champions::add_results()` filled in the ones known in December 2026, once per
+website (option `bchof_champions_results`).
+
 U23, U19 and U17 are hidden from visitors until an administrator shows them (Management > Champions; setting `hidden_levels`).
 
 `content/champions.php` holds the published results and is read once per website (options `bchof_champions_loaded` and, for U23, `bchof_champions_u23`). After that the website is the
