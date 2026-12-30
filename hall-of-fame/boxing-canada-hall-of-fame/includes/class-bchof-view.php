@@ -31,6 +31,12 @@ class BCHOF_View {
 			$body  = BCHOF_Champions::html( $slug, function ( $s ) {
 				return self::url( $s );
 			}, ! isset( $o['heading'] ) || $o['heading'], $o['manage'] ?? '' );
+		} elseif ( BCHOF_Awards::PAGE === $slug ) {
+			$title = BCHOF_Text::t( 'Awards' );
+			$desc  = BCHOF_Text::t( 'The annual awards of Boxing Canada and everyone who won them.' );
+			$body  = BCHOF_Awards::html( function ( $s ) {
+				return self::url( $s );
+			}, ! isset( $o['heading'] ) || $o['heading'], $o['manage'] ?? '' );
 		} elseif ( '' !== $slug && ! $m ) {
 			$status = 404;
 			$body   = '<p class="bchof-none">' . esc_html( BCHOF_Text::t( isset( BCHOF_Champions::PAGES[ $slug ] ) ? 'This page doesn’t exist.' : 'This profile doesn’t exist.' ) ) . '</p><p><a class="bchof-btn" href="' . self::url() . '">' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
@@ -137,7 +143,7 @@ class BCHOF_View {
 
 	/* ------------------------------------------------ a profile */
 
-	private static function figure( $p, $name, $class ) {
+	public static function figure( $p, $name, $class ) {
 		$lang = BCHOF_Text::lang();
 		$cap  = BCHOF_Member::text( $p, 'caption', $lang );
 		$alt  = $cap ? $cap : ( 'boxing' === $p['slot'] ? BCHOF_Text::t( 'Boxing photo of {n}', array( 'n' => $name ) ) : $name );

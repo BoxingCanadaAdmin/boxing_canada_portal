@@ -10,7 +10,7 @@
   }
 
   /* ---- the list ---- */
-  each('.bchof-find:not([data-champions])', function (form) {
+  each('.bchof-find:not([data-champions]):not([data-awards])', function (form) {
     var box = form.closest('.bchof'), f = form.elements;
     var years = [].slice.call(box.querySelectorAll('.bchof-year')), items = [].slice.call(box.querySelectorAll('.bchof-grid > li'));
     var none = box.querySelector('.bchof-none'), count = box.querySelector('.bchof-count'), parent = years.length ? years[0].parentNode : null;
@@ -288,11 +288,44 @@
     };
   }
 
-  /* ---- a profile opened from the national champions: back to them ---- */
+  /* ---- the awards: by award, year or name; a long list of winners starts with the latest years ---- */
+  each('.bchof-find[data-awards]', function (form) {
+    var box = form.closest('.bchof'), f = form.elements, awards = [].slice.call(box.querySelectorAll('.bchof-award')), none = box.querySelector('.bchof-none'), open = {}, FIRST = 5, key = 'bchof:' + location.pathname + location.search;
+    var plain = function (s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'"“”.]/g, '').replace(/-/g, ' ').trim(); };
+    function run() {
+      var words = plain(f.q.value).split(/\s+/), looking = !!(f.year.value || words[0]);
+      awards.forEach(function (a) {
+        var id = a.id.slice(1), any = false, seen = [], all = looking || open[id] || f.award.value === id;
+        each('.bchof-winners li', function (li) {
+          var y = li.dataset.year, ok = (!f.year.value || y === f.year.value) && words.every(function (w) { return !w || (' ' + li.dataset.name).indexOf(' ' + w) >= 0; });
+          if (ok && seen.indexOf(y) < 0) seen.push(y);
+          li.hidden = !ok || !all && seen.length > FIRST;
+          if (ok) any = true;
+        }, a);
+        a.hidden = !!f.award.value && f.award.value !== id || looking && !any;
+        a.querySelector('.bchof-all').hidden = all || seen.length <= FIRST;
+      });
+      none.hidden = awards.some(function (a) { return !a.hidden; });
+      try { sessionStorage.setItem(key, JSON.stringify([f.award.value, f.year.value, f.q.value, open])); } catch (e) { /* private window */ }
+    }
+    form.hidden = false;
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    form.addEventListener('input', run);
+    awards.forEach(function (a) { a.querySelector('.bchof-all').onclick = function () { open[a.id.slice(1)] = 1; run(); }; });
+    none.querySelector('button').onclick = function () { f.award.value = f.year.value = f.q.value = ''; run(); };
+    try {   // coming back from a profile
+      var nav = performance.getEntriesByType('navigation')[0], old = nav && nav.type === 'back_forward' && JSON.parse(sessionStorage.getItem(key));
+      if (old) { f.award.value = old[0]; f.year.value = old[1]; f.q.value = old[2]; open = old[3] || {}; }
+    } catch (e) { /* no memory */ }
+    run();
+  });
+
+  /* ---- a profile opened from the national champions or the awards: back to them ---- */
   each('.bchof-back a', function (a) {
-    if (!a.closest('.bchof').querySelector('.bchof-profile') || !/(\/hall-of-fame\/|[?&](bchof|hof)=)champions(-u(?:23|19|17))?(?![\w-])/.test(document.referrer)) return;
+    var from = a.closest('.bchof').querySelector('.bchof-profile') && /(?:\/hall-of-fame\/|[?&](?:bchof|hof)=)(champions|awards)(-u(?:23|19|17))?(?![\w-])/.exec(document.referrer), fr = a.closest('.bchof').lang === 'fr';
+    if (!from) return;
     a.href = document.referrer;
-    a.textContent = '← ' + (a.closest('.bchof').lang === 'fr' ? 'Champions nationaux' : 'National champions');
+    a.textContent = '← ' + (from[1] === 'awards' ? (fr ? 'Prix' : 'Awards') : fr ? 'Champions nationaux' : 'National champions');
     a.addEventListener('click', function (e) { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && history.length > 1) { e.preventDefault(); history.back(); } });
   });
 

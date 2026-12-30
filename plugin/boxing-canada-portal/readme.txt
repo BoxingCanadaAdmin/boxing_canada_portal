@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.31.1
+Stable tag: 0.32.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.32.0 =
+* Awards: the annual awards of Boxing Canada are a section of their own under Resources, next to the Hall of Fame and National champions (needs Hall of Fame 0.9.0). "Sections by type of access" has a column for it; at first it follows the Hall of Fame.
 
 = 0.31.1 =
 * The emoji for Boxing Canada (NSO) is now the Canadian flag instead of a maple leaf, everywhere in the portal. Windows computers, which don't have flag emoji, show it too.

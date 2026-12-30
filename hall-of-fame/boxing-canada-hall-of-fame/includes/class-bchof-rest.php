@@ -51,6 +51,7 @@ class BCHOF_REST {
 			return $m && 'shown' === $m['status'] ? self::open( $m ) : self::gone();
 		}, 'all' );
 		self::add( 'GET', '/champions', array( 'BCHOF_Champions', 'open' ), 'all' );
+		self::add( 'GET', '/awards', array( 'BCHOF_Awards', 'open' ), 'all' );
 		self::add( 'POST', '/suggest', function ( $r ) {
 			$x = BCHOF_Suggest::receive( $r->get_body_params(), $r->get_file_params() );
 			if ( is_wp_error( $x ) ) {   // in the language of the form
@@ -61,7 +62,7 @@ class BCHOF_REST {
 		}, 'all' );
 
 		self::add( 'GET', '/manage', function () {
-			return array( 'members' => BCHOF_Store::all( true ), 'waiting' => BCHOF_Suggest::waiting(), 'settings' => BCHOF_Store::settings(), 'champions' => BCHOF_Champions::summary() );
+			return array( 'members' => BCHOF_Store::all( true ), 'waiting' => BCHOF_Suggest::waiting(), 'settings' => BCHOF_Store::settings(), 'champions' => BCHOF_Champions::summary(), 'awards' => BCHOF_Awards::summary() );
 		} );
 		self::add( 'GET', '/member/(?P<id>\d+)', function ( $r ) {
 			$m = BCHOF_Store::by_id( $r['id'] );
@@ -102,6 +103,26 @@ class BCHOF_REST {
 		} );
 		self::add( 'DELETE', '/champions/(?P<id>\d+)', function ( $r ) {
 			BCHOF_Champions::remove( $r['id'] );
+			return array( 'ok' => true );
+		}, 'settings' );
+		$no_award = new WP_Error( 'gone', 'This award isn’t in the list any more.', array( 'status' => 404 ) );
+		self::add( 'GET', '/awards/(?P<id>\d+)', function ( $r ) use ( $no_award ) {
+			$a = BCHOF_Awards::by_id( $r['id'] );
+			return $a ? $a : $no_award;
+		} );
+		self::add( 'POST', '/awards/(?P<id>\d+)', function ( $r ) {   // id 0 adds an award
+			return BCHOF_Awards::save( (int) $r['id'], (array) $r['doc'], (int) $r['rev'], self::by(), $r['status'] );
+		} );
+		self::add( 'POST', '/awards/order', function ( $r ) {
+			BCHOF_Awards::order( (array) $r['ids'] );
+			return array( 'ok' => true );
+		} );
+		self::add( 'DELETE', '/awards/(?P<id>\d+)', function ( $r ) use ( $no_award ) {
+			$a = BCHOF_Awards::by_id( $r['id'] );
+			if ( ! $a ) {
+				return $no_award;
+			}
+			BCHOF_Awards::remove( $a );
 			return array( 'ok' => true );
 		}, 'settings' );
 		self::add( 'POST', '/photo', function ( $r ) {

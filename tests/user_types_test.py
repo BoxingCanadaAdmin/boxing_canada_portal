@@ -18,7 +18,7 @@ def check(ok, msg):
     if not ok: fails.append(msg)
 try:
     h = hidden()
-    check('EVALUATOR' not in h['coachevaluator'] and len(h['coachevaluator']) == 10 and 'AUDITS' not in h['clubauditor'] and len(h['clubauditor']) == 10, 'each new row starts with only its own section')
+    check('EVALUATOR' not in h['coachevaluator'] and len(h['coachevaluator']) == 11 and 'AUDITS' not in h['clubauditor'] and len(h['clubauditor']) == 11, 'each new row starts with only its own section')
     php('update_option("bcp_tab_access", array("coach"=>array("EVALUATOR"),"boxer"=>array("DOCS"),"opt_in"=>1), false);'); h = hidden()
     check('EVALUATOR' in h['coachevaluator'] and 'AUDITS' not in h['clubauditor'] and h['boxer'] == ['DOCS', 'JUDGING'], 'an existing grid that hides a section from a type isn’t opened up by the update')
     with sync_playwright() as pw:

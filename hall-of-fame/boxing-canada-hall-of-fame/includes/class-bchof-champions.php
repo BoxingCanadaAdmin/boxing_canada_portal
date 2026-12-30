@@ -221,16 +221,25 @@ class BCHOF_Champions {
 
 	/* ------------------------------------------------ the public page */
 
-	/** The switch between the members and the champions. Empty while there are no champions, and in the Portal, where each is a section. */
+	/** The switch between the members, the champions and the awards. Empty when there is nothing to switch to, and in the Portal, where each is a section. */
 	public static function tabs( $on, $url ) {
 		$levels = self::levels();
-		if ( ! $levels || BCHOF_Page::apart() ) {
+		$tabs   = array( '' => 'Members' );
+		if ( $levels && ! BCHOF_Page::apart( 'CHAMPS' ) ) {
+			$tabs[ array_search( key( $levels ), self::PAGES, true ) ] = 'National champions';
+		}
+		if ( BCHOF_Awards::any() && ! BCHOF_Page::apart( 'AWARDS' ) ) {
+			$tabs[ BCHOF_Awards::PAGE ] = 'Awards';
+		}
+		$part = function ( $slug ) {
+			return isset( self::PAGES[ $slug ] ) ? 'champions' : $slug;
+		};
+		if ( count( $tabs ) < 2 || ! in_array( $part( $on ), array_map( $part, array_keys( $tabs ) ), true ) ) {
 			return '';
 		}
-		$first = array_search( key( $levels ), self::PAGES, true );
-		$out   = '<nav class="bchof-tabs" aria-label="' . esc_attr( BCHOF_Text::t( 'Hall of Fame' ) ) . '">';
-		foreach ( array( '' => 'Members', $first => 'National champions' ) as $slug => $label ) {
-			$out .= '<a href="' . $url( $slug ) . '"' . ( ( '' === $slug ) === ( '' === $on ) ? ' aria-current="page"' : '' ) . '>' . esc_html( BCHOF_Text::t( $label ) ) . '</a>';
+		$out = '<nav class="bchof-tabs" aria-label="' . esc_attr( BCHOF_Text::t( 'Hall of Fame' ) ) . '">';
+		foreach ( $tabs as $slug => $label ) {
+			$out .= '<a href="' . $url( $slug ) . '"' . ( $part( $slug ) === $part( $on ) ? ' aria-current="page"' : '' ) . '>' . esc_html( BCHOF_Text::t( $label ) ) . '</a>';
 		}
 		return $out . '</nav>';
 	}
@@ -243,7 +252,20 @@ class BCHOF_Champions {
 		return BCHOF_Text::t( 'National champions' ) . ', ' . BCHOF_Text::t( self::LEVELS[ self::PAGES[ $slug ] ] );
 	}
 
-	private static function plain( $s ) {
+	/** Finds the profile of someone in the Hall of Fame: function ( name, slug when it is known ), '' when there is none. */
+	public static function profiles() {
+		$slugs = array();
+		$names = array();
+		foreach ( BCHOF_Store::all() as $m ) {
+			$slugs[ $m['slug'] ] = true;
+			$names[ self::plain( $m['card']['first'] . ' ' . $m['card']['last'] ) ] = $m['slug'];
+		}
+		return function ( $name, $slug = '', $by_name = true ) use ( $slugs, $names ) {
+			return $slug && isset( $slugs[ $slug ] ) ? $slug : ( $by_name ? ( $names[ self::plain( $name ) ] ?? '' ) : '' );
+		};
+	}
+
+	public static function plain( $s ) {
 		return strtolower( remove_accents( str_replace( array( '’', "'", '-', '.' ), array( '', '', ' ', '' ), $s ) ) );
 	}
 
@@ -265,12 +287,7 @@ class BCHOF_Champions {
 		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . ( self::hidden( $level ) ? '<p class="bchof-err">' . $t( 'Hidden: only the people who manage the Hall of Fame see this page.' ) . '</p>' : '' ) . '</div>';
 
 		// a champion who is in the Hall of Fame: a link to the profile
-		$slugs = array();
-		$names = array();
-		foreach ( BCHOF_Store::all() as $m ) {
-			$slugs[ $m['slug'] ] = true;
-			$names[ self::plain( $m['card']['first'] . ' ' . $m['card']['last'] ) ] = $m['slug'];
-		}
+		$link = self::profiles();
 		$kgs  = array( 'm' => array(), 'w' => array() );
 		$body = '';
 		foreach ( $all as $e ) {
@@ -288,7 +305,7 @@ class BCHOF_Champions {
 				foreach ( $rows as $r ) {
 					$kgs[ $sex ][ $r['kg'] ] = self::weight( $r );
 					$who = '' === $r['name'] ? '<em>' . $t( 'Uncontested' ) . '</em>' : esc_html( $r['name'] );
-					$m   = $r['member'] && isset( $slugs[ $r['member'] ] ) ? $r['member'] : ( 'elite' === $level ? ( $names[ self::plain( $r['name'] ) ] ?? '' ) : '' );
+					$m   = $link( $r['name'], $r['member'], 'elite' === $level );
 					if ( $m ) {
 						$who = '<a href="' . $url( $m ) . '" title="' . esc_attr( BCHOF_Text::t( 'In the Hall of Fame' ) ) . '">' . $who . '</a>';
 					}

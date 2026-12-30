@@ -1,8 +1,8 @@
 """Hall of Fame (hall-of-fame/boxing-canada-hall-of-fame) in a real browser: list, profile, French, shortcode, another website,
-the national champions, suggestions that show nowhere before they are approved, editing, and who may do what. Needs the test site (tests/setup-wordpress.sh,
+the national champions, the annual awards, suggestions that show nowhere before they are approved, editing, and who may do what. Needs the test site (tests/setup-wordpress.sh,
 tests/sync-plugin.sh, served on localhost:8080) and Playwright. CHROME=/usr/bin/google-chrome uses that browser instead of
 Playwright's own. The Hall of Fame of the test site is emptied first."""
-import http.server, io, json, os, struct, subprocess, threading, zlib
+import http.server, io, json, os, re, struct, subprocess, threading, zlib
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,8 +24,8 @@ def png(r, g, b, w=300, h=360):   # a plain picture
 
 wp('''activate_plugin("boxing-canada-portal/boxing-canada-portal.php"); activate_plugin("boxing-canada-hall-of-fame/boxing-canada-hall-of-fame.php");
 foreach(["ann"=>"Ann Coach","bob"=>"Bob Judge"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
-global $wpdb; foreach(["members","versions","suggestions","champions"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_$t");
-$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list();
+global $wpdb; foreach(["members","versions","suggestions","champions","awards"] as $t) $wpdb->query("DELETE FROM {$wpdb->prefix}bchof_$t");
+$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '%transient%bchof%'"); delete_option("bchof_champions_loaded"); BCHOF_Champions::load_starting_list(); delete_option("bchof_awards_loaded"); BCHOF_Awards::load_starting_list();
 BCHOF_Store::save_settings(["suggest"=>true,"embed"=>true,"reviewers"=>"ann@example.org","notify"=>"","hidden_levels"=>["u23","u19","u17"]] + BCHOF_Store::settings());
 foreach([["Test","Boxer","2001",["athlete"],"shown"],["Éloïse","Côté-O’Neil","2010",["coach","builder"],"shown"],["Hidden","Person","2020",["athlete"],"hidden"]] as $m)
   BCHOF_Store::add(["first"=>$m[0],"last"=>$m[1],"year"=>$m[2],"cats"=>$m[3],"bio"=>"First line.\\nSecond line.","bio_fr"=>"Première ligne.\\nDeuxième ligne.","notes"=>"secret note","links"=>[["url"=>"https://example.org/x","title"=>"A story","title_fr"=>"Une histoire"]]],"test",$m[4]);
@@ -231,10 +231,53 @@ with sync_playwright() as pw:
     ok('visitors cannot change champions', p.request.post('/wp-json/bchof/v1/champions/0', data={'doc': {}, 'rev': 0}).status in (401, 403))
     c0 = js('BCHOF_Champions::all("u19")[0]["id"]')
 
+    # the annual awards
+    won = '.bchof-winners li:visible'
+    p.goto('/hall-of-fame/'); ok('the switch has three parts', p.locator('.bchof-tabs a').all_inner_texts(), ['Members', 'National champions', 'Awards']); p.click('.bchof-tabs a:has-text("Awards")'); p.wait_for_url('**/awards/')
+    ok('five awards at first', p.locator('.bchof-award h2').all_inner_texts(), ['Performance of the Year', 'National Team Rookie of the Year, Men', 'National Team Rookie of the Year, Women', 'U19 Nationals Most Courageous Boxer, Men', 'U19 Nationals Most Courageous Boxer, Women'])
+    rookie = p.locator('.bchof-award').nth(1); ok('the newest year first, a long list starts with five', (rookie.locator(won).count(), rookie.locator(won).first.inner_text().split()[0]), (5, '2025'))
+    rookie.locator('.bchof-all').click(); ok('and opens', rookie.locator(won).count(), 11)
+    p.select_option('[name=year]', '2025'); ok('one year of every award', p.locator(won).count(), 5)
+    p.select_option('[name=year]', ''); p.fill('[name=q]', 'penney'); ok('everything someone won', p.locator(won).count(), 2)
+    p.fill('[name=q]', 'nobody'); p.click('.bchof-none button'); ok('the way back from an empty search', p.locator('.bchof-award:visible').count(), 5)
+    p.select_option('[name=award]', index=3); ok('one award, all its winners', (p.locator('.bchof-award:visible').count(), p.locator(won).count()), (1, 8))
+    ok('notes on awards are not public', any(x in p.request.get(u).text() for u in ('/hall-of-fame/awards/', '/wp-json/bchof/v1/awards') for x in ('The plaque says', 'were not found')), False)
+    ok('the starting list of awards has no web address', p.request.get('/wp-content/plugins/boxing-canada-hall-of-fame/content/awards.php').text().strip(), '')
+    ok('a member cannot take the address of the awards', js('BCHOF_Store::add(["first"=>"","last"=>"Awards"],"test","hidden")["slug"]'), 'awards-2')
+    boss = open_as('admin'); boss.goto('/hall-of-fame/manage/#awards'); boss.click('text=Add an award'); boss.wait_for_selector('.m-save')
+    save = lambda q=None, n='Save': (q or boss).get_by_role('button', name=n, exact=True).click()
+    with boss.expect_response(lambda r: '/awards/0' in r.url): save()
+    boss.wait_for_selector('.m-toast.bad'); ok('an award needs a name', 'name of the award' in boss.locator('.m-toast.bad').inner_text())
+    name = boss.locator('.bcu-card:has(h2:text-is("The award")) textarea'); name.nth(0).fill('Coach of the Year'); name.nth(1).fill('Entraîneur de l’année')
+    boss.click('text=Add a winner'); boss.locator('.m-win input').nth(1).fill('Test Boxer'); boss.locator('.m-win input').nth(0).fill('20')
+    with boss.expect_response(lambda r: '/awards/0' in r.url) as r: save()
+    ok('a winner needs a year', r.value.status, 400)
+    boss.locator('.m-win input').nth(0).fill('2019'); boss.locator('.m-win select').select_option('ON'); boss.locator('.m-win input').nth(4).fill('private remark')
+    boss.click('text=Add a winner'); boss.locator('.m-win input').nth(0).fill('2020')
+    boss.set_input_files('input[type=file]', [{'name': 'a.png', 'mimeType': 'image/png', 'buffer': png(200, 160, 40)}, {'name': 'b.png', 'mimeType': 'image/png', 'buffer': png(40, 160, 200)}]); boss.locator('.m-photo').nth(1).wait_for()
+    ok('the first picture is the main one', [boss.locator('.m-photo select').nth(n).input_value() for n in (0, 1)], ['head', 'more'])
+    save(); boss.wait_for_url(re.compile(r'#award/\d+')); boss.wait_for_selector('text=This award is hidden')
+    new = lambda: js('array_values(array_filter(BCHOF_Awards::all(true), function($a){ return "Coach of the Year"===$a["doc"]["name"]; }))[0]')
+    files = [x['file'] for x in new()['doc']['photos']]; pub = lambda x: 'image' in p.request.get('/wp-content/uploads/boxing-canada-hall-of-fame/photos/' + x).headers['content-type']
+    p.goto('/hall-of-fame/awards/'); ok('a new award starts hidden, pictures too', (p.locator('.bchof-award').count(), pub(files[0]), 'Coach of the Year' in p.request.get('/wp-json/bchof/v1/awards').text()), (5, False, False))
+    boss.goto('/hall-of-fame/awards/'); ok('who manages sees it, marked', boss.locator('.bchof-award .bchof-err').count(), 1); boss.goto('/hall-of-fame/awards/?view_as=coach'); ok('not when viewing as someone else', boss.locator('.bchof-award').count(), 5)
+    late = open_as('admin'); late.goto('/hall-of-fame/manage/#award/%d' % new()['id']); late.wait_for_selector('.m-win')
+    boss.goto('/hall-of-fame/manage/#award/%d' % new()['id']); boss.wait_for_selector('.m-win')
+    with boss.expect_response(lambda r: '/awards/' in r.url and r.request.method == 'POST'): save(n='Save and show to visitors')
+    p.reload(); mine = p.locator('.bchof-award').nth(5); ok('shown: two pictures, a year without a winner, a link to the profile', (mine.locator('img').count(), pub(files[0]), mine.locator('li').nth(0).inner_text().split('\n')[-1], mine.locator('li a').get_attribute('href').endswith('/test-boxer/'), 'private remark' in p.content()), (2, True, 'Not awarded', True, False))
+    mine.locator('li a').click(); p.locator('.bchof-back a', has_text='Awards').click(); p.wait_for_selector('.bchof-award'); ok('and the profile leads back to the awards', '/awards/' in p.url)
+    late.locator('.m-win input').nth(1).fill('Someone'); save(late); late.wait_for_selector('.m-toast.bad'); ok('a second person does not overwrite an award', new()['doc']['winners'][0]['name'], '')
+    boss.goto('/hall-of-fame/manage/#awards'); boss.reload(); boss.get_by_label('Move up: Coach of the Year').click(); boss.wait_for_function('document.querySelectorAll(".m-table a")[4].textContent === "Coach of the Year"'); ok('the order changes', js('BCHOF_Awards::all()[4]["doc"]["name"]'), 'Coach of the Year')
+    late.reload(); late.wait_for_selector('.m-win'); late.click('text=Hide this award'); late.locator('dialog').get_by_role('button', name='Hide').click(); late.click('text=Delete for good'); late.locator('dialog').get_by_role('button', name='Delete for good').click(); late.wait_for_url('**/#awards')
+    ok('hidden and deleted, with its pictures', (js('count(BCHOF_Awards::all(true))'), pub(files[0])), (5, False))
+    ok('visitors cannot change awards', (p.request.post('/wp-json/bchof/v1/awards/0', data={'doc': {}, 'rev': 0}).status in (401, 403), p.request.post('/wp-json/bchof/v1/awards/order', data={'ids': []}).status in (401, 403), p.request.get('/wp-json/bchof/v1/awards/1').status in (401, 403)), (True, True, True))
+    f.goto('/hall-of-fame/awards/'); ok('awards in French on a phone, no sideways scrolling', ('Performance de l’année' in f.locator('h2').first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
+    a0 = js('BCHOF_Awards::all()[0]["id"]')
+
     # all management screens in French
     g = open_as('admin', 'fr')
     wp('BCHOF_Store::save_settings(["hidden_levels"=>["u19"]]);')
-    for tab in ['members', 'suggestions', 'suggestions/%d' % waits, 'suggestions/done', 'share', 'champions/u19', 'champion/%d' % c0, 'champion/new/elite', 'settings', 'member/%d' % i, 'member/new']:
+    for tab in ['members', 'suggestions', 'suggestions/%d' % waits, 'suggestions/done', 'share', 'champions/u19', 'champion/%d' % c0, 'champion/new/elite', 'awards', 'award/%d' % a0, 'award/new', 'settings', 'member/%d' % i, 'member/new']:
         g.goto('/hall-of-fame/manage/#' + tab); g.reload(); g.wait_for_selector('h1.bcu-title'); g.wait_for_timeout(300)
 
     # who may do what

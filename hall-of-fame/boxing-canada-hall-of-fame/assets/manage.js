@@ -73,15 +73,16 @@
   function copy(text) { return navigator.clipboard.writeText(text).then(function () { toast(t('Copied.')); }, function () { throw new Error(t('Select the text and copy it.')); }); }
 
   /* ---- frame ---- */
-  var TABS = [['members', 'Members'], ['champions', 'Champions'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']].filter(function (x) { return !C.part || (x[0] === 'champions') === (C.part === 'champions'); });
-  // in the Portal the champions are a section of their own, with nothing but the champions
-  var HOME = TABS[0][0], NAME = C.part === 'champions' ? 'National champions' : 'Hall of Fame';
+  var TABS = [['members', 'Members'], ['champions', 'Champions'], ['awards', 'Awards'], ['suggestions', 'Suggestions'], ['share', 'Share'], ['settings', 'Settings']].filter(function (x) { return !C.part || (C.part === 'members' ? C.away.indexOf(x[0]) < 0 : x[0] === C.part); });
+  // in the Portal the champions and the awards are sections of their own, with nothing else in them
+  var HOME = TABS[0][0], NAME = { champions: 'National champions', awards: 'Awards' }[C.part] || 'Hall of Fame';
   function frame(tab, crumbs, title, body) {
     dirty = false;
+    if (crumbs.length > 1 && crumbs[0][0] === t(NAME)) crumbs = crumbs.slice(1);   // the section already has that name
     root.replaceChildren(
-      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#' + HOME }, t(NAME)), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', C.portal ? { href: C.portal } : { href: C['public'], target: '_blank' }, t(C.part === 'champions' ? 'See the page' : 'See the Hall of Fame')))),
+      h('div.bcu-head', h('div.bcu-head-in', h('a.bcu-app', { href: '#' + HOME }, t(NAME)), h('div.bcu-head-end', h('a.bcu-btn.bcu-btn-sm', C.portal ? { href: C.portal } : { href: C['public'], target: '_blank' }, t(C.part && C.part !== 'members' ? 'See the page' : 'See the Hall of Fame')))),
         TABS.length < 2 ? null : h('nav.bcu-tabs', TABS.map(function (x) { return h('a', { href: '#' + x[0], 'aria-current': x[0] === tab ? 'page' : null }, t(x[1]), x[0] === 'suggestions' && data.waiting ? h('span.bcu-count', data.waiting) : null); }))),
-      h('main.m-in', h('nav.bcu-crumbs', h('a', { href: '#' + HOME }, t(NAME)), crumbs.map(function (c, i) { return [h('span.bcu-sep', '›'), i === crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : h('a', { href: c[1] }, c[0])]; })), h('h1.bcu-title', title), body));
+      h('main.m-in', h('nav.bcu-crumbs', h('a', { href: '#' + HOME }, t(NAME)), crumbs.length === 1 && crumbs[0][0] === t(NAME) ? null : crumbs.map(function (c, i) { return [h('span.bcu-sep', '›'), i === crumbs.length - 1 ? h('span', { 'aria-current': 'page' }, c[0]) : h('a', { href: c[1] }, c[0])]; })), h('h1.bcu-title', title), body));
     document.title = title + ' – ' + t(NAME);
   }
   var here = location.hash;
@@ -96,7 +97,7 @@
   function go() {
     var p = location.hash.slice(1).split('/'), me = ++seq;
     here = location.hash;
-    var show = { members: members, member: member, champions: champions, champion: champion, suggestions: suggestions, share: share, settings: settings }[p[0]] || (HOME === 'champions' ? champions : members);
+    var show = { members: members, member: member, champions: champions, champion: champion, awards: awards, award: award, suggestions: suggestions, share: share, settings: settings }[p[0]] || { champions: champions, awards: awards }[HOME] || members;
     api('GET', '/manage').then(function (d) { data = d; if (me === seq) return show(p[1], function () { return me === seq; }, p[2]); }).catch(oops).then(function () { if (me === seq) window.scrollTo(0, 0); });
   }
 
@@ -144,11 +145,12 @@
     return (function next() { return api('POST', '/translate', { texts: parts.slice(out.length) }).then(function (r) { if (!r.done.length) throw new Error(t('Something went wrong on the website. Try again.')); out = out.concat(r.done); return out.length < parts.length ? next() : out.join('\n'); }); })();
   }
 
-  function photoCard(p, list, redraw) {
+  /** places: where a photo can show; without them, the places on a profile. */
+  function photoCard(p, list, redraw, places) {
     var dot = h('i.m-dot'), at = p.pos.split(' ');
     dot.style.left = at[0]; dot.style.top = at[1];
     var img = h('img', { src: pic(p.file), alt: p.caption || '' });
-    var wrap = h('span', { onclick: function (e) {
+    var wrap = places ? h('span', { style: 'cursor:auto' }, img) : h('span', { onclick: function (e) {
       var r = img.getBoundingClientRect(), pc = function (v) { return Math.round(Math.min(1, Math.max(0, v)) * 100) + '%'; };
       p.pos = pc((e.clientX - r.left) / r.width) + ' ' + pc((e.clientY - r.top) / r.height);
       dot.style.left = p.pos.split(' ')[0]; dot.style.top = p.pos.split(' ')[1]; dirty = true;
@@ -158,9 +160,25 @@
         var s = this.value; dirty = true;
         if (s !== 'more') list.forEach(function (x) { if (x !== p && x.slot === s) x.slot = 'more'; });
         p.slot = s; redraw();
-      } }, [['head', 'Headshot'], ['boxing', 'Boxing photo'], ['more', 'More photos']].map(function (x) { return h('option', { value: x[0] }, t(x[1])); })),
+      } }, (places || [['head', 'Headshot'], ['boxing', 'Boxing photo'], ['more', 'More photos']]).map(function (x) { return h('option', { value: x[0] }, t(x[1])); })),
       field(t('Caption, English'), input(p, 'caption')), field(t('Caption, French'), input(p, 'caption_fr')), field(t('Photo credit'), input(p, 'credit')),
       btn(t('Remove photo'), 'bcu-btn-sm', function () { list.splice(list.indexOf(p), 1); dirty = true; redraw(); }));
+  }
+
+  /** The button that adds photos to a list, each in the first place that is still free. */
+  function adder(list, slots, redraw) {
+    var up = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: function () {
+      var files = [].slice.call(up.files); up.value = '';
+      b.disabled = true;
+      files.reduce(function (chain, f) {
+        return chain.then(function () { var x = new FormData(); x.append('photo', f); return api('POST', '/photo', x); }).then(function (r) {
+          var free = slots.filter(function (s) { return s === 'more' || !list.some(function (p) { return p.slot === s; }); })[0];
+          list.push({ file: r.file, slot: free, caption: '', caption_fr: '', credit: '', pos: '50% 25%' }); dirty = true; redraw();
+        });
+      }, Promise.resolve()).catch(oops).then(function () { b.disabled = false; });
+    } });
+    var b = btn(t('Add photos'), '', function () { up.click(); });
+    return [b, up];
   }
 
   function member(id, still) {
@@ -176,17 +194,7 @@
       }
       function drawPhotos() { photos.replaceChildren.apply(photos, d.photos.map(function (p) { return photoCard(p, d.photos, drawPhotos); })); }
       drawLinks(); drawPhotos();
-      var up = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: function () {
-        var files = [].slice.call(up.files); up.value = '';
-        addB.disabled = true;
-        files.reduce(function (chain, f) {
-          return chain.then(function () { var x = new FormData(); x.append('photo', f); return api('POST', '/photo', x); }).then(function (r) {
-            var has = function (s) { return d.photos.some(function (p) { return p.slot === s; }); };
-            d.photos.push({ file: r.file, slot: !has('head') ? 'head' : !has('boxing') ? 'boxing' : 'more', caption: '', caption_fr: '', credit: '', pos: '50% 25%' }); dirty = true; drawPhotos();
-          });
-        }, Promise.resolve()).catch(oops).then(function () { addB.disabled = false; });
-      } });
-      var addB = btn(t('Add photos'), '', function () { up.click(); });
+      var add = adder(d.photos, ['head', 'boxing', 'more'], drawPhotos);
       function save(status) {
         d.links = d.links.filter(function (l) { return l.url.trim(); });
         return api('POST', '/member/' + m.id, { doc: d, rev: m.rev, status: status || m.status }).then(function () { dirty = false; toast(t('Saved.')); go(); });
@@ -204,7 +212,7 @@
         h('section.bcu-card', h('h2', t('Who')), h('div.m-three', field(t('First name'), input(d, 'first')), field(t('Last name'), input(d, 'last')), field(t('Year of induction'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))),
           h('div.m-checks', { role: 'group', 'aria-label': t('Category') }, C.cats.map(function (c) { return h('label', h('input', { type: 'checkbox', checked: d.cats.indexOf(c[0]) >= 0, onchange: function () { dirty = true; d.cats = d.cats.filter(function (x) { return x !== c[0]; }).concat(this.checked ? [c[0]] : []); } }), c[1]); })),
           pair(d, 'born', t('Born')), pair(d, 'died', t('Died')), field(t('Boxing clubs, one per line'), input(d, 'clubs', { rows: 2 }, 'textarea'))),
-        h('section.bcu-card', h('h2', t('Photos')), h('p.m-hint', t('One headshot and one boxing photo show at the top of the profile; the others show under More photos. Click on a photo to mark what must stay in view when it is cropped.')), photos, addB, up),
+        h('section.bcu-card', h('h2', t('Photos')), h('p.m-hint', t('One headshot and one boxing photo show at the top of the profile; the others show under More photos. Click on a photo to mark what must stay in view when it is cropped.')), photos, add),
         h('section.bcu-card', h('h2', t('Texts')), pair(d, 'bio', t('Biography'), true, t('Each line is a paragraph. Start a line with * for a list.')), pair(d, 'record', t('Boxing record'), false)),
         h('section.bcu-card', h('h2', t('Links')), links, btn(t('Add a link'), '', function () { d.links.push({ url: '', title: '', title_fr: '' }); drawLinks(); links.lastChild.querySelector('input').focus(); })),
         old,
@@ -296,6 +304,59 @@
           e.id && C.settings ? h('span.m-end', btn(t('Delete this year'), 'bcu-btn-danger', function () {
             return ask(t('Delete the champions of {y}? This can’t be undone.', { y: l[1] + ' ' + e.year }), t('Delete'), true).then(function (y) { return y && api('DELETE', '/champions/' + e.id).then(function () { dirty = false; location.hash = '#champions/' + l[0]; }); });
           })) : null)));
+    });
+  }
+
+  /* ---- the awards ---- */
+  function awards() {
+    var l = data.awards;
+    function move(i, by) {
+      var ids = l.map(function (a) { return a.id; });
+      ids.splice(i + by, 0, ids.splice(i, 1)[0]);
+      return api('POST', '/awards/order', { ids: ids }).then(go);
+    }
+    frame('awards', [[t('Awards')]], t('Awards'), h('section.bcu-card',
+      h('div.m-row.between', h('a', { href: profile('awards'), target: '_blank' }, t('See the page')), h('a.bcu-btn.bcu-btn-primary', { href: '#award/new' }, t('Add an award'))),
+      l.length ? h('table.m-table', h('tbody', l.map(function (a, i) {
+        var name = fr && a.name_fr || a.name || a.name_fr;
+        return h('tr', h('td', a.photo ? h('img.m-face', { src: pic(a.photo), alt: '', loading: 'lazy' }) : h('span.m-face')),
+          h('td', h('a', { href: '#award/' + a.id }, name), h('div', h('small', a.last ? t('Latest: {w}', { w: a.last }) + ' · ' + (a.n === 1 ? t('1 winner') : t('{n} winners', { n: a.n })) : t('No winners yet.'))),
+            h('div', a.status === 'hidden' ? h('span.m-pill.bad', t('Hidden')) : null, a.photo ? null : h('span.m-pill', t('No picture')), a.check ? h('span.m-pill.warn', t('To check') + ': ' + a.check) : null)),
+          h('td.m-move', btn('↑', 'bcu-btn-quiet', function () { return move(i, -1); }, { 'aria-label': t('Move up') + ': ' + name, style: i ? null : 'visibility:hidden' }), btn('↓', 'bcu-btn-quiet', function () { return move(i, 1); }, { 'aria-label': t('Move down') + ': ' + name, style: i < l.length - 1 ? null : 'visibility:hidden' })));
+      }))) : h('p', t('No awards yet.'))));
+  }
+  function award(id, still) {
+    var get = id === 'new' ? Promise.resolve({ id: 0, rev: 0, status: 'hidden', doc: { name: '', name_fr: '', about: '', about_fr: '', notes: '', photos: [], winners: [] } }) : api('GET', '/awards/' + (+id));
+    return get.then(function (a) {
+      if (!still()) return;
+      var d = a.doc, box = h('div'), photos = h('div.m-photos'), name = fr && d.name_fr || d.name || d.name_fr || t('Add an award');
+      function drawPhotos() { photos.replaceChildren.apply(photos, d.photos.map(function (p) { return photoCard(p, d.photos, drawPhotos, [['head', 'Main picture'], ['more', 'More photos']]); })); }
+      function draw() {
+        box.replaceChildren.apply(box, d.winners.map(function (w) {
+          var who = input(w, 'name', { 'aria-label': t('Name'), placeholder: t('Not awarded') });
+          who.addEventListener('input', function () { w.member = ''; });
+          return h('div.m-win' + (w.check ? '.warn' : ''), input(w, 'year', { 'aria-label': t('Year'), placeholder: t('Year'), inputmode: 'numeric', maxlength: 4 }), who,
+            h('select.bcu-field', { 'aria-label': t('Province'), value: w.prov || '', onchange: function () { w.prov = this.value; dirty = true; } }, [''].concat(C.provinces).map(function (p) { return h('option', { value: p }, p || '–'); })),
+            btn(t('Remove'), 'bcu-btn-quiet', function () { d.winners.splice(d.winners.indexOf(w), 1); dirty = true; draw(); }),
+            input(w, 'what', { 'aria-label': t('For what, English'), placeholder: t('For what, English') }), input(w, 'what_fr', { 'aria-label': t('For what, French'), placeholder: t('For what, French') }), input(w, 'check', { 'aria-label': t('To check'), placeholder: t('To check') }));
+        }));
+      }
+      draw(); drawPhotos();
+      function save(status) {
+        return api('POST', '/awards/' + a.id, { doc: d, rev: a.rev, status: status || a.status }).then(function (x) { dirty = false; toast(t('Saved.')); if (a.id) go(); else location.hash = '#award/' + x.id; });
+      }
+      frame('awards', [[t('Awards'), '#awards'], [name]], name, h('div',
+        a.status === 'hidden' ? h('div.bcu-note.bcu-note-warn', t('This award is hidden: visitors don’t see it yet.')) : null,
+        h('section.bcu-card', h('div.m-row.between', h('h2', t('Winners')), btn(t('Add a winner'), 'bcu-btn-rope', function () { d.winners.unshift({ year: String(new Date().getFullYear()), name: '', prov: '', what: '', what_fr: '', member: '', check: '' }); dirty = true; draw(); box.firstChild.querySelectorAll('input')[1].focus(); })),
+          h('p.m-hint', t('The newest year shows first. Leave the name empty when the award was not given that year. Visitors don’t see what is under To check. A winner with the same name as a member of the Hall of Fame gets a link to the profile.')), box),
+        h('section.bcu-card', h('h2', t('Pictures')), h('p.m-hint', t('The main picture shows beside the winners, the others under it.')), photos, adder(d.photos, ['head', 'more'], drawPhotos)),
+        h('section.bcu-card', h('h2', t('The award')), pair(d, 'name', t('Name')), pair(d, 'about', t('What it is given for')), field(t('Notes for the people who run the awards. Visitors never see them.'), input(d, 'notes', { rows: 2 }, 'textarea'))),
+        a.id ? h('p.m-hint', t('Last change: {at}', { at: when(a.updated_at) + (a.updated_by ? ' – ' + a.updated_by : '') })) : null,
+        h('div.m-save', btn(t('Save'), 'bcu-btn-primary', function () { return save(); }),
+          a.status === 'hidden' ? btn(t('Save and show to visitors'), '', function () { return save('shown'); }) : null,
+          a.id ? h('a.bcu-btn', { href: profile('awards') + '#a' + a.id, target: '_blank' }, t('See the page')) : null,
+          h('span.m-end', !a.id ? null : a.status === 'shown' ? btn(t('Hide this award'), 'bcu-btn-quiet', function () { return ask(t('Visitors won’t see this award any more. You can show it again later.'), t('Hide')).then(function (y) { return y && save('hidden'); }); })
+            : C.settings ? btn(t('Delete for good'), 'bcu-btn-danger', function () { return ask(t('Delete {n} with its winners and pictures? This can’t be undone.', { n: name }), t('Delete for good'), true).then(function (y) { return y && api('DELETE', '/awards/' + a.id).then(function () { dirty = false; location.hash = '#awards'; }); }); }) : null))));
     });
   }
 
@@ -445,6 +506,7 @@
     frame('share', [[t('Share')]], t('Share'), h('div',
       data.settings.embed ? null : h('div.bcu-note.bcu-note-warn', t('Showing the Hall of Fame on other websites is switched off in Settings.')),
       h('section.bcu-card', h('div.m-pair', field(t('What to show'), h('select.bcu-field', { onchange: function () { o.what = this.value; draw(); } }, h('option', { value: '' }, t('The entire Hall of Fame')),
+        data.awards.some(function (a) { return a.status === 'shown'; }) ? h('option', { value: 'member=awards' }, t('Awards')) : null,
         h('optgroup', { label: t('National champions') }, C.levels.filter(function (l) { return data.settings.hidden_levels.indexOf(l[0]) < 0; }).map(function (l) { return h('option', { value: 'member=' + l[2] }, t('National champions') + ', ' + l[1]); })),
         h('optgroup', { label: t('Category') }, C.cats.map(function (c) { return h('option', { value: 'category=' + c[0] }, c[1]); })), h('optgroup', { label: t('One profile') }, data.members.filter(function (m) { return m.status === 'shown'; }).map(function (m) { return h('option', { value: 'member=' + m.slug }, nameOf(m.card)); })))),
         field(t('Language on other websites'), h('select.bcu-field', { onchange: function () { o.lang = this.value; draw(); } }, h('option', { value: 'en' }, t('English')), h('option', { value: 'fr' }, t('French')))))),

@@ -11,7 +11,7 @@ def php(c):
 RESET = 'global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'%bcp_login_%\'"); delete_option("bcp_tab_access"); update_option("bcp_hidden_tabs", array(), false); BCP_Store::wipe(); BCP_Store::import_dataset(json_decode(file_get_contents(BCP_DIR."data/demo-seed.json"), true)); BCP_Accounts::create_demo_logins();'
 php('activate_plugin("boxing-canada-hall-of-fame/boxing-canada-hall-of-fame.php");'); php(RESET)
 php('if(!BCHOF_Store::by_slug("test-boxer")) BCHOF_Store::add(array("first"=>"Test","last"=>"Boxer","year"=>"2001","cats"=>array("athlete"),"bio"=>"First line.","bio_fr"=>"Première ligne."),"test","shown"); if(!BCHOF_Store::by_slug("lennox-lewis")) BCHOF_Store::add(array("first"=>"Lennox","last"=>"Lewis","year"=>"1989","cats"=>array("athlete")),"test","shown"); BCHOF_Store::save_settings(array("embed"=>false)+BCHOF_Store::settings());')
-C = 'National champions'
+C, A = 'National champions', 'Awards'
 COACH, NSO, H, fails, errs = 'marc.belanger@example.ca', 'philippe.stlaurent@example.ca', 'Hall of Fame', [], []
 def check(ok, msg):
     print(('PASS ' if ok else 'FAIL ') + msg)
@@ -66,6 +66,15 @@ try:
         check(f.locator('.m-years a').count() > 50 and f.locator('.bcu-tabs').count() == 0 and f.locator('.bcu-app').inner_text() == C, 'managed there, with the champions alone')
         f.locator('.m-years a').first.click(); p.wait_for_timeout(1000); check(frame(p).locator('.m-champ').count() > 5, 'a year opens to edit')
         frame(p).locator('.bcu-head-end a').click(); p.wait_for_timeout(1200); check(frame(p).locator('.bchof-champs').count() > 50, 'and back to the champions'); ctx.close()
+        ctx, p = portal(NSO); check(A in all_sections(p), 'Awards is a section'); open_section(p, A, True); p.wait_for_timeout(1500); f = frame(p)
+        check('Resources › Awards' in ' '.join(p.locator('body').inner_text().split()), 'under Resources, a sub-tab of its own'); check(f.locator('.bchof-award').count() >= 5 and f.locator('.bchof-tabs').count() == 0, 'it opens on the awards')
+        p.screenshot(path='/tmp/awards-portal.png')
+        f.locator('.bchof-manage').click(); p.wait_for_timeout(1800); f = frame(p); p.screenshot(path='/tmp/awards-manage.png')
+        check(f.locator('.m-table a').count() >= 5 and f.locator('.bcu-tabs').count() == 0 and f.locator('.bcu-app').inner_text() == A, 'managed there, with the awards alone')
+        f.locator('.m-table a').first.click(); p.wait_for_timeout(1000); check(frame(p).locator('.m-win').count() > 1, 'an award opens to edit'); p.screenshot(path='/tmp/award-edit.png')
+        frame(p).locator('.bcu-head-end a').click(); p.wait_for_timeout(1200); check(frame(p).locator('.bchof-award').count() >= 5, 'and back to the awards'); ctx.close()
+        ctx, p = portal(COACH, size=(390, 844), lang='fr'); u = p.evaluate('(BCP_WP.links.find(x => x.key === "awards") || {})'); check(u.get('labelFr') == 'Prix', 'Prix in French, for a coach'); p.goto(u['url']); p.wait_for_selector('.bchof-award')
+        check(p.evaluate('document.documentElement.scrollWidth <= innerWidth') and p.locator('.bchof-manage').count() == 0, 'the awards fit a phone, and a coach cannot manage them'); p.screenshot(path='/tmp/awards-phone.png'); ctx.close()
         coach = json.loads(php('foreach(BCP_Store::all("s_users") as $u) if($u["email"]==="%s") echo wp_json_encode($u["id"]);' % COACH))
         php('BCP_Plugin::settings(); $s=get_option("bcp_settings",array()); $s=is_array($s)?$s:array(); $s["view_as"]=1; update_option("bcp_settings",$s);')
         ctx, p = portal(NSO, '?view_as=' + coach); p.get_by_role('button', name=H).first.click(); p.wait_for_timeout(1500)
@@ -74,6 +83,7 @@ try:
         php('$h=BCP_REST::hidden_tabs(); $h["coach"][]="HOF"; BCP_REST::save_tab_access($h);')
         ctx, p = portal(COACH); s = all_sections(p); check(H not in s and C in s, 'unticked for coaches, it leaves their menu, and the champions stay')
         v = json.loads(php('$old=get_option("bcp_tab_access"); $v=$old; $v["opt_in"]=4; $v["coach"]=array("HOF"); update_option("bcp_tab_access",$v,false); $h=BCP_REST::hidden_tabs(); update_option("bcp_tab_access",$old,false); echo wp_json_encode(array(in_array("CHAMPS",$h["coach"],true),in_array("CHAMPS",$h["boxer"],true)));')); check(v == [True, False], 'an older grid: the champions follow the Hall of Fame at first')
+        v = json.loads(php('$old=get_option("bcp_tab_access"); $v=$old; $v["opt_in"]=5; $v["coach"]=array("HOF"); update_option("bcp_tab_access",$v,false); $h=BCP_REST::hidden_tabs(); update_option("bcp_tab_access",$old,false); echo wp_json_encode(array(in_array("AWARDS",$h["coach"],true),in_array("AWARDS",$h["boxer"],true)));')); check(v == [True, False], 'an older grid: the awards follow the Hall of Fame at first')
         page = ctx.request.get(BASE + '/hall-of-fame/'); check(page.ok and 'bcu-appbar' in page.text() and '>Hall of Fame</a>' not in page.text().split('</nav>')[0], 'the public page stays, and its header doesn’t have it either'); ctx.close()
         ctx = b.new_context(viewport={'width': 1500, 'height': 900}); p = ctx.new_page(); p.goto(BASE + '/wp-login.php'); p.fill('#user_login', 'admin'); p.fill('#user_pass', 'adminpass123'); p.click('#wp-submit'); p.wait_for_timeout(1200)
         p.goto(BASE + '/wp-admin/admin.php?page=bcp'); box = lambda r: p.locator('input[name="show[%s][HOF]"]' % r)
