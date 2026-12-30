@@ -242,24 +242,43 @@
     var of = function (k) { return data.champions.filter(function (e) { return e.level === k; }); }, list = of(level[0]);
     frame('champions', [[t('Champions')]], t('National champions'), h('div', h('div.bcu-seg', C.levels.map(function (l) { return h('a', { href: '#champions/' + l[0], 'aria-current': l === level ? 'page' : null }, l[1] + ' (' + of(l[0]).length + ')'); })),
       data.settings.hidden_levels.indexOf(level[0]) >= 0 ? h('div.bcu-note.bcu-note-warn', h('p', t('{l} is hidden: visitors don’t see these champions yet. Check them here first.', { l: level[1] })), C.settings ? btn(t('Show {l} to visitors', { l: level[1] }), '', function () {
-        return ask(t('Show the {l} champions to visitors, with name and province?', { l: level[1] }), t('Show')).then(function (y) { return y && hide(false); });
+        return ask(t('Show the {l} champions to visitors, with name, club and province?', { l: level[1] }), t('Show')).then(function (y) { return y && hide(false); });
       }) : null) : null,
       h('section.bcu-card', h('div.m-row.between', h('a', { href: profile(level[2]), target: '_blank' }, t('See the page')), h('a.bcu-btn.bcu-btn-primary', { href: '#champion/new/' + level[0] }, t('Add a year'))),
         list.length ? h('table.m-table.m-years', h('thead', h('tr', h('th', t('Year')), h('th', t('Where')), h('th', t('Champions')))), h('tbody', list.map(function (e) {
           return h('tr', h('td', h('a', { href: '#champion/' + e.id }, e.year)), h('td', e.place), h('td', e.n, ' ', e.check ? h('span.m-pill.warn', t('To check') + ': ' + e.check) : null));
         }))) : h('p', t('No champions yet.'))),
-      C.settings && data.settings.hidden_levels.indexOf(level[0]) < 0 ? btn(t('Hide {l} from visitors', { l: level[1] }), 'bcu-btn-quiet', function () { return hide(true); }) : null));
+      C.settings && data.settings.hidden_levels.indexOf(level[0]) < 0 ? btn(t('Hide {l} from visitors', { l: level[1] }), 'bcu-btn-quiet', function () { return hide(true); }) : null, details()));
   }
+  /** Clubs and provinces that were put together in a file. They only fill what is empty. */
+  function details() {
+    var pick = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': t('Load clubs and provinces from a file') }), b;
+    pick.onchange = function () {
+      var f = pick.files[0]; pick.value = '';
+      if (!f) return;
+      b.disabled = true;
+      f.text().then(function (s) { try { return JSON.parse(s); } catch (e) { throw new Error(t('This is not a file with details of champions.')); } }).then(function (d) { return api('POST', '/champions/details', { list: d }); }).then(function (r) {
+        said = [t('Champions completed: {n}.', { n: r.changed }), r.unknown.length ? t('Not in the list: {n}.', { n: r.unknown.join(', ') }) : ''].join(' ').trim();
+        return go();
+      }).catch(oops).then(function () { b.disabled = false; });
+    };
+    b = btn(t('Load clubs and provinces from a file'), '', function () { pick.click(); });
+    var out = h('p.m-hint', { role: 'status' }, said || t('Fills in only what is empty. Nothing you wrote is replaced.')); said = '';
+    return h('div.m-load', b, pick, out);
+  }
+  var said = '';
   /** Lines copied from a spreadsheet or typed: a weight class, a name and a province, in cells or with commas or spaces. */
   function readLines(text, sex) {
     var bad = [], rows = [];
     text.split('\n').forEach(function (line) {
       if (!line.trim()) return;
-      var r = { sex: sex, kg: '', name: '', prov: '', check: '' };
+      var r = { sex: sex, kg: '', name: '', prov: '', club: '', check: '' };
       var rest = line.replace(/\t/g, ' , ').replace(/(^|[\s,;])(men|women|hommes?|femmes?)(?=[\s,;]|$)/i, function (all, a, w) { r.sex = /^[wf]/i.test(w) ? 'w' : 'm'; return a; });
       var x = /^[\s,;]*(\+?\s?\d{2,3}(?:[.,]\d)?\s?\+?)\s*(?:kg)?\s*(?:\+)?[\s,;]+(.*)$/i.exec(rest + ' ');
       if (!x) { bad.push(line.trim()); return; }
       r.kg = x[1].replace(/\s/g, '') + (/kg\s*\+/i.test(rest) ? '+' : '');
+      var c = new RegExp('^(.*[\\s,;(](?:' + C.provinces.join('|') + ')\\)?)\\s*[,;]\\s*([^,;].*?)[\\s,;]*$').exec(' ' + x[2]);   // a club after the province
+      if (c) { r.club = c[2].replace(/\s+/g, ' '); x[2] = c[1]; }
       var p = new RegExp('[\\s,;(]+(' + C.provinces.join('|') + ')\\)?[\\s,;]*$').exec(' ' + x[2]);
       r.prov = p ? p[1] : '';
       r.name = (p ? (' ' + x[2]).slice(0, p.index) : x[2]).replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/\s+/g, ' ');
@@ -279,18 +298,18 @@
           var name = input(r, 'name', { 'aria-label': t('Name'), placeholder: t('Uncontested') });
           name.addEventListener('input', function () { r.member = ''; });
           return h('div.m-champ' + (r.check ? '.warn' : ''), pick(r, 'sex', t('Men or women'), [['m', t('Men')], ['w', t('Women')]]), input(r, 'kg', { 'aria-label': t('Weight class'), placeholder: 'kg', maxlength: 8 }), name,
-            pick(r, 'prov', t('Province'), [['', '–']].concat(C.provinces.map(function (p) { return [p, p]; }))), input(r, 'check', { 'aria-label': t('To check'), placeholder: t('To check') }),
+            pick(r, 'prov', t('Province'), [['', '–']].concat(C.provinces.map(function (p) { return [p, p]; }))), input(r, 'club', { 'aria-label': t('Boxing club'), placeholder: t('Boxing club') }), input(r, 'check', { 'aria-label': t('To check'), placeholder: t('To check') }),
             btn(t('Remove'), 'bcu-btn-quiet', function () { d.rows.splice(d.rows.indexOf(r), 1); dirty = true; draw(); }));
         }));
       }
       draw();
-      var area = input(paste, 'text', { rows: 4, placeholder: '54, ' + t('First name') + ' ' + t('Last name') + ', ON' }, 'textarea');
+      var area = input(paste, 'text', { rows: 4, placeholder: '54, ' + t('First name') + ' ' + t('Last name') + ', ON, ' + t('Boxing club') }, 'textarea');
       var title = l[1] + ' ' + (e.id ? e.year : '– ' + t('Add a year'));
       frame('champions', [[t('Champions'), '#champions/' + l[0]], [e.id ? title : t('Add a year')]], title, h('div',
         h('section.bcu-card', h('div.m-short', field(t('Year'), input(d, 'year', { inputmode: 'numeric', maxlength: 4 }))), pair(d, 'place', t('Where')), pair(d, 'dates', t('Dates'))),
         h('section.bcu-card', h('h2', t('Champions')), h('p.m-hint', t('Leave the name empty when a weight class was uncontested. Visitors don’t see what is under To check. A champion with the same name as a member of the Hall of Fame gets a link to the profile.')), box,
-          btn(t('Add a champion'), '', function () { d.rows.push({ sex: d.rows.length ? d.rows[d.rows.length - 1].sex : 'm', kg: '', name: '', prov: '', check: '' }); dirty = true; draw(); box.lastChild.querySelectorAll('input')[0].focus(); })),
-        h('section.bcu-card', h('h2', t('Paste a list')), h('p.m-hint', t('Copy the rows from a spreadsheet, or write one champion per line: weight class, name, province.')),
+          btn(t('Add a champion'), '', function () { d.rows.push({ sex: d.rows.length ? d.rows[d.rows.length - 1].sex : 'm', kg: '', name: '', prov: '', club: '', check: '' }); dirty = true; draw(); box.lastChild.querySelectorAll('input')[0].focus(); })),
+        h('section.bcu-card', h('h2', t('Paste a list')), h('p.m-hint', t('Copy the rows from a spreadsheet, or write one champion per line: weight class, name, province, club.')),
           h('div.m-short', field(t('Men or women'), pick(paste, 'sex', t('Men or women'), [['m', t('Men')], ['w', t('Women')]]))), area,
           h('div.m-row', btn(t('Add these champions'), 'bcu-btn-rope', function () {
             var r = readLines(paste.text, paste.sex);

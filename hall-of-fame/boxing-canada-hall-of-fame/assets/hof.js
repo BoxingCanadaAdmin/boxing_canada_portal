@@ -67,6 +67,12 @@
     return sets.reduce(function (now, x) { return x[0] <= year ? x : now; }, sets[0])[1].split(' ');
   }
 
+  /* The lists of the most decorated: classes that replaced one another (48 kg, then 49, now 50) are one list. Two classes of one list never exist in
+     the same year. A weight that is not here gets a list of its own; every open class of a sex is one list. */
+  var POUNDS = [50.8, 53.5, 57.2, 61.2, 66.7, 72.6, 79.4];   // from before the classes were in kilograms: left out of the name of a list
+  var SAME = { m: ['48 49 50', '50.8 51 52', '53.5 54 55 56', '57 57.2', '60 61.2', '63.5 64 65', '66.7 67 69', '70 71 72.6', '79.4 80 81', '85 86', '90 91 92'],
+    w: ['45 46', '51 52', '63 63.5 64', '65 66 67', '69 70 71', '80 81'] };
+
   /* ---- the national champions: one year at a time, or every year of a weight class or a name ---- */
   each('.bchof-find[data-champions]', function (form) {
     var box = form.closest('.bchof'), f = form.elements, years = [].slice.call(box.querySelectorAll('.bchof-champs')), none = box.querySelector('.bchof-none'), count = box.querySelector('.bchof-count');
@@ -111,16 +117,110 @@
     time.start(run);
   });
 
+  /* The people who won the titles, oldest title first. The same name a generation later is someone else. */
+  function people(titles) {
+    var list = [];
+    titles.forEach(function (t) {
+      var p = list.filter(function (p) { return p.key === t.key && t.year - p.titles[p.titles.length - 1].year < 16; })[0];
+      if (!p) list.push(p = { key: t.key, titles: [] });
+      p.name = t.name; p.prov = t.prov || p.prov; p.href = t.href || p.href;
+      p.titles.push(t);
+    });
+    return list;
+  }
+
+  /* ---- the most decorated: the champions of a weight class by number of titles ---- */
+  function decorated(form, data, T, SEX, kgText) {
+    var picked = [], groups = {}, TOP = 10, num = function (kg) { return parseFloat(kg.replace('+', '')); };
+    var el = make('div', { 'class': 'bchof-deco', hidden: '' }), pills = make('div', { 'class': 'bchof-pills' }), out = make('div', { 'class': 'bchof-two' });
+    el.append(pills, make('p', { 'class': 'bchof-small' }, T['Classes that replaced one another over the years share one list. Overall counts every title in every class.']), out);
+    var order = [];
+    ['m', 'w'].forEach(function (sex) {
+      var titles = [];
+      data.slice().reverse().forEach(function (d) { d.rows.forEach(function (r) { if (r.sex === sex && r.key) titles.push({ key: r.key, name: r.name, prov: r.prov, club: r.club, href: r.href, kg: r.kg, year: d.year }); }); });
+      if (!titles.length) return;
+      var list = {};
+      titles.forEach(function (t) {
+        var set = form.dataset.level === 'u17' ? null : SAME[sex].filter(function (s) { return s.split(' ').indexOf(t.kg) >= 0; })[0], k = t.kg[0] === '+' ? '+' : set ? set.split(' ')[0] : t.kg;
+        (list[k] = list[k] || []).push(t);
+      });
+      var row = make('div', { role: 'group', 'aria-label': SEX[sex] });
+      row.append(make('span', {}, SEX[sex] + ' (kg)'));
+      groups[sex] = { titles: titles, label: T['All weight classes'].charAt(0).toLowerCase() + T['All weight classes'].slice(1), pill: T.Overall };
+      var keys = Object.keys(list).sort(function (a, b) { return (a === '+') - (b === '+') || num(a) - num(b); });
+      keys.forEach(function (k) {
+        var w = list[k].map(function (t) { return num(t.kg); }), now = w.filter(function (x) { return POUNDS.indexOf(x) < 0; });
+        if (now.length) w = now;
+        var a = Math.min.apply(null, w), z = Math.max.apply(null, w), text = (k === '+' ? '+' : '') + a + (z > a ? '–' + z : '');
+        groups[sex + k] = { titles: list[k], label: kgText(text), pill: kgText(text).replace(' kg', '') };
+      });
+      [''].concat(keys).forEach(function (k) {
+        var id = sex + k, b = make('button', { type: 'button', 'data-d': id }, groups[id].pill);
+        order.push(id);
+        b.onclick = function () {   // the overall lists give way to a weight class, and the other way round
+          if (picked.indexOf(id) >= 0) picked = picked.filter(function (x) { return x !== id; });
+          else picked = picked.filter(function (x) { return (x.length === 1) === (id.length === 1); }).concat(id);
+          if (!picked.length) picked = start();
+          api.changed();
+        };
+        row.append(b);
+      });
+      pills.append(row);
+    });
+    function start() { return order.filter(function (k) { return k.length === 1; }); }
+    function spans(years) {   // 1990–1992, 1994
+      var runs = [];
+      years.forEach(function (y) { var r = runs[runs.length - 1]; if (r && r[1] === y - 1) r[1] = y; else if (!r || r[1] !== y) runs.push([y, y]); });
+      return runs.map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', ');
+    }
+    function unique(p, k) { return p.titles.map(function (t) { return t[k]; }).filter(function (v, i, l) { return v && l.indexOf(v) === i; }); }
+    function draw() {
+      each('[data-d]', function (b) { b.setAttribute('aria-pressed', String(picked.indexOf(b.dataset.d) >= 0)); }, pills);
+      out.textContent = '';
+      order.filter(function (k) { return picked.indexOf(k) >= 0; }).forEach(function (k) {
+        var g = groups[k], l = people(g.titles), box = make('section', { 'data-d': k }), ol = make('ol', { 'class': 'bchof-top10' }), rank = 0, before = 0;
+        l.sort(function (a, b) { return b.titles.length - a.titles.length || a.name.localeCompare(b.name); });
+        l.forEach(function (p, i) {
+          var n = p.titles.length, li = make('li', { 'data-key': p.key }), who = make('strong'), by = [], from = unique(p, 'prov').concat(unique(p, 'club'));
+          if (n !== before) { rank = i + 1; before = n; }
+          who.append(p.href ? make('a', { href: p.href, title: T['In the Hall of Fame'] }, p.name) : p.name);
+          p.titles.forEach(function (t) { var x = by.filter(function (x) { return x.kg === t.kg; })[0]; if (x) x.years.push(t.year); else by.push({ kg: t.kg, years: [t.year] }); });
+          li.append(make('span', { 'class': 'bchof-rank' }, String(rank)), who, make('span', { 'class': 'bchof-n' }, n === 1 ? T['1 title'] : T['{n} titles'].replace('{n}', n)));
+          if (from.length) li.append(make('span', { 'class': 'bchof-club' }, from.join(' · ')));
+          li.append(make('span', { 'class': 'bchof-when' }, by.map(function (x) { return kgText(x.kg) + (form.closest('.bchof').lang === 'fr' ? ' : ' : ': ') + spans(x.years); }).join(' · ')));
+          li.hidden = i >= TOP;
+          ol.append(li);
+        });
+        box.append(make('h3', {}, SEX[k[0]] + ', ' + g.label), ol);
+        if (l.length > TOP) {
+          var more = make('button', { type: 'button', 'class': 'bchof-btn', 'aria-expanded': 'false' }, T['Show all {n}'].replace('{n}', l.length));
+          more.onclick = function () {
+            var open = more.getAttribute('aria-expanded') !== 'true';
+            [].forEach.call(ol.children, function (li, i) { li.hidden = !open && i >= TOP; });
+            more.setAttribute('aria-expanded', String(open)); more.textContent = open ? T['Show fewer'] : T['Show all {n}'].replace('{n}', l.length);
+            if (!open) box.scrollIntoView({ block: 'nearest' });
+          };
+          box.append(more);
+        }
+        out.append(box);
+      });
+    }
+    var api = { el: el, draw: draw, picked: function () { return picked; }, pick: function (l) { picked = l.filter(function (k) { return order.indexOf(k) >= 0; }); if (!picked.length) picked = start(); }, changed: function () {} };
+    api.pick([]);
+    return api;
+  }
+
   /* ---- the timeline: one lane per weight class, a bar for every year someone was champion ---- */
   function timeline(form, box, sections) {
     var T = JSON.parse(form.dataset.t), fr = box.lang === 'fr', views = form.querySelectorAll('.bchof-views button'), SEX = { m: T.Men, w: T.Women };
     var data = sections.map(function (s) {   // newest year first, from the list itself
       return { year: +s.dataset.year, rows: [].map.call(s.querySelectorAll('li'), function (li) {
         var a = li.querySelector('strong a');
-        return { sex: li.dataset.kg[0], kg: li.dataset.kg.slice(1), key: li.dataset.name, name: li.querySelector('strong').textContent, prov: li.querySelector('.bchof-prov').textContent, href: a && a.getAttribute('href') };
+        return { sex: li.dataset.kg[0], kg: li.dataset.kg.slice(1), key: li.dataset.name, name: li.querySelector('strong').textContent, prov: li.querySelector('.bchof-prov').textContent, club: (li.querySelector('.bchof-club') || {}).textContent || '', href: a && a.getAttribute('href') };
       }) };
     });
-    var first = data[data.length - 1].year, last = data[0].year, picked = [], on = false, back, wide = 0, at = 0;
+    var first = data[data.length - 1].year, last = data[0].year, picked = [], on = 0, back,   // on: 0 the list, 1 the timeline, 2 the most decorated
+      wide = 0, at = 0;
     var num = function (kg) { return parseFloat(kg.replace('+', '')); }, open = function (kg) { return kg[0] === '+'; };
     var kgText = function (kg) { return (fr ? kg.replace('.', ',') : kg) + ' kg'; };
     var has = function (rows, sex) { return rows.filter(function (r) { return r.sex === sex; }); };
@@ -147,7 +247,9 @@
     var panel = make('div', { 'class': 'bchof-time', hidden: '' }), pills = make('div', { 'class': 'bchof-pills' }), wrap = make('div', { 'class': 'bchof-chart' });
     var legend = make('p', { 'class': 'bchof-legend' }), scroll = make('div', { 'class': 'bchof-scroll', tabindex: '0', role: 'region', 'aria-label': T.Timeline }), tip = make('div', { 'class': 'bchof-tip', role: 'status', hidden: '' });
     panel.append(pills, wrap); wrap.append(legend, scroll, tip);
-    form.after(panel);
+    var top = decorated(form, data, T, SEX, kgText);
+    top.changed = function () { show(); };
+    form.after(panel, top.el);
     var pen = document.createElement('canvas').getContext('2d');
     ['m', 'w'].forEach(function (sex) {
       if (!classes[sex].length) return;
@@ -177,17 +279,14 @@
       hide();
       scroll.textContent = '';
       order.filter(function (k) { return picked.indexOf(k) >= 0; }).forEach(function (k) {
-        var sex = k[0], kg = k.slice(1), people = [], eras = [];
+        var sex = k[0], kg = k.slice(1), titles = [], eras = [];
         data.slice().reverse().forEach(function (d) {
           var c = champions(d, sex, kg), era = eras[eras.length - 1];
           if (era && era.kg === c.kg) era.to = d.year; else if (c.kg) eras.push({ kg: c.kg, from: d.year, to: d.year });
           c.rows.forEach(function (r) {
             if (r.kg !== kg) any = true;
             if (!r.key) return;   // uncontested
-            var p = people.filter(function (p) { return p.key === r.key && d.year - p.titles[p.titles.length - 1].year < 16; })[0];   // the same name a generation later is someone else
-            if (!p) people.push(p = { key: r.key, titles: [] });
-            p.name = r.name; p.prov = r.prov || p.prov; p.href = r.href || p.href;
-            p.titles.push({ year: d.year, kg: r.kg });
+            titles.push({ key: r.key, name: r.name, prov: r.prov, club: r.club, href: r.href, year: d.year, kg: r.kg });
           });
         });
         var lane = make('section', { 'class': 'bchof-lane', 'data-k': k }), rows = [];
@@ -207,7 +306,7 @@
           });
           lane.append(strip);
         }
-        people.forEach(function (p) {
+        people(titles).forEach(function (p) {
           // years in a row are one bar; a thin line joins the bars of the same person
           var runs = [], a = x(p.titles[0].year), z = x(p.titles[p.titles.length - 1].year) + step - 2, text = Math.ceil(pen.measureText(p.name).width) + 4;
           p.titles.forEach(function (t) {
@@ -245,8 +344,8 @@
       hide();
       tip.append(make('strong', {}, p.name + (p.prov ? ' (' + p.prov + ')' : '')));
       var by = [];
-      p.titles.forEach(function (t) { var g = by[by.length - 1]; if (g && g.kg === t.kg) g.years.push(t.year); else by.push({ kg: t.kg, years: [t.year] }); });
-      by.forEach(function (g) { tip.append(make('span', {}, kgText(g.kg) + (fr ? ' : ' : ': ') + g.years.join(', '))); });
+      p.titles.forEach(function (t) { var g = by[by.length - 1]; if (g && g.kg === t.kg && g.club === t.club) g.years.push(t.year); else by.push({ kg: t.kg, club: t.club, years: [t.year] }); });
+      by.forEach(function (g) { tip.append(make('span', {}, kgText(g.kg) + (fr ? ' : ' : ': ') + g.years.join(', ') + (g.club ? ' · ' + g.club : ''))); });
       if (p.href && pin) tip.append(make('a', { href: p.href }, T['In the Hall of Fame']));
       each('[data-key]', function (o) { o.classList.toggle('is-on', o.dataset.key === p.key); }, scroll);   // the same person in the other lanes too
       scroll.classList.toggle('has-on', !!pin);
@@ -266,24 +365,26 @@
     scroll.addEventListener('scroll', function () { if (!tip.hidden && Math.abs(scroll.scrollLeft - at) > 24) hide(); });
 
     function show() {
-      box.classList.toggle('is-time', on); panel.hidden = !on;
-      views.forEach(function (b, i) { b.setAttribute('aria-pressed', String(on === !!i)); });
+      box.classList.toggle('is-time', !!on); panel.hidden = on !== 1; top.el.hidden = on !== 2;
+      views.forEach(function (b, i) { b.setAttribute('aria-pressed', String(on === i)); });
       each('[data-k]', function (b) { var k = b.dataset.k; b.setAttribute('aria-pressed', String(k.slice(1) === 'all' ? classes[k[0]].every(function (c) { return picked.indexOf(k[0] + c) >= 0; }) : picked.indexOf(k) >= 0)); }, pills);
-      each('.bchof-bar .bchof-seg a', function (a) { a.href = a.href.split('#')[0] + (on ? '#timeline' : ''); }, box);   // another age group opens in the same view
-      try { history.replaceState(history.state, '', location.pathname + location.search + (on ? '#timeline=' + picked.join(',') : '')); } catch (e) { /* a page that may not */ }
-      if (on) draw(); else back();
+      each('.bchof-bar .bchof-seg a', function (a) { a.href = a.href.split('#')[0] + ['', '#timeline', '#decorated'][on]; }, box);   // another age group opens in the same view
+      try { history.replaceState(history.state, '', location.pathname + location.search + ['', '#timeline=' + picked.join(','), '#decorated=' + top.picked().join(',')][on]); } catch (e) { /* a page that may not */ }
+      hide();
+      if (on === 1) draw(); else if (on) top.draw(); else back();
     }
-    views.forEach(function (b, i) { b.onclick = function () { if (on !== !!i) { on = !!i; show(); if (on) scroll.scrollLeft = scroll.scrollWidth; } }; });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (on) draw(); });   // the names have their real width now
-    if (window.ResizeObserver) new ResizeObserver(function () { if (on && wrap.clientWidth !== wide) requestAnimationFrame(draw); }).observe(wrap);
+    views.forEach(function (b, i) { b.onclick = function () { if (on !== i) { on = i; show(); if (on === 1) scroll.scrollLeft = scroll.scrollWidth; } }; });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (on === 1) draw(); });   // the names have their real width now
+    if (window.ResizeObserver) new ResizeObserver(function () { if (on === 1 && wrap.clientWidth !== wide) requestAnimationFrame(draw); }).observe(wrap);
     return {
-      on: function () { return on; },
+      on: function () { return on > 0; },
       start: function (run) {
         back = run;
-        var asked = /^#timeline(?:=(.*))?$/.exec(decodeURIComponent(location.hash));
-        picked = (asked && asked[1] || '').split(',').filter(function (k) { return order.indexOf(k) >= 0; });
+        var asked = /^#(timeline|decorated)(?:=(.*))?$/.exec(decodeURIComponent(location.hash)), keys = (asked && asked[2] || '').split(',');
+        if (asked && asked[1] === 'decorated') { top.pick(keys); keys = []; }
+        picked = keys.join(',').split(',').filter(function (k) { return order.indexOf(k) >= 0; });
         if (!picked.length) picked = ['m', 'w'].filter(function (s) { return classes[s].length; }).map(function (s) { return s + classes[s][0]; });
-        if (asked) { on = true; show(); scroll.scrollLeft = scroll.scrollWidth; }
+        if (asked) { on = asked[1] === 'timeline' ? 1 : 2; show(); scroll.scrollLeft = scroll.scrollWidth; }
       }
     };
   }
