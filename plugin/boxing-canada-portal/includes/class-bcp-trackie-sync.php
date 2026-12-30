@@ -808,13 +808,12 @@ class BCP_Trackie_Sync {
 		$u['activation'] = array( 'code' => $code, 'createdAt' => gmdate( 'c' ), 'expiresAt' => gmdate( 'c', time() + 14 * DAY_IN_SECONDS ) );
 		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
 		$link = BCP_REST::portal_url() . '#activate-' . $code;
-		$t    = self::trackie_of( $u );
-		$lang = strtolower( '' !== self::g( $t, 'LANGUAGE' ) ? self::g( $t, 'LANGUAGE' ) : self::g( $t, 'PREFERRED LANGUAGE' ) );
-		$fr   = 0 === strpos( $lang, 'fr' );
-		$body = $fr
-			? "Bonjour {$u['firstName']},\n\nVotre inscription à Boxe Canada est confirmée. Activez votre compte du portail pour voir votre livret de boxe, vos événements et vos documents.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
-			: "Hi {$u['firstName']},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: $link\nOr go to the portal, choose “Activate my account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada";
-		BCP_REST::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $fr ? 'Bienvenue à Boxe Canada : activez votre compte du portail' : 'Welcome to Boxing Canada: activate your portal account', 'body' => $body ) );
+		$w    = BCP_Accounts::mail_words(
+			$u,
+			array( 'Welcome to Boxing Canada: activate your portal account', "Hi {$u['firstName']},\n\nYour Boxing Canada registration is confirmed. Activate your portal account to see your Record Book, events and documents.\n\nActivation link: $link\nOr go to the portal, choose “Activate my account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada" ),
+			array( 'Bienvenue à Boxe Canada : activez votre compte du portail', "Bonjour {$u['firstName']},\n\nVotre inscription à Boxe Canada est confirmée. Activez votre compte du portail pour voir votre livret de boxe, vos événements et vos documents.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada" )
+		);
+		BCP_REST::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $w[0], 'body' => $w[1] ) );
 	}
 
 	/* ------------------------------------------------------------------ Running */

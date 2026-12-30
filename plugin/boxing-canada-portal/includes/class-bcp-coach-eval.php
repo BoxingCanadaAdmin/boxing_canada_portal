@@ -1318,8 +1318,7 @@ class BCP_Coach_Eval {
 	}
 
 	public static function lang_of( $u ) {
-		$l = strtolower( (string) ( isset( $u['lang'] ) ? $u['lang'] : ( isset( $u['trackie']['LANGUAGE'] ) ? $u['trackie']['LANGUAGE'] : ( isset( $u['trackie']['PREFERRED LANGUAGE'] ) ? $u['trackie']['PREFERRED LANGUAGE'] : '' ) ) ) );
-		return 0 === strpos( $l, 'fr' ) ? 'fr' : 'en';
+		return BCP_Accounts::lang_of( $u );
 	}
 
 	public static function fill( $tpl, $vars ) {
@@ -1381,7 +1380,7 @@ class BCP_Coach_Eval {
 			$mail['to']      = $me && is_email( $me['email'] ) ? $me['email'] : '';
 			$mail['userId']  = $me ? $me['id'] : '';
 			$mail['cc']      = '';
-			$mail['subject'] = '[TEST, would go to ' . $coach['firstName'] . ' ' . $coach['lastName'] . '] ' . ( isset( $mail['subject'] ) ? $mail['subject'] : '' );
+			$mail['subject'] = ( $me && 'fr' === self::lang_of( $me ) ? '[TEST, serait envoyé à ' : '[TEST, would go to ' ) . $coach['firstName'] . ' ' . $coach['lastName'] . '] ' . ( isset( $mail['subject'] ) ? $mail['subject'] : '' );
 		}
 		$mail['subject'] = sanitize_text_field( isset( $mail['subject'] ) ? $mail['subject'] : '' );
 		$mail['body']    = sanitize_textarea_field( isset( $mail['body'] ) ? $mail['body'] : '' );

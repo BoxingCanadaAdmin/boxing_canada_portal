@@ -27,6 +27,7 @@ class BCP_REST {
 		$r( '/login', 'POST', 'login' );
 		$r( '/logout', 'POST', 'logout' );
 		$r( '/me/role', 'POST', 'switch_role' );
+		$r( '/me/lang', 'POST', 'my_lang' );
 		$r( '/register', 'POST', 'register' );
 		$r( '/activate/check', 'POST', 'activate_check' );
 		$r( '/activate', 'POST', 'activate' );
@@ -75,8 +76,10 @@ class BCP_REST {
 			self::$portal_reset = true;
 			self::$reset_return = self::return_url( (string) $req->get_param( 'return' ) );
 			add_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99, 4 );
+			add_filter( 'retrieve_password_title', array( __CLASS__, 'reset_title' ), 99, 3 );
 			retrieve_password( $wp->user_login );
 			remove_filter( 'retrieve_password_message', array( __CLASS__, 'reset_message' ), 99 );
+			remove_filter( 'retrieve_password_title', array( __CLASS__, 'reset_title' ), 99 );
 			if ( $to_doc ) {
 				remove_filter( 'retrieve_password_notification_email', $to_doc, 99 );
 			}
@@ -90,7 +93,6 @@ class BCP_REST {
 			return $message;
 		}
 		$doc  = BCP_Accounts::portal_user_for_wp( $user->ID );
-		$fr   = $doc && isset( $doc['lang'] ) && 'fr' === $doc['lang'];
 		$name = $doc ? $doc['firstName'] : $user->display_name;
 		$args = array( 'pwkey' => rawurlencode( $key ), 'pwlogin' => rawurlencode( $user_login ) );
 		if ( self::$reset_return ) {
@@ -98,10 +100,28 @@ class BCP_REST {
 		}
 		$link = add_query_arg( $args, self::portal_url() );
 		$num  = $doc && '' === (string) $user->user_email ? $doc['membershipId'] : '';
-		$num  = '' === $num ? '' : ( $fr ? "\n\nPour vous connecter, utilisez votre numéro de participant, {$num}, et non ce courriel." : "\n\nTo sign in, use your participant ID, {$num}, not this email." );
-		return $fr
-			? "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}{$num}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada"
-			: "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}{$num}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada";
+		$nfr  = '' === $num ? '' : "\n\nPour vous connecter, utilisez votre numéro de participant, {$num}, et non ce courriel.";
+		$nen  = '' === $num ? '' : "\n\nTo sign in, use your participant ID, {$num}, not this email.";
+		$w    = BCP_Accounts::mail_words(
+			self::reset_person( $doc ),
+			array( '', "Hi {$name},\n\nSomeone asked for a new password for your Boxing Canada portal account.\n\nTo choose a new password, open this link:\n{$link}{$nen}\n\nIf this wasn’t you, ignore this email: your password stays the same.\n\nBoxing Canada" ),
+			array( '', "Bonjour {$name},\n\nQuelqu’un a demandé un nouveau mot de passe pour votre compte du portail de Boxe Canada.\n\nPour choisir un nouveau mot de passe, ouvrez ce lien :\n{$link}{$nfr}\n\nSi ce n’est pas vous, ignorez ce courriel : votre mot de passe ne change pas.\n\nBoxe Canada" )
+		);
+		return $w[1];
+	}
+
+	public static function reset_title( $title, $user_login, $user ) {
+		if ( ! self::$portal_reset ) {
+			return $title;
+		}
+		$w = BCP_Accounts::mail_words( self::reset_person( BCP_Accounts::portal_user_for_wp( $user->ID ) ), array( 'Boxing Canada: choose a new password', '' ), array( 'Boxe Canada : choisissez un nouveau mot de passe', '' ) );
+		return $w[0];
+	}
+
+	/** Whose language the password email is in: the record's, else the one chosen in the browser that asked. */
+	private static function reset_person( $doc ) {
+		$doc = is_array( $doc ) ? $doc : array();
+		return '' === BCP_Accounts::lang_known( $doc ) ? array_merge( $doc, array( 'lang' => BCP_Accounts::lang_cookie() ) ) : $doc;
 	}
 
 	public static function password_reset( WP_REST_Request $req ) {
@@ -516,6 +536,14 @@ class BCP_REST {
 		return array( 'ok' => true, 'role' => $role );
 	}
 
+	/** The English / Français button, for the person signed in: their emails follow it. */
+	public static function my_lang( WP_REST_Request $req ) {
+		if ( get_current_user_id() && ! BCP_View_As::view() ) {
+			BCP_Accounts::remember_lang( get_current_user_id(), (string) $req->get_param( 'lang' ) );
+		}
+		return array( 'ok' => true );
+	}
+
 	/* ------------------------------------------------------------------ Registration */
 
 	public static function register( WP_REST_Request $req ) {
@@ -704,6 +732,8 @@ class BCP_REST {
 		$u['activation']['usedAt'] = $now;
 		if ( $by ) {
 			$u['activatedBy'] = $by;
+		} elseif ( '' !== BCP_Accounts::lang_cookie() ) {
+			$u['lang'] = BCP_Accounts::lang_cookie(); // activated by the person: the language they chose on the page
 		}
 		BCP_Store::put( 's_users', BCP_Store::safe_id( $u['id'] ), $u );
 		if ( ! empty( $u['email'] ) ) {
@@ -769,13 +799,14 @@ class BCP_REST {
 		if ( ! is_email( BCP_Accounts::email_of( $u ) ) ) {
 			return;
 		}
-		$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
 		$no   = $u['membershipId'];
 		$link = self::portal_url();
-		$body = $fr
-			? "Bonjour {$u['firstName']},\n\nCe courriel est aussi celui d’une autre personne inscrite à Boxe Canada. Pour vous connecter au portail, utilisez votre numéro de participant, {$no}, et votre mot de passe, et non ce courriel.\n\nPortail : $link\n\nBoxe Canada"
-			: "Hi {$u['firstName']},\n\nThis email is also used by another Boxing Canada registered participant. To sign in to the portal, use your participant ID, {$no}, and your password, not this email.\n\nPortal: $link\n\nBoxing Canada";
-		self::queue_mail( array( 'kind' => 'signin_number', 'to' => BCP_Accounts::email_of( $u ), 'userId' => $u['id'], 'subject' => $fr ? "Boxe Canada : {$u['firstName']}, connectez-vous avec votre numéro de participant" : "Boxing Canada: {$u['firstName']}, sign in with your participant ID", 'body' => $body ) );
+		$w    = BCP_Accounts::mail_words(
+			$u,
+			array( "Boxing Canada: {$u['firstName']}, sign in with your participant ID", "Hi {$u['firstName']},\n\nThis email is also used by another Boxing Canada registered participant. To sign in to the portal, use your participant ID, {$no}, and your password, not this email.\n\nPortal: $link\n\nBoxing Canada" ),
+			array( "Boxe Canada : {$u['firstName']}, connectez-vous avec votre numéro de participant", "Bonjour {$u['firstName']},\n\nCe courriel est aussi celui d’une autre personne inscrite à Boxe Canada. Pour vous connecter au portail, utilisez votre numéro de participant, {$no}, et votre mot de passe, et non ce courriel.\n\nPortail : $link\n\nBoxe Canada" )
+		);
+		self::queue_mail( array( 'kind' => 'signin_number', 'to' => BCP_Accounts::email_of( $u ), 'userId' => $u['id'], 'subject' => $w[0], 'body' => $w[1] ) );
 	}
 
 	/** A fresh 14-day activation code for a member who hasn't activated yet (replaces any earlier code). */
@@ -790,11 +821,12 @@ class BCP_REST {
 	public static function send_activation( $u ) {
 		$code = self::issue_activation( $u )['code'];
 		$link = self::portal_url() . '#activate-' . $code;
-		$fr   = isset( $u['lang'] ) && 'fr' === $u['lang'];
-		$body = $fr
-			? "Bonjour {$u['firstName']},\n\nVoici un nouveau code pour activer votre compte du portail de Boxe Canada.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada"
-			: "Hi {$u['firstName']},\n\nHere is a new code to activate your Boxing Canada portal account.\n\nActivation link: $link\nOr go to the portal, choose “Activate My Account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada";
-		self::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $fr ? 'Boxe Canada : activez votre compte du portail' : 'Welcome to Boxing Canada: activate your portal account', 'body' => $body ) );
+		$w    = BCP_Accounts::mail_words(
+			$u,
+			array( 'Welcome to Boxing Canada: activate your portal account', "Hi {$u['firstName']},\n\nHere is a new code to activate your Boxing Canada portal account.\n\nActivation link: $link\nOr go to the portal, choose “Activate My Account” and enter this code: $code\n\nThe code expires in 14 days.\n\nBoxing Canada" ),
+			array( 'Boxe Canada : activez votre compte du portail', "Bonjour {$u['firstName']},\n\nVoici un nouveau code pour activer votre compte du portail de Boxe Canada.\n\nLien d’activation : $link\nOu allez au portail, choisissez « Activer mon compte » et entrez ce code : $code\n\nLe code expire dans 14 jours.\n\nBoxe Canada" )
+		);
+		self::queue_mail( array( 'kind' => 'activation', 'to' => $u['email'], 'userId' => $u['id'], 'code' => $code, 'subject' => $w[0], 'body' => $w[1] ) );
 		return true;
 	}
 
@@ -811,7 +843,12 @@ class BCP_REST {
 		if ( $b && strtolower( self::guardian_email( $b ) ) === $email ) {
 			$code = self::issue_guardian_code( $b );
 			$link = self::portal_url() . '#guardian-' . $code;
-			self::queue_mail( array( 'kind' => 'guardian', 'to' => self::guardian_email( $b ), 'userId' => $b['id'], 'code' => $code, 'subject' => "Boxing Canada: {$b['firstName']}’s coach relationships", 'body' => "Hello,\n\nYou asked for access to {$b['firstName']} {$b['lastName']}’s coach relationships.\n\nOpen this link: $link\nOr go to the portal, choose “Parents & Guardians” and enter this code: $code\n\nThe link works for 7 days.\n\nBoxing Canada" ) );
+			$w    = BCP_Accounts::mail_words(
+				'' === BCP_Accounts::lang_known( $b ) ? array_merge( $b, array( 'lang' => BCP_Accounts::lang_cookie() ) ) : $b,
+				array( "Boxing Canada: {$b['firstName']}’s coach relationships", "Hello,\n\nYou asked for access to {$b['firstName']} {$b['lastName']}’s coach relationships.\n\nOpen this link: $link\nOr go to the portal, choose “Parents & Guardians” and enter this code: $code\n\nThe link works for 7 days.\n\nBoxing Canada" ),
+				array( "Boxe Canada : les entraîneurs de {$b['firstName']}", "Bonjour,\n\nVous avez demandé l’accès aux relations d’entraînement de {$b['firstName']} {$b['lastName']}.\n\nOuvrez ce lien : $link\nOu allez au portail, choisissez « Parents et tuteurs » et entrez ce code : $code\n\nLe lien est valide pendant 7 jours.\n\nBoxe Canada" )
+			);
+			self::queue_mail( array( 'kind' => 'guardian', 'to' => self::guardian_email( $b ), 'userId' => $b['id'], 'code' => $code, 'subject' => $w[0], 'body' => $w[1] ) );
 		}
 		return array( 'ok' => true, 'message' => $msg );
 	}

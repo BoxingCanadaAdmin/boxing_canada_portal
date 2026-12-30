@@ -45,6 +45,61 @@ class BCP_Accounts {
 		return BCP_Store::get( 's_users', BCP_Store::safe_id( $pid ) );   // one record, not the whole membership
 	}
 
+	/* ---------- The language of someone's emails ---------- */
+
+	/** 'en' or 'fr' when it's on their record: chosen in the portal, set by an administrator or given in Trackie. '' when it isn't known. */
+	public static function lang_known( $u ) {
+		$t = isset( $u['trackie'] ) && is_array( $u['trackie'] ) ? $u['trackie'] : array();
+		foreach ( array( isset( $u['lang'] ) ? $u['lang'] : '', isset( $t['LANGUAGE'] ) ? $t['LANGUAGE'] : '', isset( $t['PREFERRED LANGUAGE'] ) ? $t['PREFERRED LANGUAGE'] : '' ) as $l ) {
+			$l = strtolower( trim( (string) $l ) );
+			if ( '' !== $l ) {
+				return 0 === strpos( $l, 'fr' ) ? 'fr' : 'en';
+			}
+		}
+		return '';
+	}
+
+	/** Their language, or the likelier one (French in Québec). The browser's langOf() is the same. */
+	public static function lang_of( $u ) {
+		$l = self::lang_known( $u );
+		return '' !== $l ? $l : ( isset( $u['province'] ) && 'QC' === $u['province'] ? 'fr' : 'en' );
+	}
+
+	/**
+	 * array( subject, body ) of an email in the person's language, or in both when it isn't known (the likelier first).
+	 * $en and $fr are array( subject, body ). The browser's mailWords() is the same.
+	 */
+	public static function mail_words( $u, $en, $fr ) {
+		$l = self::lang_known( $u );
+		if ( '' !== $l ) {
+			return 'fr' === $l ? $fr : $en;
+		}
+		list( $a, $b ) = 'fr' === self::lang_of( $u ) ? array( $fr, $en ) : array( $en, $fr );
+		return array( $a[0] . ' / ' . $b[0], $a[1] . "\n\n----------------------------------------\n\n" . $b[1] );
+	}
+
+	/** The language chosen with the English / Français button in this browser, or ''. */
+	public static function lang_cookie() {
+		$l = isset( $_COOKIE['btm_lang'] ) ? (string) $_COOKIE['btm_lang'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		return in_array( $l, array( 'en', 'fr' ), true ) ? $l : '';
+	}
+
+	/** Keeps the language somebody chose on their own record, so their emails come in it. */
+	public static function remember_lang( $wp_id, $lang ) {
+		$doc = in_array( $lang, array( 'en', 'fr' ), true ) ? self::portal_user_for_wp( $wp_id ) : null;
+		if ( $doc && ( ! isset( $doc['lang'] ) || $doc['lang'] !== $lang ) ) {
+			$doc['lang'] = $lang;
+			BCP_Store::put( 's_users', BCP_Store::safe_id( $doc['id'] ), $doc );
+		}
+	}
+
+	/** Signing in with a language already chosen in this browser. */
+	public static function on_login( $login, $user = null ) {
+		if ( $user && '' !== self::lang_cookie() ) {
+			self::remember_lang( $user->ID, self::lang_cookie() );
+		}
+	}
+
 	/**
 	 * Find a member by participant number, email address or an older ID, in that order. Several people can have the
 	 * same email on their record: the email means the one whose sign-in uses it, then an activated adult.
