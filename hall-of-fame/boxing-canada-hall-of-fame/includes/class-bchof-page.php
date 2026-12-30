@@ -3,6 +3,7 @@
  * Where the Hall of Fame can be seen:
  *  - /hall-of-fame/ and /hall-of-fame/name-of-a-member/ on this website, and /hall-of-fame/manage/ for the people who run it
  *  - /hall-of-fame/champions/, champions-u23/, champions-u19/ and champions-u17/: the national champions, everywhere the profiles show too
+ *  - /hall-of-fame/awards/: the annual awards, the same way
  *  - in the Member Portal, as a section (portal_link(); ?portal=1 on the same addresses, without the site header)
  *  - in any page, with [boxing_canada_hall_of_fame]
  *  - on other websites: ?embed=1 on the same addresses, put there by assets/embed.js or in an iframe
@@ -62,9 +63,14 @@ class BCHOF_Page {
 		return array( 'key' => 'national-champions', 'label' => 'National champions', 'labelFr' => 'Champions nationaux', 'url' => self::url( 'champions', array( 'portal' => 1 ) + ( $view_as ? array( 'view_as' => rawurlencode( $view_as ) ) : array() ) ) );
 	}
 
-	/** Is this page in a Portal that has that section? An older Portal only has the Hall of Fame, which then holds both. */
-	public static function apart() {
-		return '' !== self::q( 'portal' ) && class_exists( 'BCP_REST' ) && defined( 'BCP_REST::TAB_NAMES' ) && isset( BCP_REST::TAB_NAMES['CHAMPS'] );
+	/** And so are the awards. */
+	public static function awards_link( $view_as = '' ) {
+		return array( 'key' => 'awards', 'label' => 'Awards', 'labelFr' => 'Prix', 'url' => self::url( BCHOF_Awards::PAGE, array( 'portal' => 1 ) + ( $view_as ? array( 'view_as' => rawurlencode( $view_as ) ) : array() ) ) );
+	}
+
+	/** Is this page in a Portal that has that section (CHAMPS or AWARDS)? In an older Portal the Hall of Fame holds it. */
+	public static function apart( $section ) {
+		return '' !== self::q( 'portal' ) && class_exists( 'BCP_REST' ) && defined( 'BCP_REST::TAB_NAMES' ) && isset( BCP_REST::TAB_NAMES[ $section ] );
 	}
 
 	private static function ver() {
@@ -135,12 +141,17 @@ class BCHOF_Page {
 		// inside another website there are no cookies of ours: the language travels in the address
 		$keep = $embed ? array_filter( array( 'embed' => 1, 'lang' => $lang, 'cat' => sanitize_key( self::q( 'cat' ) ), 'year' => (int) self::q( 'year' ) ) ) : ( $portal ? self::portal_args( $lang ) : array() );
 		$champs = BCHOF_Champions::PAGES[ $slug ] ?? '';
+		$manage = '';   // the champions and the awards have their own button
+		if ( ( $champs || BCHOF_Awards::PAGE === $slug ) && self::staff( $embed ) ) {
+			$part   = $champs ? 'champions' : 'awards';
+			$manage = self::url( 'manage', ( $portal ? self::portal_args( $lang ) : array() ) + ( self::apart( $champs ? 'CHAMPS' : 'AWARDS' ) ? array( 'part' => $part ) : array() ) ) . '#' . $part . ( $champs ? '/' . $champs : '' );
+		}
 		$r    = BCHOF_View::draw( array(
 			'slug'      => $slug,
 			'suggest'   => '' !== self::q( 'suggest' ),
 			'heading'   => ! $portal,   // the Portal names the section itself
 			'footer'    => $embed,
-			'manage'    => $champs && self::staff( $embed ) ? self::url( 'manage', ( $portal ? self::portal_args( $lang ) : array() ) + ( self::apart() ? array( 'part' => 'champions' ) : array() ) ) . '#champions/' . $champs : '',
+			'manage'    => $manage,
 			'link'      => function ( $slug, $args = array() ) use ( $keep ) {
 				return self::url( $slug, $args + $keep );
 			},
@@ -212,7 +223,7 @@ class BCHOF_Page {
 <body class="bchof-page<?php echo $embed ? ' is-embed' : ''; ?>">
 <?php
 echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
-if ( ! $champs && self::staff( $embed ) ) {
+if ( ! $champs && BCHOF_Awards::PAGE !== $slug && self::staff( $embed ) ) {
 	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
@@ -246,14 +257,16 @@ echo '<main>' . $r['html'] . '</main>';
 			$cats[] = array( $k, $x[ 'fr' === $lang ? 1 : 0 ] );
 		}
 		$portal = '' !== self::q( 'portal' );
-		$part   = self::apart() ? ( 'champions' === self::q( 'part' ) ? 'champions' : 'members' ) : '';   // which section of the Portal this is
+		$away   = array_keys( array_filter( array( 'champions' => self::apart( 'CHAMPS' ), 'awards' => self::apart( 'AWARDS' ) ) ) );   // what has a section of its own in the Portal
+		$part   = $away ? ( in_array( self::q( 'part' ), $away, true ) ? self::q( 'part' ) : 'members' ) : '';   // which section this is
 		$cfg    = array(
 			'part'      => $part,
+			'away'      => $away,
 			'rest'      => esc_url_raw( rest_url( BCHOF_REST::NS ) ),
 			'nonce'     => wp_create_nonce( 'wp_rest' ),
 			'page'      => self::url( 'manage' ),
 			'public'    => self::url(),
-			'portal'    => $portal ? self::url( 'champions' === $part ? 'champions' : '', self::portal_args( $lang ) ) : '',
+			'portal'    => $portal ? self::url( 'members' === $part ? '' : $part, self::portal_args( $lang ) ) : '',
 			'photo'     => self::url( 'manage', array( 'photo' => 'FILE' ) ),
 			'profile'   => self::url( 'member-name' ),
 			'embed'     => self::url( '', array( 'embed' => 1 ) ),

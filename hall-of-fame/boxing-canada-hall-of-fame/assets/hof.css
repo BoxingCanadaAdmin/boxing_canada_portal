@@ -89,6 +89,16 @@
 .bchof-tip{position:absolute;z-index:5;display:grid;gap:2px;max-width:min(320px,100%);padding:9px 12px;border-radius:6px;background:var(--hof-ink);color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 16px rgba(23,32,49,.3)}.bchof-tip[hidden]{display:none}
 .bchof .bchof-tip a{display:inline-flex;align-items:center;min-height:40px;color:#fff}
 
+/* the awards */
+.bchof-award{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px 36px;align-items:start;padding:28px 0;border-bottom:1px solid var(--hof-line);scroll-margin-top:12px}
+.bchof-award h2{font-size:32px;margin-bottom:8px}.bchof-about{max-width:72ch;color:var(--hof-muted)}.bchof-about p{margin-bottom:8px}
+.bchof-pics .bchof-zoom{flex:none}.bchof-pics img{height:auto;max-height:420px;object-fit:contain;border-radius:6px}.bchof-pics figcaption{padding:6px 0 0}
+.bchof-cup{display:flex;align-items:center;justify-content:center;height:220px;border-radius:6px;background:var(--hof-ink);color:#8E9BB0}
+.bchof-thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.bchof-thumbs img{height:auto;aspect-ratio:1;object-fit:cover}.bchof-thumbs figcaption{display:none}
+.bchof .bchof-winners{border-top:3px solid var(--hof-red);margin-bottom:12px}
+.bchof-winners li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--hof-line);line-height:1.35}
+.bchof-when{font-weight:700;font-variant-numeric:tabular-nums}.bchof-winners strong{font-weight:600;font-size:17px;overflow-wrap:anywhere}.bchof-winners em{font-weight:400;color:var(--hof-muted)}.bchof-winners small{display:block}
+
 /* a profile */
 .bchof-back{font-weight:600}.bchof-back a{text-decoration:none}.bchof-back a:hover{text-decoration:underline}
 .bchof-hero{display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--hof-ink);color:#fff;border-radius:8px;overflow:hidden;border-bottom:5px solid var(--hof-red)}
@@ -155,6 +165,7 @@
   .bchof-id{padding:22px 20px}.bchof-hero .bchof-boxing .bchof-zoom{min-height:240px}
   .bchof .bchof-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .bchof-find label{flex:1 1 40%}.bchof-find .bchof-q{flex-basis:100%}.bchof-pair{grid-template-columns:1fr}
+  .bchof-award{grid-template-columns:minmax(0,1fr);padding:20px 0}.bchof-pics figure:first-child img{max-height:300px}.bchof-cup{display:none}
   .bchof-photo{grid-template-columns:84px 1fr}.bchof-photo img{height:96px}.bchof fieldset{padding:14px}
 }
 @media print{.bchof-find,.bchof-tabs,.bchof-ask,.bchof-next,.bchof-back,.bchof-staff,.bcu-appbar{display:none !important}}

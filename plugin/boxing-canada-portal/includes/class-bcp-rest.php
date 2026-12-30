@@ -853,20 +853,20 @@ class BCP_REST {
 	const TAB_NAMES   = array(
 		'DASHBOARD' => 'Dashboard / Record Book', 'EVENTS' => 'Competition Events', 'SANCTIONS' => 'Sanctions', 'TRAVEL' => 'International Travel Passes',
 		'BOXERS' => 'My Boxers', 'COACHES' => 'My Coaches', 'CLUB' => 'Club Manager', 'EVALS' => 'Certification & Evaluations', 'EVALUATOR' => 'My Evaluation Assignments',
-		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'JUDGING' => 'Judging practice', 'HOF' => 'Hall of Fame', 'CHAMPS' => 'National champions', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
+		'USERS' => 'Registered Participants', 'APPROVALS' => 'Approvals', 'COACHPROG' => 'Coach Programs', 'OFFPROG' => 'Officials Programs', 'JUDGING' => 'Judging practice', 'HOF' => 'Hall of Fame', 'CHAMPS' => 'National champions', 'AWARDS' => 'Awards', 'SSPROG' => 'Safe Sport Programs', 'UPLOADS' => 'NSO Uploads', 'SCREENING' => 'Screening',
 		'CALENDAR' => 'Calendar', 'SAFESPORT' => 'Safe Sport', 'DOCS' => 'Documents', 'CLUBS' => 'Clubs', 'AUDITS' => 'Club Audits', 'ORGS' => 'Boxing Canada & PTSOs',
 	);
 	/** The sections each role can have (the same lists as the portal's own code). */
 	const ROLE_TABS = array(
-		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'COACHPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'coachevaluator' => array( 'EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
-		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS' ),
+		'boxer'    => array( 'DASHBOARD', 'EVENTS', 'COACHES', 'TRAVEL', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'coach'    => array( 'DASHBOARD', 'CLUB', 'BOXERS', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'COACHPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'official' => array( 'EVENTS', 'CLUB', 'SANCTIONS', 'TRAVEL', 'EVALS', 'EVALUATOR', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'medical'  => array( 'EVENTS', 'DASHBOARD', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'ptso'     => array( 'SANCTIONS', 'TRAVEL', 'EVENTS', 'DASHBOARD', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'nsoadmin' => array( 'DASHBOARD', 'EVENTS', 'SANCTIONS', 'TRAVEL', 'USERS', 'APPROVALS', 'COACHPROG', 'OFFPROG', 'EVALUATOR', 'SSPROG', 'UPLOADS', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'evaluator' => array( 'EVALUATOR', 'CALENDAR', 'SAFESPORT', 'SCREENING', 'DOCS', 'CLUBS', 'AUDITS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'coachevaluator' => array( 'EVALUATOR', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
+		'clubauditor'    => array( 'AUDITS', 'COACHPROG', 'OFFPROG', 'CALENDAR', 'SAFESPORT', 'DOCS', 'CLUBS', 'ORGS', 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ),
 	);
 
 	/**
@@ -879,8 +879,8 @@ class BCP_REST {
 		// Officials and NSO Administrators always had it
 		4 => array( 'boxer' => array( 'JUDGING' ), 'coach' => array( 'JUDGING' ), 'medical' => array( 'JUDGING' ), 'ptso' => array( 'JUDGING' ), 'evaluator' => array( 'JUDGING' ), 'coachevaluator' => array( 'JUDGING' ), 'clubauditor' => array( 'JUDGING' ) ),
 	);
-	// round 5: National champions moved out of the Hall of Fame, see hidden_tabs()
-	const OPT_IN_ROUND = 5;
+	// round 5: National champions moved out of the Hall of Fame; round 6: Awards came beside it. See hidden_tabs()
+	const OPT_IN_ROUND = 6;
 
 	/** Clean a role => hidden sections list. Every role keeps at least one section (the extra types may give none). */
 	public static function clean_tab_access( $in ) {
@@ -888,7 +888,7 @@ class BCP_REST {
 		foreach ( self::ROLE_TABS as $role => $tabs ) {
 			$hide = array_values( array_intersect( $tabs, isset( $in[ $role ] ) && is_array( $in[ $role ] ) ? array_map( 'strval', $in[ $role ] ) : array() ) );
 			// (these are pages of other plugins: they don't count as the section to land on)
-			$own = array_diff( $tabs, array( 'JUDGING', 'HOF', 'CHAMPS' ) );
+			$own = array_diff( $tabs, array( 'JUDGING', 'HOF', 'CHAMPS', 'AWARDS' ) );
 			if ( ! array_diff( $own, $hide ) && ! in_array( $role, self::EXTRA_TYPES, true ) ) {
 				$hide = array_values( array_diff( $hide, array( 'ORGS' ) ) );
 			}
@@ -934,10 +934,18 @@ class BCP_REST {
 				}
 			}
 		}
+		if ( $saved_in < 6 ) { // Awards is public like the Hall of Fame and starts with the people who have that
+			foreach ( array_keys( self::ROLE_TABS ) as $role ) {
+				$v[ $role ] = array_diff( isset( $v[ $role ] ) ? (array) $v[ $role ] : array(), array( 'AWARDS' ) );
+				if ( in_array( 'HOF', $v[ $role ], true ) ) {
+					$v[ $role ][] = 'AWARDS';
+				}
+			}
+		}
 		return self::clean_tab_access( $v );
 	}
 
-	/** Does any of this person's types of access have this section ticked? For sections that are pages of other plugins (JUDGING, HOF, CHAMPS). */
+	/** Does any of this person's types of access have this section ticked? For sections that are pages of other plugins (JUDGING, HOF, CHAMPS, AWARDS). */
 	public static function grid_gives( $doc, $tab ) {
 		$types = BCP_Access::roles_of( $doc );
 		if ( ! empty( $doc['evaluatorPrograms'] ) ) {

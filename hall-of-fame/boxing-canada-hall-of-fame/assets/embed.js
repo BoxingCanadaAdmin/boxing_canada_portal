@@ -1,7 +1,7 @@
 /*
  * The Boxing Canada Hall of Fame on another website. Put this where it should appear:
  *   <script async src="https://…/boxing-canada-hall-of-fame/assets/embed.js" data-src="https://…/hall-of-fame/?embed=1" data-lang="en"></script>
- * Optional: data-lang="fr", data-member="lennox-lewis" (or "champions", "champions-u23", "champions-u19", "champions-u17"), data-category="coach", data-year="2023".
+ * Optional: data-lang="fr", data-member="lennox-lewis" (or "champions", "champions-u23", "champions-u19", "champions-u17", "awards"), data-category="coach", data-year="2023".
  */
 (function () {
   'use strict';

@@ -18,6 +18,18 @@ class BCHOF_Text {
 	);
 
 	const FR = array(
+		'Awards' => 'Prix',
+		'Award' => 'Prix',
+		'All awards' => 'Tous les prix',
+		'Manage the awards' => 'Gérer les prix',
+		'No winners yet.' => 'Aucun lauréat pour le moment.',
+		'Not awarded' => 'Non décerné',
+		'Show all {n} years' => 'Afficher les {n} années',
+		'No winner matches.' => 'Aucun lauréat ne correspond.',
+		'No awards yet.' => 'Aucun prix pour le moment.',
+		'Show all awards' => 'Afficher tous les prix',
+		'Hidden: only the people who manage the Hall of Fame see this award.' => 'Masqué : seules les personnes qui gèrent le Panthéon voient ce prix.',
+		'The annual awards of Boxing Canada and everyone who won them.' => 'Les prix annuels de Boxe Canada et toutes les personnes qui les ont reçus.',
 		'Hall of Fame'                 => 'Panthéon',
 		'Boxing Canada Hall of Fame'   => 'Panthéon de Boxe Canada',
 		'Search by name'               => 'Rechercher un nom',

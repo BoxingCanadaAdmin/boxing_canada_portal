@@ -17,6 +17,17 @@ U23, U19 and U17 are hidden from visitors until an administrator shows them (Man
 source: Management > Champions. A `check` note only shows to the people who manage the Hall of Fame, but this repository is public: write nothing private in the file.
 A champion with the same name as a member links to the profile (Elite only); `member` names the profile when the names differ.
 
+## Awards
+
+`/hall-of-fame/awards/` shows the annual awards: a main picture, more pictures, what the award is given for, and the winners year by year. Use `awards`
+as the member in the shortcode or in `data-member`. Management > Awards adds, hides, orders and deletes awards. A new award is hidden, with its pictures,
+until someone shows it. A winner without a name reads "Not awarded". A winner with the same name as a member links to the profile.
+
+`content/awards.php` holds the published winners and is read once per website (option `bchof_awards_loaded`). After that the website is the source.
+The pictures are not in this repository, which is public; write nothing private in the file.
+
+In the Portal, Awards is a section of its own (`BCHOF_Page::awards_link()`, column AWARDS, Portal 0.32.0). It follows the Hall of Fame in a grid saved before.
+
 ## In the Member Portal
 
 A section of its own, for the types of access ticked in wp-admin > Boxing Canada > Settings > Sections by type of access. The people who manage
@@ -49,7 +60,7 @@ Management > Share makes both codes. Settings can switch this off.
 
 ## Data for programs
 
-`GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show; `/champions` gives the national champions.
+`GET /wp-json/bchof/v1/members` and `/members/<name>` give what the public pages show; `/champions` gives the national champions and `/awards` the awards.
 
 ## Suggestions from a file
 
