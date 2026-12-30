@@ -15,6 +15,10 @@ if (toolsFile && fs.existsSync(toolsFile) && src.includes('/*@EVAL_TOOLS@*/null'
   const tools = JSON.stringify(JSON.parse(fs.readFileSync(toolsFile, 'utf8')));
   src = src.replace('/*@EVAL_TOOLS@*/null', () => tools);
 }
+// The French of the interface, next to the source.
+const frenchFile = require('path').join(__dirname, 'portal-french.json');
+if (!src.includes('/*@FRENCH@*/null')) { console.error('ERR French placeholder not found'); process.exit(1); }
+src = src.replace('/*@FRENCH@*/null', () => JSON.stringify(JSON.parse(fs.readFileSync(frenchFile, 'utf8'))));
 const out = ts.transpileModule(src, { reportDiagnostics: true, compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.None } });
 const errs = (out.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error);
 errs.slice(0, 10).forEach(d => { const p = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : { line: -1 }; console.error('ERR', p.line + 1, ts.flattenDiagnosticMessageText(d.messageText, '\n')); });

@@ -114,6 +114,14 @@ class BCCF_Plugin {
 		if ( in_array( $attr, array( 'en', 'fr' ), true ) ) {
 			return $attr;
 		}
+		// The language chosen on the website: ?lang= in the address, or the choice shared by all the Boxing Canada apps.
+		foreach ( array( $_GET, $_COOKIE ) as $i => $from ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$k = $i ? 'btm_lang' : 'lang';
+			$l = isset( $from[ $k ] ) && is_string( $from[ $k ] ) ? sanitize_key( wp_unslash( $from[ $k ] ) ) : '';
+			if ( in_array( $l, array( 'en', 'fr' ), true ) ) {
+				return $l;
+			}
+		}
 		$loc = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
 		return 0 === strpos( (string) $loc, 'fr' ) ? 'fr' : 'en';
 	}

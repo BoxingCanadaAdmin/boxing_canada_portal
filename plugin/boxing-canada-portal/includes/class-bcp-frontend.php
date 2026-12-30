@@ -212,6 +212,10 @@ class BCP_Frontend {
 	/** The language chosen on the website (?lang=, or the site's cookie), when the site tells: 'en', 'fr' or ''. */
 	public static function site_lang() {
 		$l = (string) apply_filters( 'bcp_site_lang', '' );
+		if ( ! $l ) {   // no app told: the address, then the choice shared by all the Boxing Canada apps
+			$l = isset( $_GET['lang'] ) ? $_GET['lang'] : ( isset( $_COOKIE['btm_lang'] ) ? $_COOKIE['btm_lang'] : '' ); // phpcs:ignore WordPress.Security
+			$l = is_string( $l ) ? sanitize_key( wp_unslash( $l ) ) : '';
+		}
 		return in_array( $l, array( 'en', 'fr' ), true ) ? $l : '';
 	}
 

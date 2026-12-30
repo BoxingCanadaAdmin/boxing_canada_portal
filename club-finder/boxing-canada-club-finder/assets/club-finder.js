@@ -6,6 +6,7 @@
     fr: { search: 'Code postal, ville ou nom du club', go: 'Rechercher', near: 'Utiliser ma position', within: 'Dans un rayon de', any: 'Toute distance', programs: 'Programmes', clear: 'Effacer', results: function (n) { return n === 1 ? '1 club' : n + ' clubs'; }, near_label: function (l) { return 'près de ' + l; }, none: 'Aucun club ne correspond. Essayez une plus grande distance ou moins de programmes.', notFound: 'Ce lieu est introuvable. Voici plutôt les clubs dont le nom ou la ville correspond.', locating: 'Recherche de votre position…', noGeo: 'Votre position n’est pas disponible. Cherchez plutôt par code postal ou ville.', km: 'km', phone: 'Téléphone', email: 'Courriel', web: 'Site Web', coach: 'Entraîneur-chef', directions: 'Itinéraire', onMap: 'Voir sur la carte', unmapped: function (n) { return n === 1 ? '1 club sans emplacement sur la carte n’est pas inclus.' : n + ' clubs sans emplacement sur la carte ne sont pas inclus.'; }, notOnMap: 'Pas encore sur la carte', you: 'Votre recherche', empty: 'Aucun club n’est encore inscrit.', cert: 'Club certifié de Boxe Canada', certOnly: 'Clubs certifiés seulement' }
   };
   var PROV = { AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories', NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Québec', SK: 'Saskatchewan', YT: 'Yukon' };
+  var PROV_FR = { BC: 'Colombie-Britannique', NB: 'Nouveau-Brunswick', NL: 'Terre-Neuve-et-Labrador', NS: 'Nouvelle-Écosse', NT: 'Territoires du Nord-Ouest', PE: 'Île-du-Prince-Édouard' };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var norm = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
   var dist = function (a, b) { var R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2); return 2 * R * Math.asin(Math.sqrt(x)); };
@@ -51,7 +52,7 @@
       var where = [c.address, c.city, c.province, c.postal].filter(Boolean).join(', ');
       var web = c.website ? (/^https?:/i.test(c.website) ? c.website : 'https://' + c.website) : '';
       var h = '<div class="bccf-card"><strong class="bccf-name">' + esc(c.name) + '</strong>' + (c._cert ? '<span class="bccf-cert">✓ ' + esc(t.cert) + '</span>' : '') +
-        '<div class="bccf-where">' + esc(where || [c.city, PROV[c.province] || c.province].filter(Boolean).join(', ')) + (c._d != null ? ' · <b>' + (c._d < 10 ? c._d.toFixed(1) : Math.round(c._d)) + ' ' + t.km + '</b>' : '') + '</div>';
+        '<div class="bccf-where">' + esc(where || [c.city, (cfg.lang === 'fr' && PROV_FR[c.province]) || PROV[c.province] || c.province].filter(Boolean).join(', ')) + (c._d != null ? ' · <b>' + (c._d < 10 ? c._d.toFixed(1) : Math.round(c._d)) + ' ' + t.km + '</b>' : '') + '</div>';
       if ((c.programs || []).length) h += '<ul class="bccf-tags">' + c.programs.map(function (k) { return '<li>' + esc(progName(k)) + '</li>'; }).join('') + '</ul>';
       if (c.otherPrograms) h += '<p class="bccf-other">' + esc(c.otherPrograms) + '</p>';
       var rows = [];
