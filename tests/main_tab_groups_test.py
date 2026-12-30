@@ -53,12 +53,12 @@ with sync_playwright() as pw:
     check('My Boxers' in t and 'Resources' not in t and group_row(p) == [], 'a coach keeps one main tab per section')
     ctx.close()
     ctx, p, e = open_as(b, 'philippe.stlaurent@example.ca', (390, 844)); allerrs += e
-    menu = p.get_by_role('button', name=re.compile('National Overview')).first; menu.click(); p.wait_for_timeout(300)
-    items = clean(p.get_by_role('menuitem').all_inner_texts()); print('phone menu', items)
-    check([x.replace('✓', '').strip() for x in items] == ['National Overview', 'Participants', 'Competition', 'Programs', 'Resources'], 'on a phone the menu lists the five main tabs')
-    p.get_by_role('menuitem', name=re.compile('Resources')).click(); p.wait_for_timeout(500)
-    check(p.locator('[data-testid="group-sections"]').is_visible() and len([x for x in group_row(p) if x not in ('Hall of Fame', 'National champions')]) == 4,  # Hall of Fame and National champions: only with their plugin
-          'and the row of sections shows on a phone too')
+    p.locator('#bcu-phone [data-do=menu]').click(); p.wait_for_timeout(300)
+    items = p.locator('#bcu-over .bcu-ph-list > .bcu-ph-row > span').all_inner_texts(); print('phone menu', items)
+    check(items == ['National Overview', 'Participants', 'Competition', 'Programs', 'Resources'], 'on a phone the menu lists the five main tabs')
+    p.locator('#bcu-over [data-group]', has_text='Resources').click(); p.wait_for_timeout(300); subs = p.locator('#bcu-over .bcu-ph-sub .bcu-ph-row > span').all_inner_texts()
+    check(len([x for x in subs if x not in ('Hall of Fame', 'National champions')]) == 4,  # Hall of Fame and National champions: only with their plugin
+          'and a main tab opens its sections in the menu')
     p.screenshot(path='/tmp/shots/phone-resources.png')
     ctx.close()
     check(not allerrs, 'no page errors ' + '; '.join(allerrs[:2]))

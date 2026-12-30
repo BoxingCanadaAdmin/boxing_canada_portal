@@ -3,6 +3,7 @@ to a committee, with that committee's current projects and its upcoming and rece
 COMMITTEES_PLUGIN_DIR=/path/to/formal-voting python3 tests/my_committees_test.py"""
 import json, os, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import phone_open
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
 FV = os.environ.get('COMMITTEES_PLUGIN_DIR')
@@ -85,8 +86,7 @@ with sync_playwright() as pw:
     check(not p.errs, f'no page errors {p.errs}'); ctx.close()
 
     ctx, p = portal(b, 'marc.belanger@example.ca', 390, 844)
-    p.locator('[data-testid=section-menu] > button').click(); p.wait_for_timeout(400)
-    p.get_by_role('menuitem', name='My Committees').click(); p.wait_for_timeout(600)
+    phone_open(p, 'My Committees')
     check('Technical Committee' in p.inner_text('main') and p.evaluate('document.documentElement.scrollWidth') <= 390, 'phone: opens from the menu, no sideways scrolling')
     p.screenshot(path=SHOTS + 'my_committees_phone.png', full_page=True); ctx.close()
 

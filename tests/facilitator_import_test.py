@@ -5,6 +5,7 @@ import datetime, json, os, re, subprocess, tempfile
 import openpyxl
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open, phone_choose
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
@@ -110,12 +111,9 @@ with sync_playwright() as pw:
     ids = sorted(json.loads(php('echo wp_json_encode(array_values(array_map(function($x){return $x["id"];}, BCP_Store::all("s_pastEvals"))));')))
     check(ids == ['pe-5512093-Inst-Beg-2026-01-10', 'pe-9000001-Inst-Beg-2025-05-20', 'pe-9000007-Inst-Beg-2025-07-01', 'pe-9000009-Inst-Beg-2025-07-01', 'pe-9000012-Comp-Int-2025-07-01'], f'only confirmed ones and the one added by hand are added, a corrected date replaces the old one {ids}')
     check(not p.errs, f'no page errors {p.errs[:2]}')
-    m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('[data-testid=section-menu]', timeout=20000); m.wait_for_timeout(800)
-    m.locator('[data-testid=section-menu]').click(); m.locator('[role=menuitem]', has_text='Programs').click(); m.wait_for_timeout(500)
-    pill = m.locator('[data-testid="group-sections"]').get_by_role('button', name='Coach Programs')
-    if pill.count(): pill.click(); m.wait_for_timeout(400)
-    m.locator('select[aria-label="Part of this page"]:visible').select_option(label='Connections'); m.wait_for_timeout(400)
-    m.get_by_role('tab', name=re.compile('Record facilitators')).click(); m.locator('input[aria-label="Spreadsheet of facilitators"]').set_input_files(XLSX); m.wait_for_timeout(700)
+    m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('#bcu-phone [data-do=menu]', timeout=20000); m.wait_for_timeout(800)
+    phone_open(m, 'Coach Programs'); phone_choose(m, 'Connections')
+    phone_choose(m, re.compile('Record facilitators'), 1); m.locator('input[aria-label="Spreadsheet of facilitators"]').set_input_files(XLSX); m.wait_for_timeout(700)
     check(m.get_by_role('dialog').count() == 1 and m.evaluate('document.documentElement.scrollWidth') <= 390, 'fits a phone'); m.screenshot(path=SHOTS + 'facilitators-phone.png')
     m.get_by_role('dialog').get_by_role('button', name='Cancel').click(); m.locator('input[aria-label="Spreadsheet of evaluations"]').set_input_files(XLSX); m.wait_for_timeout(700)
     check(m.get_by_role('dialog').count() == 1 and m.evaluate('document.documentElement.scrollWidth') <= 390, 'evaluations: fits a phone'); m.screenshot(path=SHOTS + 'evaluations-phone.png')

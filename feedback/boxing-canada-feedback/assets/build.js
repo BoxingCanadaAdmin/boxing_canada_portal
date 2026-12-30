@@ -36,7 +36,7 @@
       if (!on()) return;
       var C = B.cfg, groups = Object.keys(B.PROGRAMS).filter(function (g) { return list.some(function (f) { return f.program === g; }); });
       B.page({ tab: 'forms', title: t('Feedback forms'), body: h('div', C.manages ? maker(list) : null, C.manages ? h('p.bcfb-hint', mailNote()) : null,
-        list.length ? h('div.bcu-card.bcfb-scroll', h('table.bcfb-table', h('thead', h('tr', [t('Form'), t('Status'), t('Answers'), t('Last answer'), ''].map(function (x) { return h('th', x); }))),
+        list.length ? h('div.bcu-card.bcfb-scroll', h('table.bcfb-table.bcu-stack', h('thead', h('tr', [t('Form'), t('Status'), t('Answers'), t('Last answer'), ''].map(function (x) { return h('th', x); }))),
           groups.map(function (g) {
             return h('tbody', h('tr', h('th', { colspan: 5, scope: 'rowgroup' }, t(B.PROGRAMS[g]))), list.filter(function (f) { return f.program === g; }).map(function (f) {
               var auto = C.triggers.filter(function (x) { return f.auto.indexOf(x.key) >= 0; });
@@ -82,7 +82,7 @@
   /** The top of every page about one form. */
   B.formPage = function (f, tab, body, side, top) {
     var tabs = B.cfg.manages ? [['', t('Questions')], ['french', t('French version')], ['settings', t('Settings')], ['send', t('Send')], ['results', t('Results')]] : [['results', t('Results')]];
-    B.page({ tab: 'forms', crumbs: [[t('Forms'), '#/'], [tx(f, 'title'), '#']], title: tx(f, 'title'), side: side, body: h('div', top, tabs.length > 1 ? h('nav.bcu-seg', { 'aria-label': t('Parts of the form') }, tabs.map(function (x) { return h('a', { href: '#/form/' + f.id + (x[0] ? '/' + x[0] : ''), 'aria-current': x[0] === tab ? 'page' : null }, x[1]); })) : null, body) });
+    B.page({ tab: 'forms', crumbs: [[t('Forms'), '#/'], [tx(f, 'title'), '#']], title: tx(f, 'title'), side: side, body: h('div', top, tabs.length > 1 ? h('nav.bcu-seg', { 'data-bcu': 'choice', 'data-bcu-label': 'Show', 'aria-label': t('Parts of the form') }, tabs.map(function (x) { return h('a', { href: '#/form/' + f.id + (x[0] ? '/' + x[0] : ''), 'aria-current': x[0] === tab ? 'page' : null }, x[1]); })) : null, body) });
   };
 
   B.screens.form = function (p, on) {
@@ -427,7 +427,7 @@
           var n = 0;
           return y && (function next() { return B.api('POST', '/forms/' + f.id + '/remind').then(function (r) { n += r.sent; return r.more ? next() : null; }); })().then(function () { B.toast(t('Reminders sent: {n}', { n: n })); });
         });
-      }) : null), h('div.bcfb-scroll', h('table.bcfb-table', h('thead', h('tr', [t('Name'), t('About'), t('Asked'), t('Answered')].map(function (x) { return h('th', x); }))), h('tbody', s.invites.map(function (i) {
+      }) : null), h('div.bcfb-scroll', h('table.bcfb-table.bcu-stack', h('thead', h('tr', [t('Name'), t('About'), t('Asked'), t('Answered')].map(function (x) { return h('th', x); }))), h('tbody', s.invites.map(function (i) {
         var a = s.subjects.filter(function (x) { return x.key === i.about; })[0];
         return h('tr', h('td', i.name || i.email, i.name && i.email ? h('small', i.email) : null), h('td', a ? tx(a, 'label') : ''), h('td', i.state === 'waiting' ? h('span.bcfb-hint', t('On {x}', { x: B.date(i.due) })) : B.date(i.sent), i.reminded ? h('small', t('Reminded {x}', { x: B.date(i.reminded) })) : null), h('td', i.done ? h('span.bcfb-pill.ok', t('Yes')) : ''));
       })))));

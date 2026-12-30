@@ -604,15 +604,18 @@ function Fold({ title, children, className }) {
         React.createElement("div", { className: cx('mt-1 text-sm max-md:mt-0 max-md:px-3 max-md:pb-3', !open && 'max-md:hidden') }, children));
 }
 /* Parts of a card or a list: the same grey switch as the parts of a page, never wider than the screen. */
-function Seg({ label, options, value, onChange }) {
+// how many fit beside each other on a 390-pixel phone: 2 to 4 columns, no lonely one on the last row when it can be helped
+const tabColumns = labels => { const n = labels.length, fit = Math.floor(362 / (Math.max(...labels.map(l => l.length)) * 7 + 14)); const c = Math.max(2, Math.min(n, 4, fit)); return n === 4 && c === 3 ? 2 : c === 4 && n > 4 ? 3 : c; };
+// bar: on phones the choice moves to the row under the top bar (bcu.js). For the main choice of a page, not inside a window.
+function Seg({ label, options, value, onChange, bar }) {
     const shorts = options.map(o => shortTab(o[1]));
-    return React.createElement("div", { role: "tablist", "aria-label": label, style: { '--tabs': tabColumns(shorts) }, className: "subtabs grid max-w-full gap-0.5 rounded-lg bg-line p-[3px] md:inline-flex md:flex-wrap" }, options.map(([k, l, n], i) => React.createElement("button", { key: k, role: "tab", type: "button", "aria-selected": value === k, title: shorts[i] !== l ? l : undefined, onClick: () => onChange(k), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight', value === k ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') },
+    return React.createElement("div", { role: "tablist", "aria-label": label, style: { '--tabs': tabColumns(shorts) }, "data-bcu": bar ? 'choice' : undefined, "data-bcu-label": bar ? label : undefined, className: "subtabs grid max-w-full gap-0.5 rounded-lg bg-line p-[3px] md:inline-flex md:flex-wrap" }, options.map(([k, l, n], i) => React.createElement("button", { key: k, role: "tab", type: "button", "aria-selected": value === k, title: shorts[i] !== l ? l : undefined, onClick: () => onChange(k), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight', value === k ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') },
         shorts[i],
-        n > 0 && React.createElement("span", { className: "ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white" }, n))));
+        n > 0 && React.createElement("span", { "data-count": "", className: "ml-1.5 rounded-full bg-rope px-1.5 py-0.5 text-[10px] font-bold text-white" }, n))));
 }
 /* One choice out of several: buttons on a computer, a single drop-down on a phone so it never takes several rows. */
-function Choices({ label, options, value, onChange, className }) {
-    return React.createElement("div", { className: className },
+function Choices({ label, options, value, onChange, className, bar }) {
+    return React.createElement("div", { className: className, "data-bcu": bar ? 'choice' : undefined, "data-bcu-label": bar ? label : undefined },
         React.createElement("select", { className: "field md:hidden", "aria-label": label, value: value, onChange: e => onChange(e.target.value) }, options.map(([k, l]) => React.createElement("option", { key: k, value: k }, l))),
         React.createElement("div", { className: "hidden flex-wrap gap-1.5 md:flex", role: "group", "aria-label": label }, options.map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => onChange(k), "aria-pressed": value === k, className: cx('rounded-md border px-3 py-1 text-xs font-semibold', value === k ? 'border-rope bg-ropesoft text-rope' : 'border-line text-muted hover:bg-sunk') }, l))));
 }
@@ -782,7 +785,7 @@ function EmbeddedPage({ link, lang }) {
         return () => { s.overflow = was; };
     }, [page.full]);
     const box = page.full ? { position: 'fixed', zIndex: 50, left: 0, top: 'env(safe-area-inset-top, 0px)', width: '100%', height: 'calc(100% - env(safe-area-inset-top, 0px))', border: 0, borderRadius: 0 }
-        : page.height ? { height: page.height + 2, minHeight: 480 } : { height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480 };
+        : page.height ? { height: page.height + 2, minHeight: 480 } : PHONE() ? { height: 'calc(100dvh - var(--bcu-top, 56px) - 34px)', minHeight: 360 } : { height: 'calc(100vh - var(--bcp-header-h, 140px) - 40px)', minHeight: 480 };
     const url = (() => { try {
         const u = new URL(link.url, window.location.href);
         u.searchParams.set('embed', '1');
@@ -823,12 +826,12 @@ function EmbeddedPage({ link, lang }) {
         catch (e) { }
         setReady(true);
     };
-    return React.createElement("div", { className: "-mx-3 -mb-3 md:mx-0 md:-mb-6" },
+    return React.createElement("div", { className: "-mx-3 -my-3 md:mx-0 md:-mb-6 md:mt-0" },
         !ready && React.createElement("p", { className: "px-4 py-6 text-sm text-muted" },
             "Loading ",
             link.label,
             "\u2026"),
-        React.createElement("iframe", { ref: ref, src: url, title: link.label, onLoad: style, className: "block w-full bg-bg max-md:border-y md:rounded-lg md:border border-line", style: { ...box, visibility: ready ? 'visible' : 'hidden' }, allow: "fullscreen; autoplay; encrypted-media; picture-in-picture", allowFullScreen: true }),
+        React.createElement("iframe", { ref: ref, src: url, title: link.label, onLoad: style, className: "block w-full bg-bg md:rounded-lg md:border border-line", style: { ...box, visibility: ready ? 'visible' : 'hidden' }, allow: "fullscreen; autoplay; encrypted-media; picture-in-picture", allowFullScreen: true }),
         React.createElement("p", { className: "mt-1 text-right text-xs text-muted max-md:hidden" },
             React.createElement(LinkBtn, { variant: "ghost", size: "xs", href: link.url, target: "_blank", rel: "noopener" }, "Open in its own window")));
 }
@@ -837,6 +840,44 @@ function EmbeddedPage({ link, lang }) {
 /* Boxing Canada's dark site header (the same in Tournaments and Committees): logo + "Ring – Boxing Canada's Online
    Services" to the website's home page, the Boxing Canada apps the person can use (Portal underlined) and English /
    Français. The language goes in the btm_lang cookie too, so the website's other pages follow it. */
+/* Phones: bcu.js (the same in every Boxing Canada app) draws one bar with the menu, the name of the page, notifications
+   and the account, and one row of drop-down choices from everything marked data-bcu. The Portal hands it its sections,
+   account and notifications here. The names are translated by hand: the bar is outside the page the translator watches. */
+const PHONE_NAV = {};
+const openParam = () => { try {
+    return new URLSearchParams(window.location.search).get('open') || '';
+}
+catch (e) {
+    return '';
+} };
+const dropOpenParam = () => { try {
+    const u = new URL(window.location.href);
+    u.searchParams.delete('open');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+catch (e) { /* ignore */ } };
+const phoneText = (lang, s) => (lang === 'fr' && typeof s === 'string' && frText(s)) || s;
+function usePhoneNav(part) {
+    const key = Object.keys(part).join();
+    useEffect(() => { Object.assign(PHONE_NAV, part); if (window.BCU)
+        window.BCU.set({ ...PHONE_NAV }); });
+    useEffect(() => () => { key.split(',').forEach(k => delete PHONE_NAV[k]); if (window.BCU)
+        window.BCU.set({ ...PHONE_NAV }); }, [key]);
+}
+function PhoneNav({ title, parent, sections, who, roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
+    const { lang } = useContext(LangCtx);
+    const [startScan, scanModal] = useCardScanner();
+    const L = s => phoneText(lang, s);
+    const rows = [...(roles.length > 1 ? [{ head: 1, label: L('Use the portal as') }, ...roles.map(r => ({ label: ROLES[r].emoji + ' ' + L(ROLES[r].label), on: role === r, go: () => role !== r && onRole(r) })), { head: 1, label: L('Your account') }] : []),
+        ...(scan ? [{ label: L('Scan card'), go: startScan }] : []), ...(card ? [{ label: L('My card'), go: onCard }] : []), { label: L('My profile'), go: onProfile }, { label: L('Sign Out'), go: onSignOut, bad: 1 }];
+    const line = [who.line, roles.length > 1 ? '' : ROLES[role].emoji + ' ' + L(ROLES[role].label), who.badge].filter(Boolean).join(' · ');
+    useEffect(() => { const o = openParam(); const f = { card: card && onCard, profile: onProfile, scan: scan && startScan }[o]; if (f) {
+        dropOpenParam();
+        f();
+    } }, []); // links from the other apps' account menu
+    usePhoneNav({ title: L(title), parent: L(parent), sections: sections.map(g => ({ ...g, label: L(g.label), items: g.items && g.items.map(i => ({ ...i, label: L(i.label) })) })), account: { name: who.name, initials: who.initials, line, rows } });
+    return scanModal;
+}
 function AppBar() {
     const { lang, setLang } = useContext(LangCtx);
     if (!WP)
@@ -880,9 +921,8 @@ const SHORT_TABS = {
     'NCCP Coaching Pathway': 'Pathway', 'Officials Certification Pathway': 'Pathway', 'My NCCP transcript': 'Transcript', 'Request an evaluation': 'Request', 'My evaluations': 'My evaluations', 'Athlete health & readiness': 'Health & readiness', 'Athlete readiness': 'Athletes', 'Coach credentials': 'Coaches', 'Coach relationships': 'Coaching', 'Sanction requests': 'Sanctions'
 };
 const shortTab = l => { const m = /^(.*?)( \(\d+\))?$/.exec(l); return (SHORT_TABS[m[1]] || m[1]) + (m[2] || ''); };
-// how many fit beside each other on a 390-pixel phone: 2 to 4 columns, no lonely one on the last row when it can be helped
-const tabColumns = labels => { const n = labels.length, fit = Math.floor(362 / (Math.max(...labels.map(l => l.length)) * 7 + 14)); const c = Math.max(2, Math.min(n, 4, fit)); return n === 4 && c === 3 ? 2 : c === 4 && n > 4 ? 3 : c; };
 function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
+    const { lang } = useContext(LangCtx);
     const [items, setItems] = useState([]);
     const [active, setActive] = useState(() => subTabStore.get(tabKey));
     const register = useCallback((id, label, ref, order = 0) => {
@@ -930,13 +970,10 @@ function SubTabsHost({ tabKey, children, notices, crumbs, title }) {
         title && React.createElement("div", { "data-testid": "page-head", className: "max-md:sr-only" },
             React.createElement(Crumbs, { items: [...(crumbs || []), ...(!off && sorted.length > 1 ? [{ label: (sorted.find(x => x.id === current) || {}).label }] : [])].filter(x => x.label) }),
             React.createElement("h2", { className: "mb-3 font-display text-[26px] font-bold leading-tight" }, title)),
-        !off && sorted.length > 1 && React.createElement("div", { className: "z-20 mb-3 md:sticky md:-mx-4 md:mb-4 md:bg-bg/95 md:px-4 md:py-1.5 md:backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
-            sorted.length > 6 && React.createElement("select", { className: "field font-semibold md:hidden", "aria-label": "Part of this page", value: current, onChange: e => pick(e.target.value) }, sorted.map(x => React.createElement("option", { key: x.id, value: x.id }, x.label))),
-            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, style: { '--tabs': tabColumns(shorts) }, className: cx('subtabs max-w-full gap-0.5 rounded-lg bg-line p-[3px] align-top md:inline-flex md:overflow-x-auto md:overflow-y-hidden', sorted.length > 6 ? 'hidden' : 'grid') }, sorted.map((x, i) => {
+        !off && sorted.length > 1 && React.createElement("div", { className: "z-20 max-md:contents md:sticky md:-mx-4 md:mb-4 md:bg-bg/95 md:px-4 md:py-1.5 md:backdrop-blur", style: { top: 'var(--bcp-header-h, 0px)' } },
+            React.createElement("div", { role: "tablist", "aria-label": "Sections", onKeyDown: onKey, "data-bcu": "choice", "data-bcu-label": "Show", className: "inline-flex max-w-full gap-0.5 overflow-x-auto overflow-y-hidden rounded-lg bg-line p-[3px] align-top" }, sorted.map((x, i) => {
                 const on = x.id === current;
-                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, title: shorts[i] !== x.label ? x.label : undefined, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors max-md:min-h-[40px] max-md:px-1 max-md:text-sm max-md:leading-tight md:shrink-0 md:whitespace-nowrap', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') }, shorts[i] === x.label ? x.label : React.createElement(React.Fragment, null,
-                    React.createElement("span", { className: "md:hidden" }, shorts[i]),
-                    React.createElement("span", { className: "hidden md:inline" }, x.label)));
+                return React.createElement("button", { key: x.id, id: 'subtab-' + x.id, "data-bcu-text": shorts[i] !== x.label ? phoneText(lang, shorts[i]) : undefined, type: "button", role: "tab", "aria-selected": on, "aria-controls": x.id, tabIndex: on ? 0 : -1, onClick: () => pick(x.id), className: cx('rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors shrink-0 whitespace-nowrap', on ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(23,32,49,.18)]' : 'text-muted hover:text-ink') }, x.label);
             }))),
         notices,
         children);
@@ -4973,7 +5010,7 @@ function SanctionSystemView() {
         React.createElement(Section, { logo: true, title: admin ? (viewer.role === 'ptso' ? `${PROVINCE_INFO[viewer.province].ptso} Sanction Approvals` : 'National Sanction Approvals') : 'Your Event Sanction Requests', sub: admin ? (viewer.role === 'ptso' ? 'You approve PTSO requests for your province. NSO requests go to Boxing Canada.' : 'You approve NSO (Boxing Canada) requests and oversee all PTSO requests.') : 'Only requests you submitted are shown here.', actions: React.createElement("div", { className: "flex flex-wrap gap-2" },
                 admin && React.createElement(Btn, { onClick: () => setLogos(true) }, "Logo manager"),
                 React.createElement(Btn, { variant: "primary", onClick: () => setWizard(blankSanction(viewer)) }, "New Sanction Request")) },
-            React.createElement(Choices, { className: "mb-3", label: "Show requests", value: filter, onChange: setFilter, options: [['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => [k, `${l} (${counts[k]})`]) }),
+            React.createElement(Choices, { bar: true, className: "mb-3", label: "Show requests", value: filter, onChange: setFilter, options: [['all', 'All'], ['submitted', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['draft', 'Drafts']].map(([k, l]) => [k, `${l} (${counts[k]})`]) }),
             React.createElement(Table, { head: ['Event', 'Type', 'Host', 'Proposed date', 'Requested by', 'Status', ''], isEmpty: !list.length, empty: "No sanction requests here. Start one with New Sanction Request." }, list.map(s => {
                 const u = getUser(data, s.requestedByUserId);
                 return React.createElement("tr", { key: s.id },
@@ -5852,7 +5889,7 @@ function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
     };
     const fill = u => { setTab('signin'); setIdent(u.membershipId); setPw(u.password); setErr(''); setInfo(`Form filled for ${fullName(u)}. Select Sign in to continue.`); };
     const setRF = (k, v) => setR(p => ({ ...p, [k]: v }));
-    return React.createElement("div", { className: "min-h-screen max-md:flex max-md:flex-col" },
+    return React.createElement("div", { className: "min-h-screen max-md:flex max-md:min-h-[calc(100dvh-var(--bcu-top,0px))] max-md:flex-col" },
         SITE_HEADER && React.createElement(AppBar, null),
         !SITE_HEADER && React.createElement(React.Fragment, null,
             React.createElement("div", { className: "rope-rule" }),
@@ -6492,7 +6529,7 @@ function TravelPassView() {
                 React.createElement(PassTable, { rows: found, empty: "No passes match." })) : React.createElement(React.Fragment, null,
                 React.createElement("h3", { className: "mb-1 font-display text-lg font-bold" }, "Pending & recent"),
                 React.createElement("p", { className: "mb-2 text-xs text-muted" }, "Passes still in progress, and approved passes for trips that haven\u2019t ended or were approved in the last 90 days."),
-                React.createElement(Choices, { className: "mb-3", label: "Show", value: filter, onChange: setFilter, options: filters.map(([k, l]) => [k, `${l} (${count(k)})`]) }),
+                React.createElement(Choices, { bar: true, className: "mb-3", label: "Show", value: filter, onChange: setFilter, options: filters.map(([k, l]) => [k, `${l} (${count(k)})`]) }),
                 React.createElement(PassTable, { rows: list, empty: filter === 'all' ? 'Nothing pending or recent. Start one with New Travel Pass.' : 'Nothing in this view.' }))),
         !found && React.createElement(Section, { title: "Past travel passes", sub: "Completed trips, grouped by year of departure." }, years.length ? React.createElement("div", { className: "space-y-2" }, years.map(y => {
             const rows = archived.filter(x => passYear(x) === y).sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || ''));
@@ -12645,7 +12682,7 @@ function ConnectionsSection({ kind, province }) {
     const go = v => { setView(v); setQ(''); setLimit(25); };
     return React.createElement(Section, { title: "Connections", sub: kind === 'coach' ? 'Who facilitated each coach’s courses and who evaluated them, and where one person did most of it.' : 'Who instructed each official’s courses and who evaluated them, and where one person did most of it.' },
         React.createElement("div", { className: "space-y-4" },
-            React.createElement(Seg, { label: "Connections", value: view, onChange: go, options: [['people', kind === 'coach' ? 'Coaches' : 'Officials'], ['leads', kind === 'coach' ? 'Facilitators and evaluators' : 'Instructors and evaluators'], ...(canRecord ? [['record', 'Record facilitators', missing]] : [])] }),
+            React.createElement(Seg, { bar: true, label: "Connections", value: view, onChange: go, options: [['people', kind === 'coach' ? 'Coaches' : 'Officials'], ['leads', kind === 'coach' ? 'Facilitators and evaluators' : 'Instructors and evaluators'], ...(canRecord ? [['record', 'Record facilitators', missing]] : [])] }),
             view === 'record' ? React.createElement(CourseLeadsPanel, { events: events }) : React.createElement(React.Fragment, null,
                 canRecord && missing > 0 && React.createElement(Banner, { tone: "info", action: React.createElement(Btn, { size: "sm", onClick: () => go('record') }, "Record facilitators") }, `Courses from The Locker with nobody recorded as facilitator: ${missing}. Until they’re filled in, the charts are incomplete.`),
                 React.createElement("div", { className: "flex flex-wrap items-end gap-2" },
@@ -12842,11 +12879,22 @@ function NotificationBell() {
     const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
     const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id))
         n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
+    usePhoneNav({ bell: { count: unread.length, go: () => setOpen(o => !o) } });
+    useEffect(() => { try {
+        if (WP && !VIEW_AS)
+            localStorage.setItem('bcu.bell.' + viewer.id, String(unread.length));
+    }
+    catch (e) { /* private window */ } }, [unread.length, viewer.id]); // the other apps' bar shows it
+    useEffect(() => { if (openParam() === 'alerts') {
+        setOpen(true);
+        dropOpenParam();
+    } }, []);
     return React.createElement("div", { className: "relative" },
-        React.createElement(Btn, { size: "sm", className: "max-md:!min-h-[44px] max-md:!px-3", onClick: () => setOpen(o => !o), "aria-label": `Notifications, ${unread.length} unread` },
+        open && React.createElement("div", { className: "fixed inset-0 z-30 bg-black/20 md:hidden", onClick: () => setOpen(false), "aria-hidden": "true" }),
+        React.createElement(Btn, { size: "sm", className: "max-md:!hidden", onClick: () => setOpen(o => !o), "aria-label": `Notifications, ${unread.length} unread` },
             "\uD83D\uDD14",
             unread.length > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 text-[10px] font-bold text-white" }, unread.length)),
-        open && React.createElement("div", { className: "absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden max-md:fixed max-md:left-3 max-md:right-3 max-md:mt-2 max-md:w-auto max-md:max-w-none rounded-md border border-line bg-surface shadow-xl" },
+        open && React.createElement("div", { className: "absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden max-md:fixed max-md:left-3 max-md:right-3 max-md:top-[calc(var(--bcu-top,56px)+4px)] max-md:w-auto max-md:max-w-none rounded-md border border-line bg-surface shadow-xl" },
             React.createElement("div", { className: "flex items-center justify-between border-b border-line px-3 py-2" },
                 React.createElement("span", { className: "font-display text-base font-bold" }, "Notifications"),
                 unread.length > 0 && React.createElement("button", { type: "button", className: QUIET, onClick: () => { mark(unread.map(n => n.id)); setOpen(false); } }, "Mark all read")),
@@ -15897,11 +15945,11 @@ function ActivateAccountView({ initialCode, onActivated }) {
                 React.createElement("button", { type: "button", className: "text-xs font-semibold text-muted", onClick: () => { setFound(null); setPw(''); setPw2(''); } }, "Use a different code"))));
 }
 function PublicPortal({ data, onSignIn, onRegister, tab, setTab, activationCode, guardianCode }) {
+    const { lang } = useContext(LangCtx);
     const liveToday = publicLivestreams(data).some(x => x.days === 0);
     const tabs = [['signin', 'Participant Sign In'], ['live', liveToday ? '🔴 Livestreams' : 'Livestreams'], ['docs', 'Public Documents'], ['calendar', 'Events Calendar'], ['orgs', 'Boxing Canada & PTSOs'], ['join', 'Become a Registered Participant'], ['activate', 'Activate My Account'], ['guardian', 'Parents & Guardians'], ['safesport', 'Safe Sport']];
-    const nav = React.createElement("nav", { className: "border-b border-line bg-surface", "aria-label": "Public sections" },
-        React.createElement("div", { className: "relative max-md:px-3 max-md:py-1.5" },
-            React.createElement(MobileSectionMenu, { items: tabs.map(([k, l]) => ({ key: k, label: l })), current: tab, onPick: setTab })),
+    usePhoneNav({ title: phoneText(lang, (tabs.find(x => x[0] === tab) || tabs[0])[1]), sections: tabs.map(([k, l]) => ({ label: phoneText(lang, l), on: k === tab, go: () => setTab(k) })), signin: tab === 'signin' ? null : { go: () => setTab('signin') } });
+    const nav = React.createElement("nav", { className: "border-b border-line bg-surface max-md:hidden", "aria-label": "Public sections" },
         React.createElement("div", { className: "mx-auto hidden max-w-6xl flex-wrap gap-x-1 px-4 md:flex" }, tabs.map(([k, l]) => React.createElement("button", { key: k, type: "button", onClick: () => setTab(k), "aria-current": tab === k ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold', tab === k ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') }, l))));
     const body = tab === 'safesport' ? React.createElement(SafeSportView, null) : tab === 'guardian' ? React.createElement(GuardianView, { initialCode: guardianCode }) : tab === 'live' ? React.createElement(PublicLivestreamsView, null) : tab === 'orgs' ? React.createElement(OrgDirectoryView, null) : tab === 'docs' ? React.createElement(PublicDocsView, null) : tab === 'calendar' ? React.createElement(CalendarView, null) : tab === 'join' ? React.createElement(PublicJoinView, { onActivate: () => setTab('activate') }) : tab === 'activate' ? React.createElement(ActivateAccountView, { initialCode: activationCode, onActivated: onSignIn }) : null;
     const strip = tab === 'signin' && publicLivestreams(data).length > 0 ? React.createElement("section", { className: "border-b border-line bg-sunk max-md:order-1 max-md:border-t", "aria-label": "Upcoming livestreams" },
@@ -15949,7 +15997,7 @@ function PublicAccessAdmin() {
             React.createElement("input", { className: "field min-w-[220px] py-1.5", placeholder: "Short note shown to the public", defaultValue: val.note || '', onBlur: e => e.target.value !== (val.note || '') && setLink(scope, 'note', e.target.value), "aria-label": `${label} note` })),
         React.createElement(Td, null, val.url ? React.createElement("a", { href: val.url, target: "_blank", rel: "noopener noreferrer", className: "text-xs font-semibold text-rope" }, "Test \u2197") : React.createElement("span", { className: "text-xs text-muted" }, scope === 'national' ? 'Not set' : 'Uses national link')));
     return React.createElement(Section, { logo: true, title: "Membership Set-up", sub: "What people who aren\u2019t registered participants see, who has asked to join, and activation of new registered participants' portal accounts." },
-        React.createElement(Choices, { className: "mb-3", label: "Part of this page", value: tab, onChange: setTab, options: [['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]] }),
+        React.createElement(Choices, { bar: true, className: "mb-3", label: "Part of this page", value: tab, onChange: setTab, options: [['links', 'Trackie sign-up links'], ['interest', `Membership interest (${newCount} new)`], ['activation', `Account activation (${invited.length} waiting)`]] }),
         tab === 'links' && React.createElement(React.Fragment, null,
             React.createElement("p", { className: "mb-2 max-w-prose text-sm text-muted" }, "The public \u201CBecome a Registered Participant\u201D page sends visitors to their province\u2019s Trackie registration page, or to the national one if their province has none. Changes save when you leave a field."),
             React.createElement(Table, { head: ['Applies to', 'Trackie link', 'Button text', 'Note for the public', ''] },
@@ -18758,70 +18806,6 @@ function LivestreamCards({ compact }) {
 function PublicLivestreamsView() {
     return React.createElement(Section, { logo: true, title: "Livestreams", sub: `Watch Olympic-style boxing online. Boxing Canada national events are listed ${LIVE_WINDOW.NSO} days ahead and provincial events ${LIVE_WINDOW.PTSO} days ahead.` },
         React.createElement(LivestreamCards, null));
-}
-/* ---------- Mobile section menu (replaces sideways-scrolling tabs on phones) ---------- */
-/* On phones the personal actions fold into one menu beside the bell. */
-function AccountMenu({ who, roles, role, onRole, scan, card, onCard, onProfile, onSignOut }) {
-    const [open, setOpen] = useState(false);
-    const [startScan, scanModal] = useCardScanner();
-    useEffect(() => { if (!open)
-        return; const h = e => { if (e.key === 'Escape')
-        setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-    const item = (label, fn) => React.createElement("li", null,
-        React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); fn(); }, className: "flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base text-ink hover:bg-sunk" }, label));
-    return React.createElement("div", { className: "relative md:hidden" },
-        React.createElement(Btn, { size: "sm", variant: "secondary", "aria-expanded": open, "aria-haspopup": "true", "aria-label": "Account menu", onClick: () => setOpen(o => !o), className: "!min-h-[44px] !px-2.5" },
-            React.createElement("span", { "aria-hidden": "true", className: "flex h-7 w-7 items-center justify-center rounded-full bg-ink text-xs font-bold text-surface" }, who.initials || '👤'),
-            React.createElement("span", { "aria-hidden": "true" }, open ? '▴' : '▾')),
-        open && React.createElement(React.Fragment, null,
-            React.createElement("div", { className: "fixed inset-0 z-40 bg-black/20", onClick: () => setOpen(false), "aria-hidden": "true" }),
-            React.createElement("ul", { role: "menu", className: "absolute right-0 z-50 mt-1 w-72 overflow-hidden rounded-md border border-line bg-surface pb-1 shadow-xl" },
-                React.createElement("li", { className: "border-b border-line bg-sunk px-4 py-2.5", "data-testid": "account-who" },
-                    React.createElement("div", { className: "font-display text-lg font-bold leading-tight" }, who.name),
-                    React.createElement("div", { className: "text-sm text-muted" }, who.line),
-                    React.createElement("div", { className: "mt-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold" },
-                        React.createElement("span", null,
-                            ROLES[role].emoji,
-                            " ",
-                            ROLES[role].label),
-                        who.badge)),
-                roles.length > 1 && React.createElement("li", { className: "border-b border-line px-4 py-2" },
-                    React.createElement("div", { className: "mb-1 text-xs font-semibold text-muted" }, "Use the portal as"),
-                    roles.map(r => React.createElement("button", { key: r, type: "button", role: "menuitemradio", "aria-checked": role === r, onClick: () => { setOpen(false); if (role !== r)
-                            onRole(r); }, className: cx('flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-base', role === r ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
-                        ROLES[r].emoji,
-                        " ",
-                        ROLES[r].label,
-                        role === r && React.createElement("span", { "aria-hidden": "true", className: "ml-auto" }, "\u2713")))),
-                scan && item('Scan card', startScan),
-                card && item('My card', onCard),
-                item('My profile', onProfile),
-                !SITE_HEADER && React.createElement("li", { className: "px-4 py-2" },
-                    React.createElement(LangToggle, null)),
-                React.createElement("li", { className: "border-t border-line" },
-                    React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); onSignOut(); }, className: "flex min-h-[48px] w-full items-center px-4 py-2.5 text-left text-base font-semibold text-maple hover:bg-sunk" }, "Sign Out")))),
-        scanModal);
-}
-function MobileSectionMenu({ items, current, onPick }) {
-    const [open, setOpen] = useState(false);
-    const cur = items.find(i => i.key === current) || items[0];
-    const others = items.reduce((a, i) => a + (i.key !== current ? (i.count || 0) : 0), 0);
-    useEffect(() => { if (!open)
-        return; const h = e => { if (e.key === 'Escape')
-        setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-    return React.createElement("div", { className: "min-w-0 flex-1 md:hidden", "data-testid": "section-menu" },
-        React.createElement("button", { type: "button", "aria-expanded": open, "aria-haspopup": "true", onClick: () => setOpen(o => !o), className: "flex min-h-[44px] w-full items-center gap-2 rounded-md border border-ink bg-ink px-3 py-1 text-left font-display text-lg font-bold leading-tight text-surface" },
-            React.createElement("span", { "aria-hidden": "true", className: "text-base" }, "\u2630"),
-            React.createElement("span", { className: "min-w-0 flex-1 truncate" }, cur ? cur.label : 'Menu'),
-            others > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white", title: "Items needing attention in other sections" }, others),
-            React.createElement("span", { "aria-hidden": "true", className: "text-base" }, open ? '▴' : '▾')),
-        open && React.createElement(React.Fragment, null,
-            React.createElement("div", { className: "fixed inset-0 z-40 bg-black/20", onClick: () => setOpen(false), "aria-hidden": "true" }),
-            React.createElement("ul", { role: "menu", className: "absolute left-3 right-3 z-50 mt-1 max-h-[80dvh] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-xl" }, items.map(i => React.createElement("li", { key: i.key },
-                React.createElement("button", { type: "button", role: "menuitem", onClick: () => { setOpen(false); onPick(i.key); }, className: cx('flex min-h-[46px] w-full items-center gap-2 px-4 py-2 text-left text-base', i.key === current ? 'bg-maplesoft font-semibold text-maple' : 'text-ink hover:bg-sunk') },
-                    React.createElement("span", { className: "flex-1" }, i.label),
-                    i.count > 0 && React.createElement("span", { className: "rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white" }, i.count),
-                    i.key === current && React.createElement("span", { "aria-hidden": "true" }, "\u2713")))))));
 }
 /* =========================================================
    English / French interface
@@ -21824,7 +21808,7 @@ function ClubManagerView() {
                     flagged === 1 ? ' has' : 's have',
                     " an open SCAT6 flag needing a practitioner.")),
             React.createElement("div", { id: "club-parts", className: "scroll-mt-20" },
-                React.createElement(Seg, { label: "Club Manager", value: sub, onChange: setSub, options: SUBS.map(([k, l]) => [k, l, k === 'relationships' ? clubReqs.filter(crOpen).length : 0]) })),
+                React.createElement(Seg, { bar: true, label: "Club Manager", value: sub, onChange: setSub, options: SUBS.map(([k, l]) => [k, l, k === 'relationships' ? clubReqs.filter(crOpen).length : 0]) })),
             sub === 'athletes' && React.createElement(Section, { title: "Athlete health & readiness", sub: "Readiness statuses for the club\u2019s boxers. Medical details stay private: only a boxer\u2019s own coaches, medical officials and administrators can open the full Record Book." },
                 React.createElement(Table, { head: ['Boxer', 'Coaches', 'Eligibility', 'Annual Medical', 'Rest', 'Next event'], isEmpty: !boxers.length, empty: "No boxers are registered with this club." }, boxers.map(b => {
                     const el = eligibility(data, b), m = latestMedical(data, b.id), ms = m ? medState(m) : null, rest = restOf(data, b.id).filter(restOpen);
@@ -25054,15 +25038,14 @@ function App() {
                 React.createElement(SharedStatusBar, { shared: shared }),
                 profileOpen && React.createElement(MembershipProfileModal, { userId: viewer.id, onClose: () => setProfileOpen(false) }),
                 cardOpen && React.createElement(MyCardModal, { onClose: () => setCardOpen(false) }),
-                React.createElement("div", { className: "flex min-h-screen flex-col" },
+                React.createElement("div", { className: "flex min-h-screen flex-col max-md:min-h-[calc(100dvh-var(--bcu-top,0px))]" },
                     VIEW_AS && React.createElement(ViewAsBar, { viewer: viewer, role: viewer.role }),
                     React.createElement(AppBar, null),
-                    React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface", style: { top: 'env(safe-area-inset-top, 0px)' } },
+                    React.createElement("header", { className: "sticky z-30 border-b border-line bg-surface max-md:static max-md:border-0", style: { top: 'env(safe-area-inset-top, 0px)' } },
                         !SITE_HEADER && React.createElement("div", { className: "rope-rule" }),
-                        React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 max-md:gap-x-2 max-md:px-3 max-md:py-1.5 md:flex-wrap" },
+                        React.createElement("div", { className: "mx-auto flex max-w-7xl items-center gap-x-3 gap-y-1.5 px-4 py-2 max-md:p-0 md:flex-wrap" },
                             !SITE_HEADER && React.createElement(BoxingCanadaLogo, { size: "md" }),
                             React.createElement("h1", { className: "sr-only" }, role.title),
-                            React.createElement(MobileSectionMenu, { items: navGroups.map(g => ({ key: g.key, label: groupLabel(g), count: groupCount(g) })), current: curGroup && curGroup.key, onPick: pickGroup }),
                             React.createElement("div", { className: "hidden min-w-0 md:block", "data-testid": "user-identity" },
                                 React.createElement("div", { className: "flex min-w-0 items-center gap-1.5" },
                                     React.createElement("span", { className: "truncate font-display text-base font-bold leading-tight sm:text-lg" }, nameOf(data, viewer.id)),
@@ -25090,13 +25073,13 @@ function App() {
                                     React.createElement(Btn, { size: "sm", variant: "ghost", onClick: () => setProfileOpen(true) }, "My profile"),
                                     !SITE_HEADER && React.createElement(LangToggle, null),
                                     React.createElement(Btn, { size: "sm", onClick: signOut }, "Sign Out")),
-                                React.createElement(AccountMenu, { who: { name: nameOf(data, viewer.id), initials: ((viewer.firstName || '').slice(0, 1) + (viewer.lastName || '').slice(0, 1)).toUpperCase(), line: [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · '), badge: React.createElement(NationalTeamBadge, { user: viewer }) }, roles: rolesOf(member).filter(r => ROLES[r]), role: viewer.role, onRole: switchRole, scan: CARD_SCANNER_ROLES.includes(viewer.role), card: !isNonMember(viewer), onCard: () => setCardOpen(true), onProfile: () => setProfileOpen(true), onSignOut: signOut }))),
+                                React.createElement(PhoneNav, { title: tabLabel(tab) || '', parent: curGroup && curGroup.tabs.length > 1 ? groupLabel(curGroup) : undefined, sections: navGroups.map(g => ({ label: groupLabel(g), count: groupCount(g), on: curGroup === g, ...(g.tabs.length > 1 ? { items: g.tabs.map(t => ({ label: tabLabel(t), count: extOf(t) ? 0 : tabCount(t), on: t === tab, go: () => pickTab(t) })) } : { go: () => pickGroup(g.key) }) })), who: { name: nameOf(data, viewer.id), initials: ((viewer.firstName || '').slice(0, 1) + (viewer.lastName || '').slice(0, 1)).toUpperCase(), line: [viewer.membershipId && 'ID ' + viewer.membershipId, (PROVINCE_INFO[viewer.province] || {}).name].filter(Boolean).join(' · ') }, roles: rolesOf(member).filter(r => ROLES[r]), role: viewer.role, onRole: switchRole, scan: CARD_SCANNER_ROLES.includes(viewer.role), card: !isNonMember(viewer), onCard: () => setCardOpen(true), onProfile: () => setProfileOpen(true), onSignOut: signOut }))),
                         React.createElement("nav", { "aria-label": "Sections" },
                             React.createElement("div", { className: "mx-auto hidden max-w-7xl flex-wrap gap-x-1 px-4 md:flex" }, navGroups.map(g => { const on = curGroup === g; const n = groupCount(g); return React.createElement("button", { key: g.key, type: "button", onClick: () => pickGroup(g.key), "aria-current": on ? 'page' : undefined, className: cx('-mb-px whitespace-nowrap border-b-[3px] px-3 py-2 text-sm font-semibold', on ? 'border-maple text-ink' : 'border-transparent text-muted hover:text-ink') },
                                 groupLabel(g),
                                 n ? React.createElement("span", { className: "ml-1.5 rounded-full bg-maple px-1.5 py-0.5 text-[10px] font-bold text-white" }, n) : null); })),
-                            curGroup && curGroup.tabs.length > 1 && React.createElement("div", { className: "border-t border-line bg-sunk", "data-testid": "group-sections" },
-                                React.createElement("div", { role: "group", "aria-label": groupLabel(curGroup), className: "mx-auto flex max-w-7xl gap-1.5 px-4 py-1.5 max-md:flex-wrap max-md:px-3 md:overflow-x-auto" }, curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": on ? 'page' : undefined, className: cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors max-md:min-h-[36px] max-md:text-[13px]', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink') },
+                            curGroup && curGroup.tabs.length > 1 && React.createElement("div", { className: "border-t border-line bg-sunk max-md:hidden", "data-testid": "group-sections" },
+                                React.createElement("div", { role: "group", "aria-label": groupLabel(curGroup), className: "mx-auto flex max-w-7xl gap-1.5 px-4 py-1.5 overflow-x-auto" }, curGroup.tabs.map(t => { const on = tab === t; const n = extOf(t) ? 0 : tabCount(t); return React.createElement("button", { key: t, type: "button", onClick: () => pickTab(t), "aria-current": on ? 'page' : undefined, className: cx('shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ', on ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-muted hover:text-ink') },
                                     tabLabel(t),
                                     n ? React.createElement("span", { className: cx('ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold', on ? 'bg-white text-maple' : 'bg-maple text-white') }, n) : null); }))))),
                     (!WP || WP.testMode) && React.createElement("div", { className: "hidden border-b border-line bg-sunk md:block" },

@@ -2,6 +2,7 @@
 Uses Chromium's virtual authenticator in place of a real phone."""
 import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
+from navhelp import phone_account
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'; API = BASE + '/wp-json/bcp/v1/'
 IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 SHOTS = os.path.join(HERE, 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
@@ -74,7 +75,7 @@ with sync_playwright() as pw:
     check(post(ctx, 'passkeys/add/options', {'password': 'nope'}, n).status == 403, 'a wrong password is refused')
     check(post(ctx, 'passkeys/add/options', {'password': 'Password123!'}, n).status == 200, 'the right password is accepted')
     # ---------- My profile: the list, removing
-    p.get_by_role('button', name='Account menu').click(); p.get_by_role('menuitem', name='My profile').click()
+    phone_account(p, 'My profile')
     box = p.get_by_test_id('passkeys'); box.get_by_text('iPhone').wait_for(); p.wait_for_timeout(400); p.screenshot(path=SHOTS + '/passkey-profile-phone.png')
     box.get_by_role('button', name='Add this device').click(); box.get_by_label(re.compile('Enter your password')).fill('Password123!'); box.get_by_role('button', name='Continue').click()
     box.get_by_text('This device already has a passkey').wait_for(timeout=10000); check(True, 'the same device isn’t added twice')

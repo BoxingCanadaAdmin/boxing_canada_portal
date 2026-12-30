@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.37.0
+Stable tag: 0.38.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.38.0 =
+* On phones, one bar holds the menu, the name of the page, notifications and the account. Under it, at most one row of drop-down choices replaces the tabs and filters.
+* The menu lists every section and the other Boxing Canada apps. English / Français is in the account menu, or in the bar for people who are not signed in.
+* Pages shown inside the Portal, such as National champions and Judging practice, put their choices in the same row. Nothing changes on computers.
 
 = 0.37.0 =
 * New section for coaches, Bout Finder. A coach posts a request for one of their boxers: weight range, competition, sparring or training, where they can travel, and until when. Requests of different coaches that fit each other (gender, age group, weight, place, dates) are matched automatically, and both coaches accept or decline. Contact details are shared only when both accept, and boxers under 18 are shown without their name until then.

@@ -2,6 +2,7 @@
 import csv, json, os, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
 def php(c):
@@ -34,9 +35,9 @@ def login(b, who, w=1366, h=950):
     ctx = b.new_context(viewport={'width': w, 'height': h})
     if who: ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': who, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
     p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e))); p.goto(BASE + '/portal/?subtabs=off')
-    if who: p.wait_for_selector('nav[aria-label="Sections"]' if w > 767 else '[data-testid=section-menu]', timeout=30000)
+    if who: p.wait_for_selector('nav[aria-label="Sections"]' if w > 767 else '#bcu-phone [data-do=menu]', timeout=30000)
     p.wait_for_timeout(1200); return ctx, p
-def menu(p, name): p.locator('[data-testid=section-menu]').click(); p.wait_for_timeout(200); p.locator('[role=menu] [role=menuitem]').filter(has_text=name).first.click(); p.wait_for_timeout(500)
+def menu(p, name): phone_open(p, name)
 def org(p, code):
     if p.viewport_size['width'] < 1024: p.get_by_label('Organization', exact=True).select_option(code)
     else: p.locator('nav:is([aria-label="Organizations"], [aria-label="Organismes"]) li button', has=p.get_by_text(code, exact=True)).first.click()

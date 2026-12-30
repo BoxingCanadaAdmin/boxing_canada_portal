@@ -125,7 +125,7 @@ with sync_playwright() as pw:
     shot(phone, 'phone')
     phone.get_by_label('Athlète', exact=True).check(); phone.get_by_role('button', name='Suivant').click()
     phone.get_by_role('heading', name='La compétition', exact=True).wait_for(); phone.locator('.bcfb-q').first.get_by_role('radio').nth(4).check()
-    phone.locator('.bcu-lang a').first.click(); phone.get_by_role('heading', name='Competition feedback').wait_for()
+    phone.locator('#bcu-phone [data-do=lang]').click(); phone.get_by_role('heading', name='Competition feedback').wait_for()
     ok('changing language keeps the answers', phone.get_by_label('Athlete', exact=True).is_checked())
     phone.goto('/feedback/competition-feedback/?about=nationals-2026&lang=fr')
     for n in range(4):

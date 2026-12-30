@@ -227,7 +227,7 @@ class BCFB_Page {
 <link rel="stylesheet" href="<?php echo $at( 'app.css' ); // phpcs:ignore ?>">
 </head>
 <body<?php echo $embed ? ' class="is-embed"' : ''; ?>>
-<?php echo $embed ? '' : self::appbar( $lang, $here ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+<?php echo $embed ? '' : self::appbar( $lang, $here ) . '<script src="' . $at( 'bcu.js' ) . '"></script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 <div id="bcfb"></div>
 <noscript><p style="padding:20px"><?php echo esc_html( 'fr' === $lang ? 'Activez JavaScript pour ouvrir cette page.' : 'Turn on JavaScript to open this page.' ); ?></p></noscript>
 <script>window.BCFB_CFG=<?php echo wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP ); ?>;</script>
@@ -240,6 +240,12 @@ class BCFB_Page {
 			do_action( 'bcu_recorder', 'feedback', 'home' );   // Usage & replay (Boxing Canada Tournaments plugin); never on a form someone fills in
 		}
 		echo "</body>\n</html>\n";
+	}
+
+	/** Who is signed in, for the bar on phones (bcu.js). The Member Portal adds the card, the profile and the notifications. */
+	private static function me( $lang, $here ) {
+		$u = wp_get_current_user();
+		return apply_filters( 'bcu_me', $u->exists() ? array( 'name' => $u->display_name, 'initials' => mb_strtoupper( mb_substr( $u->display_name, 0, 1 ) ), 'out' => html_entity_decode( wp_logout_url( home_url( '/' ) ) ) ) : array( 'in' => wp_login_url( $here ) ), $lang );
 	}
 
 	/** The dark site header, the same as in the Portal, Competitions and Governance. */
@@ -256,7 +262,7 @@ class BCFB_Page {
 		} );
 		$name = $fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services';
 		$home = $fr ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
-		$out  = '<div class="bcu-appbar" role="banner"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCFB_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
+		$out  = '<div class="bcu-appbar" role="banner" data-me="' . esc_attr( wp_json_encode( self::me( $lang, $here ) ) ) . '"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCFB_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . ( $fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps' ) . '">';
 		foreach ( $list as $k => $a ) {
 			$out .= '<a href="' . esc_url( $a['url'] ) . '"' . ( 'feedback' === $k ? ' aria-current="page"' : '' ) . '>' . esc_html( $a['label'] ) . '</a>';

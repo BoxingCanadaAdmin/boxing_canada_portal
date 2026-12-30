@@ -125,6 +125,7 @@ class BCL_Page {
 </head>
 <body>
 <?php echo self::appbar( $lang ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+<script src="<?php echo $js( 'bcu.js' ); // phpcs:ignore ?>"></script>
 <div id="bcl">
 <?php if ( ! $u->exists() ) : ?>
 <main class="bcl-in bcl-signin"><div class="bcu-card">
@@ -163,6 +164,12 @@ class BCL_Page {
 		return false;
 	}
 
+	/** Who is signed in, for the bar on phones (bcu.js). The Member Portal adds the card, the profile and the notifications. */
+	private static function me( $lang, $here ) {
+		$u = wp_get_current_user();
+		return apply_filters( 'bcu_me', $u->exists() ? array( 'name' => $u->display_name, 'initials' => mb_strtoupper( mb_substr( $u->display_name, 0, 1 ) ), 'out' => html_entity_decode( wp_logout_url( home_url( '/' ) ) ) ) : array( 'in' => wp_login_url( $here ) ), $lang );
+	}
+
 	/** The dark site header, the same as in the Portal, Competitions and Governance. */
 	private static function appbar( $lang ) {
 		$fr   = 'fr' === $lang;
@@ -177,7 +184,7 @@ class BCL_Page {
 		} );
 		$name = $fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services';
 		$home = $fr ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
-		$out  = '<div class="bcu-appbar" role="banner"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCL_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
+		$out  = '<div class="bcu-appbar" role="banner" data-me="' . esc_attr( wp_json_encode( self::me( $lang, self::url() ) ) ) . '"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCL_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . ( $fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps' ) . '">';
 		foreach ( $list as $k => $a ) {
 			$out .= '<a href="' . esc_url( $a['url'] ) . '"' . ( 'learning' === $k ? ' aria-current="page"' : '' ) . '>' . esc_html( $a['label'] ) . '</a>';

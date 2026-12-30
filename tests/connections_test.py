@@ -3,6 +3,7 @@ who facilitated a Locker course; the flags for one person doing most of it; memb
 import json, os, re, subprocess
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open, phone_choose, phone_account
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots') + '/'; os.makedirs(SHOTS, exist_ok=True)
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
@@ -84,11 +85,8 @@ with sync_playwright() as pw:
     open_section(q, 'Coach Programs'); q.wait_for_timeout(600); q.get_by_role('tab', name='Connections', exact=True).click(); q.wait_for_timeout(400); s2 = sec_of(q)
     check(s2.locator('tr', has_text='Marc Bélanger').count() == 1 and s2.locator('tr', has_text='Sarah Lin').count() == 0 and s2.get_by_role('tab', name=re.compile('Record')).count() == 0, 'a PTSO sees its own province only and can’t record')
     # phone
-    m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('[data-testid=section-menu]', timeout=20000); m.wait_for_timeout(800)
-    m.locator('[data-testid=section-menu]').click(); m.locator('[role=menuitem]', has_text='Programs').click(); m.wait_for_timeout(500)
-    pill = m.locator('[data-testid="group-sections"]').get_by_role('button', name='Coach Programs')
-    if pill.count(): pill.click(); m.wait_for_timeout(400)
-    m.locator('select[aria-label="Part of this page"]:visible').select_option(label='Connections'); m.wait_for_timeout(400)
+    m = start(b, 'philippe.stlaurent@example.ca', viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); m.wait_for_selector('#bcu-phone [data-do=menu]', timeout=20000); m.wait_for_timeout(800)
+    phone_open(m, 'Coach Programs'); phone_choose(m, 'Connections')
     wide = lambda: m.evaluate('document.documentElement.scrollWidth')
     check(wide() <= 390, f'phone: the list fits ({wide()})'); m.screenshot(path=SHOTS + 'connections-phone-list.png')
     sec_of(m).get_by_role('button', name=re.compile('See chart: Marc')).click(); m.wait_for_timeout(500)
@@ -97,14 +95,14 @@ with sync_playwright() as pw:
     # members: their own chart, and nothing about anyone else
     for login, who, tab, lead_name in [('marc.belanger@example.ca', 'Marc Bélanger', 'coach', 'Kevin MacDonald'), ('jeanluc.picard@example.ca', 'Jean-Luc Picard', 'official', 'Grace Okafor')]:
         o = start(b, login, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
-        o.wait_for_selector('[data-testid=section-menu]', timeout=20000); o.wait_for_timeout(1000)
+        o.wait_for_selector('#bcu-phone [data-do=menu]', timeout=20000); o.wait_for_timeout(1000)
         got = o.evaluate('''async () => { const r = await fetch(BCP_WP.rest.replace(/\\/$/, '') + '/sync?since=0&scope=x', { headers: { 'X-WP-Nonce': BCP_WP.nonce } }); return (await r.json()).docs.filter(d => ['s_courseLeads', 's_offCourses'].includes(d.c)); }''')
         ids = sorted(d['id'] for d in got); print(login, ids); print(json.dumps(got[:1])[:400])
         if tab == 'coach':
             check(ids == ['cl-d-101', 'cl-d-103', 'cl-d-105', 'cl-d-106'], 'a coach is only sent who led their own courses')
         else:
             check(ids == ['oc-a', 'oc-b', 'oc-c'] and all(len(d['data']['officials']) == 1 and 'createdBy' not in d['data'] for d in got), 'an official is only sent their own courses, without the other people on them')
-        o.get_by_role('button', name='Account menu').click(); o.wait_for_timeout(300); o.get_by_role('menuitem', name='My profile').click(); o.wait_for_timeout(400)
+        phone_account(o, 'My profile')
         o.get_by_role('button', name='My connections').click(); o.wait_for_timeout(500); d2 = o.get_by_role('dialog').last
         check(lead_name in d2.inner_text() and joined(d2) and d2.get_by_role('heading', name=who).count() == 1, f'{tab}: their own chart opens from their profile')
         d2.get_by_role('button', name=re.compile(lead_name)).click(); o.wait_for_timeout(300)

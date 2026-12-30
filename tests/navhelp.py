@@ -39,3 +39,21 @@ def all_sections(p):
         for i, lab in enumerate(labels):
             if lab == start: btns.nth(i).click(); p.wait_for_timeout(250)
     return names
+# ---- phones: the bar, its menu and the row of choices (assets/js/bcu.js) ----
+PHONE_MENU = '#bcu-phone [data-do=menu]'
+def _row(p, name):
+    import re
+    return p.locator('#bcu-over .bcu-ph-row:not(.is-group)').filter(has=p.locator('span', has_text=name if hasattr(name, 'pattern') else re.compile('^' + re.escape(name)))).first
+def phone_open(p, name):
+    """Open a section from the menu; administrators' sections are inside groups."""
+    p.locator(PHONE_MENU).click(); groups = p.locator('#bcu-over [data-group]')
+    for i in range(groups.count()):
+        if _row(p, name).count(): break
+        if groups.nth(i).get_attribute('aria-expanded') != 'true': groups.nth(i).click()
+        p.wait_for_timeout(100)
+    _row(p, name).click(); p.wait_for_timeout(500)
+def phone_choose(p, name, i=0):
+    """Pick something in the i-th drop-down of the row under the bar."""
+    p.locator(f'#bcu-phone [data-do=c{i}]').click(); _row(p, name).click(); p.wait_for_timeout(400)
+def phone_account(p, name):
+    p.locator('#bcu-phone [data-do=account]').click(); _row(p, name).click(); p.wait_for_timeout(400)
