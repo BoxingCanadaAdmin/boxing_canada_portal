@@ -9699,8 +9699,9 @@ function OrgProfileView({ code, onEdit, canEdit }) {
   const prof = (data.orgProfiles || {})[code];
   const pub = viewer.role === 'public';
   const showC = p => !pub || p.publicContact;
-  const logoUrl = code === 'NSO' ? null : logoFor(data, code, 'ptso_white_red').url;
-  if (!prof) return <Section title={orgName(code)} actions={canEdit && <Btn variant="primary" onClick={onEdit}>Add information</Btn>}><p className="text-sm text-muted">{orgName(code)} hasn’t published its information here yet.{!pub && code !== 'NSO' ? ` Contact: ${PROVINCE_INFO[code].email}` : ''}</p></Section>;
+  const flagUrl = code === 'NSO' ? '' : cardFlagUrl(code);
+  const flag = flagUrl ? <img src={flagUrl} alt={`Flag of ${PROVINCE_INFO[code].name}`} className="h-16 w-auto shrink-0 self-start rounded-sm border border-line" /> : null;
+  if (!prof) return <Section title={orgName(code)} actions={canEdit && <Btn variant="primary" onClick={onEdit}>Add information</Btn>}>{flag && <div className="mb-3 flex">{flag}</div>}<p className="text-sm text-muted">{orgName(code)} hasn’t published its information here yet.{!pub && code !== 'NSO' ? ` Contact: ${PROVINCE_INFO[code].email}` : ''}</p></Section>;
   const president = prof.sections.filter(s => s.type === 'board').flatMap(s => s.people).find(isPresident);
   const groups = ['board', 'committee', 'staff', 'other'];
   const photos = prof.sections.some(s => s.people.some(p => p.photo));
@@ -9708,7 +9709,7 @@ function OrgProfileView({ code, onEdit, canEdit }) {
     <header className="overflow-hidden rounded-lg border border-line bg-surface">
       <div className="rope-rule" />
       <div className="flex flex-wrap items-start gap-4 p-4 max-md:flex-col max-md:gap-2 max-md:p-3">
-        {code === 'NSO' ? <BoxingCanadaLogo size="lg" /> : <img src={logoUrl} alt={`${prof.name} logo`} className="h-14 w-36 shrink-0 rounded border border-line bg-white object-contain" />}
+        {code === 'NSO' ? <BoxingCanadaLogo size="lg" /> : flag}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-muted">{code === 'NSO' ? 'National Sport Organization' : `Provincial/Territorial Sport Organization · ${PROVINCE_INFO[code].name}`}</p>
           <h2 className="font-display text-3xl font-extrabold leading-tight max-md:text-2xl">{prof.name}</h2>
