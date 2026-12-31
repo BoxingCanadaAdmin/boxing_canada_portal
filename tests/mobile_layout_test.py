@@ -72,6 +72,16 @@ with sync_playwright() as pw:
         if w < 768: check(len(rows) > 5 and all(r['bar'] >= 75 and re.fullmatch(r'<?\d+%', r['end']) for r in rows), f'Gender balance at {w} pixels: a graph and only the percentage in each row {rows[:3]}')
         else: check(any('/' in r['end'] for r in rows) and any(' of ' in r['end'] for r in rows), f'Gender balance at {w} pixels: still the shares and counts {rows[:2]}')
         ctx.close()
+    # By province: every card stays inside its panel, nothing sticks out of a card, and phones keep room for the graphs
+    for w in (360, 390, 768):
+        ctx = b.new_context(viewport={'width': w, 'height': 844}); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+        p = ctx.new_page(); p.goto(BASE + '/portal/'); p.wait_for_selector(MENU if w < 768 else 'main [role=tab]', state='visible', timeout=20000); p.wait_for_timeout(800)
+        if w < 768: p.locator('#bcu-phone [data-do=c0]').click(); p.locator(SHEET, has_text='By province').first.click()
+        else: p.locator('main [role=tab]:visible', has_text='By province').first.click()
+        p.wait_for_timeout(400)
+        cards = p.evaluate("""() => [...document.querySelectorAll('main .grid > div.rounded-md.border')].filter(e => e.checkVisibility() && e.querySelector('ul')).map(e => ({ over: Math.round(e.getBoundingClientRect().right - e.parentElement.parentElement.getBoundingClientRect().right), spill: e.scrollWidth - e.clientWidth, bar: Math.round(Math.min(...[...e.querySelectorAll('li > span.block')].map(x => x.getBoundingClientRect().width))) }))""")
+        check(len(cards) > 5 and all(c['over'] <= 0 and c['spill'] <= 0 and c['bar'] >= (50 if w < 768 else 40) for c in cards), f'By province at {w} pixels: the cards fit, with room for the graphs {cards[:2]}')
+        ctx.close()
     # signed out: the sign-in form comes before the livestreams, and nothing makes the phone zoom
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); p = ctx.new_page()
     p.goto(BASE + '/portal/'); f = p.get_by_label('Email address or Boxing Canada Participant ID'); f.wait_for(timeout=20000); p.wait_for_timeout(500)
