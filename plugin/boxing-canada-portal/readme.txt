@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.38.1
+Stable tag: 0.38.2
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.38.2 =
+* On phones, Gender balance shows each category and province as a graph with the percentage of women. The other percentages and the counts, which left no room for the graphs, are on computers only.
 
 = 0.38.1 =
 * On phones, National Overview opens on the registered participants, without the tiles of numbers. The menu shows what is waiting in each section.
