@@ -61,6 +61,17 @@ with sync_playwright() as pw:
         ctx = b.new_context(viewport={'width': w, 'height': 844}); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
         p = ctx.new_page(); p.goto(BASE + '/portal/'); p.get_by_test_id('overview-tiles').wait_for(state='attached', timeout=20000); p.wait_for_timeout(500)
         check(p.get_by_test_id('overview-tiles').is_visible() == shown, f'National Overview at {w} pixels: number tiles {"shown" if shown else "left out"}'); ctx.close()
+    # Gender balance: on phones, each row is a name, a graph wide enough to read and the women's share, nothing else
+    for w in (360, 390, 1366):
+        ctx = b.new_context(viewport={'width': w, 'height': 844}); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+        p = ctx.new_page(); p.goto(BASE + '/portal/'); p.wait_for_selector(MENU if w < 768 else 'main [role=tab]', state='visible', timeout=20000); p.wait_for_timeout(800)
+        if w < 768: p.locator('#bcu-phone [data-do=c0]').click(); p.locator(SHEET, has_text='Gender balance').click()
+        else: p.locator('main [role=tab]', has_text='Gender balance').click()
+        p.wait_for_timeout(400)
+        rows = p.evaluate("""() => [...document.querySelectorAll('main li')].filter(e => e.checkVisibility() && e.querySelector('[role=img]')).map(e => ({ bar: e.querySelector('[role=img]').getBoundingClientRect().width, end: ((e.querySelector('button') || e).lastElementChild.innerText || '').trim() }))""")
+        if w < 768: check(len(rows) > 5 and all(r['bar'] >= 75 and re.fullmatch(r'<?\d+%', r['end']) for r in rows), f'Gender balance at {w} pixels: a graph and only the percentage in each row {rows[:3]}')
+        else: check(any('/' in r['end'] for r in rows) and any(' of ' in r['end'] for r in rows), f'Gender balance at {w} pixels: still the shares and counts {rows[:2]}')
+        ctx.close()
     # signed out: the sign-in form comes before the livestreams, and nothing makes the phone zoom
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); p = ctx.new_page()
     p.goto(BASE + '/portal/'); f = p.get_by_label('Email address or Boxing Canada Participant ID'); f.wait_for(timeout=20000); p.wait_for_timeout(500)
