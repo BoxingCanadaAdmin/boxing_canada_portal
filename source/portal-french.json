@@ -4646,8 +4646,6 @@
  "Day it took place": "Jour où il a eu lieu",
  "How reliable was this coach?": "Quelle a été la fiabilité de cet entraîneur?",
  "What happened? (optional)": "Que s’est-il passé? (facultatif)",
- "Note for Boxing Canada (optional)": "Note pour Boxe Canada (facultatif)",
- "Coaches see only the totals of each other’s ratings. The reasons and the note go to Boxing Canada only. Your rating counts once you have both rated, or after 14 days; until then you can change it.": "Les entraîneurs ne voient que le total des évaluations. Les raisons et la note vont à Boxe Canada seulement. Votre évaluation compte dès que vous avez tous deux évalué, ou après 14 jours; d’ici là, vous pouvez la modifier.",
  "Both accepted": "Accepté par les deux",
  "You declined": "Vous avez refusé",
  "The other coach declined": "L’autre entraîneur a refusé",
@@ -4736,5 +4734,10 @@
  "Only Boxing Canada can remove a rating.": "Seule Boxe Canada peut retirer une évaluation.",
  "That rating isn’t there any more.": "Cette évaluation n’existe plus.",
  "Open now": "Ouverte",
- "Open class": "Classe ouverte"
+ "Open class": "Classe ouverte",
+ "Coaches see only the totals of each other’s ratings. The reasons and the note go only to Boxing Canada and to the PTSOs of the coaches and boxers in this match. Your rating counts once you have both rated, or after 14 days; until then you can change it.": "Les entraîneurs ne voient que le total des évaluations. Les raisons et la note vont seulement à Boxe Canada et aux OPTS des entraîneurs et des boxeurs de ce jumelage. Votre évaluation compte dès que vous avez tous deux évalué, ou après 14 jours; d’ici là, vous pouvez la modifier.",
+ "Note for Boxing Canada and your PTSO (optional)": "Note pour Boxe Canada et votre OPTS (facultatif)",
+ "Open requests that involve a coach or a boxer from your province or territory.": "Demandes ouvertes qui concernent un entraîneur ou un boxeur de votre province ou territoire.",
+ "Ratings from matches that involve a coach or a boxer from your province or territory. Coaches only see the totals. If a rating looks unfair, ask Boxing Canada to remove it.": "Évaluations des jumelages qui concernent un entraîneur ou un boxeur de votre province ou territoire. Les entraîneurs ne voient que le total. Si une évaluation semble injuste, demandez à Boxe Canada de la retirer.",
+ "Coaches don’t see the Bout Finder yet. Boxing Canada opens it to them.": "Les entraîneurs ne voient pas encore Trouver un combat. C’est Boxe Canada qui leur ouvre la section."
 }

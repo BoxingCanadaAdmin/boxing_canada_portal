@@ -9,6 +9,7 @@
  * - After the bout, each coach rates how reliable the other was. A rating counts once both have rated, or RELEASE_DAYS
  *   after it was given, so nobody rates in reply to a rating. Coaches only see the totals; Boxing Canada sees who
  *   rated whom, with the notes, and can take a rating away.
+ * - PTSO Administrators read the requests and ratings that involve a coach or a boxer of their province. They change nothing.
  * - Boxers under 18 are shown to other coaches without their name until both coaches have accepted.
  *
  * Nothing here travels with the portal's other records (BCP_Access refuses both collections): these requests give each
@@ -60,17 +61,31 @@ class BCP_Bout_Finder {
 		return new WP_Error( 'bcp_bout_finder', $msg, array( 'status' => $status ) );
 	}
 
-	/** The person asking, or an error: coaches whose section is on (Sections by type of access) and NSO Administrators. */
+	/** The person asking, or an error: NSO Administrators, and coaches and PTSO Administrators whose section is on (Sections by type of access). */
 	private static function who( $coach_only = false ) {
 		$c = BCP_Access::context();
 		if ( 'nsoadmin' === $c['role'] && ! $coach_only ) {
 			return $c;
 		}
 		$hidden = BCP_REST::hidden_tabs();
+		if ( 'ptso' === $c['role'] && ! $coach_only && $c['province'] && ! in_array( 'BOUTS', $hidden['ptso'], true ) ) {
+			return $c;
+		}
 		if ( 'coach' !== $c['role'] || in_array( 'BOUTS', $hidden['coach'], true ) ) {
 			return self::err( 'The Bout Finder is for coaches.', 403 );
 		}
 		return $c;
+	}
+
+	/** Does a request, or one side of a match, involve this PTSO: its coach or its boxer is from the province? */
+	private static function involves( $side, $province ) {
+		foreach ( array( 'coachId', 'boxerId' ) as $k ) {
+			$u = self::person( $side[ $k ] );
+			if ( is_array( $u ) && isset( $u['province'] ) && $u['province'] === $province ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static $people = array();
@@ -371,8 +386,8 @@ class BCP_Bout_Finder {
 		$totals   = self::totals( $matches );
 		$newest   = function ( $a, $b ) { return strcmp( $b['at'], $a['at'] ); };
 		$me       = $c['id'];
-		if ( 'nsoadmin' === $c['role'] ) {
-			return self::state_for_nso( $requests, $matches, $totals, $newest );
+		if ( BCP_Access::is_admin( $c ) ) {
+			return self::state_for_admin( $c, $requests, $matches, $totals, $newest );
 		}
 		$mine  = array();
 		$board = array();
@@ -407,18 +422,26 @@ class BCP_Bout_Finder {
 		);
 	}
 
-	private static function state_for_nso( $requests, $matches, $totals, $newest ) {
+	private static function state_for_admin( $c, $requests, $matches, $totals, $newest ) {
+		$ptso  = 'nsoadmin' === $c['role'] ? '' : $c['province'];   // '' = all of Canada
 		$board = array();
 		foreach ( $requests as $r ) {
-			if ( self::live( $r ) ) {
+			if ( self::live( $r ) && ( ! $ptso || self::involves( $r, $ptso ) ) ) {
 				$board[] = self::terms( $r ) + array( 'boxer' => self::boxer( $r['boxerId'], true ), 'coach' => self::coach( $r['coachId'], $totals ) );
 			}
 		}
 		$ratings = array();
 		$agreed  = 0;
 		foreach ( $matches as $m ) {
+			if ( $ptso && ! self::involves( $m['sides'][0], $ptso ) && ! self::involves( $m['sides'][1], $ptso ) ) {
+				continue;
+			}
 			$agreed += 'agreed' === self::state( $m, $requests ) ? 1 : 0;
 			foreach ( $m['ratings'] as $rater => $x ) {
+				if ( $ptso && empty( $x['ptso'] ) ) {   // written when only Boxing Canada was to read it
+					$x['note']    = '';
+					$x['reasons'] = array();
+				}
 				$s = self::sides( $m, (string) $rater );
 				if ( $s ) {
 					$ratings[] = array_intersect_key( $x, array_flip( array( 'level', 'happened', 'reasons', 'note', 'at', 'removed' ) ) )
@@ -428,7 +451,7 @@ class BCP_Bout_Finder {
 		}
 		usort( $board, $newest );
 		usort( $ratings, $newest );
-		return array( 'role' => 'nsoadmin', 'today' => BCP_Plugin::ref_date(), 'board' => $board, 'ratings' => $ratings, 'agreed' => $agreed );
+		return array( 'role' => $c['role'], 'today' => BCP_Plugin::ref_date(), 'board' => $board, 'ratings' => $ratings, 'agreed' => $agreed );
 	}
 
 	private static function reply( $c, $more = array() ) {
@@ -449,7 +472,7 @@ class BCP_Bout_Finder {
 			return $c;
 		}
 		$r  = BCP_Store::get( self::REQUESTS, (string) $req->get_param( 'id' ) );
-		$ok = $r && ( 'nsoadmin' === $c['role'] || $r['coachId'] === $c['id'] || self::live( $r ) );
+		$ok = $r && ( 'nsoadmin' === $c['role'] || $r['coachId'] === $c['id'] || ( self::live( $r ) && ( 'ptso' !== $c['role'] || self::involves( $r, $c['province'] ) ) ) );
 		if ( $r && ! $ok ) {
 			foreach ( BCP_Store::all( self::MATCHES ) as $m ) {
 				$s = self::sides( $m, $c['id'] );
@@ -696,6 +719,7 @@ class BCP_Bout_Finder {
 			'reasons'  => 'high' === $level ? array() : array_values( array_intersect( self::REASONS, array_map( 'strval', array_filter( (array) $req->get_param( 'reasons' ), 'is_scalar' ) ) ) ),
 			'note'     => self::text( $req->get_param( 'note' ), 600 ),
 			'at'       => gmdate( 'c' ),
+			'ptso'     => true,   // the coach was told that the PTSOs involved read it too
 		);
 		self::save_match( $m );
 		if ( ! $had && ! isset( $m['ratings'][ $other['coachId'] ] ) ) {

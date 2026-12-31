@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.38.3
+Stable tag: 0.39.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.39.0 =
+* Bout Finder for PTSO Administrators, under Competition: the open requests and the reliability ratings that involve a coach or a boxer of their province or territory, with the reasons and notes. They can read them, not change them; removing a rating and closing a request stay with NSO Administrators. "Sections by type of access" has a box to hide it.
+* Coaches are told, when they rate, that Boxing Canada and the PTSOs involved read the reasons and the note. Notes written before this version stay with Boxing Canada.
 
 = 0.38.3 =
 * On phones, the province and territory cards in National Overview fit the screen, with more room for their graphs. Each province’s numbers are under its name; on computers, only where they don’t fit beside it.
