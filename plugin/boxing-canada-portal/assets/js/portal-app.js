@@ -3108,9 +3108,10 @@ function MembershipBreakdown({ province }) {
     const natMax = Math.max(1, ...national.map(x => x[1]));
     // Every province lists the same categories in the same order (a blank line where it has none), so they compare at a glance.
     const byProv = province ? [] : PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, regs: registrationsOf(list), rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
+    // On phones, the province cards (narrower, and without percentages) give more of each row to the graph.
     const Bars = ({ rows, max, total, showTotal }) => React.createElement("ul", { className: "space-y-1" },
-        rows.map(([t, n]) => React.createElement("li", { key: t, className: cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted'), "aria-label": n ? undefined : `${t}: none` },
-            React.createElement("span", { className: "truncate", title: t }, t),
+        rows.map(([t, n]) => React.createElement("li", { key: t, className: cx('grid items-center gap-2 text-sm', total ? 'grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem]' : 'grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem] md:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem]', !n && 'text-muted'), "aria-label": n ? undefined : `${t}: none` },
+            React.createElement("span", { className: total ? 'truncate' : 'md:truncate', title: t }, t),
             n ? React.createElement("span", { className: "block h-3.5 overflow-hidden rounded-sm bg-sunk" },
                 React.createElement("span", { className: "block h-full rounded-sm", style: { width: `${n / max * 100}%`, background: color(t) } })) : React.createElement("span", { "aria-hidden": "true" }),
             React.createElement("span", { className: "text-right tabular-nums" }, n ? React.createElement(React.Fragment, null,
@@ -3157,10 +3158,10 @@ function MembershipBreakdown({ province }) {
                     React.createElement(Bars, { rows: national, max: natMax, total: regs, showTotal: true })))),
         !province && React.createElement(Section, { tab: "By province", title: 'Registered Participants and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`), sub: "Registered Participants and their registrations by category in each province and territory." },
             React.createElement("div", null,
-                React.createElement("div", { className: "grid gap-3 sm:grid-cols-2 xl:grid-cols-3" }, byProv.map(({ c, list, regs: pr, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
-                    React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-2" },
+                React.createElement("div", { className: "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" }, byProv.map(({ c, list, regs: pr, rows }) => React.createElement("div", { key: c, className: "rounded-md border border-line p-3" },
+                    React.createElement("div", { className: "mb-1.5 flex items-baseline justify-between gap-x-2 max-md:flex-col md:flex-wrap" },
                         React.createElement("span", { className: "font-semibold" }, PROVINCE_INFO[c].name),
-                        React.createElement("span", { className: "whitespace-nowrap tabular-nums" },
+                        React.createElement("span", { className: "tabular-nums" },
                             React.createElement("b", { className: "text-base" }, list.length.toLocaleString()),
                             " ",
                             React.createElement("span", { className: "text-xs text-muted" },

@@ -2196,8 +2196,9 @@ function MembershipBreakdown({ province }) {
   const natMax = Math.max(1, ...national.map(x => x[1]));
   // Every province lists the same categories in the same order (a blank line where it has none), so they compare at a glance.
   const byProv = province ? [] : PROVINCE_CODES.map(c => { const list = members.filter(u => u.province === c); return { c, list, regs: registrationsOf(list), rows: types.map(t => [t, count(list, t)]) }; }).sort((a, b) => b.list.length - a.list.length);
-  const Bars = ({ rows, max, total, showTotal }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className={cx('grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 text-sm', !n && 'text-muted')} aria-label={n ? undefined : `${t}: none`}>
-    <span className="truncate" title={t}>{t}</span>
+  // On phones, the province cards (narrower, and without percentages) give more of each row to the graph.
+  const Bars = ({ rows, max, total, showTotal }) => <ul className="space-y-1">{rows.map(([t, n]) => <li key={t} className={cx('grid items-center gap-2 text-sm', total ? 'grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem]' : 'grid-cols-[minmax(0,10rem)_minmax(0,1fr)_3rem] md:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem]', !n && 'text-muted')} aria-label={n ? undefined : `${t}: none`}>
+    <span className={total ? 'truncate' : 'md:truncate'} title={t}>{t}</span>
     {n ? <span className="block h-3.5 overflow-hidden rounded-sm bg-sunk"><span className="block h-full rounded-sm" style={{ width: `${n / max * 100}%`, background: color(t) }} /></span> : <span aria-hidden="true" />}
     <span className="text-right tabular-nums">{n ? <><b>{n.toLocaleString()}</b>{total ? <span className="text-xs text-muted"> {Math.round(n / total * 100)}%</span> : null}</> : null}</span>
   </li>)}{showTotal && <li className="grid grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_3.5rem] items-center gap-2 border-t border-line pt-1 text-sm font-semibold"><span>Total registrations</span><span /><span className="text-right tabular-nums">{rows.reduce((a, r) => a + r[1], 0).toLocaleString()}</span></li>}</ul>;
@@ -2219,8 +2220,8 @@ function MembershipBreakdown({ province }) {
   </Section>
   {!province && <Section tab="By province" title={'Registered Participants and registrations by province and territory' + (season === 'current' ? '' : `: ${season} season`)} sub="Registered Participants and their registrations by category in each province and territory.">
       <div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
-          <div className="mb-1.5 flex items-baseline justify-between gap-2"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="whitespace-nowrap tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">registered participants · {pr.toLocaleString()} registrations</span></span></div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{byProv.map(({ c, list, regs: pr, rows }) => <div key={c} className="rounded-md border border-line p-3">
+          <div className="mb-1.5 flex items-baseline justify-between gap-x-2 max-md:flex-col md:flex-wrap"><span className="font-semibold">{PROVINCE_INFO[c].name}</span><span className="tabular-nums"><b className="text-base">{list.length.toLocaleString()}</b> <span className="text-xs text-muted">registered participants · {pr.toLocaleString()} registrations</span></span></div>
           {list.length ? <><div className="mb-2 flex h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">{rows.map(([t, n]) => <span key={t} style={{ width: `${n / Math.max(1, pr) * 100}%`, background: color(t) }} />)}</div><Bars rows={rows} max={Math.max(1, ...rows.map(r => r[1]))} /></> : <p className="text-sm text-muted">No registered participants recorded.</p>}
         </div>)}</div>
       </div>
