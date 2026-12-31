@@ -56,6 +56,11 @@ with sync_playwright() as pw:
         check('Français' in acc and 'Sign Out' in acc, f'{who}: the account menu has the language and Sign Out'); p.keyboard.press('Escape')
         check(not errs, f'{who}: no page errors {errs[:2]}')
         ctx.close()
+    # National Overview: the number tiles are for wider screens
+    for w, shown in ((390, False), (1366, True)):
+        ctx = b.new_context(viewport={'width': w, 'height': 844}); ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': 'philippe.stlaurent@example.ca', 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
+        p = ctx.new_page(); p.goto(BASE + '/portal/'); p.get_by_test_id('overview-tiles').wait_for(state='attached', timeout=20000); p.wait_for_timeout(500)
+        check(p.get_by_test_id('overview-tiles').is_visible() == shown, f'National Overview at {w} pixels: number tiles {"shown" if shown else "left out"}'); ctx.close()
     # signed out: the sign-in form comes before the livestreams, and nothing makes the phone zoom
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); p = ctx.new_page()
     p.goto(BASE + '/portal/'); f = p.get_by_label('Email address or Boxing Canada Participant ID'); f.wait_for(timeout=20000); p.wait_for_timeout(500)
