@@ -3,6 +3,7 @@ details, rating reliability, and Boxing Canada's side (fictional people)."""
 import datetime, json, os, re, subprocess
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = os.environ.get('BCP_BASE', 'http://localhost:8080')
 SHOTS = os.path.join(HERE, 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
@@ -132,14 +133,14 @@ with sync_playwright() as pw:
     php('$old=BCP_Store::get("s_users","u-c2"); $new=$old; $new["mergeLog"]=array(array("from"=>"u-x")); do_action("bcp_after_write","s_users","u-c2",$old,$new,array());')
     # ---- phone, in French ----
     s, r = api('C', '/request', req('nat-b18', 78, 84, id=cid, provinces=['NS', 'QC'], travel='', note='')); check(r['found'] == 1, 'a closed request that is changed is open, and matched, again')
-    ctx, p = login(b, 'B', (390, 844), 'fr'); p.locator('[data-testid=section-menu]').click(); p.get_by_role('menuitem', name=re.compile('Trouver un combat')).click(); p.locator('[data-match]').first.wait_for(timeout=8000)
+    ctx, p = login(b, 'B', (390, 844), 'fr'); phone_open(p, 'Trouver un combat'); p.locator('[data-match]').first.wait_for(timeout=8000)
     english = re.compile(r'\b(the|and|your|request|coach|match|rated|weight|reliable|both|accepted|travel|open)\b', re.I); left = []
     for i in range(3):
-        p.locator('main [role=tab]').nth(i).click(); p.wait_for_timeout(300)
+        p.locator('#bcu-phone [data-do=c0]').click(); p.locator('#bcu-over .bcu-ph-sheet .bcu-ph-row').nth(i).click(); p.wait_for_timeout(300)
         for x in p.locator('main details').all(): x.evaluate('e => e.open = true')
         check(p.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'part {i + 1} fits a phone'); p.screenshot(path=SHOTS + f'/bout-finder-phone-{i + 1}.png', full_page=True)
         left += [l for l in p.locator('main').inner_text().split('\n') if english.search(l) and 'Two years' not in l and 'three hours' not in l]
-    p.locator('main [role=tab]').nth(0).click(); p.get_by_role('button', name='Publier une demande', exact=True).first.click(); p.wait_for_timeout(300); d = p.get_by_role('dialog'); left += [l for l in d.inner_text().split('\n') if english.search(l)]
+    p.locator('#bcu-phone [data-do=c0]').click(); p.locator('#bcu-over .bcu-ph-sheet .bcu-ph-row').nth(0).click(); p.get_by_role('button', name='Publier une demande', exact=True).first.click(); p.wait_for_timeout(300); d = p.get_by_role('dialog'); left += [l for l in d.inner_text().split('\n') if english.search(l)]
     check(d.evaluate('e => e.scrollWidth <= innerWidth'), 'the form fits a phone'); p.screenshot(path=SHOTS + '/bout-finder-phone-form.png')
     check(not left, f'everything is in French {left[:6]}'); check(not errs, f'no page errors {errs[:2]}')
     b.close()

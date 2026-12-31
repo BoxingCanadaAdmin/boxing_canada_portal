@@ -17,7 +17,7 @@
       var french = h('input.bcu-field', { type: 'text', maxlength: 190, placeholder: t('Name in French'), 'aria-label': t('Name in French') });
       B.page({ tab: 'manage', title: t('Manage courses'), body: h('div',
         B.cfg.manages ? h('div.bcu-card.bcl-new', name, french, add, h('div.bcu-note.bcu-note-warn', h('b', t('Every course needs a French version.')), ' ', t('It must be complete before the course can be offered. The course’s French page helps you make it: it lists every text beside its French, and can draw French slides from your PowerPoint.'))) : null,
-        r[0].length ? h('div.bcu-card.bcl-scroll', h('table.bcl-table', h('thead', h('tr', [t('Course'), t('Status'), t('People'), t('Passed'), t('Last change')].map(function (x) { return h('th', x); }))),
+        r[0].length ? h('div.bcu-card.bcl-scroll', h('table.bcl-table.bcu-stack', h('thead', h('tr', [t('Course'), t('Status'), t('People'), t('Passed'), t('Last change')].map(function (x) { return h('th', x); }))),
           h('tbody', r[0].map(function (c) {
             return h('tr', h('td', h('a', { href: '#/manage/' + c.id }, tx(c, 'title'))), h('td', c.status === 'published' ? h('span.bcl-pill.ok', t('Published')) : h('span.bcl-pill', t('Draft'))), h('td', String(c.learners)), h('td', String(c.passed)), h('td', B.date(c.updated)));
           })))) : h('p.bcl-hint', t('There are no courses yet.')),
@@ -483,7 +483,7 @@
         pane.replaceChildren(ro ? '' : h('div.bcu-card.bcl-new', who, B.btn(t('Add to the course'), 'bcu-btn-primary', function () { return act({ do: 'add', who: who.value }); })),
           list.length ? h('div.bcu-card.bcl-scroll', h('div.bcl-row.between', h('b', t('People') + ': ' + list.length), B.btn(t('Download as a spreadsheet'), 'bcu-btn-sm', function () {
             B.csv('learners.csv', [[t('Name'), t('Email'), t('Participant'), t('Status'), t('Score (%)'), t('Completed'), t('Tries')]].concat(list.map(function (l) { return [l.name, l.email, l.participant, word(l), l.score, l.completed ? l.completed.slice(0, 10) : '', l.tries]; })));
-          })), h('table.bcl-table', h('thead', h('tr', [t('Name'), t('Status'), t('Score'), t('Completed'), t('Tries'), ''].map(function (x) { return h('th', x); }))), h('tbody', list.map(function (l) {
+          })), h('table.bcl-table.bcu-stack', h('thead', h('tr', [t('Name'), t('Status'), t('Score'), t('Completed'), t('Tries'), ''].map(function (x) { return h('th', x); }))), h('tbody', list.map(function (l) {
             return h('tr', h('td', l.name, h('small', l.email)), h('td', h('span.bcl-pill' + (l.result === 'passed' ? '.ok' : l.result === 'failed' ? '.bad' : l.status === 'unpaid' ? '.warn' : ''), word(l))), h('td', l.score === null ? '' : B.pct(l.score)), h('td', B.date(l.completed)), h('td', String(l.tries)),
               h('td.end', ro ? null : [l.status === 'unpaid' ? B.btn(t('Mark as paid'), 'bcu-btn-sm', function () { return act({ do: 'paid', user: l.user }); }) : null,
                 l.tries && l.result !== 'passed' ? B.btn(t('Give new tries'), 'bcu-btn-sm', function () { return B.ask(t('Clear this person’s tries, so they start the course fresh?'), t('Give new tries')).then(function (y) { if (y) return act({ do: 'again', user: l.user }); }); }) : null,
@@ -516,7 +516,7 @@
       function attendance(s, r) {
         report.replaceChildren(h('div.bcu-card.bcl-scroll', h('div.bcl-row.between', h('b', t('Attendance') + ': ' + (tx(s, 'title') || B.date(s.starts, true))), B.btn(t('Download as a spreadsheet'), 'bcu-btn-sm', function () {
           B.csv('attendance.csv', [[t('Name'), t('Email'), t('Joined'), t('Minutes'), t('Quiz score (%)')]].concat(r.map(function (a) { return [a.name, a.email, B.date(a.joined, true), a.minutes, a.score]; })));
-        })), h('table.bcl-table', h('thead', h('tr', [t('Name'), t('Joined'), t('Minutes'), t('Quiz score')].map(function (x) { return h('th', x); }))), h('tbody', r.map(function (a) { return h('tr', h('td', a.name, h('small', a.email)), h('td', B.date(a.joined, true)), h('td', String(a.minutes)), h('td', a.score === null ? '' : B.pct(a.score))); })))));
+        })), h('table.bcl-table.bcu-stack', h('thead', h('tr', [t('Name'), t('Joined'), t('Minutes'), t('Quiz score')].map(function (x) { return h('th', x); }))), h('tbody', r.map(function (a) { return h('tr', h('td', a.name, h('small', a.email)), h('td', B.date(a.joined, true)), h('td', String(a.minutes)), h('td', a.score === null ? '' : B.pct(a.score))); })))));
         report.scrollIntoView({ block: 'nearest' });
       }
     }
@@ -535,7 +535,7 @@
     var nameBox = h('div');
 
     var tabs = [['content', t('Slides and quizzes')], ['files', t('Files')], ['french', t('French version')], ['settings', t('Settings')], ['learners', t('Learners')], ['live', t('Live classes')]];
-    B.page({ tab: 'manage', crumbs: [[t('Manage courses'), '#/manage'], [tx(set, 'title')]], title: tx(set, 'title'), side: ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: rename }, t('Rename')), body: h('div', nameBox, head, frNote, h('nav.bcu-seg', { 'aria-label': t('Parts of the course') }, tabs.map(function (x) { return h('a', { href: '#/manage/' + c.id + '/' + x[0], 'aria-current': x[0] === tab ? 'true' : null }, x[1]); })), pane) });
+    B.page({ tab: 'manage', crumbs: [[t('Manage courses'), '#/manage'], [tx(set, 'title')]], title: tx(set, 'title'), side: ro ? null : h('button.bcu-btn.bcu-btn-sm', { type: 'button', onclick: rename }, t('Rename')), body: h('div', nameBox, head, frNote, h('nav.bcu-seg', { 'data-bcu': 'choice', 'data-bcu-label': 'Show', 'aria-label': t('Parts of the course') }, tabs.map(function (x) { return h('a', { href: '#/manage/' + c.id + '/' + x[0], 'aria-current': x[0] === tab ? 'true' : null }, x[1]); })), pane) });
     if (!ro) stateEl.textContent = t('All changes saved');
     var r = { files: files, french: french.show, settings: settings, learners: learners, live: live }[tab];
     header();

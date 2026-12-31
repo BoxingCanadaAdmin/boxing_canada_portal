@@ -95,7 +95,7 @@
 .bchof .bchof-top10{margin:0 0 12px;padding:0;list-style:none}.bchof-deco .bchof-two{margin-top:16px;align-items:start}
 .bchof-top10 li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--hof-line);line-height:1.35}.bchof-top10 li[hidden]{display:none}
 .bchof-rank{font:700 21px/1 var(--hof-display);color:var(--hof-red)}.bchof-top10 strong{font-weight:600;font-size:17px;overflow-wrap:anywhere}.bchof-n{font-weight:700;white-space:nowrap}
-.bchof-top10 .bchof-club,.bchof-when{grid-column:2 / -1;font-size:15px}.bchof-when{color:var(--hof-ink);font-weight:500;font-variant-numeric:tabular-nums}
+.bchof-top10 .bchof-club,.bchof-top10 .bchof-when{grid-column:2 / -1;font-size:15px}.bchof-top10 .bchof-when{color:var(--hof-ink);font-weight:500;font-variant-numeric:tabular-nums}
 
 /* the awards */
 .bchof-award{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px 36px;align-items:start;padding:28px 0;border-bottom:1px solid var(--hof-line);scroll-margin-top:12px}
@@ -176,4 +176,7 @@
   .bchof-award{grid-template-columns:minmax(0,1fr);padding:20px 0}.bchof-pics figure:first-child img{max-height:300px}.bchof-cup{display:none}
   .bchof-photo{grid-template-columns:84px 1fr}.bchof-photo img{height:96px}.bchof fieldset{padding:14px}
 }
+/* phones under the bar of bcu.js: the choices are in its row, so the page starts with what was chosen */
+.bcu-on .bchof-page main{padding:12px 14px 32px}.bcu-on .bchof-top,.bcu-on .bchof-bar{margin:0}.bcu-on .bchof-find{display:block;margin:0;padding:0;border:0}.bcu-on .bchof-find .bcu-shown{display:block;margin-bottom:10px}
+.bcu-on .bchof-champs{margin-top:0}.bcu-on .bchof-champs h2{font-size:28px}.bcu-on .bchof-where{margin:2px 0 0}.bcu-on .bchof-year{margin-top:12px}.bcu-on .bchof-year + .bchof-year{margin-top:24px}.bcu-on .bchof-award{padding:14px 0 20px}.bcu-on .bchof-deco > .bchof-small{margin:0}.bcu-on .bchof-intro{font-size:16px;line-height:1.45}
 @media print{.bchof-find,.bchof-tabs,.bchof-ask,.bchof-next,.bchof-back,.bchof-staff,.bcu-appbar{display:none !important}}

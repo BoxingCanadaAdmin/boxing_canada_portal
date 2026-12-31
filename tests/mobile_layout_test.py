@@ -23,7 +23,13 @@ PROBLEMS = r'''() => {
   return [...new Set(out)];
 }'''
 WHO = [('boxer', 'liam.tremblay@example.ca', 390, 844), ('coach', 'marc.belanger@example.ca', 393, 852), ('official', 'jeanluc.picard@example.ca', 390, 844), ('coach evaluator', 'tyler.okafor@example.ca', 393, 852)]
-MENU = '[data-testid=section-menu]'
+MENU = '#bcu-phone [data-do=menu]'
+ROW = '#bcu-over .bcu-ph-list .bcu-ph-row:not(.is-group)'; SHEET = '#bcu-over .bcu-ph-sheet .bcu-ph-row'
+def choose(p, i):
+    """The first choice of the row under the bar, when it is the sub-tabs ("Show"): takes the i-th; returns how many there are."""
+    c = p.locator('#bcu-phone [data-do=c0]')
+    if not c.count() or p.locator('main [data-bcu=choice][role=tablist]').count() == 0: return 1
+    c.click(); n = p.locator(SHEET).count(); p.locator(SHEET).nth(i).click(); p.wait_for_timeout(250); return n
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     for who, login, w, h in WHO:
@@ -31,18 +37,23 @@ with sync_playwright() as pw:
         ctx.request.post(BASE + '/wp-json/bcp/v1/login', data=json.dumps({'login': login, 'password': 'Password123!'}), headers={'Content-Type': 'application/json'})
         p = ctx.new_page(); errs = []; p.on('pageerror', lambda e: errs.append(str(e)))
         p.goto(BASE + '/portal/'); p.wait_for_selector(MENU, timeout=20000); p.wait_for_timeout(800)
-        items = p.locator('[role=menu] [role=menuitem]')
-        p.locator(MENU).click(); p.wait_for_timeout(200); n = items.count(); check(n >= 6, f'{who}: the section menu lists the sections ({n})'); p.keyboard.press('Escape')
-        bad, seen = [], 0
+        check(not p.locator('.bcu-appbar').is_visible() and p.locator('#bcu-phone [data-do=account]').count() == 1, f'{who}: one bar, with the account')
+        p.locator(MENU).click(); n = p.locator(ROW).count(); check(n >= 6, f'{who}: the menu lists the sections ({n})')
+        check(p.locator('#bcu-over .bcu-ph-apps button').count() >= 1, f'{who}: and the other apps'); p.keyboard.press('Escape')
+        bad, seen, tall = [], 0, 0
         for i in range(n):
-            p.locator(MENU).click(); p.wait_for_timeout(150); label = items.nth(i).inner_text().split('\n')[0]
+            p.locator(MENU).click(); label = p.locator(ROW).nth(i).inner_text().split('\n')[0]
             if 'Calendar' in label: p.keyboard.press('Escape'); continue   # a page of its own
-            items.nth(i).click(); p.wait_for_timeout(350)
-            tabs = p.locator('main [role=tablist] [role=tab]:visible')
-            for t in range(max(1, tabs.count())):
-                if tabs.count(): tabs.nth(t).click(); p.wait_for_timeout(200)
-                seen += 1; bad += [f'{label} {t + 1}: {x}' for x in p.evaluate(PROBLEMS)]
+            p.locator(ROW).nth(i).click(); p.wait_for_timeout(350)
+            t, k = 0, 1
+            while t < k:
+                k = max(k, choose(p, t)); t += 1; seen += 1
+                tall = max(tall, p.locator('#bcu-phone').bounding_box()['height'])
+                bad += [f'{label} {t}: {x}' for x in p.evaluate(PROBLEMS)]
         check(not bad, f'{who}: {seen} screens fit {w} pixels {bad[:6]}')
+        check(tall <= 116, f'{who}: never more than the bar and one row of choices ({tall})')
+        p.locator('#bcu-phone [data-do=account]').click(); acc = p.locator('#bcu-over').inner_text()
+        check('Français' in acc and 'Sign Out' in acc, f'{who}: the account menu has the language and Sign Out'); p.keyboard.press('Escape')
         check(not errs, f'{who}: no page errors {errs[:2]}')
         ctx.close()
     # signed out: the sign-in form comes before the livestreams, and nothing makes the phone zoom

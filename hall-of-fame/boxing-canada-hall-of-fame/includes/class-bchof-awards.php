@@ -202,7 +202,7 @@ class BCHOF_Awards {
 		$link = BCHOF_Champions::profiles();
 		$out  = BCHOF_Champions::tabs( self::PAGE, $url );
 		if ( $heading || $manage ) {
-			$out .= '<div class="bchof-top bchof-bar"><h1' . ( $heading ? '' : ' class="bchof-sr"' ) . '>' . $t( 'Awards' ) . '</h1>' . ( $manage ? '<a class="bchof-btn bchof-manage" href="' . esc_url( $manage ) . '">' . $t( 'Manage the awards' ) . '</a>' : '' ) . '</div>';
+			$out .= '<div class="bchof-top bchof-bar"><h1' . ( $heading ? ' data-bcu="hide"' : ' class="bchof-sr"' ) . '>' . $t( 'Awards' ) . '</h1>' . ( $manage ? '<a class="bchof-btn bchof-manage" data-bcu="more" href="' . esc_url( $manage ) . '">' . $t( 'Manage the awards' ) . '</a>' : '' ) . '</div>';
 		} else {
 			$out .= '<h1 class="bchof-sr">' . $t( 'Awards' ) . '</h1>';
 		}
@@ -242,11 +242,11 @@ class BCHOF_Awards {
 		}
 		if ( $years ) {
 			krsort( $years );
-			$out .= '<form class="bchof-find" data-awards role="search" hidden><label><span>' . $t( 'Award' ) . '</span><select name="award"><option value="">' . $t( 'All awards' ) . '</option>' . $list . '</select></label><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+			$out .= '<form class="bchof-find" data-awards role="search" hidden><label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Award' ) ) . '"><span>' . $t( 'Award' ) . '</span><select name="award"><option value="">' . $t( 'All awards' ) . '</option>' . $list . '</select></label><label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Year' ) ) . '"><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
 			foreach ( array_keys( $years ) as $y ) {
 				$out .= '<option>' . $y . '</option>';
 			}
-			$out .= '</select></label><label class="bchof-q"><span>' . $t( 'Search by name' ) . '</span><input type="search" name="q" autocomplete="off"></label></form>';
+			$out .= '</select></label><label class="bchof-q" data-bcu="open" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Search by name' ) ) . '"><span>' . $t( 'Search by name' ) . '</span><input type="search" name="q" autocomplete="off"></label></form>';
 		}
 		return $out . $body . '<div class="bchof-none"' . ( $all ? ' hidden' : '' ) . '><p>' . $t( $all ? 'No winner matches.' : 'No awards yet.' ) . '</p>' . ( $all ? '<button type="button" class="bchof-btn">' . $t( 'Show all awards' ) . '</button>' : '' ) . '</div>';
 	}

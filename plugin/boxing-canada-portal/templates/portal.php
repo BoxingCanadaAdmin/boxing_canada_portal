@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 nocache_headers();
-$bcp_v   = BCP_VERSION . '-' . filemtime( BCP_DIR . 'assets/js/portal-app.js' );
+$bcp_v   = BCP_VERSION . '-' . max( filemtime( BCP_DIR . 'assets/js/portal-app.js' ), filemtime( BCP_DIR . 'assets/js/bcu.js' ) );
 $bcp_cfg = BCP_Frontend::config();
 ?><!DOCTYPE html>
 <html lang="en">
@@ -28,6 +28,7 @@ $bcp_cfg = BCP_Frontend::config();
 <script>window.BCP_WP = <?php echo wp_json_encode( $bcp_cfg ); ?>;</script>
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/react.production.min.js?ver=18.3.1' ); ?>"></script>
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/react-dom.production.min.js?ver=18.3.1' ); ?>"></script>
+<script src="<?php echo esc_url( BCP_URL . 'assets/js/bcu.js?ver=' . $bcp_v ); ?>"></script>
 <script src="<?php echo esc_url( BCP_URL . 'assets/js/portal-app.js?ver=' . $bcp_v ); ?>"></script>
 <?php do_action( 'bcu_recorder', 'portal', 'home' ); // Usage & replay (Boxing Canada Tournaments plugin); only ever records signed-in people ?>
 </body>

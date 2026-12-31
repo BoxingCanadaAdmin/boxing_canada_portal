@@ -345,7 +345,7 @@ class BCHOF_Champions {
 		if ( count( $tabs ) < 2 || ! in_array( $part( $on ), array_map( $part, array_keys( $tabs ) ), true ) ) {
 			return '';
 		}
-		$out = '<nav class="bchof-tabs" aria-label="' . esc_attr( BCHOF_Text::t( 'Hall of Fame' ) ) . '">';
+		$out = '<nav class="bchof-tabs" data-bcu="sections" aria-label="' . esc_attr( BCHOF_Text::t( 'Hall of Fame' ) ) . '">';
 		foreach ( $tabs as $slug => $label ) {
 			$out .= '<a href="' . $url( $slug ) . '"' . ( $part( $slug ) === $part( $on ) ? ' aria-current="page"' : '' ) . '>' . esc_html( BCHOF_Text::t( $label ) ) . '</a>';
 		}
@@ -385,12 +385,12 @@ class BCHOF_Champions {
 		$fr    = 'fr' === BCHOF_Text::lang();
 		$level = self::PAGES[ $slug ];
 		$all   = self::all( $level );
-		$out   = self::tabs( $slug, $url ) . '<div class="bchof-top"><h1' . ( $heading ? '' : ' class="bchof-sr"' ) . '>' . $t( 'National champions' ) . '</h1>';
-		$out  .= '<div class="bchof-bar"><nav class="bchof-seg" aria-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '">';
+		$out   = self::tabs( $slug, $url ) . '<div class="bchof-top"><h1' . ( $heading ? ' data-bcu="hide"' : ' class="bchof-sr"' ) . '>' . $t( 'National champions' ) . '</h1>';
+		$out  .= '<div class="bchof-bar"><nav class="bchof-seg" data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '" aria-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '">';
 		foreach ( self::levels() as $k => $label ) {
 			$out .= '<a href="' . $url( array_search( $k, self::PAGES, true ) ) . '"' . ( $k === $level ? ' aria-current="page"' : '' ) . '>' . $t( $label ) . '</a>';
 		}
-		$out .= '</nav>' . ( $manage ? '<a class="bchof-btn bchof-manage" href="' . esc_url( $manage ) . '" aria-label="' . esc_attr( BCHOF_Text::t( 'Manage the champions' ) ) . '"><span class="bchof-wide">' . $t( 'Manage the champions' ) . '</span><span class="bchof-narrow">' . $t( 'Manage' ) . '</span></a>' : '' ) . '</div>';
+		$out .= '</nav>' . ( $manage ? '<a class="bchof-btn bchof-manage" data-bcu="more" data-bcu-text="' . esc_attr( BCHOF_Text::t( 'Manage the champions' ) ) . '" href="' . esc_url( $manage ) . '" aria-label="' . esc_attr( BCHOF_Text::t( 'Manage the champions' ) ) . '"><span class="bchof-wide">' . $t( 'Manage the champions' ) . '</span><span class="bchof-narrow">' . $t( 'Manage' ) . '</span></a>' : '' ) . '</div>';
 		$old  = array( 'u19' => 'U19 was called Youth before.', 'u17' => 'U17 was called Junior before.' );
 		$out .= ( isset( $old[ $level ] ) ? '<p class="bchof-small">' . $t( $old[ $level ] ) . '</p>' : '' ) . ( self::hidden( $level ) ? '<p class="bchof-err">' . $t( 'Hidden: only the people who manage the Hall of Fame see this page.' ) . '</p>' : '' ) . '</div>';
 
@@ -429,11 +429,11 @@ class BCHOF_Champions {
 		foreach ( array( 'Men', 'Women', 'All', 'Choose one or more weight classes.', 'This weight class', 'Years when this class didn’t exist: the closest class, lighter where possible', 'In the Hall of Fame', 'Timeline', 'Weight class', 'Most decorated', 'Overall', 'All weight classes', 'Classes that replaced one another over the years share one list. Overall counts every title in every class.', '1 title', '{n} titles', 'Show all {n}', 'Show fewer' ) as $s ) {
 			$words[ $s ] = BCHOF_Text::t( $s );
 		}
-		$out .= '<form class="bchof-find" data-champions role="search" hidden data-level="' . $level . '" data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Most decorated' ) . '</button></div><label><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
+		$out .= '<form class="bchof-find" data-champions role="search" hidden data-level="' . $level . '" data-t="' . esc_attr( wp_json_encode( $words ) ) . '"><div class="bchof-seg bchof-views" data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '" role="group" aria-label="' . esc_attr( BCHOF_Text::t( 'View' ) ) . '"><button type="button" aria-pressed="true">' . $t( 'List' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Timeline' ) . '</button><button type="button" aria-pressed="false">' . $t( 'Most decorated' ) . '</button></div><label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Year' ) ) . '"><span>' . $t( 'Year' ) . '</span><select name="year"><option value="">' . $t( 'Any year' ) . '</option>';
 		foreach ( $all as $e ) {
 			$out .= '<option>' . $e['year'] . '</option>';
 		}
-		$out .= '</select></label><label><span>' . $t( 'Weight class' ) . '</span><select name="kg"><option value="">' . $t( 'All weight classes' ) . '</option>';
+		$out .= '</select></label><label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Weight class' ) ) . '"><span>' . $t( 'Weight class' ) . '</span><select name="kg"><option value="" data-bcu-short="' . ( $fr ? 'Tous kg' : 'All kg' ) . '">' . $t( 'All weight classes' ) . '</option>';
 		foreach ( array( 'm' => 'Men', 'w' => 'Women' ) as $sex => $label ) {
 			asort( $kgs[ $sex ] );
 			$out .= $kgs[ $sex ] ? '<optgroup label="' . esc_attr( BCHOF_Text::t( $label ) ) . '">' : '';
@@ -442,7 +442,7 @@ class BCHOF_Champions {
 			}
 			$out .= $kgs[ $sex ] ? '</optgroup>' : '';
 		}
-		$out .= '</select></label><label class="bchof-q"><span>' . $t( 'Search by name' ) . '</span><input type="search" name="q" autocomplete="off"></label><p class="bchof-count" role="status" data-one="' . esc_attr( BCHOF_Text::t( '1 title' ) ) . '" data-many="' . esc_attr( BCHOF_Text::t( '{n} titles' ) ) . '"></p></form>';
+		$out .= '</select></label><label class="bchof-q" data-bcu="open" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Search by name' ) ) . '"><span>' . $t( 'Search by name' ) . '</span><input type="search" name="q" autocomplete="off"></label><p class="bchof-count" role="status" data-one="' . esc_attr( BCHOF_Text::t( '1 title' ) ) . '" data-many="' . esc_attr( BCHOF_Text::t( '{n} titles' ) ) . '"></p></form>';
 		return $out . $body . '<div class="bchof-none"' . ( $all ? ' hidden' : '' ) . '><p>' . $t( 'No champion matches.' ) . '</p>' . ( $all ? '<button type="button" class="bchof-btn">' . $t( 'Show the latest champions' ) . '</button>' : '' ) . '</div>';
 	}
 }

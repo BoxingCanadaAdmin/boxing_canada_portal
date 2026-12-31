@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.5.0
 License: GPL-2.0-or-later
 
 Feedback forms in English and French, with graphs of the answers for any page or plugin.
@@ -28,6 +28,10 @@ The app is at /feedback/ on the website. NSO Administrators of the Member Portal
 Bundled: qrcode-generator (MIT); its licence is in assets.
 
 == Changelog ==
+
+= 0.5.0 =
+* On phones, one bar holds the menu, the name of the page, notifications and the account. Under it, at most one row of drop-down choices replaces the tabs and filters.
+* On phones, the list of forms shows as cards.
 
 = 0.4.0 =
 * A graph can show several questions together, as bars side by side or as lines.

@@ -81,8 +81,9 @@ try:
         check(not p.errs, 'camera: no page errors ' + str(p.errs[:2]))
 
         # ---- a poor photo from the phone's files
+        from navhelp import phone_choose
         p2 = sign_in(b, 'liam.tremblay@example.ca', **PHONE)
-        p2.get_by_role('tab', name='Boxing book').click(); p2.wait_for_timeout(300); fits(p2, 'Boxing book on a phone')
+        phone_choose(p2, 'Boxing book'); p2.wait_for_timeout(300); fits(p2, 'Boxing book on a phone')
         if SHOT: p2.screenshot(path=SHOT + '-phone.png')
         p2.get_by_role('button', name='Photograph another page or document').click(); check(p2.get_by_role('button', name='Declaration of non-pregnancy').count() == 0, 'no declaration of non-pregnancy for a man')
         p2.get_by_role('button', name='Photograph the bouts').click(); p2.wait_for_selector('.bcpcam-file input', state='attached')
@@ -124,7 +125,7 @@ try:
         check(r[2]['unsure'] == ['date'], 'a date before the previous bout is marked')
 
         # ---- the boxer checks it, on a phone
-        p2.reload(); p2.wait_for_timeout(1500); p2.get_by_role('tab', name='Boxing book').click(); p2.get_by_role('button', name='Check the results').click()
+        p2.reload(); p2.wait_for_timeout(1500); phone_choose(p2, 'Boxing book'); p2.get_by_role('button', name='Check the results').click()
         d = p2.get_by_role('dialog', name='Record of bouts'); d.wait_for(); p2.wait_for_timeout(700); fits(p2, 'checking on a phone')
         if SHOT: p2.screenshot(path=SHOT + '-check.png'); d.get_by_test_id('book-row').nth(1).scroll_into_view_if_needed(); p2.screenshot(path=SHOT + '-check2.png')
         go = d.get_by_role('button', name='Confirm these results'); check(go.is_disabled() and d.get_by_text('2 lines left to check').is_visible(), 'marked lines must be looked at first')
@@ -152,7 +153,7 @@ try:
         les = php('echo wp_json_encode(BCP_Books::lessons());'); check('Sampson' not in les, 'names are never part of what is sent')
         st, j, _ = api(p, f'books/page/{pid}/confirm', 'POST', {'rows': []}); check(st == 403, 'verified results can’t be changed by the boxer')
         st, j, _ = api(p, f'books/photo/{pid}', 'DELETE'); check(st == 403, 'nor the photo removed')
-        p2.reload(); p2.wait_for_timeout(1500); p2.get_by_role('tab', name='Overview').click(); p2.wait_for_timeout(300); check(p2.get_by_text('Includes 3 verified from the paper boxing book').is_visible(), 'verified results count in the record')
+        p2.reload(); p2.wait_for_timeout(1500); phone_choose(p2, 'Overview'); p2.wait_for_timeout(300); check(p2.get_by_text('Includes 3 verified from the paper boxing book').is_visible(), 'verified results count in the record')
         check(php(f'BCP_Store::get("s_users","{liam}"); echo count(array_filter(BCP_Store::all("s_events"), function($e){{return isset($e["book"]);}}));').strip() == '0', 'no competition is invented')
 
         # ---- medical pages are kept, never sent; the same page twice; failures
@@ -318,9 +319,7 @@ try:
 
         # ---- French
         p2.evaluate('localStorage.length'); fr = sign_in(b, 'liam.tremblay@example.ca', **PHONE); fr.goto(BASE + '/portal/?lang=fr'); fr.wait_for_timeout(1800)
-        if fr.get_by_role('tab', name='Livret de boxe').count() == 0:
-            fr.locator('button:has-text("FR")').first.click(); fr.wait_for_timeout(500)
-        fr.get_by_role('tab', name='Livret de boxe').click(); check(fr.get_by_role('button', name='Photographier les combats').is_visible(), 'in French too'); fits(fr, 'French on a phone')
+        phone_choose(fr, 'Livret de boxe'); check(fr.get_by_role('button', name='Photographier les combats').is_visible(), 'in French too'); fits(fr, 'French on a phone')
         for x in (p, p2, nso, fr): check(not x.errs, 'no page errors ' + str(x.errs[:2]))
         cam.close(); b.close()
 finally:

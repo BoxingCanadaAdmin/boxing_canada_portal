@@ -14,6 +14,7 @@ class BCP_Frontend {
 		add_shortcode( 'boxing_canada_portal', array( __CLASS__, 'shortcode' ) );
 		add_filter( 'template_include', array( __CLASS__, 'template' ), 99 );
 		add_filter( 'bcu_apps', array( __CLASS__, 'bcu_app' ), 10, 2 );   // Boxing Canada's shared top bar
+		add_filter( 'bcu_me', array( __CLASS__, 'bcu_me' ), 10, 2 );   // and who is signed in, for its bar on phones
 		add_action( 'template_redirect', array( __CLASS__, 'standalone' ), 1 );
 		add_filter( 'show_admin_bar', array( __CLASS__, 'admin_bar' ) );
 		add_action( 'admin_init', array( __CLASS__, 'keep_members_out_of_dashboard' ) );
@@ -272,6 +273,30 @@ class BCP_Frontend {
 				'leaflet' => BCP_URL . 'assets/vendor/leaflet/',
 			),
 		);
+	}
+
+	/** bcu_me: the account menu and the notifications in the other apps' bar on phones (bcu.js); each opens in the Portal (?open=). */
+	public static function bcu_me( $me, $lang = 'en' ) {
+		$doc = BCP_Accounts::portal_user_for_wp( get_current_user_id() );
+		if ( ! $doc || 'approved' !== ( $doc['status'] ?? '' ) ) {
+			return $me;
+		}
+		$fr   = 'fr' === $lang;
+		$open = function ( $what ) {
+			return add_query_arg( 'open', $what, BCP_REST::portal_url() );
+		};
+		$name = trim( ( $doc['firstName'] ?? '' ) . ' ' . ( $doc['lastName'] ?? '' ) );
+		return array(
+			'id'       => $doc['id'],
+			'name'     => $name ? $name : $me['name'],
+			'initials' => mb_strtoupper( mb_substr( (string) ( $doc['firstName'] ?? '' ), 0, 1 ) . mb_substr( (string) ( $doc['lastName'] ?? '' ), 0, 1 ) ),
+			'line'     => empty( $doc['membershipId'] ) ? '' : 'ID ' . $doc['membershipId'],
+			'bellUrl'  => $open( 'alerts' ),
+			'items'    => array(
+				array( 'label' => $fr ? 'Ma carte' : 'My card', 'href' => $open( 'card' ) ),
+				array( 'label' => $fr ? 'Mon profil' : 'My profile', 'href' => $open( 'profile' ) ),
+			),
+		) + $me;
 	}
 
 	/** bcu_apps: the Member Portal, for everyone (signed out, it opens on the sign-in). */

@@ -132,7 +132,7 @@
   /* ---- the most decorated: the champions of a weight class by number of titles ---- */
   function decorated(form, data, T, SEX, kgText) {
     var picked = [], groups = {}, TOP = 10, num = function (kg) { return parseFloat(kg.replace('+', '')); };
-    var el = make('div', { 'class': 'bchof-deco', hidden: '' }), pills = make('div', { 'class': 'bchof-pills' }), out = make('div', { 'class': 'bchof-two' });
+    var el = make('div', { 'class': 'bchof-deco', hidden: '' }), pills = make('div', { 'class': 'bchof-pills', 'data-bcu': 'grid', 'data-bcu-label': T['Weight class'] }), out = make('div', { 'class': 'bchof-two' });
     el.append(pills, make('p', { 'class': 'bchof-small' }, T['Classes that replaced one another over the years share one list. Overall counts every title in every class.']), out);
     var order = [];
     ['m', 'w'].forEach(function (sex) {
@@ -144,7 +144,7 @@
         var set = form.dataset.level === 'u17' ? null : SAME[sex].filter(function (s) { return s.split(' ').indexOf(t.kg) >= 0; })[0], k = t.kg[0] === '+' ? '+' : set ? set.split(' ')[0] : t.kg;
         (list[k] = list[k] || []).push(t);
       });
-      var row = make('div', { role: 'group', 'aria-label': SEX[sex] });
+      var row = make('div', { role: 'group', 'aria-label': SEX[sex], 'data-bcu-group': SEX[sex] + ' (kg)', 'data-bcu-short': SEX[sex].charAt(0) });
       row.append(make('span', {}, SEX[sex] + ' (kg)'));
       groups[sex] = { titles: titles, label: T['All weight classes'].charAt(0).toLowerCase() + T['All weight classes'].slice(1), pill: T.Overall };
       var keys = Object.keys(list).sort(function (a, b) { return (a === '+') - (b === '+') || num(a) - num(b); });
@@ -244,7 +244,7 @@
       return { kg: rows.length ? best : '', rows: rows.filter(function (r) { return r.kg === best; }) };
     }
 
-    var panel = make('div', { 'class': 'bchof-time', hidden: '' }), pills = make('div', { 'class': 'bchof-pills' }), wrap = make('div', { 'class': 'bchof-chart' });
+    var panel = make('div', { 'class': 'bchof-time', hidden: '' }), pills = make('div', { 'class': 'bchof-pills', 'data-bcu': 'grid', 'data-bcu-label': T['Weight class'] }), wrap = make('div', { 'class': 'bchof-chart' });
     var legend = make('p', { 'class': 'bchof-legend' }), scroll = make('div', { 'class': 'bchof-scroll', tabindex: '0', role: 'region', 'aria-label': T.Timeline }), tip = make('div', { 'class': 'bchof-tip', role: 'status', hidden: '' });
     panel.append(pills, wrap); wrap.append(legend, scroll, tip);
     var top = decorated(form, data, T, SEX, kgText);
@@ -253,7 +253,7 @@
     var pen = document.createElement('canvas').getContext('2d');
     ['m', 'w'].forEach(function (sex) {
       if (!classes[sex].length) return;
-      var g = make('div', { role: 'group', 'aria-label': SEX[sex] });
+      var g = make('div', { role: 'group', 'aria-label': SEX[sex], 'data-bcu-group': SEX[sex] + ' (kg)', 'data-bcu-short': SEX[sex].charAt(0) });
       g.append(make('span', {}, SEX[sex] + ' (kg)'));
       classes[sex].concat(classes[sex].length > 1 ? ['all'] : []).forEach(function (kg) {
         var b = make('button', { type: 'button', 'data-k': sex + kg }, kg === 'all' ? T.All : fr ? kg.replace('.', ',') : kg);
@@ -365,7 +365,7 @@
     scroll.addEventListener('scroll', function () { if (!tip.hidden && Math.abs(scroll.scrollLeft - at) > 24) hide(); });
 
     function show() {
-      box.classList.toggle('is-time', !!on); panel.hidden = on !== 1; top.el.hidden = on !== 2;
+      box.classList.toggle('is-time', !!on); panel.hidden = on !== 1; top.el.hidden = on !== 2; each('label', function (l) { l.hidden = !!on; }, form);
       views.forEach(function (b, i) { b.setAttribute('aria-pressed', String(on === i)); });
       each('[data-k]', function (b) { var k = b.dataset.k; b.setAttribute('aria-pressed', String(k.slice(1) === 'all' ? classes[k[0]].every(function (c) { return picked.indexOf(k[0] + c) >= 0; }) : picked.indexOf(k) >= 0)); }, pills);
       each('.bchof-bar .bchof-seg a', function (a) { a.href = a.href.split('#')[0] + ['', '#timeline', '#decorated'][on]; }, box);   // another age group opens in the same view

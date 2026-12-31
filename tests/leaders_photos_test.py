@@ -4,6 +4,7 @@ A small web server on port 8082 stands in for the associations' websites and Tra
 import http.server, json, os, struct, subprocess, sys, tempfile, threading, zlib
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SITE = os.path.join(HERE, '.wordpress/site'); MU = os.path.join(SITE, 'wp-content/mu-plugins'); MUF = os.path.join(MU, 'leaders-test.php')
 def php(c):
@@ -82,7 +83,7 @@ try:
         ctx, p = portal('marc.belanger@example.ca'); check(api(ctx, p, {'url': S + '/head.png'}) == 403, 'a coach can’t add photos'); ctx.close()
         php('$d=BCP_Store::get("meta","orgProfiles"); $d["v"]["MB"]["sections"][0]["people"][0]["email"]="secret@mb.test"; $d["v"]["MB"]["sections"][0]["people"][0]["publicContact"]=false; BCP_Store::put("meta","orgProfiles",$d);')
         ctx = b.new_context(viewport={'width': 390, 'height': 844}); r = ctx.request.get(BASE + '/wp-json/bcp/v1/sync?since=0').text(); check('Zoe Testpresident' in r and 'secret@mb.test' not in r and 'memberId' not in r, 'the public gets the names, not private contacts or participants’ ids')
-        p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e))); p.goto(BASE + '/portal/'); p.wait_for_timeout(1500); p.locator('nav[aria-label="Public sections"] button').locator('visible=true').first.click(); p.wait_for_timeout(300); p.get_by_text('Boxing Canada & PTSOs').locator('visible=true').first.click(); p.get_by_label('Organization', exact=True).select_option('MB'); p.wait_for_timeout(1000)
+        p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e))); p.goto(BASE + '/portal/'); p.wait_for_timeout(1500); phone_open(p, 'Boxing Canada & PTSOs'); p.get_by_label('Organization', exact=True).select_option('MB'); p.wait_for_timeout(1000)
         flag = lambda: p.locator('main img[alt^="Flag of"], img[alt^="Flag of"]').first.evaluate('i => [i.src.split("/").pop().split("?")[0], i.naturalWidth > 0, i.offsetHeight]')
         check(flag() == ['MB.png', True, 64], 'the provincial flag, for the public too')
         for c in ['AB', 'BC', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT']:

@@ -238,7 +238,7 @@ with sync_playwright() as pw:
     ok('the list for programs', len(p.request.get('/wp-json/bchof/v1/champions').json()), js('count(BCHOF_Champions::all())'))
     ok('a member cannot take the address of the champions', js('BCHOF_Store::add(["first"=>"","last"=>"Champions"],"test","hidden")["slug"]'), 'champions-2')
     f.goto('/hall-of-fame/champions/'); ok('champions in French on a phone, no sideways scrolling', ('Femmes' in f.locator('.bchof-champs:visible').inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
-    f.select_option('[name=kg]', 'm63.5'); ok('nor with one weight class', ('63,5 kg' in f.locator(seen).first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
+    f.locator('#bcu-phone .bcu-ph-c', has_text='kg').click(); f.locator('#bcu-over .bcu-ph-row', has_text='63,5').first.click(); f.wait_for_timeout(300); ok('nor with one weight class', ('63,5 kg' in f.locator(seen).first.inner_text(), f.evaluate('document.documentElement.scrollWidth <= innerWidth')), (True, True))
     m.goto('/hall-of-fame/manage/#champions/u17'); m.reload(); m.click('text=Add a year'); m.wait_for_selector('.m-short'); m.locator('.m-short input').first.fill('2015')
     m.fill('.m-pair textarea >> nth=0', 'Regina, SK'); m.get_by_label('Link to the published results').fill('not a link')
     m.locator('textarea[rows="4"]').fill('54kg\tTest  Boxer\tON\n+80 kg, Marie-Ève O’Neil, QC\nWomen\t63,5\tSara Two Names\nno weight here\n60 kg Jo Space (AB), Some Gym, East\n48 kg+ Al Plus NS'); m.click('text=Add these champions')

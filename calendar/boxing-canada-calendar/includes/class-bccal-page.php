@@ -69,6 +69,7 @@ class BCCAL_Page {
 		}
 		wp_enqueue_style( 'bccal-bcu', BCCAL_URL . 'assets/bcu.css', array(), BCCAL_VERSION );
 		wp_enqueue_style( 'bccal', BCCAL_URL . 'assets/calendar.css', array( 'bccal-bcu' ), BCCAL_VERSION );
+		wp_enqueue_script( 'bccal-bcu', BCCAL_URL . 'assets/bcu.js', array(), BCCAL_VERSION, true );   // phones: one bar (the site header draws it when it can)
 		wp_enqueue_script( 'bccal', BCCAL_URL . 'assets/calendar.js', array(), BCCAL_VERSION, true );
 		wp_add_inline_script( 'bccal', 'window.BCCAL = ' . wp_json_encode( self::config() ) . ';', 'before' );
 	}

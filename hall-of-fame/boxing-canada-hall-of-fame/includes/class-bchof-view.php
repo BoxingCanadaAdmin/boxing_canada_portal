@@ -109,23 +109,23 @@ class BCHOF_View {
 		$tabs  = array_filter( $only ) ? '' : BCHOF_Champions::tabs( '', function ( $s ) {
 			return self::url( $s );
 		} );
-		$out   = $tabs . '<div class="bchof-top">' . ( $heading ? '<h1>' . esc_html( BCHOF_Text::t( 'Boxing Canada Hall of Fame' ) ) . '</h1>' : '' ) . ( $intro ? '<div class="bchof-intro">' . self::lines( $intro ) . '</div>' : '' ) . '</div>';
+		$out   = $tabs . '<div class="bchof-top">' . ( $heading ? '<h1 data-bcu="hide">' . esc_html( BCHOF_Text::t( 'Boxing Canada Hall of Fame' ) ) . '</h1>' : '' ) . ( $intro ? '<div class="bchof-intro">' . self::lines( $intro ) . '</div>' : '' ) . '</div>';
 		// filters work in the browser; hof.js shows them
 		$n    = count( $all );
-		$out .= '<form class="bchof-find" role="search" hidden><label class="bchof-q"><span>' . esc_html( BCHOF_Text::t( 'Search by name' ) ) . '</span><input type="search" name="q" autocomplete="off"></label>';
+		$out .= '<form class="bchof-find" role="search" hidden><label class="bchof-q" data-bcu="open" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Search by name' ) ) . '"><span>' . esc_html( BCHOF_Text::t( 'Search by name' ) ) . '</span><input type="search" name="q" autocomplete="off"></label>';
 		if ( count( $cats ) > 1 ) {
-			$out .= '<label><span>' . esc_html( BCHOF_Text::t( 'Category' ) ) . '</span><select name="cat"><option value="">' . esc_html( BCHOF_Text::t( 'All categories' ) ) . '</option>';
+			$out .= '<label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Category' ) ) . '"><span>' . esc_html( BCHOF_Text::t( 'Category' ) ) . '</span><select name="cat"><option value="">' . esc_html( BCHOF_Text::t( 'All categories' ) ) . '</option>';
 			foreach ( array_intersect_key( BCHOF_Text::CATS, $cats ) as $k => $x ) {
 				$out .= '<option value="' . $k . '">' . esc_html( $x[ $fr ? 1 : 0 ] ) . '</option>';
 			}
 			$out .= '</select></label>';
 		}
 		if ( count( $years ) > 1 ) {
-			$out .= '<label><span>' . esc_html( BCHOF_Text::t( 'Inducted' ) ) . '</span><select name="year"><option value="">' . esc_html( BCHOF_Text::t( 'Any year' ) ) . '</option>';
+			$out .= '<label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Inducted' ) ) . '"><span>' . esc_html( BCHOF_Text::t( 'Inducted' ) ) . '</span><select name="year"><option value="">' . esc_html( BCHOF_Text::t( 'Any year' ) ) . '</option>';
 			foreach ( array_filter( array_keys( $years ) ) as $y ) {
 				$out .= '<option>' . (int) $y . '</option>';
 			}
-			$out .= '</select></label><label><span>' . esc_html( BCHOF_Text::t( 'Order' ) ) . '</span><select name="order"><option value="">' . esc_html( BCHOF_Text::t( 'By year' ) ) . '</option><option value="name">' . esc_html( BCHOF_Text::t( 'By name' ) ) . '</option></select></label>';
+			$out .= '</select></label><label data-bcu="choice" data-bcu-label="' . esc_attr( BCHOF_Text::t( 'Order' ) ) . '"><span>' . esc_html( BCHOF_Text::t( 'Order' ) ) . '</span><select name="order"><option value="">' . esc_html( BCHOF_Text::t( 'By year' ) ) . '</option><option value="name">' . esc_html( BCHOF_Text::t( 'By name' ) ) . '</option></select></label>';
 		}
 		$out .= '<p class="bchof-count" role="status" data-one="' . esc_attr( BCHOF_Text::t( '1 member' ) ) . '" data-many="' . esc_attr( BCHOF_Text::t( '{n} members' ) ) . '">' . esc_html( 1 === $n ? BCHOF_Text::t( '1 member' ) : BCHOF_Text::t( '{n} members', array( 'n' => $n ) ) ) . '</p></form>';
 		$i    = 0;
@@ -173,7 +173,7 @@ class BCHOF_View {
 		$more = array_filter( $d['photos'], function ( $p ) {
 			return 'more' === $p['slot'];
 		} );
-		$back = '<p class="bchof-back"><a href="' . self::url() . '">← ' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
+		$back = '<p class="bchof-back" data-bcu="up"><a href="' . self::url() . '">← ' . esc_html( BCHOF_Text::t( 'All members' ) ) . '</a></p>';
 
 		$facts = array();
 		if ( $d['year'] ) {
@@ -271,7 +271,7 @@ class BCHOF_View {
 		$link = '<div class="bchof-pair"><label><span>' . $e( 'Web address' ) . '</span><input name="url[]" type="text" inputmode="url" maxlength="1000" placeholder="https://"></label><label><span>' . $e( 'What is it?' ) . '</span><input name="url_title[]" type="text" maxlength="200"></label></div>';
 		ob_start();
 		?>
-<p class="bchof-back"><a href="<?php echo $back; // phpcs:ignore ?>">← <?php echo esc_html( $name ); ?></a></p>
+<p class="bchof-back" data-bcu="up"><a href="<?php echo $back; // phpcs:ignore ?>">← <?php echo esc_html( $name ); ?></a></p>
 <h1><?php echo $e( 'Suggest a change or addition' ); // phpcs:ignore ?></h1>
 <p class="bchof-lead"><strong><?php echo esc_html( $name ); ?></strong> – <?php echo $e( 'Your suggestion is read by Boxing Canada before anything changes on the profile.' ); // phpcs:ignore ?></p>
 <noscript><p class="bchof-err"><?php echo $e( 'Turn on JavaScript to send a suggestion.' ); // phpcs:ignore ?></p></noscript>

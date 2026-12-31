@@ -3,6 +3,7 @@
 import datetime, json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
 from navhelp import open_section
+from navhelp import phone_open
 HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php'); BASE = 'http://localhost:8080'
 SHOTS = os.path.join(HERE, 'screenshots'); os.makedirs(SHOTS, exist_ok=True)
 def php(c): return subprocess.run(['php', WPCLI, c], capture_output=True, text=True, check=True).stdout
@@ -72,7 +73,7 @@ with sync_playwright() as pw:
     php('$u=BCP_Store::get("s_users","u-c4"); $u["club"]="Riverside Boxing Club"; BCP_Store::put("s_users","u-c4",$u);')
     # ---- the auditor fills one in, on a phone ----
     ctx, p = login(b, 'AUDITOR', (390, 844))
-    p.locator('button[aria-haspopup="true"]', has_text='☰').click(); p.get_by_role('menuitem', name=re.compile('Club Audits')).click(); p.wait_for_timeout(400)
+    phone_open(p, 'Club Audits'); p.wait_for_timeout(400)
     t = p.inner_text('main')
     check('Lakeshore Boxing Academy' in t and 'Rive-Sud' not in t, 'the auditor sees the clubs in their provinces')
     check(p.get_by_role('button', name='Start an audit of Riverside Boxing Club').count() == 0, 'their own club can’t be started')
@@ -90,7 +91,7 @@ with sync_playwright() as pw:
     p.get_by_role('button', name='Finish later').click(); p.wait_for_timeout(1200)
     a = audits()[0]; aid = a['id']
     check(a['answers']['exits'] == {'rating': 'minor', 'notes': 'Bags near the back door.'} and a['auditorId'] == 'u-c4' and a['clubName'] == 'Lakeshore Boxing Academy', 'the draft is saved')
-    p.reload(); p.wait_for_timeout(1500); p.locator('button[aria-haspopup="true"]', has_text='☰').click(); p.get_by_role('menuitem', name=re.compile('Club Audits')).click(); p.wait_for_timeout(300)
+    p.reload(); p.wait_for_timeout(1500); phone_open(p, 'Club Audits'); p.wait_for_timeout(300)
     check(p.get_by_role('button', name='Continue the audit of Lakeshore Boxing Academy').count() == 1 and '2 of 19 items rated' in p.inner_text('main'), 'and is still there after reloading')
     # drafts are private
     for who in ['PTSO', 'CONTACT', 'MANAGER', 'OTHER']:

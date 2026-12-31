@@ -89,7 +89,7 @@
         });
       }
       function tab(label, is) { return h('button', { type: 'button', 'aria-selected': is === !!one ? 'true' : 'false', onclick: function () { one = is; show(); } }, label); }
-      var tabs = h('div.bcu-seg');
+      var tabs = h('div.bcu-seg', { 'data-bcu': 'choice', 'data-bcu-label': 'Show' });
       function show() { B.put(tabs, tab(t('All together'), false), tab(t('One by one'), true)); if (one && r.n) return single(0).catch(B.oops); together(); }
       show();
       B.formPage(r.form, 'results', h('div', r.all ? [filters, tabs, body] : h('p.bcfb-hint', t('Nobody has answered yet.'))));

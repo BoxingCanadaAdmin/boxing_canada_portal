@@ -222,9 +222,10 @@ class BCHOF_Page {
 </head>
 <body class="bchof-page<?php echo $embed ? ' is-embed' : ''; ?>">
 <?php
-echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ) );
+echo $embed || $portal ? '' : self::appbar( $lang, self::url( $slug, $form ? array( 'suggest' => 1 ) : array() ), $m || $champs || BCHOF_Awards::PAGE === $slug ? ( $champs ? BCHOF_Text::t( 'National champions' ) : $r['title'] ) : '' );
+echo $embed ? '' : '<script src="' . $at( 'bcu.js' ) . '"></script>';   // phones: one bar, or the Portal's
 if ( ! $champs && BCHOF_Awards::PAGE !== $slug && self::staff( $embed ) ) {
-	echo '<p class="bchof-staff"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
+	echo '<p class="bchof-staff" data-bcu="more"><a class="bcu-btn bcu-btn-sm" href="' . esc_url( self::url( 'manage', $portal ? self::portal_args( $lang ) : array() ) . ( $m ? '#member/' . $m['id'] : '' ) ) . '">' . esc_html( BCHOF_Text::t( $m ? 'Edit this profile' : 'Manage the Hall of Fame' ) ) . '</a></p>';
 }
 echo '<main>' . $r['html'] . '</main>';
 ?>
@@ -288,7 +289,8 @@ echo '<main>' . $r['html'] . '</main>';
 <title><?php echo esc_html( BCHOF_Text::t( 'Manage the Hall of Fame' ) ); ?></title>
 <link rel="stylesheet" href="<?php echo esc_url( self::FONTS ); ?>"><link rel="stylesheet" href="<?php echo $at( 'bcu.css' ); ?>"><link rel="stylesheet" href="<?php echo $at( 'manage.css' ); ?>"></head>
 <body>
-<?php echo $portal ? '' : self::appbar( $lang, self::url( 'manage' ) ); ?>
+<?php echo $portal ? '' : self::appbar( $lang, self::url( 'manage' ), BCHOF_Text::t( 'Manage the Hall of Fame' ) ); ?>
+<script src="<?php echo $at( 'bcu.js' ); ?>"></script>
 <?php if ( $ok ) : ?>
 <div id="bchof-app"></div>
 <script>window.BCHOF_CFG=<?php echo wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP ); ?>;</script>
@@ -302,8 +304,14 @@ echo '<main>' . $r['html'] . '</main>';
 		// phpcs:enable
 	}
 
+	/** Who is signed in, for the bar on phones (bcu.js). The Member Portal adds the card, the profile and the notifications. */
+	private static function me( $lang, $here ) {
+		$u = wp_get_current_user();
+		return apply_filters( 'bcu_me', $u->exists() ? array( 'name' => $u->display_name, 'initials' => mb_strtoupper( mb_substr( $u->display_name, 0, 1 ) ), 'out' => html_entity_decode( wp_logout_url( home_url( '/' ) ) ) ) : array( 'in' => wp_login_url( $here ) ), $lang );
+	}
+
 	/** The dark site header, the same as in the Portal, Competitions and Governance. */
-	private static function appbar( $lang, $here ) {
+	private static function appbar( $lang, $here, $title = '' ) {
 		$fr   = 'fr' === $lang;
 		$list = array();
 		foreach ( (array) apply_filters( 'bcu_apps', array(), $lang ) as $a ) {
@@ -316,7 +324,7 @@ echo '<main>' . $r['html'] . '</main>';
 		} );
 		$name = $fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services';
 		$home = $fr ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
-		$out  = '<div class="bcu-appbar" role="banner"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCHOF_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
+		$out  = '<div class="bcu-appbar" role="banner" data-title="' . esc_attr( $title ? $title : BCHOF_Text::t( 'Hall of Fame' ) ) . '" data-parent="' . esc_attr( $title ? BCHOF_Text::t( 'Hall of Fame' ) : $name ) . '" data-me="' . esc_attr( wp_json_encode( self::me( $lang, $here ) ) ) . '"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCHOF_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . ( $fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps' ) . '">';
 		foreach ( $list as $a ) {
 			$out .= '<a href="' . esc_url( $a['url'] ) . '">' . esc_html( $a['label'] ) . '</a>';

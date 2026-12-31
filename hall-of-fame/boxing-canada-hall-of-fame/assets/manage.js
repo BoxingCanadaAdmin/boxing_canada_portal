@@ -240,7 +240,7 @@
       return api('POST', '/settings', { hidden_levels: l }).then(function () { toast(t('Saved.')); go(); });
     }
     var of = function (k) { return data.champions.filter(function (e) { return e.level === k; }); }, list = of(level[0]);
-    frame('champions', [[t('Champions')]], t('National champions'), h('div', h('div.bcu-seg', C.levels.map(function (l) { return h('a', { href: '#champions/' + l[0], 'aria-current': l === level ? 'page' : null }, l[1] + ' (' + of(l[0]).length + ')'); })),
+    frame('champions', [[t('Champions')]], t('National champions'), h('div', h('div.bcu-seg', { 'data-bcu': 'choice', 'data-bcu-label': t('Show') }, C.levels.map(function (l) { return h('a', { href: '#champions/' + l[0], 'aria-current': l === level ? 'page' : null }, l[1] + ' (' + of(l[0]).length + ')'); })),
       data.settings.hidden_levels.indexOf(level[0]) >= 0 ? h('div.bcu-note.bcu-note-warn', h('p', t('{l} is hidden: visitors don’t see these champions yet. Check them here first.', { l: level[1] })), C.settings ? btn(t('Show {l} to visitors', { l: level[1] }), '', function () {
         return ask(t('Show the {l} champions to visitors, with name, club and province?', { l: level[1] }), t('Show')).then(function (y) { return y && hide(false); });
       }) : null) : null,
@@ -482,7 +482,7 @@
       var who = {}; data.members.forEach(function (m) { who[m.id] = m; });
       if (!open) {
         if (!still()) return;
-        frame('suggestions', [[t('Suggestions')]], t('Suggestions'), h('div', h('div.bcu-seg', h('a', { href: '#suggestions', 'aria-current': done ? null : 'page' }, t('Waiting') + ' (' + data.waiting + ')'), h('a', { href: '#suggestions/done', 'aria-current': done ? 'page' : null }, t('Decided'))),
+        frame('suggestions', [[t('Suggestions')]], t('Suggestions'), h('div', h('div.bcu-seg', { 'data-bcu': 'choice', 'data-bcu-label': t('Show') }, h('a', { href: '#suggestions', 'aria-current': done ? null : 'page' }, t('Waiting') + ' (' + data.waiting + ')'), h('a', { href: '#suggestions/done', 'aria-current': done ? 'page' : null }, t('Decided'))),
           h('section.bcu-card', list.length ? h('div.m-scroll', h('table.m-table', h('tbody', list.map(function (s) {
             var m = who[s.member_id], kinds = {};
             s.items.forEach(function (x) { kinds[x.type] = (kinds[x.type] || 0) + 1; });

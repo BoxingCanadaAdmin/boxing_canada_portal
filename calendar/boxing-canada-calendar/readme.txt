@@ -3,7 +3,7 @@ Contributors: boxingcanada
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 
 One calendar for Boxing Canada and every PTSO: boxing shows, tournaments, coaching courses, officials courses and committee meetings.
@@ -19,6 +19,9 @@ One calendar for Boxing Canada and every PTSO: boxing shows, tournaments, coachi
 Shortcode: [boxing_canada_calendar] (the plugin creates the page /calendar/).
 
 == Changelog ==
+
+= 1.3.0 =
+* On phones, one bar holds the menu, the name of the page, notifications and the account. Under it, at most one row of drop-down choices replaces the tabs and filters.
 
 = 1.2.0 =
 * On a phone, the filters are behind one Filters button, the events fill the screen and nothing scrolls sideways.
