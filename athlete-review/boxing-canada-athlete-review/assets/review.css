@@ -183,6 +183,20 @@
 .bcar-at:focus-visible,.bcar-manage :focus-visible{outline:3px solid var(--ar-blue);outline-offset:2px}
 .bcar-report{margin-top:4px}
 
+/* tagging the referee: the punches step back on the bar, and each step-in shows whom it was for */
+.bcar-ref-on[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important}
+.bcar-reftag .bcar-tick{opacity:.25}
+.bcar-reftag .bcar-ref{width:13px;height:13px;margin:-6.5px 0 0 -6.5px;background:transparent;border:2px solid #fff}
+.bcar-reftag .bcar-ref.bcar-ref-hand{border-color:#EAB352}
+.bcar-reftag .bcar-ref.bcar-said{background:#fff}
+.bcar-reftag .bcar-ref.bcar-said.bcar-for-red{background:#FF5A6E}
+.bcar-reftag .bcar-ref.bcar-said.bcar-for-blue{background:#6FB1FF}
+.bcar-reftag .bcar-ref.bcar-notref{opacity:.35;background:transparent}
+.bcar-reftagging [role=group]{padding-left:162px}
+.bcar-reftagging [role=group] > .bcar-tag-label{flex:none;width:154px;margin-left:-162px}
+.bcar-ref-to[aria-pressed="true"],.bcar-ref-none[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important;outline:0}
+@media (max-width:900px){.bcar-reftagging [role=group]{padding-left:0}.bcar-reftagging [role=group] > .bcar-tag-label{flex:0 0 100%;margin-left:0}}
+
 /* ---- manage ---- */
 .bcar-manage .bcu-card{margin:0 0 14px}
 .bcar-manage label{display:block;font-weight:600;font-size:14px;margin:0 0 10px}

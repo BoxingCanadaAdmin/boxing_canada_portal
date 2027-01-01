@@ -145,6 +145,34 @@ lead one comes from the boxer's stance. Its `target` (head, chest, abdomen) is n
 - Seeing where two people's tags of a bout differ, and the tags' own figures on the bout's page for everyone.
 - Tagging where a punch was aimed (head or body).
 
+## Tagging the referee
+
+The same page, players, bar and controls, with a panel (`assets/referee.js`) that tags only the referee's interventions.
+"Tag the referee" opens it; only one of the two panels is open at a time. It goes through the step-ins the analysis
+found, each played from 3 s before it to 1.5 s after it. For someone who only tags the referee, the panel is open when
+the page opens (the video waits: browsers refuse to start one unasked).
+
+| Keys | Say |
+|---|---|
+| `1` to `9` | what the referee did: the command "Break", stop only, a word with a boxer, caution, warning (point off), eight count, doctor called, ends the bout, something else |
+| `R` `B` `X` | for the red boxer, the blue boxer, both ("Break" is for both until someone says otherwise) |
+| a letter | why: `H` holding or clinch, `P` pushing or wrestling, `W` low blow, `E` use of the head, `C` back of the head or back, `S` open glove or slap, `D` ducking low, `V` passive, `A` hitting after break or stop, `F` hurt or knocked down, `T` injury or cut, `G` gumshield or equipment, `O` another reason |
+| `J` `L` `I` | previous, next, play it again |
+| `N` | not a step-in (the analysis was wrong), and on to the next |
+| `M` | add a step-in the analysis missed, at the moment the video shows (within 1 s of another it goes to that one) |
+| `U` | remove the tag |
+
+The same key again takes an answer back. The actions and reasons are `BCAR_Referee::ACTIONS` and `REASONS`; the reasons
+put the fouls of the World Boxing Competition Rules (March 2026, 8.5) in groups.
+
+**What is kept** (`BCAR_Referee`, table `bcar_ref_tags`): one row for each person, bout and moment, apart from the
+punches' tags. Each person reads and changes their own only (`GET` and `POST bcar/v1/bouts/<tag>/referee-tags`).
+Manage > Referee tags, or `GET bcar/v1/referee-tags/export` (`?bout=<tag>`), gives everyone's for the people who manage:
+format `bcar-referee-tags/1`, for each bout its `events` with `t`, `t_end`, `round`, `clock`, `found`, and `tags` with
+`tagger`, `verdict` (`step` or `none`), `action`, `directed_at` and `reason` (null when not said).
+
+Not built: saying whether the referee was right, or where they should have stepped in and did not.
+
 ## The two players
 
 `assets/sync.js` keeps the animation in step with the bout video; `assets/review.js` is the page around it.
@@ -177,6 +205,12 @@ Athlete Review and see every bout (`BCAR_Access::settings()`). Others see the bo
 email address is listed under Manage, or if the settings open the reviews to everyone with an account
 (`BCAR_Access::views()`). Filters: `bcar_settings_access`, `bcar_views_access`.
 
+Tagging the referee has a list of its own (Manage > "Who tags the referee", setting `referees`, `BCAR_Access::referee()`).
+Someone on that list opens every shown bout. Unless they are also among the viewers they get only what is about the
+referee: no punch or distance statistics, no judges' scores, no between-rounds figures, no report and no tagging of
+punches (`BCAR_Access::athlete()` is false), on the page and from the server. That holds too when the reviews are open
+to everyone with an account.
+
 Every viewer sees every shown bout. Showing a boxer only their own bouts, and a coach only their boxers', needs the
 bouts linked to members of the Portal: not built yet.
 
@@ -197,7 +231,8 @@ branch) is not built yet.
 node tests/athlete_review_sync_test.js    # the two players in step: stand-in players on a made-up clock, no site needed
 python3 tests/athlete_review_test.py      # the whole plugin in a browser; GitHub and YouTube are stand-ins
 python3 tests/athlete_review_tagging_test.py   # tagging in a browser: two coaches, the keys, the export; YouTube is a stand-in
+python3 tests/athlete_review_referee_test.py   # tagging the referee: who may, the keys, what stays hidden, the export
 ```
 
-The second and third need the test site (`tests/setup-wordpress.sh`, then `sh tests/sync-plugin.sh`, served on localhost:8080)
+All but the first need the test site (`tests/setup-wordpress.sh`, then `sh tests/sync-plugin.sh`, served on localhost:8080)
 and Playwright. `SHOTS=/some/folder` keeps screenshots.

@@ -2,7 +2,8 @@
 /**
  * What the plugin keeps: its settings, and one row for each analysed bout (the bout's details and its whole
  * bout-data.json, as the bout-analysis repository publishes it). The videos themselves stay on YouTube.
- * What people tag on a bout is kept by class-bcar-tags.php, in a table of its own.
+ * What people tag on a bout is kept by class-bcar-tags.php (the punches) and class-bcar-referee.php (the referee), in
+ * tables of their own.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -44,6 +45,7 @@ class BCAR_Store {
 			UNIQUE KEY tag (tag)
 		) $c;" );
 		BCAR_Tags::install();
+		BCAR_Referee::install();
 		if ( false === get_option( 'bcar_settings' ) ) {
 			add_option( 'bcar_settings', array(), '', 'no' );   // holds the GitHub token: never loaded with every page
 		}
@@ -70,6 +72,7 @@ class BCAR_Store {
 			'auto'    => ! isset( $s['auto'] ) || ! empty( $s['auto'] ),
 			'open_to' => isset( $s['open_to'] ) && 'signed_in' === $s['open_to'] ? 'signed_in' : 'listed',
 			'viewers' => isset( $s['viewers'] ) && is_array( $s['viewers'] ) ? array_values( array_filter( $s['viewers'], 'is_string' ) ) : array(),
+			'referees' => isset( $s['referees'] ) && is_array( $s['referees'] ) ? array_values( array_filter( $s['referees'], 'is_string' ) ) : array(),   // who tags the referee
 		);
 	}
 
@@ -100,8 +103,11 @@ class BCAR_Store {
 		if ( isset( $in['open_to'] ) ) {
 			$s['open_to'] = 'signed_in' === $in['open_to'] ? 'signed_in' : 'listed';
 		}
-		if ( isset( $in['viewers'] ) ) {
-			$list = is_array( $in['viewers'] ) ? $in['viewers'] : preg_split( '/[\s,;]+/', (string) $in['viewers'] );
+		foreach ( array( 'viewers', 'referees' ) as $who ) {
+			if ( ! isset( $in[ $who ] ) ) {
+				continue;
+			}
+			$list = is_array( $in[ $who ] ) ? $in[ $who ] : preg_split( '/[\s,;]+/', (string) $in[ $who ] );
 			$ok   = array();
 			foreach ( (array) $list as $e ) {
 				$e = strtolower( sanitize_email( (string) $e ) );
@@ -109,7 +115,7 @@ class BCAR_Store {
 					$ok[ $e ] = 1;
 				}
 			}
-			$s['viewers'] = array_slice( array_keys( $ok ), 0, 500 );
+			$s[ $who ] = array_slice( array_keys( $ok ), 0, 500 );
 		}
 		update_option( 'bcar_settings', $s, false );
 		BCAR_Source::schedule();

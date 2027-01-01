@@ -11,7 +11,7 @@
   'use strict';
   var R = window.BCARReview;
   if (!R || !R.cfg || !R.cfg.tags) return;
-  var cfg = R.cfg, t = R.t, root = R.root, stage = root.querySelector('.bcar-stage'), box = root.querySelector('.bcar-tagging'), onB = root.querySelector('.bcar-tag-on');
+  var cfg = R.cfg, t = R.t, make = R.make, button = R.button, root = R.root, stage = root.querySelector('.bcar-stage'), box = root.querySelector('.bcar-tagging'), onB = root.querySelector('.bcar-tag-on');
   if (!stage || !box || !onB) return;
 
   var LEAD = 1.2, TAIL = 0.7;   // seconds played before and after a punch
@@ -41,32 +41,13 @@
   function name(w) { return w === 'b' ? cfg.names[1] : cfg.names[0]; }
   function now() { var s = R.sync(); return s ? Math.round(s.time() * 100) / 100 : 0; }
   function num(x, dec) { var s = x.toFixed(dec); return cfg.lang === 'fr' ? s.replace('.', ',') : s; }
-  function make(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function find(w, s) { var k = cs(s), i; for (i = 0; i < events.length; i++) if (events[i].who === w && cs(events[i].t) === k) return events[i]; return null; }
   function sort() { var c = cur >= 0 ? events[cur] : null; events.sort(function (a, b) { return a.t - b.t || (a.who < b.who ? -1 : 1); }); if (c) cur = events.indexOf(c); }
   function choice(tag) { var i; for (i = 0; tag && i < CHOICES.length; i++) if (CHOICES[i].verdict === tag.verdict && CHOICES[i].landed === tag.landed) return CHOICES[i]; return null; }
   function roundAt(s) { var rs = cfg.rounds || [], i; for (i = 0; i < rs.length; i++) if (s >= rs[i].start && s < rs[i].end) return rs[i]; return null; }
   function place(s) { var r = roundAt(s), w = R.where(s).text; return r ? w + ' · ' + t('{c} left', { c: R.fmt(r.end - s) }) : w; }
 
-  /* One call to the server. A page left open overnight gets a new pass and tries once more. */
-  function api(method, body, again) {
-    return fetch(cfg.tags.rest, {
-      method: method, credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.tags.nonce },
-      body: body ? JSON.stringify(body) : undefined
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) {
-        if (r.ok) return j;
-        if (r.status === 403 && j && j.code === 'rest_cookie_invalid_nonce' && !again) {
-          return fetch(cfg.tags.fresh, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (n) {
-            if (!n.nonce) throw new Error(t('You are signed out. Sign in again, then reload this page.'));
-            cfg.tags.nonce = n.nonce; return api(method, body, true);
-          });
-        }
-        throw new Error((j && j.message) || t('That didn’t work (error {c}).', { c: r.status }));
-      });
-    });
-  }
+  var api = R.caller(cfg.tags);
   /* Saves in the background. The page already shows the change; when the server refuses, it is taken back and said. */
   function send(body, ok, undo) {
     api('POST', body).then(function (j) { if (ok) { ok(j); render(); } }).catch(function (e) { if (undo) undo(); say(e.message, true); render(); });
@@ -262,12 +243,6 @@
   }
 
   /* ---- the panel ---- */
-  function button(key, text, cls, fn) {
-    var b = make('button', 'bcu-btn bcu-btn-sm' + (cls ? ' ' + cls : ''));
-    b.type = 'button'; b.appendChild(make('kbd', '', key)); b.appendChild(make('span', '', text));
-    b.addEventListener('click', function (ev) { fn(); if (ev.detail) b.blur(); });   // after a press of the mouse, the space bar is the player's again
-    return b;
-  }
   function build() {
     var head = make('div', 'bcar-tag-head'), nav = make('div', 'bcar-tag-row'), which = make('div', 'bcar-tag-row bcar-tag-which'), what = make('div', 'bcar-tag-row bcar-tag-choices'), more = make('div', 'bcar-tag-row'), addL = make('span', 'bcar-tag-label', t('Add a punch the analysis missed, at this moment:'));
     el.now = make('strong', 'bcar-tag-now'); el.done = make('span', 'bcar-tag-done'); head.appendChild(el.now); head.appendChild(el.done);
@@ -292,6 +267,7 @@
   }
 
   function turn(v) {
+    if (v) R.mode('punches');   // the referee's panel closes
     on = v;
     onB.setAttribute('aria-pressed', on ? 'true' : 'false'); onB.textContent = on ? t('Stop tagging') : t('Tag punches');
     box.hidden = !on; stage.classList.toggle('bcar-tag', on);
@@ -300,9 +276,10 @@
     var first = function () { var i, n = 0; for (i = 0; i < events.length; i++) if (!events[i].tag) { n = i; break; } say(''); select(n); };
     if (loaded) { first(); return; }
     say(t('Loading…')); render();
-    load().then(first).catch(function (e) { say(e.message, true); render(); });
+    load().then(function () { if (on) first(); }).catch(function (e) { say(e.message, true); render(); });
   }
   onB.addEventListener('click', function () { turn(!on); });
+  R.on('mode', function (m) { if (on && m !== 'punches') turn(false); });
 
   /* Each punch is played to a little after it, then the video waits for the tag. */
   R.on('paint', function (i) {
@@ -317,8 +294,8 @@
   R.on('draw', marks);
 
   document.addEventListener('keydown', function (ev) {
-    var x = ev.target, tag = x && x.tagName, k, m, i;
-    if (!on || !built || ev.altKey || ev.ctrlKey || ev.metaKey || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (x && x.isContentEditable)) return;
+    var k, m, i;
+    if (!on || !built || R.typing(ev)) return;
     m = /^(?:Digit|Numpad)([1-6])$/.exec(ev.code || '');   // the row of digits, whatever the keyboard writes with it
     if (m) { name6(parseInt(m[1], 10)); ev.preventDefault(); return; }
     k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
