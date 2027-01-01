@@ -43,7 +43,7 @@ global $wpdb; foreach(["bcar_settings","bcar_log","bcar_last_import"] as $o) del
 update_option("bcar_db_version", "1"); $wpdb->query("DROP TABLE IF EXISTS ".BCAR_Tags::t()); $wpdb->query("DELETE FROM ".BCAR_Store::t());''')
 there = lambda t: '$GLOBALS["wpdb"]->get_var("SHOW TABLES LIKE \'".%s."\'")' % t
 # the site is now as the version before tagging left it: no table for the tags. The next time WordPress loads...
-ok('the new version makes the tags’ table by itself, without the plugin being switched off and on', (js(there('BCAR_Tags::t()')) is not None, js('get_option("bcar_db_version")'), js('BCAR_Tags::totals()')), (True, '3', {'tags': 0, 'bouts': 0, 'people': 0}))
+ok('the new version makes the tags’ table by itself, without the plugin being switched off and on', (js(there('BCAR_Tags::t()')) is not None, js('get_option("bcar_db_version")'), js('BCAR_Tags::totals()')), (True, '4', {'tags': 0, 'bouts': 0, 'people': 0}))
 wp('''BCAR_Store::save_settings(["viewers"=>"ann@example.org cal@example.org"]);
 $f = ["title"=>"Women’s 60 kg quarterfinal — Ana Rouge (AAA) v Bea Bleu (BBB)","event"=>"Test Cup","red"=>"Ana Rouge","blue"=>"Bea Bleu","referee"=>"Ref Example","result"=>"Win on points 5:0","animation_timeline"=>"source","analysed"=>"2026-12-31","data_sha"=>"first-1"];
 echo BCAR_Store::put("%s", $f + ["source_video"=>"TESTvideo01","animation_video"=>"ANIMATION01"], file_get_contents("%s"));

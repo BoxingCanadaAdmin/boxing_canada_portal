@@ -2,7 +2,7 @@
 /**
  * Referee tags: what a person says about the referee while watching a bout. For each step-in the analysis found, and
  * each one it missed and the person added by hand: what the referee did (a break, a caution, a count...), which boxer
- * it was for and why. Each person's tags are their own, as with the punches (class-bcar-tags.php), but they sit in a
+ * it was for and why, and its start and end where the person moved them (t stays what the step-in is known by). Each person's tags are their own, as with the punches (class-bcar-tags.php), but they sit in a
  * table of their own and are made by other people: BCAR_Access::referee(). export() is the file of all of them.
  * All times are seconds of the bout video, kept as whole hundredths.
  */
@@ -66,6 +66,8 @@ class BCAR_Referee {
 			action varchar(10) NOT NULL DEFAULT '',
 			directed varchar(5) NOT NULL DEFAULT '',
 			reason varchar(10) NOT NULL DEFAULT '',
+			start_cs int(10) unsigned DEFAULT NULL,
+			end_cs int(10) unsigned DEFAULT NULL,
 			updated_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY one (bout,user_id,t_cs),
@@ -84,7 +86,12 @@ class BCAR_Referee {
 	}
 
 	private static function out( $r ) {
-		return array( 't' => (int) $r['t_cs'] / 100, 'src' => $r['src'], 'verdict' => $r['verdict'], 'action' => $r['action'], 'to' => $r['directed'], 'reason' => $r['reason'] );
+		return array( 't' => (int) $r['t_cs'] / 100, 'src' => $r['src'], 'verdict' => $r['verdict'], 'action' => $r['action'], 'to' => $r['directed'], 'reason' => $r['reason'], 'start' => self::sec( $r['start_cs'] ), 'end' => self::sec( $r['end_cs'] ) );
+	}
+
+	/** Hundredths as seconds; null (not moved) stays null. */
+	private static function sec( $cs ) {
+		return null === $cs ? null : (int) $cs / 100;
 	}
 
 	public static function mine( $tag, $uid ) {
@@ -109,7 +116,8 @@ class BCAR_Referee {
 
 	/**
 	 * Saves one tag of this person on this bout ($b: the bout with its data): t, the verdict ('step', or 'none' when the
-	 * analysis saw a step-in where there was none) and, for a step-in, what has been said so far of action, to and reason.
+	 * analysis saw a step-in where there was none) and, for a step-in, what has been said so far of action, to and reason,
+	 * and start and end (both, or neither) when the person moved them.
 	 * Tagging the same moment again replaces the tag. Returns the tag as it was kept, or a WP_Error in plain words.
 	 */
 	public static function save( $b, $uid, $in ) {
@@ -132,7 +140,17 @@ class BCAR_Referee {
 			return self::bad( 'That moment is not in this bout.' );
 		}
 		$step = 'step' === $v;
-		$row  = array( 'bout' => $b['tag'], 'user_id' => $uid, 't_cs' => BCAR_Tags::cs( $t ), 'src' => 'hand', 'verdict' => $v, 'action' => $step ? $a : '', 'directed' => $step ? $to : '', 'reason' => $step ? $why : '', 'updated_at' => gmdate( 'Y-m-d H:i:s' ) );
+		$from = $step ? ( $in['start'] ?? null ) : null;
+		$till = $step ? ( $in['end'] ?? null ) : null;
+		if ( null !== $from || null !== $till ) {
+			if ( ! is_numeric( $from ) || ! is_numeric( $till ) || $till < $from ) {
+				return self::bad( 'That tag can’t be kept as it is.' );
+			}
+			if ( $from < $lo || $till > $hi ) {
+				return self::bad( 'That moment is not in this bout.' );
+			}
+		}
+		$row  = array( 'bout' => $b['tag'], 'user_id' => $uid, 't_cs' => BCAR_Tags::cs( $t ), 'src' => 'hand', 'verdict' => $v, 'action' => $step ? $a : '', 'directed' => $step ? $to : '', 'reason' => $step ? $why : '', 'start_cs' => null === $from ? null : BCAR_Tags::cs( $from ), 'end_cs' => null === $till ? null : BCAR_Tags::cs( $till ), 'updated_at' => gmdate( 'Y-m-d H:i:s' ) );
 		$near = null;
 		foreach ( self::found( $d ) as $i ) {
 			$gap = abs( $i['t'] - $t );
@@ -206,7 +224,7 @@ class BCAR_Referee {
 					list( $round, $clock ) = BCAR_Tags::round_of( $d, $k / 100 );
 					$events[ $k ]          = array( 't' => $k / 100, 'round' => $round, 'clock' => $clock, 'found' => isset( $found[ $k ] ), 't_end' => isset( $found[ $k ] ) ? $found[ $k ]['end'] : null, 'tags' => array() );
 				}
-				$events[ $k ]['tags'][] = array( 'tagger' => (int) $r['user_id'], 'verdict' => $r['verdict'], 'action' => $r['action'] ? $r['action'] : null, 'directed_at' => $r['directed'] ? $r['directed'] : null, 'reason' => $r['reason'] ? $r['reason'] : null, 'at' => str_replace( ' ', 'T', $r['updated_at'] ) . 'Z' );
+				$events[ $k ]['tags'][] = array( 'tagger' => (int) $r['user_id'], 'verdict' => $r['verdict'], 'action' => $r['action'] ? $r['action'] : null, 'directed_at' => $r['directed'] ? $r['directed'] : null, 'reason' => $r['reason'] ? $r['reason'] : null, 't_start' => self::sec( $r['start_cs'] ), 't_end' => self::sec( $r['end_cs'] ), 'at' => str_replace( ' ', 'T', $r['updated_at'] ) . 'Z' );
 			}
 			$bouts[] = array(
 				'tag'          => $tag,

@@ -195,6 +195,11 @@
 .bcar-reftagging [role=group]{padding-left:162px}
 .bcar-reftagging [role=group] > .bcar-tag-label{flex:none;width:154px;margin-left:-162px}
 .bcar-ref-to[aria-pressed="true"],.bcar-ref-none[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important;outline:0}
+/* when it starts and ends */
+.bcar-ref-times{min-width:13.5em;color:#fff;font-variant-numeric:tabular-nums}
+.bcar-ref-was{color:#9BA7B8;font-size:14px;font-variant-numeric:tabular-nums}
+.bcar-ref-start,.bcar-ref-end{border-color:#EAB352}
+@media (max-width:900px){.bcar-ref-times{flex:0 0 100%}}
 @media (max-width:900px){.bcar-reftagging [role=group]{padding-left:0}.bcar-reftagging [role=group] > .bcar-tag-label{flex:0 0 100%;margin-left:0}}
 
 /* ---- manage ---- */

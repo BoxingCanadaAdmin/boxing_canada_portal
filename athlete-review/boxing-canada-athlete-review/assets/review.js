@@ -294,7 +294,7 @@
   /* What tagging.js and referee.js build on: the page's words, the bar and the one set of controls. Only one of their
      panels is open at a time: mode() tells the others which one opens. */
   window.BCARReview = {
-    cfg: cfg, root: root, t: t, fmt: fmt, lo: lo, hi: hi, where: where, mark: mark, go: go2,
+    cfg: cfg, root: root, t: t, fmt: fmt, lo: lo, hi: hi, share: share, where: where, mark: mark, go: go2,
     sync: function () { return sync; },
     redraw: draw, make: el, button: button, caller: caller, typing: typing,
     mode: function (m) { hooks.mode.forEach(function (f) { f(m); }); },
