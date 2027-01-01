@@ -1,0 +1,286 @@
+"""Athlete Review (athlete-review/boxing-canada-athlete-review) in a real browser: who may open what, the connection to
+the bout-analysis repository, the import, the list, the two players kept in step from one set of controls, the
+statistics, French, a phone, the shortcode and what deleting the plugin leaves behind.
+
+Needs the test site (tests/setup-wordpress.sh, tests/sync-plugin.sh, served on localhost:8080) and Playwright.
+CHROME=/usr/bin/google-chrome uses that browser instead of Playwright's own. SHOTS=/some/folder keeps screenshots.
+
+GitHub is a stand-in: a small plugin of the test site answers for api.github.com from the files in tests/athlete_review_data/
+(one bout with made-up names, in the shape of a real analysis) and records what it was asked. YouTube is a stand-in too: two made-up players whose clocks run
+by themselves and that, like the real ones, report their time only four times a second and take a moment to obey."""
+import json, os, shutil, subprocess, sys, tempfile
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__)); WPCLI = os.path.join(HERE, 'wpcli.php')
+SITE = os.environ.get('SITE') or 'http://localhost:8080'; SHOTS = os.environ.get('SHOTS')
+MU = os.path.join(HERE, '.wordpress/site/wp-content/mu-plugins'); MUF = os.path.join(MU, 'bcar-fake-github.php')
+DATA = os.path.join(HERE, 'athlete_review_data'); TAG = 'bout-TESTvideo01'; TOKEN = 'github_pat_TESTtoken0123456789abcdefghij'
+fails, errors, warns = [], [], []
+
+def ok(what, got, want=True):
+    if got == want: print('ok  ', what)
+    else: fails.append(what); print('FAIL', what, '- got', repr(got)[:300], 'want', repr(want)[:120])
+def wp(code):
+    r = subprocess.run(['php', WPCLI, code], capture_output=True, text=True)
+    if r.returncode or 'Fatal' in r.stdout + r.stderr: print('PHP:', (r.stdout + r.stderr)[-1500:])
+    return r.stdout
+def js(code): return json.loads(wp('echo wp_json_encode(' + code + ');') or 'null')
+
+# ---- the stand-in repository: the example bout and a second bout made from it
+repo = tempfile.mkdtemp()
+shutil.copytree(os.path.join(DATA, 'bouts'), os.path.join(repo, 'bouts'))
+index = json.load(open(os.path.join(repo, 'bouts/index.json')))
+first = [e for e in index if e['tag'] == TAG][0]
+d2 = json.load(open(os.path.join(repo, 'bouts', TAG, 'bout-data.json')))
+d2['meta']['bout'] = 'Men’s 71 kg final — Éloïse Côté-O’Neil (CAN) v Test Boxer (USA)'; d2['meta']['bout_short'] = 'M71 kg · Côté-O’Neil v Boxer'; d2['punch_events'] = []
+TAG2 = 'bout-Zz_9-AbCdEf'; os.makedirs(os.path.join(repo, 'bouts', TAG2)); json.dump(d2, open(os.path.join(repo, 'bouts', TAG2, 'bout-data.json'), 'w'))
+second = dict(first, tag=TAG2, title=d2['meta']['bout'], event='Canadian Championships · Test City · 2026', red='Éloïse Côté-O’Neil', blue='Test Boxer', referee='Pat Ref', result='Win on points 3:2',
+              source_video_id='Zz_9-AbCdEf', animation_branch=None, animation_video_id=None, analysed='2026-12-01', data_sha256='second-1', folder='bouts/' + TAG2)
+def write_index(entries): json.dump(entries, open(os.path.join(repo, 'bouts/index.json'), 'w'))
+write_index([first, second, {'tag': '../../etc/passwd', 'title': 'not a bout'}, 'nonsense'])
+
+os.makedirs(MU, exist_ok=True)
+open(MUF, 'w').write(r'''<?php
+// Test only: answers for api.github.com from a folder, and records every request.
+add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
+	if ( 0 !== strpos( $url, 'https://api.github.com/' ) ) { return $pre; }
+	$say  = function ( $code, $body ) { return array( 'headers' => array(), 'body' => $body, 'response' => array( 'code' => $code, 'message' => '' ), 'cookies' => array(), 'filename' => null ); };
+	$seen = get_option( 'bcar_test_seen', array() ); $seen[] = array( 'url' => $url, 'auth' => $args['headers']['Authorization'] ?? '', 'redirection' => $args['redirection'] ); update_option( 'bcar_test_seen', $seen, false );
+	if ( false !== strpos( $url, '/git/matching-refs/tags/athlete-review-v' ) ) { return $say( 200, wp_json_encode( array( array( 'ref' => 'refs/tags/athlete-review-v0.0.9' ), array( 'ref' => 'refs/tags/athlete-review-v9.9.9' ) ) ) ); }
+	if ( false !== strpos( $url, '/releases/tags/athlete-review-v9.9.9' ) ) { return $say( 200, wp_json_encode( array( 'html_url' => 'https://github.com/x/releases/9.9.9', 'body' => 'Notes', 'assets' => array( array( 'name' => 'boxing-canada-athlete-review.zip', 'browser_download_url' => 'https://github.com/x/boxing-canada-athlete-review.zip' ) ) ) ) ); }
+	$cfg = get_option( 'bcar_test_github', array() );
+	if ( ! empty( $cfg['down'] ) ) { return new WP_Error( 'http_request_failed', 'cURL error 28: timed out' ); }
+	if ( ( $args['headers']['Authorization'] ?? '' ) !== 'Bearer ' . $cfg['token'] ) { return $say( 401, '{"message":"Bad credentials"}' ); }
+	$want = 'https://api.github.com/repos/BoxingCanadaAdmin/bout-analysis/contents/';
+	if ( 0 !== strpos( $url, $want ) ) { return $say( 404, '{"message":"Not Found"}' ); }
+	$file = realpath( $cfg['dir'] . '/' . substr( $url, strlen( $want ) ) );
+	return $file && 0 === strpos( $file, realpath( $cfg['dir'] ) ) && is_file( $file ) ? $say( 200, file_get_contents( $file ) ) : $say( 404, '{"message":"Not Found"}' );
+}, 10, 3 );
+''')
+github = lambda **k: wp('update_option("bcar_test_github", json_decode(\'%s\', true), false);' % json.dumps(dict({'token': TOKEN, 'dir': repo}, **k)))
+seen = lambda: js('get_option("bcar_test_seen", array())')
+forget = lambda: wp('delete_option("bcar_test_seen");')
+# the server side as that person (a browser's own request needs a pass that only the manage page carries)
+rest = lambda who, method, path: int(wp('wp_set_current_user(%s); echo rest_do_request(new WP_REST_Request("%s", "/bcar/v1%s"))->get_status();' % ('get_user_by("login","%s")->ID' % who if who else '0', method, path)) or 0)
+
+wp('''activate_plugin("boxing-canada-athlete-review/boxing-canada-athlete-review.php");
+foreach(["ann"=>"Ann Coach","bob"=>"Bob Boxer"] as $l=>$n){ if(!username_exists($l)) wp_insert_user(["user_login"=>$l,"user_pass"=>"pw","user_email"=>"$l@example.org","display_name"=>$n,"role"=>"subscriber"]); }
+global $wpdb; $wpdb->query("DELETE FROM ".BCAR_Store::t()); foreach(["bcar_settings","bcar_log","bcar_last_import","bcar_test_seen"] as $o) delete_option($o); delete_transient("bcar_import_lock"); delete_site_transient("bcar_release");
+BCAR_Store::install(); BCAR_Source::schedule();
+foreach(["ar-test"=>"[boxing_canada_athlete_review]","ar-one"=>"[boxing_canada_athlete_review bout=\\"%s\\" lang=\\"fr\\"]"] as $slug=>$code){ $p=get_page_by_path($slug); if($p) wp_delete_post($p->ID,true); wp_insert_post(["post_type"=>"page","post_status"=>"publish","post_name"=>$slug,"post_title"=>"Reviews","post_content"=>$code]); }''' % TAG)
+github()
+COOKIE = lambda who: json.loads(wp('$u=get_user_by("login","%s"); $e=time()+86400; $t=WP_Session_Tokens::get_instance($u->ID)->create($e); echo json_encode([LOGGED_IN_COOKIE=>wp_generate_auth_cookie($u->ID,$e,"logged_in",$t)]);' % who))
+
+# ---- the stand-in for YouTube's players. window.TP[id] is each player, for the test to look at and to trouble.
+YT = r'''(function(){var TP=window.TP={};
+function P(el,o){el=typeof el==='string'?document.getElementById(el):el;var me=this,box=document.createElement('div');box.id=el.id;box.setAttribute('data-video',o.videoId);
+ box.style.cssText='position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font:600 20px monospace;background:'+(o.playerVars.controls===0?'#1d2b3a':'#3a2330');el.replaceWith(box);
+ TP[el.id]=this;this.o=o;this.t=0;this.at=performance.now();this.st=5;this.rate=1;this.rep=0;this.repAt=0;this.want='pause';this.frozen=0;this.muted=false;this.dur=o.videoId==='Zz_9-AbCdEf'?60:931.08;this.calls=[];
+ function now(){return performance.now()}
+ function sync(){var n=now();if(me.st===1&&n>=me.frozen){me.t=Math.min(me.dur,me.t+(n-me.at)/1000*me.rate);if(me.t>=me.dur){me.st=0;me.want='pause'}}me.at=n}
+ this.real=function(){sync();return me.t};
+ this.getCurrentTime=function(){sync();var n=now();if(n-me.repAt>=250){me.rep=me.t;me.repAt=n}return me.rep};
+ this.getPlayerState=function(){sync();return me.st};this.getPlaybackRate=function(){return me.rate};this.getAvailablePlaybackRates=function(){return[0.25,0.5,0.75,1,1.25,1.5,1.75,2]};
+ this.getDuration=function(){return me.dur};this.mute=function(){me.muted=true};this.getIframe=function(){return box};
+ this.playVideo=function(){me.calls.push('play');if(me.want==='play')return;sync();me.want='play';if(me.st===0)me.t=0;me.st=3;setTimeout(function(){sync();if(me.want==='play')me.st=1},120)};
+ this.pauseVideo=function(){me.calls.push('pause');me.want='pause';setTimeout(function(){sync();if(me.want==='pause'&&me.st!==0)me.st=2},20)};
+ this.seekTo=function(x){me.calls.push('seek');sync();if(me.want==='play')me.st=3;setTimeout(function(){sync();me.t=Math.max(0,Math.min(x,me.dur));me.rep=me.t;me.repAt=now();me.st=me.want==='play'?1:2},200)};
+ this.setPlaybackRate=function(r){me.calls.push('rate');setTimeout(function(){sync();me.rate=r},80)};
+ this.stall=function(ms){sync();me.frozen=now()+ms};this.fail=function(c){o.events.onError({data:c,target:me})};this.blocked=function(){o.events.onAutoplayBlocked({target:me})};
+ setInterval(function(){box.textContent=(o.playerVars.controls===0?'ANIMATION ':'BOUT VIDEO ')+me.real().toFixed(1)+' s'+(me.st===1?' ▶':me.st===3?' …':' ❚❚')},100);
+ setTimeout(function(){if(window.TPFAIL&&window.TPFAIL[el.id]){o.events.onReady({target:me});o.events.onError({data:window.TPFAIL[el.id],target:me})}else o.events.onReady({target:me})},60)}
+window.YT={Player:P};setTimeout(function(){if(window.onYouTubeIframeAPIReady)window.onYouTubeIframeAPIReady()},30)})();'''
+
+def shot(p, name):
+    if SHOTS: os.makedirs(SHOTS, exist_ok=True); p.screenshot(path=os.path.join(SHOTS, name + '.png'), full_page=True)
+
+try:
+  with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path=os.environ.get('CHROME') or None, args=['--no-sandbox'])
+    def open_as(who=None, lang='en', size=(1400, 900), fail=None):
+        c = b.new_context(viewport={'width': size[0], 'height': size[1]}, base_url=SITE); c.set_default_timeout(15000)
+        c.route('**/iframe_api', lambda r: r.fulfill(content_type='text/javascript', body=YT)); c.route('**/fonts.g*/**', lambda r: r.abort())
+        c.add_cookies([{'name': 'btm_lang', 'value': lang, 'url': SITE}] + ([{'name': k, 'value': v, 'url': SITE} for k, v in COOKIE(who).items()] if who else []))
+        if fail: c.add_init_script('window.TPFAIL = %s;' % json.dumps(fail))
+        p = c.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: 'No French' in m.text and warns.append(m.text))
+        return p
+    both = lambda p: p.evaluate('[TP["bcar-p1"].real(), TP["bcar-p2"].real(), TP["bcar-p1"].getPlayerState(), TP["bcar-p2"].getPlayerState()]')
+    apart = lambda p: (lambda v: abs(v[0] - v[1]))(both(p))
+    def settle(p, want=0.2, ms=6000):   # in step within a few seconds
+        p.wait_for_timeout(ms); return apart(p) <= want
+
+    # ---- nobody sees anything without signing in; an account that isn't listed sees nothing either
+    p = open_as(); r = p.request.get('/athlete-review/%s/' % TAG, max_redirects=0)
+    ok('signed out: sent to the sign-in, to come back to the same page', (r.status, 'wp-login.php' in r.headers.get('location', ''), 'athlete-review%2F' + TAG in r.headers.get('location', '')), (302, True, True))
+    ok('signed out: the bouts can’t be read', (p.request.get('/wp-json/bcar/v1/bouts').status, rest(None, 'GET', '/bouts'), rest(None, 'GET', '/state')), (401, 401, 401))
+    p.goto('/ar-test/'); ok('signed out: a page with the shortcode asks to sign in', 'Sign in to see the bout reviews.' in p.locator('#athlete-review').inner_text())
+    p = open_as('bob'); ok('an account that isn’t listed gets 403', p.goto('/athlete-review/').status, 403)
+    ok('and is told why', 'Ask Boxing Canada to add you' in p.locator('main').inner_text())
+    ok('and can’t read the bouts from the server either', (rest('bob', 'GET', '/bouts'), rest('bob', 'GET', '/bouts/' + TAG), rest('bob', 'GET', '/state')), (403, 403, 403))
+    ok('nor open the manage page', p.goto('/athlete-review/manage/').status, 403)
+
+    # ---- the administrator connects the repository
+    p = open_as('admin'); p.goto('/athlete-review/')
+    ok('no bouts yet, and where to go', 'No bouts yet. Connect the repository under Manage, then import.' in p.locator('main').inner_text())
+    ok('Athlete review is in the site header for those who may open it', p.locator('.bcu-apps a', has_text='Athlete review').count(), 1)
+    p.get_by_role('link', name='Manage').first.click(); p.wait_for_selector('#m-repo')
+    ok('the repository is filled in', p.input_value('#m-repo'), 'BoxingCanadaAdmin/bout-analysis')
+    ok('no import without a token', p.locator('#m-import').is_disabled())
+    ok('no hourly import without a token', js('wp_next_scheduled("bcar_import")'), False)
+    p.fill('#m-token', 'short'); p.click('#m-save'); p.wait_for_selector('#m-note')
+    ok('something that isn’t a token is refused', 'doesn’t look like a GitHub token' in p.inner_text('#m-note'))
+    p.fill('#m-repo', 'not a repository'); p.click('#m-save'); p.wait_for_selector('#m-note'); ok('so is a repository that isn’t owner/name', 'owner/name' in p.inner_text('#m-note'))
+    p.fill('#m-repo', 'https://github.com/BoxingCanadaAdmin/bout-analysis.git'); p.fill('#m-token', 'github_pat_WRONGtoken0123456789abcdefghij'); p.click('#m-save'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('a repository pasted as an address is understood', p.input_value('#m-repo'), 'BoxingCanadaAdmin/bout-analysis')
+    ok('the token is not shown again', p.input_value('#m-token') == '' and 'A token is saved' in p.get_attribute('#m-token', 'placeholder'))
+    p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-bad')
+    ok('a token GitHub refuses: said in plain words', 'GitHub refused the token (401)' in p.inner_text('#m-note'))
+    github(down=True); p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-bad'); ok('GitHub out of reach: said too', 'GitHub could not be reached' in p.inner_text('#m-note')); github()
+    p.fill('#m-token', TOKEN); forget(); p.click('#m-save'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('with a token the hourly import is on', bool(js('wp_next_scheduled("bcar_import")')))
+    p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('the import brings in both bouts and skips what isn’t one', p.inner_text('#m-note'), 'Import: 2 new, 0 updated, 0 unchanged.')
+    asked = seen()
+    ok('GitHub was asked for the index and each bout’s data, with the token', [a['url'].split('/contents/')[1] for a in asked] == ['bouts/index.json', 'bouts/%s/bout-data.json' % TAG, 'bouts/%s/bout-data.json' % TAG2] and all(a['auth'] == 'Bearer ' + TOKEN for a in asked), True)
+    ok('the token never follows a redirect to another address', all(a['redirection'] == 0 for a in asked))
+    state = p.request.get('/wp-json/bcar/v1/state', headers={'X-WP-Nonce': p.evaluate('JSON.parse(document.getElementById("bcar-config").textContent).nonce')})
+    ok('the server never sends the token back', state.ok and TOKEN not in state.text() and 'token' not in state.json()['settings'] and state.json()['settings']['has_token'], True)
+    ok('nor is it in the page', TOKEN in p.content(), False)
+    ok('the token is not loaded with every page', js('$GLOBALS["wpdb"]->get_var("SELECT autoload FROM {$GLOBALS[\'wpdb\']->options} WHERE option_name = \'bcar_settings\'")') in ('no', 'off'), True)
+    forget(); p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('a second import finds nothing new', p.inner_text('#m-note'), 'Import: 0 new, 0 updated, 2 unchanged.')
+    ok('and fetches only the index', len(seen()), 1)
+    d2['meta']['bout_short'] = 'M71 kg · changed'; json.dump(d2, open(os.path.join(repo, 'bouts', TAG2, 'bout-data.json'), 'w')); write_index([first, dict(second, data_sha256='second-2')])
+    p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-ok'); ok('a bout that was analysed again is refreshed', p.inner_text('#m-note'), 'Import: 0 new, 1 updated, 1 unchanged.')
+    ok('the bouts are listed for the manager', p.locator('.bcar-bouts tbody tr').count(), 2)
+    p.locator('summary').click(); ok('what the imports did is kept', p.locator('.bcar-log li').count() >= 4 and 'Import: 0 new, 1 updated' in p.locator('.bcar-log li').first.inner_text(), True)
+    ok('when the last import ran and when the next one will', 'Last import: ' in p.locator('main').inner_text() and 'Next one: ' in p.locator('main').inner_text() and '..' not in p.locator('main').inner_text(), True)
+    shot(p, 'manage')
+
+    # who may see the reviews
+    p.fill('#m-viewers', 'Ann@Example.org\nnot-an-address, ann@example.org'); p.click('#m-access'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('people are listed by the email address of their account', (p.inner_text('#m-note'), p.input_value('#m-viewers')), ('Saved: 1 person listed.', 'ann@example.org'))
+
+    # the animation's link, and hiding a bout
+    row = p.locator('tr[data-tag="%s"]' % TAG)
+    row.locator('.m-anim').fill('see attached'); row.locator('.m-anim-save').click(); p.wait_for_selector('#m-note.bcu-note-bad'); ok('an animation link that isn’t YouTube is refused', 'doesn’t look like a YouTube link' in p.inner_text('#m-note'))
+    row = p.locator('tr[data-tag="%s"]' % TAG); row.locator('.m-anim').fill('https://youtu.be/TESTvideo01'); row.locator('.m-anim-save').click(); p.wait_for_selector('#m-note.bcu-note-bad'); ok('so is the bout video’s own link', 'bout video itself' in p.inner_text('#m-note'))
+    row = p.locator('tr[data-tag="%s"]' % TAG); row.locator('.m-anim').fill('https://www.youtube.com/watch?v=ANIMATION01&t=5s'); row.locator('.m-anim-save').click(); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('the animation’s link is kept as its video ID', js('BCAR_Store::by_tag("%s", false)["animation_video"]' % TAG), 'ANIMATION01')
+    write_index([dict(first, animation_video_id='FROMAGENT01', data_sha256='x'), dict(second, data_sha256='second-2', animation_video_id='FROMAGENT02')]); p.click('#m-import'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('a link typed here is not overwritten by the import; an empty one is filled in', [js('BCAR_Store::by_tag("%s", false)["animation_video"]' % t) for t in (TAG, TAG2)], ['ANIMATION01', 'FROMAGENT02'])
+    p.locator('tr[data-tag="%s"] .m-show' % TAG2).click(); p.wait_for_selector('#m-note.bcu-note-ok'); ok('a bout can be hidden', js('BCAR_Store::by_tag("%s", false)["status"]' % TAG2), 'hidden')
+    p.goto('/athlete-review/'); ok('the manager still sees the hidden bout, marked', (p.locator('.bcar-card').count(), p.locator('.bcar-flag', has_text='Hidden').count()), (2, 1))
+    shot(p, 'list')
+
+    # ---- a listed coach: the list, then the bout with its two players
+    p = open_as('ann'); p.goto('/athlete-review/')
+    ok('the coach sees the bout that is shown, not the hidden one, and no Manage', (p.locator('.bcar-card').count(), p.get_by_role('link', name='Manage').count()), (1, 0))
+    ok('a hidden bout answers 404 for her', p.goto('/athlete-review/%s/' % TAG2).status, 404)
+    ok('so does an address that names nothing', p.goto('/athlete-review/bout-nothinghere/').status, 404)
+    ok('and the same tag in other capitals (YouTube IDs differ by them)', p.goto('/athlete-review/%s/' % TAG.lower()).status, 404)
+    ok('the manage page and its server side are closed to her', (p.goto('/athlete-review/manage/').status, rest('ann', 'POST', '/import'), rest('ann', 'POST', '/settings'), rest('ann', 'GET', '/state'), rest('ann', 'POST', '/bouts/' + TAG)), (403, 403, 403, 403, 403))
+    ok('while she can read the bouts that are shown', (rest('ann', 'GET', '/bouts'), rest('ann', 'GET', '/bouts/' + TAG), rest('ann', 'GET', '/bouts/' + TAG2)), (200, 200, 404))
+    p.goto('/athlete-review/'); p.locator('.bcar-card').click(); p.wait_for_url('**/%s/' % TAG); p.wait_for_selector('.bcar-ready')
+    body = p.locator('main').inner_text()
+    ok('the bout’s heading, result and referee', all(x in body for x in ['Ana Rouge (AAA) v Bea Bleu (BBB)', 'Result: Ana Rouge, win on points 5:0', 'Referee: Ref Example']))
+    ok('two players: the bout video and the animation', p.evaluate('[document.getElementById("bcar-p1").dataset.video, document.getElementById("bcar-p2").dataset.video, TP["bcar-p2"].muted, TP["bcar-p2"].o.playerVars.controls]'), ['TESTvideo01', 'ANIMATION01', True, 0])
+    ok('the bar shows 3 rounds, 192 punches and 5 step-ins', [p.locator(s).count() for s in ('.bcar-band', '.bcar-tick.bcar-r', '.bcar-tick.bcar-b', '.bcar-ref')], [3, 119, 73, 5])
+    ok('the punches table has the counts', [p.locator('#bcar-punches table').nth(i).locator('tbody tr').first.inner_text().split() for i in (0, 1)], [['Punches', 'counted', '43', '51', '25', '119'], ['Punches', 'counted', '26', '34', '13', '73']])
+    ok('the distance and the rate by distance', all(x in body for x in ['4.7 ft (4.0–5.2)', 'Punches per minute at each distance', '54 (44–66)', 'Measured for 73% of the round time.']))
+    ok('the referee’s five step-ins', (p.locator('#bcar-referee tbody tr').count(), 'The referee stepped in 5 times: 1 at Ana Rouge, 1 at Bea Bleu, 3 at both.' in body), (5, True))
+    ok('nothing plays until asked', both(p)[2:], [5, 5])
+
+    p.locator('.bcar-play').click(); ok('Play starts both, in step', settle(p, ms=4000) and both(p)[2:] == [1, 1], True)
+    ok('the button now says Pause and the page says in step', (p.inner_text('.bcar-play'), p.inner_text('.bcar-sync')), ('Pause', 'in step'))
+    t0 = both(p)[0]; p.locator('.bcar-fwd').click(); ok('+5 s moves both', settle(p, ms=3500) and 7.5 < both(p)[0] - t0 < 10, True)
+    t0 = both(p)[0]; p.locator('.bcar-back').click(); ok('−5 s moves both', settle(p, ms=3500) and -2.5 < both(p)[0] - t0 < 0, True)
+    p.get_by_role('button', name='Round 2').click(); ok('a round’s button goes to its start', settle(p, ms=3500) and 429 < both(p)[0] < 435, True)
+    ok('the page says which round', (p.inner_text('.bcar-where'), p.locator('.bcar-goto[aria-current]').inner_text()), ('Round 2', 'Round 2'))
+    p.select_option('.bcar-rate', '0.5'); ok('half speed for both, still in step', settle(p, ms=4000) and p.evaluate('[TP["bcar-p1"].rate, TP["bcar-p2"].rate]') == [0.5, 0.5], True)
+    p.select_option('.bcar-rate', '1'); p.wait_for_timeout(1500)
+    box = p.locator('.bcar-track').bounding_box(); p.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] / 2)
+    ok('a press on the bar goes there', settle(p, ms=3500) and abs(both(p)[0] - 931.08 / 2 - 3.5) < 6, True)
+    p.locator('.bcar-seek').focus(); p.keyboard.press('ArrowRight'); p.wait_for_timeout(1500); t0 = both(p)[0]; p.keyboard.press('Home')
+    ok('the bar works from the keyboard', settle(p, ms=3000) and both(p)[0] < 6 and t0 > 460, True)
+    p.locator('.bcar-at').nth(1).click(); ok('pressing a step-in plays from three seconds before it', settle(p, ms=3500) and 513 < both(p)[0] < 521 and both(p)[2] == 1, True)
+    p.locator('h1').click(); p.keyboard.press(' '); p.wait_for_timeout(2500)
+    ok('the space bar pauses both on the same moment', (both(p)[2:], apart(p) <= 0.1, p.inner_text('.bcar-play')), ([2, 2], True, 'Play'))
+    p.keyboard.press('ArrowRight'); p.wait_for_timeout(2500); ok('an arrow key steps both while paused', (apart(p) <= 0.1, both(p)[2:]), (True, [2, 2]))
+    p.keyboard.press('k'); p.wait_for_timeout(3000); p.evaluate('TP["bcar-p1"].stall(6000)'); p.wait_for_timeout(4500)
+    ok('an advert on the bout video: the animation waits', (both(p)[3], apart(p) <= 0.3), (2, True))
+    p.wait_for_timeout(5500); ok('and carries on with it afterwards', (both(p)[2:], apart(p) <= 0.2), ([1, 1], True))
+    p.evaluate('TP["bcar-p1"].pauseVideo()'); p.wait_for_timeout(2000); ok('pausing in the bout video itself stops the animation', both(p)[3], 2)
+    p.evaluate('TP["bcar-p1"].playVideo()'); p.wait_for_timeout(2500); shot(p, 'bout-playing')
+    ok('the animation’s player took no command that a person could have clicked', p.evaluate('getComputedStyle(document.querySelector(".bcar-shield")).position'), 'absolute')
+    p.evaluate('TP["bcar-p2"].blocked()'); ok('a browser that won’t start the animation by itself: the page says to press play in it, and lets the press through', ('Press play in the ring map once' in p.inner_text('.bcar-msg'), p.locator('.bcar-shield').is_hidden()), (True, True))
+    p.locator('.bcar-full').click(); p.wait_for_timeout(600); full = p.evaluate('[!!document.fullscreenElement, document.querySelector(".bcar-stage").classList.contains("bcar-isfull"), document.querySelector(".bcar-full").textContent]')
+    if full[0]:
+        fr = [p.locator(x + ' .bcar-frame').bounding_box() for x in ('.bcar-main', '.bcar-anim')]; bar = p.locator('.bcar-controls').bounding_box(); vp = p.viewport_size
+        ok('full screen: both players side by side with the controls under them, all on the screen', (full[1:], abs(fr[0]['y'] - fr[1]['y']) < 2, fr[1]['x'] > fr[0]['x'] + fr[0]['width'] - 1, bar['y'] + bar['height'] <= vp['height'] + 1, bar['y'] > fr[0]['y'] + fr[0]['height']), ([True, 'Leave full screen'], True, True, True, True))
+        shot(p, 'bout-full'); p.locator('.bcar-full').click(); p.wait_for_timeout(500); ok('and back', p.evaluate('!!document.fullscreenElement'), False)
+    else: print('note: this browser gave no full screen, so that layout was not checked')
+    p.evaluate('TP["bcar-p2"].fail(150)'); p.wait_for_timeout(1500)
+    ok('when the animation can’t play, the bout video carries on alone and the page says so', ('can’t be played here (YouTube error 150)' in p.inner_text('.bcar-msg'), both(p)[2], p.locator('.bcar-stage.bcar-one').count()), (True, 1, 1))
+
+    p = open_as('ann', fail={'bcar-p1': 150}); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-msg:not([hidden])')
+    ok('a bout video that may not be embedded: said, with the way to YouTube', ('doesn’t allow it to play on other websites' in p.inner_text('.bcar-msg'), p.locator('.bcar-msg a').get_attribute('href')), (True, 'https://www.youtube.com/watch?v=TESTvideo01'))
+    p = open_as('ann', fail={'bcar-p2': 100}); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-ready'); p.locator('.bcar-play').click(); p.wait_for_timeout(1500)
+    ok('an animation that fails from the start: the bout video still plays', (p.evaluate('TP["bcar-p1"].getPlayerState()'), 'plays alone' in p.inner_text('.bcar-msg')), (1, True))
+
+    # the report comes through the website, for those who may see the bout
+    r = p.request.get('/athlete-review/%s/?report=1' % TAG)
+    ok('the PDF report', (r.status, r.headers.get('content-type'), r.body()[:4]), (200, 'application/pdf', b'%PDF'))
+    ok('not for an account that isn’t listed', open_as('bob').request.get('/athlete-review/%s/?report=1' % TAG).status, 403)
+
+    # a bout without an animation yet, and one whose animation is the older short form
+    wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["status"=>"shown","animation_video"=>"","animation_by"=>""], ["tag"=>"%s"]);' % TAG2)
+    p = open_as('ann'); p.goto('/athlete-review/%s/' % TAG2); p.wait_for_selector('.bcar-ready')
+    ok('no animation yet: the bout video alone, and the page says why', (p.locator('#bcar-p2').count(), 'not on YouTube yet, so the bout video plays alone' in p.inner_text('.bcar-noanim'), 'paste its link' in p.inner_text('.bcar-noanim')), (0, True, False))
+    p.locator('.bcar-play').click(); p.wait_for_timeout(1500); p.locator('.bcar-fwd').click(); p.wait_for_timeout(1500); ok('and the controls work on it', (p.evaluate('TP["bcar-p1"].getPlayerState()'), p.evaluate('TP["bcar-p1"].real()') > 5), (1, True))
+    wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["animation_video"=>"OLDSHORT001","animation_timeline"=>"rounds"], ["tag"=>"%s"]);' % TAG2)
+    p.goto('/athlete-review/%s/' % TAG2); ok('the older short animation is not played beside the video', (p.locator('#bcar-p2').count(), 'older short form' in p.inner_text('.bcar-noanim')), (0, True))
+
+    # ---- French
+    p = open_as('ann', lang='fr'); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-ready'); body = p.locator('main').inner_text()
+    ok('the review in French', all(x in body for x in ['Revue des athlètes', 'Lecture', 'Vidéo du combat', 'Plan du ring', 'Coups comptés', '4,7 pi (4,0–5,2)', 'L’arbitre est intervenu 5 fois', 'Plein écran', 'Résultat : Ana Rouge, victoire aux points 5:0']), True)
+    p.locator('.bcar-play').click(); p.wait_for_timeout(2500); ok('and its moving words', (p.inner_text('.bcar-play'), p.inner_text('.bcar-sync'), p.inner_text('.bcar-where')), ('Pause', 'synchronisé', 'Avant le combat'))
+    shot(p, 'bout-fr')
+    p = open_as('admin', lang='fr'); p.goto('/athlete-review/manage/'); p.wait_for_selector('#m-repo'); ok('the manage page in French', all(x in p.locator('main').inner_text() for x in ['Gérer la Revue des athlètes', 'Jeton GitHub', 'Qui peut voir les revues', 'Importer maintenant']), True)
+    p.goto('/athlete-review/'); ok('the list in French', 'Chaque vidéo de combat se lit à côté de son plan du ring' in p.locator('main').inner_text())
+    ok('no word of the interface is missing in French', warns, [])
+
+    # ---- a phone
+    p = open_as('ann', size=(390, 844)); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-ready')
+    a, c = p.locator('.bcar-main .bcar-frame').bounding_box(), p.locator('.bcar-anim .bcar-frame').bounding_box()
+    ok('on a phone the two players stack and nothing spills sideways', (c['y'] > a['y'] + a['height'] - 1, p.evaluate('document.scrollingElement.scrollWidth <= window.innerWidth')), (True, True))
+    p.locator('.bcar-play').click(); ok('and play in step', settle(p, ms=3500) and both(p)[2:] == [1, 1], True); shot(p, 'bout-phone')
+    p.goto('/athlete-review/'); ok('the list fits a phone', p.evaluate('document.scrollingElement.scrollWidth <= window.innerWidth')); shot(p, 'list-phone')
+
+    # ---- in a page of the website
+    p = open_as('ann'); p.goto('/ar-test/'); ok('the shortcode shows the list in a page', p.locator('#athlete-review .bcar-card').count(), 2)
+    p.locator('#athlete-review .bcar-card').first.click(); p.wait_for_selector('.bcar-ready'); ok('and a bout inside that page', ('ar=' + TAG in p.url, p.locator('#bcar-p1').count()), (True, 1))
+    p.locator('.bcar-play').click(); ok('where the two players play in step too', settle(p, ms=3500) and both(p)[2:] == [1, 1], True)
+    p.goto('/ar-one/'); p.wait_for_selector('.bcar-ready'); ok('one bout fixed by the shortcode, in the language it names', 'Revue des athlètes' in p.locator('#athlete-review').inner_text())
+    p = open_as('bob'); p.goto('/ar-test/'); ok('the shortcode shows nothing to an account that isn’t listed', (p.locator('#athlete-review .bcar-card').count(), 'Ask Boxing Canada to add you' in p.locator('#athlete-review').inner_text()), (0, True))
+
+    # ---- everyone with an account, when the settings say so
+    wp('BCAR_Store::save_settings(["open_to"=>"signed_in"]);'); ok('"everyone with an account" lets the unlisted account in', p.goto('/athlete-review/').status, 200)
+    ok('but still not into managing', p.goto('/athlete-review/manage/').status, 403); wp('BCAR_Store::save_settings(["open_to"=>"listed"]);')
+
+    # ---- updates, removing the token, deleting the plugin
+    wp('delete_site_transient("bcar_release"); delete_site_transient("update_plugins"); wp_update_plugins();')
+    ok('a newer release on GitHub shows as an update', js('get_site_transient("update_plugins")->response["boxing-canada-athlete-review/boxing-canada-athlete-review.php"]->new_version ?? null'), '9.9.9')
+    p = open_as('admin'); p.goto('/athlete-review/manage/'); p.wait_for_selector('#m-clear'); p.on('dialog', lambda d: d.accept()); p.click('#m-clear'); p.wait_for_selector('#m-note.bcu-note-ok')
+    ok('removing the token stops the hourly import and keeps the bouts', (js('BCAR_Store::settings()["token"]'), js('wp_next_scheduled("bcar_import")'), len(js('BCAR_Store::all(true)'))), ('', False, 2))
+    wp('BCAR_Store::save_settings(["token"=>"%s"]); define("WP_UNINSTALL_PLUGIN", true); include BCAR_DIR . "uninstall.php";' % TOKEN)
+    ok('deleting the plugin removes the token and keeps the bouts', (js('get_option("bcar_settings")'), int(js('$GLOBALS["wpdb"]->get_var("SELECT COUNT(*) FROM ".BCAR_Store::t())'))), (False, 2))
+    ok('no script error on any page', errors, [])
+    b.close()
+finally:
+    if os.path.exists(MUF): os.remove(MUF)
+    wp('delete_option("bcar_test_github"); delete_option("bcar_test_seen"); BCAR_Store::install();')
+    shutil.rmtree(repo, ignore_errors=True)
+
+print('\n%d FAILED: %s' % (len(fails), '; '.join(fails)) if fails else '\nAll checks passed')
+sys.exit(1 if fails else 0)

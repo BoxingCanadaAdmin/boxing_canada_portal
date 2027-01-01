@@ -1,0 +1,212 @@
+/* Boxing Canada UI kit (bcu) 2.0: one look for the Portal, Tournaments and Committees.
+   The same file ships in each plugin (keep the copies identical). Every class starts with .bcu- so it can't
+   clash with the website theme (which uses .bc-) or WordPress. Fonts: Barlow + Barlow Condensed, loaded by
+   each plugin from Google Fonts. Colours follow the Portal. Guide: the "One look" proposal (Dec 2026). */
+
+:root{
+  --bcu-bg:#ECEFF3; --bcu-surface:#FFFFFF; --bcu-sunk:#F4F6F9; --bcu-ink:#172031; --bcu-muted:#576274; --bcu-line:#D3DAE3; --bcu-edge:#AAB4C2; --bcu-quiet:#E4E9EF;
+  --bcu-maple:#C8102E; --bcu-maple-soft:#FBE8EB; --bcu-rope:#1D4E89; --bcu-rope-soft:#E5EDF8;
+  --bcu-ok:#1C7548; --bcu-ok-soft:#E1F2E8; --bcu-warn:#8F5B00; --bcu-warn-soft:#FCF0D6;
+  --bcu-font:Barlow, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bcu-display:"Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --bcu-radius:6px; --bcu-card-radius:8px;
+}
+:root[data-theme="dark"]{
+  --bcu-bg:#0F141C; --bcu-surface:#18202B; --bcu-sunk:#131A24; --bcu-ink:#E7ECF3; --bcu-muted:#9BA7B8; --bcu-line:#2B3646; --bcu-edge:#4C5A6E; --bcu-quiet:#263143;
+  --bcu-maple:#EE4459; --bcu-maple-soft:#3B1920; --bcu-rope:#86B6F2; --bcu-rope-soft:#1A2B42;
+  --bcu-ok:#5DC890; --bcu-ok-soft:#153225; --bcu-warn:#EAB352; --bcu-warn-soft:#382B12;
+}
+
+/* ---- Site header: the dark Boxing Canada bar on every page and working screen of the website.
+   Logo + "Ring – Boxing Canada's Online Services" (to the website's home page), the apps the person can use
+   (current one underlined red) and the English / Français switch. Markup:
+   <div class="bcu-appbar"><a class="bcu-site"><img class="bcu-logo"><span class="bcu-name">…</span></a>
+   <nav class="bcu-apps"><a aria-current="page">…</a>…</nav><div class="bcu-lang"><a|button aria-current>EN</…>…</div></div> */
+.bcu-appbar{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:18px;min-height:56px;padding:0 20px;background:#172031;color:#fff;font:600 14px/1 var(--bcu-font);box-sizing:border-box;position:relative;z-index:40}
+.bcu-appbar *,.bcu-appbar *::before,.bcu-appbar *::after{box-sizing:border-box}
+.bcu-site{display:inline-flex;align-items:center;gap:10px;color:#fff !important;text-decoration:none !important;min-width:0;padding:8px 0}
+.bcu-logo{display:block;width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px;padding:3px;flex:none}
+.bcu-name{font:700 17px/1.05 var(--bcu-display);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcu-apps{display:flex;align-items:stretch;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.bcu-apps::-webkit-scrollbar{display:none}
+.bcu-apps a{color:#C9D1DC !important;text-decoration:none !important;padding:0 10px;display:inline-flex;align-items:center;border-top:3px solid transparent;border-bottom:3px solid transparent;white-space:nowrap;font:600 15px/1 var(--bcu-font)}
+.bcu-apps a:hover{color:#fff !important}
+.bcu-apps a[aria-current]{color:#fff !important;border-bottom-color:#C8102E}
+.bcu-appbar a:focus-visible,.bcu-appbar button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.bcu-lang{display:inline-flex;align-self:center;margin-left:auto;border:1px solid #435069;border-radius:6px;padding:2px;gap:2px}
+.bcu-lang a,.bcu-lang button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:28px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#C9D1DC !important;text-decoration:none !important;font:700 12px/1 var(--bcu-font);letter-spacing:.04em;cursor:pointer}
+.bcu-lang a:hover,.bcu-lang button:hover{color:#fff !important;background:#26324A}
+.bcu-lang [aria-current],.bcu-lang [aria-pressed="true"]{background:#fff !important;color:#172031 !important}
+@media (max-width:860px){
+  .bcu-appbar{padding:0 12px;column-gap:10px}
+  .bcu-logo{width:34px;height:34px}
+  .bcu-site{flex:1 1 0}
+  .bcu-name{font-size:14px}
+  .bcu-apps{order:3;flex:1 0 100%;margin:0 -12px;padding:0 6px;border-top:1px solid #26324A;min-height:40px}
+}
+@media (max-width:420px){.bcu-name{white-space:normal;line-height:1.05;font-size:13px}.bcu-apps a{padding:0 8px}}
+
+/* ---- App header: name of the app + main tabs, on a white band ---- */
+.bcu-head{background:var(--bcu-surface);border-bottom:1px solid var(--bcu-line);font-family:var(--bcu-font);color:var(--bcu-ink)}
+.bcu-head-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px 0}
+.bcu-app{display:inline-flex;align-items:center;gap:10px;font:700 22px/1.1 var(--bcu-display);color:var(--bcu-ink);text-decoration:none !important;margin:0}
+.bcu-app img{height:32px;width:auto;display:block}
+.bcu-head-end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.bcu-rope{height:4px;background:linear-gradient(90deg,#C8102E 0 33.3%,#fff 33.3% 66.6%,#C8102E 66.6% 100%)}
+
+/* ---- Level 1: main tabs ---- */
+.bcu-tabs{display:flex;gap:4px;overflow-x:auto;padding:0 16px;margin:0;list-style:none;box-sizing:border-box}
+.bcu-tabs > a,.bcu-tabs > button{flex:none;padding:10px 12px 9px;margin:0;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font:600 15px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-tabs > a:hover,.bcu-tabs > button:hover{color:var(--bcu-ink) !important}
+.bcu-tabs > [aria-current],.bcu-tabs > .is-on{color:var(--bcu-ink) !important;font-weight:700;border-bottom-color:var(--bcu-maple)}
+.bcu-tabs > :focus-visible{outline:2px solid var(--bcu-rope);outline-offset:-2px}
+
+/* ---- Level 2: sections of a main tab (grey band of pills) ---- */
+.bcu-pills{display:flex;gap:6px;overflow-x:auto;padding:7px 16px;margin:0;background:var(--bcu-sunk);border-top:1px solid var(--bcu-line);box-sizing:border-box}
+.bcu-pills > a,.bcu-pills > button{flex:none;padding:5px 12px;margin:0;border:1px solid var(--bcu-line);border-radius:999px;background:var(--bcu-surface);font:600 13px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-pills > a:hover,.bcu-pills > button:hover{color:var(--bcu-ink) !important;border-color:var(--bcu-muted)}
+.bcu-pills > [aria-current],.bcu-pills > .is-on{background:var(--bcu-ink);border-color:var(--bcu-ink);color:#fff !important}
+
+/* ---- Level 3: parts of one page (segmented switch) ---- */
+.bcu-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;margin:0 0 14px;border-radius:8px;background:var(--bcu-line);max-width:100%;box-sizing:border-box}
+.bcu-seg > a,.bcu-seg > button{padding:6px 12px;margin:0;border:0;border-radius:6px;background:none;font:600 13px/1.2 var(--bcu-font);color:var(--bcu-muted) !important;cursor:pointer;text-decoration:none !important;white-space:nowrap}
+.bcu-seg > a:hover,.bcu-seg > button:hover{color:var(--bcu-ink) !important}
+.bcu-seg > [aria-selected="true"],.bcu-seg > [aria-current],.bcu-seg > .is-on{background:var(--bcu-surface);color:var(--bcu-ink) !important;box-shadow:0 1px 2px rgba(23,32,49,.18)}
+
+/* ---- "You are here" + page title ---- */
+.bcu-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0 4px;font:500 13px/1.3 var(--bcu-font);color:var(--bcu-muted)}
+.bcu-crumbs a{color:var(--bcu-muted) !important;text-decoration:none !important}
+.bcu-crumbs a:hover{color:var(--bcu-rope) !important;text-decoration:underline !important}
+.bcu-crumbs .bcu-sep{opacity:.6}
+.bcu-crumbs [aria-current]{color:var(--bcu-ink);font-weight:700}
+.bcu-title{margin:0 0 14px !important;font:700 26px/1.1 var(--bcu-display) !important;color:var(--bcu-ink);letter-spacing:0;text-transform:none}
+
+/* ---- Buttons, from most to least important ----
+   primary  solid red     the one main action of a screen or window
+   rope     solid blue    the main action of a row or card
+   (plain)  white, outlined   other actions
+   quiet    grey          small helper actions (show, hide, change). Never bare text: it has to look like a button.
+   danger   red outline   ending or removing something */
+.bcu-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;margin:0;border:1px solid var(--bcu-edge);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink) !important;font:600 14px/1 var(--bcu-font);white-space:nowrap;cursor:pointer;text-decoration:none !important;box-sizing:border-box;box-shadow:none;text-transform:none;letter-spacing:0}
+.bcu-btn:hover{background:var(--bcu-sunk)}
+.bcu-btn:focus-visible{outline:2px solid var(--bcu-rope);outline-offset:2px}
+.bcu-btn[disabled],.bcu-btn:disabled{opacity:.5;cursor:not-allowed}
+.bcu-btn-primary{background:var(--bcu-maple);border-color:var(--bcu-maple);color:#fff !important}
+.bcu-btn-primary:hover{background:var(--bcu-maple);filter:brightness(1.1)}
+.bcu-btn-rope{background:#1D4E89;border-color:#1D4E89;color:#fff !important}
+.bcu-btn-rope:hover{background:#1D4E89;filter:brightness(1.1)}
+.bcu-btn-quiet{background:var(--bcu-quiet);border-color:transparent}
+.bcu-btn-quiet:hover{background:var(--bcu-line)}
+.bcu-btn-danger{color:var(--bcu-maple) !important;border-color:var(--bcu-maple)}
+.bcu-btn-danger:hover{background:var(--bcu-maple-soft)}
+.bcu-btn-sm{min-height:30px;padding:0 10px;font-size:13px}
+.bcu-btn-lg{min-height:48px;padding:0 20px;font-size:16px}
+.bcu-count{display:inline-block;min-width:18px;margin-left:6px;padding:2px 6px;border-radius:999px;background:var(--bcu-maple);color:#fff;font:700 11px/1.2 var(--bcu-font);text-align:center;vertical-align:1px}
+
+/* ---- Cards, fields, notes ---- */
+.bcu-card{background:var(--bcu-surface);border:1px solid var(--bcu-line);border-radius:var(--bcu-card-radius);padding:16px 18px}
+.bcu-card > h2{margin:0 0 10px;font:700 20px/1.15 var(--bcu-display);color:var(--bcu-ink)}
+.bcu-field{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--bcu-line);border-radius:var(--bcu-radius);background:var(--bcu-surface);color:var(--bcu-ink);font:400 14px/1.3 var(--bcu-font)}
+.bcu-field:focus{outline:2px solid var(--bcu-rope);outline-offset:1px;border-color:var(--bcu-rope)}
+.bcu-note{padding:10px 12px;border-left:4px solid;border-radius:var(--bcu-radius);font:500 14px/1.4 var(--bcu-font)}
+.bcu-note-ok{background:var(--bcu-ok-soft);border-color:var(--bcu-ok);color:var(--bcu-ok)}
+.bcu-note-warn{background:var(--bcu-warn-soft);border-color:var(--bcu-warn);color:var(--bcu-warn)}
+.bcu-note-bad{background:var(--bcu-maple-soft);border-color:var(--bcu-maple);color:var(--bcu-maple)}
+.bcu-note-info{background:var(--bcu-rope-soft);border-color:var(--bcu-rope);color:var(--bcu-rope)}
+
+@media (max-width:600px){
+  .bcu-head-in{padding:8px 12px 0}.bcu-tabs,.bcu-pills{padding-left:12px;padding-right:12px}.bcu-app{font-size:20px}
+  .bcu-btn{min-height:44px}.bcu-btn-sm{min-height:36px}
+}
+/* ---- Phones: everything fits the width. Nothing scrolls sideways, fields don't make the phone zoom in (16px text),
+   buttons are tall enough for a thumb. ---- */
+@media (max-width:767px){
+  .bcu-appbar{min-height:48px}
+  .bcu-site{padding:6px 0}
+  .bcu-logo{width:32px;height:32px}
+  .bcu-lang a,.bcu-lang button{min-width:40px;height:34px}
+  .bcu-apps{flex-wrap:wrap;overflow:visible;padding:0 4px;gap:0}
+  .bcu-apps a{min-height:40px;padding:0 8px;font-size:14px}
+  .bcu-tabs{flex-wrap:wrap;overflow:visible;gap:0 2px}
+  .bcu-tabs > a,.bcu-tabs > button{min-height:42px;padding:10px 9px 8px}
+  .bcu-pills{flex-wrap:wrap;overflow:visible}
+  .bcu-pills > a,.bcu-pills > button{min-height:40px;padding:8px 14px;font-size:14px}
+  .bcu-seg > a,.bcu-seg > button{min-height:40px;font-size:14px}
+  .bcu-btn{min-height:44px;font-size:15px;white-space:normal;line-height:1.15;text-align:center}
+  .bcu-btn-sm{min-height:40px;font-size:14px}
+  .bcu-field{min-height:44px;font-size:16px}
+  .bcu-title{font-size:22px !important;margin-bottom:10px !important}
+}
+/* ---- Phones, on pages with bcu.js: one dark bar (menu, page, notifications, account) and one row of drop-down choices.
+   bcu.js puts .bcu-on on <html> only on phones and draws these; without it the pages keep the layout above. ---- */
+.bcu-on .bcu-appbar,.bcu-on .bcu-head,.bcu-on .bcu-tabs:not([data-bcu]),.bcu-on .bcu-pills:not([data-bcu]),.bcu-on .bcu-crumbs:not([data-bcu]),.bcu-on .bcu-head-end:not([data-bcu]),
+.bcu-on [data-bcu]:not([data-bcu="title"]):not([data-bcu="no"]):not(.bcu-shown){display:none !important}
+.bcu-on [data-bcu="title"],.bcu-on .bcu-title:not([data-bcu]){position:absolute !important;width:1px !important;height:1px !important;margin:-1px !important;padding:0 !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important;border:0 !important}
+.bcu-on{scroll-padding-top:calc(var(--bcu-top,56px) + 8px)}
+.bcu-lock,.bcu-lock body{overflow:hidden !important}
+.bcu-on .bc-entry>h1:first-child{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* the website's page title: the bar has it */
+.bcu-on .bc-main{padding-top:12px}
+.bcu-ph-f{display:block;padding:6px 16px 8px}.bcu-ph-f span{display:block;margin-bottom:4px;font-size:14px;font-weight:600;color:var(--bcu-muted)}
+.bcu-ph-f select{width:100%;min-height:46px;padding:0 12px;border:1px solid var(--bcu-line);border-radius:8px;background:var(--bcu-surface);color:var(--bcu-ink);font:500 16px/1.2 var(--bcu-font)}
+.bcu-on table.bcu-stack,.bcu-on table.bcu-stack tbody{display:block}.bcu-on table.bcu-stack thead{display:none}
+.bcu-on table.bcu-stack tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:10px 0;border-top:1px solid var(--bcu-line)}.bcu-on table.bcu-stack tbody tr:first-child{border-top:0}
+.bcu-on table.bcu-stack td{display:block;padding:0;border:0;width:auto;text-align:left}.bcu-on table.bcu-stack td:first-child{flex:1 0 100%}.bcu-on table.bcu-stack td:empty{display:none}
+.bcu-on table.bcu-stack td[data-th]:not([data-th=""])::before{content:attr(data-th) " ";color:var(--bcu-muted);font-size:13px}
+#bcu-phone .bcu-ph-name strong.is-long{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;font-size:16px;line-height:17px}
+#bcu-phone .bcu-ph-choices.is-many{gap:5px;padding:6px 8px}#bcu-phone .is-many .bcu-ph-c{padding:0 7px;gap:3px}#bcu-phone .is-many .bcu-ph-more{width:40px;padding:0}
+@media (min-width:601px){.admin-bar #bcu-phone{top:46px}}
+#bcu-phone{position:sticky;top:0;z-index:90;padding-top:env(safe-area-inset-top,0px);background:#172031;color:#fff;font:400 16px/1.2 var(--bcu-font);text-align:left;width:auto;max-width:none;margin:0}
+#bcu-over{position:fixed;inset:0;z-index:100000;color:var(--bcu-ink);font:400 16px/1.25 var(--bcu-font);text-align:left}
+#bcu-phone *,#bcu-over *{box-sizing:border-box}
+#bcu-phone button,#bcu-over button{appearance:none;-webkit-appearance:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:600 16px/1.2 var(--bcu-font);letter-spacing:0;text-transform:none;text-align:left;text-decoration:none;cursor:pointer;min-width:0;min-height:0;width:auto;-webkit-tap-highlight-color:transparent}
+#bcu-phone button:focus-visible,#bcu-over button:focus-visible{outline:2px solid var(--bcu-rope);outline-offset:-2px}
+#bcu-phone .bcu-ph-bar button:focus-visible,#bcu-over .bcu-ph-bar button:focus-visible{outline-color:#fff}
+#bcu-phone svg,#bcu-over svg{flex:none;display:block}
+.bcu-ph-bar{display:flex;align-items:center;gap:4px;height:56px;padding:0 8px;background:#172031;color:#fff}
+#bcu-phone .bcu-ph-i,#bcu-over .bcu-ph-i{position:relative;flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.bcu-ph-name{flex:1;min-width:0;line-height:1.1}
+.bcu-ph-name small{display:block;margin-bottom:1px;font:500 12px/1.2 var(--bcu-font);color:#C3CCD9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcu-ph-name strong{display:block;font:700 22px/1.12 var(--bcu-display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcu-ph-n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#C8102E;color:#fff;font:700 13px/22px var(--bcu-font);text-align:center}
+#bcu-phone .bcu-ph-i .bcu-ph-n{position:absolute;top:2px;right:1px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;font-size:12px;line-height:18px}
+.bcu-ph-me{width:34px;height:34px;border-radius:50%;background:#fff;color:#172031;font:700 14px/34px var(--bcu-font);text-align:center}
+#bcu-phone button.bcu-ph-name{flex:1;height:48px;font-weight:500}
+#bcu-phone .bcu-ph-lang{font-weight:700}
+#bcu-phone .bcu-ph-in{flex:none;height:40px;padding:0 14px;border-radius:6px;background:#C8102E;color:#fff;font-size:15px;font-weight:700;white-space:nowrap}
+.bcu-ph-choices{display:flex;align-items:center;gap:6px;padding:6px 12px;background:var(--bcu-surface);border-bottom:1px solid var(--bcu-line)}
+#bcu-phone .bcu-ph-c{flex:0 1 auto;height:44px;padding:0 10px;display:flex;align-items:center;gap:5px;border:1px solid var(--bcu-edge);border-radius:6px;background:var(--bcu-surface);color:var(--bcu-ink);font-size:15px;white-space:nowrap}
+.bcu-ph-c span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#bcu-phone .bcu-ph-more{flex:none;width:44px;padding:0;margin-left:auto;justify-content:center}
+.bcu-ph-menu{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);background:var(--bcu-surface)}
+.bcu-ph-menu .bcu-ph-bar{flex:none}
+.bcu-ph-menu{background:linear-gradient(#172031 0 env(safe-area-inset-top,0px),var(--bcu-surface) 0)}
+#bcu-over .bcu-ph-site{flex:1;height:44px;display:flex;align-items:center;gap:10px;font:700 17px/1.05 var(--bcu-display);color:#fff}
+.bcu-ph-site img{width:34px;height:34px;padding:2px;border-radius:5px;background:#fff;object-fit:contain}
+.bcu-ph-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.bcu-ph-head{padding:14px 16px 4px;font:600 13px/1.3 var(--bcu-font);color:var(--bcu-muted)}
+#bcu-over .bcu-ph-row{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:6px 16px;border-bottom:1px solid var(--bcu-line);font-size:17px}
+.bcu-ph-row > span{flex:1;min-width:0}
+#bcu-over .bcu-ph-row.is-on{background:var(--bcu-rope-soft);color:var(--bcu-rope);font-weight:700}
+#bcu-over .bcu-ph-row.is-bad{color:var(--bcu-maple)}
+#bcu-over .bcu-ph-row.is-group[aria-expanded="true"]{border-bottom-color:transparent}
+.bcu-ph-row.is-group[aria-expanded="true"] svg{transform:rotate(180deg)}
+.bcu-ph-sub{padding-bottom:6px;border-bottom:1px solid var(--bcu-line)}
+#bcu-over .bcu-ph-sub .bcu-ph-row{min-height:44px;padding-left:32px;border-bottom:0;font-size:16px;font-weight:500}
+#bcu-over .bcu-ph-sub .bcu-ph-row.is-on{font-weight:700}
+.bcu-ph-apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:6px 16px 0}
+#bcu-over .bcu-ph-apps button{min-height:44px;padding:4px;border:1px solid var(--bcu-edge);border-radius:6px;font-size:15px;line-height:1.1;text-align:center;overflow-wrap:anywhere}
+.bcu-ph-dim{position:absolute;inset:0;background:rgba(23,32,49,.5)}
+.bcu-ph-sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;display:flex;flex-direction:column;padding:6px 0 0;border-radius:14px 14px 0 0;background:var(--bcu-surface)}
+.bcu-ph-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:0 6px 0 16px}
+.bcu-ph-top strong{font:700 22px/1.15 var(--bcu-display)}
+.bcu-ph-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#bcu-over .bcu-ph-body .bcu-ph-row{min-height:50px;border-top:1px solid var(--bcu-line);border-bottom:0;font-weight:500}
+#bcu-over .bcu-ph-body .bcu-ph-row.is-on{font-weight:700}
+.bcu-ph-line{margin:-4px 16px 10px !important;font:500 14px/1.35 var(--bcu-font);color:var(--bcu-muted)}
+.bcu-ph-gh{padding:6px 16px 8px;font-weight:600}
+.bcu-ph-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:0 16px 12px}
+#bcu-over .bcu-ph-grid button{height:44px;border:1px solid var(--bcu-edge);border-radius:6px;text-align:center}
+#bcu-over .bcu-ph-grid button[aria-pressed="true"]{background:var(--bcu-ink);border-color:var(--bcu-ink);color:var(--bcu-surface)}
+#bcu-over .bcu-ph-show{display:block;width:calc(100% - 32px);height:48px;margin:4px 16px 0;border-radius:6px;background:#C8102E;color:#fff;font-size:17px;font-weight:700;text-align:center}
+@media print{#bcu-phone,#bcu-over{display:none !important}}
+@media print{.bcu-appbar,.bcu-tabs,.bcu-pills,.bcu-seg,.bcu-crumbs{display:none !important}}

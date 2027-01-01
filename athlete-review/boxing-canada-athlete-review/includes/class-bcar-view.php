@@ -1,0 +1,399 @@
+<?php
+/**
+ * Draws the pages: the list of bouts, one bout (the two players, the controls and the statistics) and the shell of
+ * the manage page. The players and the controls come alive in assets/review.js; everything else is plain HTML.
+ * All times in a bout's data are seconds of the bout video.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class BCAR_View {
+
+	private static function t( $s, $vars = array() ) {
+		return BCAR_Text::t( $s, $vars );
+	}
+
+	/** 4.66 -> "4.7" ("4,7" in French). */
+	private static function n( $v, $dec = 1 ) {
+		if ( ! is_numeric( $v ) ) {
+			return '–';
+		}
+		$s = number_format( (float) $v, $dec, '.', '' );
+		return 'fr' === BCAR_Text::lang() ? str_replace( '.', ',', $s ) : $s;
+	}
+
+	private static function ft( $v ) {
+		return is_numeric( $v ) ? self::n( $v ) . ' ' . self::t( 'ft' ) : '–';
+	}
+
+	private static function pct( $v ) {
+		return is_numeric( $v ) ? round( 100 * (float) $v ) . ( 'fr' === BCAR_Text::lang() ? ' %' : '%' ) : '–';
+	}
+
+	/** 253.5 -> "4:13". */
+	public static function clock( $s ) {
+		$s = max( 0, (int) floor( (float) $s ) );
+		return (int) floor( $s / 60 ) . ':' . str_pad( (string) ( $s % 60 ), 2, '0', STR_PAD_LEFT );
+	}
+
+	private static function get( $a, $path, $default = null ) {
+		foreach ( (array) $path as $k ) {
+			if ( ! is_array( $a ) || ! array_key_exists( $k, $a ) ) {
+				return $default;
+			}
+			$a = $a[ $k ];
+		}
+		return $a;
+	}
+
+	/** Lower case, no accents or punctuation: what the search compares. */
+	private static function plain( $s ) {
+		return trim( preg_replace( '/[^a-z0-9]+/', ' ', strtolower( remove_accents( (string) $s ) ) ) );
+	}
+
+	/* ------------------------------------------------ the list */
+
+	public static function listing( $link, $manage = '' ) {
+		$staff = BCAR_Access::settings();
+		$bouts = BCAR_Store::all( $staff );
+		$h     = '<div class="bcar"><div class="bcar-top"><h1 class="bcu-title" data-bcu="title">' . esc_html( self::t( 'Athlete review' ) ) . '</h1>';
+		if ( $manage ) {
+			$h .= '<a class="bcu-btn bcu-btn-sm" data-bcu="more" href="' . esc_url( $manage ) . '">' . esc_html( self::t( 'Manage' ) ) . '</a>';
+		}
+		$h .= '</div><p class="bcar-lead">' . esc_html( self::t( 'Each bout video plays beside its ring map, from one set of controls, with the punch, distance and referee statistics.' ) ) . '</p>';
+		if ( ! $bouts ) {
+			$h .= '<p class="bcu-note bcu-note-info">' . esc_html( self::t( 'No bouts yet.' ) . ( $staff ? ' ' . self::t( 'Connect the repository under Manage, then import.' ) : '' ) ) . '</p>';
+			return $h . '</div>';
+		}
+		if ( count( $bouts ) > 6 ) {
+			$h .= '<p class="bcar-find"><input class="bcu-field" type="search" id="bcar-q" placeholder="' . esc_attr( self::t( 'Search by boxer, event or referee' ) ) . '" aria-label="' . esc_attr( self::t( 'Search by boxer, event or referee' ) ) . '"></p>';
+		}
+		$h .= '<ul class="bcar-list">';
+		foreach ( $bouts as $b ) {
+			$meta = array_filter( array( $b['result'], $b['referee'] ? self::t( 'Referee: {n}', array( 'n' => $b['referee'] ) ) : '', $b['analysed'] ? self::t( 'Analysed {d}', array( 'd' => $b['analysed'] ) ) : '' ) );
+			$h   .= '<li data-find="' . esc_attr( self::plain( $b['title'] . ' ' . $b['event'] . ' ' . $b['red'] . ' ' . $b['blue'] . ' ' . $b['referee'] ) ) . '"><a class="bcar-card" href="' . esc_url( $link( $b['tag'] ) ) . '">';
+			$h   .= '<span class="bcar-card-title">' . esc_html( $b['title'] ? $b['title'] : $b['tag'] ) . '</span>';
+			$h   .= $b['event'] ? '<span class="bcar-card-sub">' . esc_html( $b['event'] ) . '</span>' : '';
+			$h   .= $meta ? '<span class="bcar-card-meta">' . esc_html( implode( ' · ', $meta ) ) . '</span>' : '';
+			if ( $staff ) {
+				$h .= 'hidden' === $b['status'] ? '<span class="bcar-flag">' . esc_html( self::t( 'Hidden' ) ) . '</span>' : '';
+				$h .= '' === $b['animation_video'] ? '<span class="bcar-flag bcar-flag-quiet">' . esc_html( self::t( 'No animation link yet' ) ) . '</span>' : '';
+			}
+			$h .= '</a></li>';
+		}
+		$h .= '</ul><p class="bcar-none bcu-note bcu-note-info" hidden>' . esc_html( self::t( 'No bout matches.' ) ) . '</p>';
+		return $h . '</div>';
+	}
+
+	/* ------------------------------------------------ one bout */
+
+	/**
+	 * $b: a bout with its data. $list: the address of the list. $report: the address of the PDF report, or ''.
+	 * Returns the HTML; the script it needs is assets/review.js (and sync.js before it).
+	 */
+	public static function bout( $b, $list, $report = '', $manage = '' ) {
+		$d      = $b['data'];
+		$staff  = BCAR_Access::settings();
+		$rounds = array();
+		foreach ( (array) self::get( $d, array( 'timeline' ), array() ) as $r ) {
+			if ( is_array( $r ) && isset( $r['round'], $r['video_start_s'], $r['video_end_s'] ) ) {
+				$rounds[] = array( 'round' => (int) $r['round'], 'start' => (float) $r['video_start_s'], 'end' => (float) $r['video_end_s'] );
+			}
+		}
+		$names = array(
+			'red'  => (string) self::get( $d, array( 'meta', 'red', 'name' ), $b['red'] ),
+			'blue' => (string) self::get( $d, array( 'meta', 'blue', 'name' ), $b['blue'] ),
+		);
+		$names['red']  = '' !== $names['red'] ? $names['red'] : self::t( 'Red corner' );
+		$names['blue'] = '' !== $names['blue'] ? $names['blue'] : self::t( 'Blue corner' );
+		$synced        = '' !== $b['animation_video'] && 'source' === $b['animation_timeline'];
+		$short         = (string) self::get( $d, array( 'meta', 'bout_short' ), '' );
+
+		$h  = '<div class="bcar bcar-bout" id="bcar-review">';
+		$h .= '<p class="bcu-crumbs"><a href="' . esc_url( $list ) . '" data-bcu="up">' . esc_html( self::t( 'Athlete review' ) ) . '</a><span class="bcu-sep">›</span><span aria-current="page">' . esc_html( $short ? $short : $b['tag'] ) . '</span></p>';
+		$h .= '<div class="bcar-top"><h1 class="bcu-title" data-bcu="title">' . esc_html( $b['title'] ? $b['title'] : $b['tag'] ) . '</h1>';
+		if ( $manage ) {
+			$h .= '<a class="bcu-btn bcu-btn-sm" data-bcu="more" href="' . esc_url( $manage ) . '">' . esc_html( self::t( 'Manage' ) ) . '</a>';
+		}
+		$h  .= '</div>';
+		$sub = array_filter( array( $b['event'], self::result_line( $d, $b, $names ), $b['referee'] ? self::t( 'Referee: {n}', array( 'n' => $b['referee'] ) ) : '' ) );
+		$h  .= $sub ? '<p class="bcar-sub">' . esc_html( implode( ' · ', $sub ) ) . '</p>' : '';
+		if ( 'hidden' === $b['status'] ) {
+			$h .= '<p class="bcu-note bcu-note-warn">' . esc_html( self::t( 'Hidden: only the people who manage Athlete review see this bout.' ) ) . '</p>';
+		}
+		if ( '' === $b['source_video'] ) {
+			$h .= '<p class="bcu-note bcu-note-bad">' . esc_html( self::t( 'This bout has no YouTube video to play.' ) ) . '</p>';
+		}
+
+		// the two players and their one set of controls
+		$h .= '<div class="bcar-stage' . ( $synced ? '' : ' bcar-one' ) . '"><div class="bcar-players">';
+		$h .= '<figure class="bcar-player bcar-main"><div class="bcar-frame"><div id="bcar-p1"></div></div><figcaption>' . esc_html( self::t( 'Bout video' ) ) . '</figcaption></figure>';
+		if ( $synced ) {
+			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame"><div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
+		}
+		$h .= '</div>';
+		if ( ! $synced ) {
+			$why = '' === $b['animation_video']
+				? self::t( 'The ring-map animation of this bout is not on YouTube yet, so the bout video plays alone.' ) . ( $staff ? ' ' . self::t( 'Once it is uploaded, paste its link under Manage.' ) : '' )
+				: self::t( 'The animation of this bout is the older short form, which can’t be played in step with the video. A new analysis makes one that can.' );
+			$h  .= '<p class="bcu-note bcu-note-info bcar-noanim">' . esc_html( $why ) . '</p>';
+		}
+		$h .= '<p class="bcu-note bcu-note-warn bcar-msg" role="alert" hidden></p>';
+		$h .= '<div class="bcar-bar"><div class="bcar-seek" role="slider" tabindex="0" aria-label="' . esc_attr( self::t( 'Position in the bout video' ) ) . '" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00"><div class="bcar-track"><div class="bcar-fill"></div><div class="bcar-knob"></div></div></div>';
+		$h .= '<div class="bcar-controls">';
+		$h .= '<button type="button" class="bcu-btn bcar-back" disabled>' . esc_html( self::t( '−5 s' ) ) . '</button>';
+		$h .= '<button type="button" class="bcu-btn bcu-btn-primary bcar-play" disabled>' . esc_html( self::t( 'Play' ) ) . '</button>';
+		$h .= '<button type="button" class="bcu-btn bcar-fwd" disabled>' . esc_html( self::t( '+5 s' ) ) . '</button>';
+		$h .= '<span class="bcar-time" aria-hidden="true">0:00</span><span class="bcar-where"></span>';
+		$h .= '<span class="bcar-jump" role="group" aria-label="' . esc_attr( self::t( 'Go to a round' ) ) . '">';
+		foreach ( $rounds as $r ) {
+			$h .= '<button type="button" class="bcu-btn bcu-btn-sm bcar-goto" data-t="' . esc_attr( (string) $r['start'] ) . '" disabled>' . esc_html( self::t( 'Round {n}', array( 'n' => $r['round'] ) ) ) . '</button>';
+		}
+		$h .= '</span><label class="bcar-rate-l">' . esc_html( self::t( 'Speed' ) ) . ' <select class="bcu-field bcar-rate" disabled>';
+		foreach ( array( '0.25', '0.5', '1' ) as $x ) {
+			$h .= '<option value="' . $x . '"' . ( '1' === $x ? ' selected' : '' ) . '>' . esc_html( self::n( $x, strlen( $x ) > 2 ? strlen( $x ) - 2 : 0 ) ) . '×</option>';
+		}
+		$h .= '</select></label><button type="button" class="bcu-btn bcar-full">' . esc_html( self::t( 'Full screen' ) ) . '</button></div>';
+		$h .= '<p class="bcar-legend"><span class="bcar-k bcar-k-red"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['red'] ) ) ) . '<span class="bcar-k bcar-k-blue"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['blue'] ) ) ) . '<span class="bcar-k bcar-k-ref"></span>' . esc_html( self::t( 'referee steps in' ) ) . '<span class="bcar-k bcar-k-round"></span>' . esc_html( self::t( 'round' ) ) . '</p>';
+		$h .= '</div></div>';
+
+		$h .= self::punches( $d, $names, $rounds );
+		$h .= self::distance( $d, $names, $rounds );
+		$h .= self::referee( $d, $names );
+		if ( $report ) {
+			$h .= '<p class="bcar-report"><a class="bcu-btn" href="' . esc_url( $report ) . '">' . esc_html( self::t( 'Full report (PDF): heat maps and charts' ) ) . '</a></p>';
+		}
+
+		// what the script needs
+		$ev = array();
+		foreach ( (array) self::get( $d, array( 'punch_events' ), array() ) as $p ) {
+			if ( is_array( $p ) && isset( $p['t'], $p['who'] ) && is_numeric( $p['t'] ) ) {
+				$ev[] = array( round( (float) $p['t'], 2 ), 'blue' === $p['who'] ? 'b' : 'r' );
+			}
+		}
+		$steps = array();
+		foreach ( (array) self::get( $d, array( 'referee', 'interventions' ), array() ) as $i ) {
+			if ( is_array( $i ) && isset( $i['t_start'] ) && is_numeric( $i['t_start'] ) ) {
+				$steps[] = round( (float) $i['t_start'], 2 );
+			}
+		}
+		$cfg = array(
+			'main'     => $b['source_video'],
+			'anim'     => $synced ? $b['animation_video'] : '',
+			'duration' => (float) self::get( $d, array( 'video_duration_s' ), 0 ),
+			'rounds'   => $rounds,
+			'punches'  => $ev,
+			'stepins'  => $steps,
+			'lang'     => BCAR_Text::lang(),
+			'watch'    => $b['source_video'] ? 'https://www.youtube.com/watch?v=' . $b['source_video'] : '',
+			't'        => BCAR_Text::js(),
+		);
+		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';
+		return $h . '</div>';
+	}
+
+	private static function result_line( $d, $b, $names ) {
+		$dec = (string) self::get( $d, array( 'officials', 'result', 'decision' ), $b['result'] );
+		$win = (string) self::get( $d, array( 'officials', 'result', 'winner' ), '' );
+		if ( '' === $dec ) {
+			return '';
+		}
+		// "Win on points 5:0": the words that are known are put in the page's language, the score stays
+		if ( preg_match( '/^(win on points)\b(.*)$/i', $dec, $m ) ) {
+			$dec = self::t( ucfirst( strtolower( $m[1] ) ) ) . $m[2];
+		}
+		$low = lcfirst( $dec );
+		return isset( $names[ $win ] ) ? self::t( 'Result: {n}, {d}', array( 'n' => $names[ $win ], 'd' => $low ) ) : self::t( 'Result: {d}', array( 'd' => $dec ) );
+	}
+
+	private static function section( $id, $title, $inner ) {
+		return '<section class="bcar-sec bcu-card" id="bcar-' . $id . '"><h2>' . esc_html( $title ) . '</h2>' . $inner . '</section>';
+	}
+
+	private static function table( $head, $rows, $class = '' ) {
+		$h = '<div class="bcar-scroll"><table class="bcar-table' . ( $class ? ' ' . $class : '' ) . '"><thead><tr>';
+		foreach ( $head as $i => $c ) {
+			$h .= '<th scope="col"' . ( $i ? ' class="bcar-num"' : '' ) . '>' . esc_html( $c ) . '</th>';
+		}
+		$h .= '</tr></thead><tbody>';
+		foreach ( $rows as $r ) {
+			$h .= '<tr>';
+			foreach ( $r as $i => $c ) {
+				$h .= $i ? '<td class="bcar-num">' . $c . '</td>' : '<th scope="row">' . $c . '</th>';
+			}
+			$h .= '</tr>';
+		}
+		return $h . '</tbody></table></div>';
+	}
+
+	/* ---- punches: one table for each boxer, a column for each round and one for the bout */
+
+	private static function punches( $d, $names, $rounds ) {
+		$P = self::get( $d, array( 'punches' ) );
+		if ( ! is_array( $P ) ) {
+			return '';
+		}
+		$h = '<div class="bcar-two">';
+		foreach ( array( 'red', 'blue' ) as $side ) {
+			$cols = array();
+			$head = array( '' );
+			foreach ( $rounds as $r ) {
+				$x = self::get( $P, array( $side, 'rounds', (string) $r['round'] ) );
+				if ( is_array( $x ) ) {
+					$cols[] = $x;
+					$head[] = self::t( 'R{n}', array( 'n' => $r['round'] ) );
+				}
+			}
+			$bout = self::get( $P, array( $side, 'bout' ) );
+			if ( is_array( $bout ) ) {
+				$cols[] = $bout;
+				$head[] = self::t( 'Bout' );
+			}
+			if ( ! $cols ) {
+				continue;
+			}
+			$line = function ( $label, $fn ) use ( $cols ) {
+				$r = array( esc_html( $label ) );
+				foreach ( $cols as $c ) {
+					$r[] = esc_html( (string) $fn( $c ) );
+				}
+				return $r;
+			};
+			$int  = function ( $k ) {
+				return function ( $c ) use ( $k ) {
+					return isset( $c[ $k ] ) && is_numeric( $c[ $k ] ) ? (string) (int) $c[ $k ] : '–';
+				};
+			};
+			$rows = array(
+				$line( self::t( 'Punches counted' ), $int( 'punches' ) ),
+				$line( self::t( 'Estimate for the whole time' ), $int( 'est_punches' ) ),
+				$line( self::t( 'Arms in clear view' ), function ( $c ) {
+					return self::pct( $c['clear_view_share'] ?? null );
+				} ),
+				$line( self::t( 'Punches per minute' ), function ( $c ) {
+					return self::n( $c['punches_per_minute'] ?? null, 0 );
+				} ),
+				$line( self::t( 'Single punches' ), $int( 'singles' ) ),
+				$line( self::t( 'Combinations' ), $int( 'combinations' ) ),
+				$line( self::t( 'Punches in combinations' ), $int( 'punches_in_combinations' ) ),
+				$line( self::t( 'Longest combination' ), $int( 'longest_combination' ) ),
+				$line( self::t( 'Combinations of 2 / 3 / 4 or more' ), function ( $c ) {
+					$s = isset( $c['combination_sizes'] ) && is_array( $c['combination_sizes'] ) ? $c['combination_sizes'] : array();
+					$m = 0;
+					foreach ( $s as $k => $v ) {
+						$m += (int) $k >= 4 ? (int) $v : 0;
+					}
+					return (int) ( $s['2'] ?? 0 ) . '/' . (int) ( $s['3'] ?? 0 ) . '/' . $m;
+				} ),
+				$line( self::t( 'Seconds between attacks, on average' ), function ( $c ) {
+					return self::n( $c['avg_time_between_sets_s'] ?? null );
+				} ),
+			);
+			$h   .= '<div><h3 class="bcar-who bcar-who-' . $side . '">' . esc_html( $names[ $side ] ) . '</h3>' . self::table( $head, $rows ) . '</div>';
+		}
+		$h .= '</div><p class="bcar-small">' . esc_html( self::t( 'Punches are counted while the camera shows the arms clearly. The estimate scales that count to the whole round. An attack is a single punch or a combination.' ) ) . '</p>';
+		return self::section( 'punches', self::t( 'Punches' ), $h );
+	}
+
+	/* ---- distance between the boxers */
+
+	private static function mid( $q ) {
+		return is_array( $q ) && isset( $q[1], $q[2], $q[3] ) ? self::ft( $q[2] ) . ' (' . self::n( $q[1] ) . '–' . self::n( $q[3] ) . ')' : '–';
+	}
+
+	private static function distance( $d, $names, $rounds ) {
+		$D = self::get( $d, array( 'distance' ) );
+		if ( ! is_array( $D ) ) {
+			return '';
+		}
+		$head = array( '', self::t( 'Distance between the boxers' ), self::t( 'When {n} punched', array( 'n' => $names['red'] ) ), self::t( 'When {n} punched', array( 'n' => $names['blue'] ) ) );
+		$rows = array();
+		$one  = function ( $label, $time, $red, $blue ) {
+			return array( esc_html( $label ), esc_html( self::mid( self::get( $time, array( 'percentiles_ft' ) ) ) ), esc_html( self::mid( self::get( $red, array( 'percentiles_ft' ) ) ) ), esc_html( self::mid( self::get( $blue, array( 'percentiles_ft' ) ) ) ) );
+		};
+		foreach ( $rounds as $r ) {
+			$k      = (string) $r['round'];
+			$rows[] = $one( self::t( 'Round {n}', array( 'n' => $r['round'] ) ), self::get( $D, array( 'time', 'rounds', $k ) ), self::get( $D, array( 'punches', 'red', 'rounds', $k ) ), self::get( $D, array( 'punches', 'blue', 'rounds', $k ) ) );
+		}
+		$rows[] = $one( self::t( 'Bout' ), self::get( $D, array( 'time', 'bout' ) ), self::get( $D, array( 'punches', 'red', 'bout' ) ), self::get( $D, array( 'punches', 'blue', 'bout' ) ) );
+		$h      = self::table( $head, $rows );
+		$share  = self::get( $D, array( 'time', 'bout', 'share_measured' ) );
+		$h     .= '<p class="bcar-small">' . esc_html( self::t( 'Centre of one boxer to centre of the other: the usual value, and in brackets the range it stayed in for the middle half of the time.' ) . ( is_numeric( $share ) ? ' ' . self::t( 'Measured for {p} of the round time.', array( 'p' => self::pct( $share ) ) ) : '' ) ) . '</p>';
+
+		// punches per minute at each distance
+		$bands = self::get( $D, array( 'punch_rate', 'red', 'bands_ft' ) );
+		if ( is_array( $bands ) ) {
+			$rows = array();
+			$cell = function ( $side, $i ) use ( $D ) {
+				$x = self::get( $D, array( 'punch_rate', $side, 'rate_by_band', $i ) );
+				if ( ! is_array( $x ) || ! isset( $x['per_minute'] ) ) {
+					return '–';
+				}
+				$s = self::n( $x['per_minute'], 0 ) . ' (' . self::n( $x['low'] ?? null, 0 ) . '–' . self::n( $x['high'] ?? null, 0 ) . ')';
+				return esc_html( $s ) . ( ! empty( $x['thin'] ) ? ' <span class="bcar-thin" title="' . esc_attr( self::t( 'Little time at this distance: a rough value' ) ) . '">*</span>' : '' );
+			};
+			$thin = false;
+			foreach ( $bands as $i => $band ) {
+				$sec = max( (float) self::get( $D, array( 'punch_rate', 'red', 'seconds_by_band', $i ), 0 ), (float) self::get( $D, array( 'punch_rate', 'blue', 'seconds_by_band', $i ), 0 ) );
+				if ( $sec < 1 ) {
+					continue;
+				}
+				$a      = $cell( 'red', $i );
+				$b      = $cell( 'blue', $i );
+				$thin   = $thin || false !== strpos( $a . $b, 'bcar-thin' );
+				$rows[] = array( esc_html( str_replace( '-', '–', (string) $band ) . ' ' . self::t( 'ft' ) ), esc_html( self::n( $sec, 0 ) . ' s' ), $a, $b );
+			}
+			if ( $rows ) {
+				$h .= '<h3>' . esc_html( self::t( 'Punches per minute at each distance' ) ) . '</h3>';
+				$h .= self::table( array( self::t( 'Distance' ), self::t( 'Time there' ), $names['red'], $names['blue'] ), $rows );
+				$h .= '<p class="bcar-small">' . esc_html( self::t( 'In brackets: the range the true rate most likely lies in.' ) . ( $thin ? ' ' . self::t( '* little time at this distance: a rough value.' ) : '' ) ) . '</p>';
+			}
+		}
+		return self::section( 'distance', self::t( 'Distance' ), $h );
+	}
+
+	/* ---- referee */
+
+	private static function referee( $d, $names ) {
+		$R = self::get( $d, array( 'referee' ) );
+		if ( ! is_array( $R ) ) {
+			return '';
+		}
+		$list = array_values( array_filter( (array) self::get( $R, array( 'interventions' ), array() ), 'is_array' ) );
+		$by   = (array) self::get( $R, array( 'summary', 'by_target' ), array() );
+		$h    = '<p>' . esc_html( self::t( 'The referee stepped in {n} times: {r} at {red}, {b} at {blue}, {o} at both.', array( 'n' => count( $list ), 'r' => (int) ( $by['red'] ?? 0 ), 'b' => (int) ( $by['blue'] ?? 0 ), 'o' => (int) ( $by['both'] ?? 0 ), 'red' => $names['red'], 'blue' => $names['blue'] ) ) );
+		$mid  = self::get( $R, array( 'distance', 'bout', 'to_midpoint_ft' ) );
+		if ( is_array( $mid ) && isset( $mid[2] ) ) {
+			$h .= ' ' . esc_html( self::t( 'Usual distance from the referee to the point between the boxers: {d}.', array( 'd' => self::ft( $mid[2] ) ) ) );
+		}
+		$h .= '</p>';
+		if ( $list ) {
+			$rows = array();
+			$who  = array( 'red' => $names['red'], 'blue' => $names['blue'], 'both' => self::t( 'Both boxers' ) );
+			foreach ( $list as $i ) {
+				$t      = (float) ( $i['t_start'] ?? 0 );
+				$rows[] = array(
+					'<button type="button" class="bcar-at" data-t="' . esc_attr( (string) max( 0, $t - 3 ) ) . '">' . esc_html( self::clock( $t ) ) . '</button>',
+					esc_html( self::t( 'R{n}', array( 'n' => (int) ( $i['round'] ?? 0 ) ) ) . ( isset( $i['clock'] ) && is_numeric( $i['clock'] ) ? ' · ' . self::clock( $i['clock'] ) : '' ) ),
+					esc_html( $who[ $i['directed_at'] ?? '' ] ?? '–' ),
+					esc_html( self::t( (string) ( $i['kind'] ?? '' ) ) ),
+					esc_html( (string) ( $i['note'] ?? '' ) ),
+				);
+			}
+			$h .= self::table( array( self::t( 'Video time' ), self::t( 'Round and clock' ), self::t( 'Directed at' ), self::t( 'What' ), self::t( 'Note' ) ), $rows, 'bcar-left' );
+			$h .= '<p class="bcar-small">' . esc_html( self::t( 'Press a time to play from three seconds before it. Step-ins filmed in close-up can be missing.' ) ) . '</p>';
+		}
+		return self::section( 'referee', self::t( 'Referee' ), $h );
+	}
+
+	/* ------------------------------------------------ manage: the shell that assets/manage.js fills */
+
+	public static function manage( $list ) {
+		$h  = '<div class="bcar bcar-manage"><p class="bcu-crumbs"><a href="' . esc_url( $list ) . '" data-bcu="up">' . esc_html( self::t( 'Athlete review' ) ) . '</a><span class="bcu-sep">›</span><span aria-current="page">' . esc_html( self::t( 'Manage' ) ) . '</span></p>';
+		$h .= '<h1 class="bcu-title" data-bcu="title">' . esc_html( self::t( 'Manage Athlete review' ) ) . '</h1>';
+		$h .= '<div id="bcar-manage"><p>' . esc_html( self::t( 'Loading…' ) ) . '</p></div></div>';
+		return $h;
+	}
+}
