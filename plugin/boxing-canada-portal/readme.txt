@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.40.1
+Stable tag: 0.41.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,11 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.41.0 =
+* National Overview has a new "Clubs" sub-tab after "Weekly, by province": every club with its registrations this season, most first, next to last season at the same week and in all, with a filter by province and a search. Choosing a club shows its registrations by week, each season over the others, and its registrations by category.
+* My Club: a new section for the managers and named contacts of a club, with the club's own registrations by week and by season. The server sends numbers only, no names. "Sections by type of access" has a box to hide it.
+* A club's earlier seasons appear once that season's full Trackie export has been imported again with Portal 0.33.0 or later.
 
 = 0.40.1 =
 * The footer reads "Online services for members" (French: "Services en ligne pour les membres"), with the current year.
