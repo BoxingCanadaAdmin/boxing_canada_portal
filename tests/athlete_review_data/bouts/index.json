@@ -1,0 +1,23 @@
+[
+ {
+  "tag": "bout-TESTvideo01",
+  "title": "Women's 60 kg quarterfinal — Ana Rouge (AAA) v Bea Bleu (BBB)",
+  "event": "Test Cup · Example City · 2026",
+  "red": "Ana Rouge",
+  "blue": "Bea Bleu",
+  "referee": "Ref Example",
+  "result": "Win on points 5:0",
+  "source_video_id": "TESTvideo01",
+  "source_url": "https://youtu.be/TESTvideo01",
+  "analysed": "2026-12-31",
+  "folder": "bouts/bout-TESTvideo01",
+  "files": [
+   "bout-data.json",
+   "report.pdf"
+  ],
+  "animation_branch": "incoming/bout-TESTvideo01",
+  "animation_timeline": "source",
+  "animation_video_id": null,
+  "data_sha256": "first-1"
+ }
+]

@@ -17,7 +17,7 @@ jobs:
           php-version: '8.1'
           tools: none
       - name: Check PHP syntax
-        run: find plugin club-finder calendar learning feedback hall-of-fame -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find plugin club-finder calendar learning feedback hall-of-fame athlete-review -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Rules of the Learning courses
         run: php tests/learning_logic_test.php
       - name: Rules and numbers of the Feedback forms
@@ -27,6 +27,8 @@ jobs:
           node-version: '22'
       - name: Read the test email files (.eml and Outlook .msg)
         run: node tests/mail_read_test.js
+      - name: Athlete Review keeps its two players in step
+        run: node tests/athlete_review_sync_test.js
       - name: Build the interface and check it matches what's committed
         working-directory: source
         run: |

@@ -10,6 +10,7 @@ Membership tools for Boxing Canada: the Boxing Canada National Portal, delivered
 | `learning/boxing-canada-learning/` | Boxing Canada Learning, a plugin of its own: online courses at `/learning/` with quizzes, branching and live classes. Plain PHP and JavaScript, no build step. To release, change its version (header, `BCL_VERSION`, readme.txt) and merge. |
 | `feedback/boxing-canada-feedback/` | Boxing Canada Feedback, a plugin of its own: bilingual feedback forms at `/feedback/` and graphs of the answers for any page or plugin. Plain PHP and JavaScript, no build step. To release, change its version (header, `BCFB_VERSION`, readme.txt) and merge. For use from other plugins: [docs/feedback.md](docs/feedback.md). |
 | `hall-of-fame/boxing-canada-hall-of-fame/` | Boxing Canada Hall of Fame, a plugin of its own: members' profiles at `/hall-of-fame/`, in any page (shortcode) and on other websites, with suggestions from visitors that need approval. Plain PHP and JavaScript, no build step. To release, change its version (header, `BCHOF_VERSION`, readme.txt) and merge. The profiles and photos themselves are **not** in this repository. See [docs/hall-of-fame.md](docs/hall-of-fame.md). |
+| `athlete-review/boxing-canada-athlete-review/` | Boxing Canada Athlete Review, a plugin of its own: bout reviews at `/athlete-review/` for coaches and boxers, with the bout video and its ring-map animation in two YouTube players kept in step from one set of controls, and the punch, distance and referee statistics. The bouts come from the private `bout-analysis` repository, read with a token. Plain PHP and JavaScript, no build step. To release, change its version (header, `BCAR_VERSION`, readme.txt) and merge. No bout data is in this repository: the test data is made up. See [docs/athlete-review.md](docs/athlete-review.md). |
 | `source/` | The interface source (`portal-app.jsx`, React) and `coach-pathway.json`, the starting coaching pathway. `npm run build` compiles them into the plugin. |
 | `tests/` | Server-rule tests and a browser walkthrough of the coach evaluation flow, run against a throwaway WordPress site. |
 | `docs/` | Guides for developers of other apps, such as `membership-cards-api.md` for reading membership cards. |
@@ -58,6 +59,8 @@ python3 tests/learning_test.py   # needs Playwright: Learning, from import to a 
 php tests/feedback_logic_test.php  # Feedback: form rules and the numbers in graphs (no site needed)
 python3 tests/feedback_test.py   # needs Playwright: Feedback, from making a form to a graph on another website
 python3 tests/hall_of_fame_test.py   # needs Playwright: Hall of Fame, from the list to suggestions, approval and another website
+node tests/athlete_review_sync_test.js   # Athlete Review: the two players stay in step, with stand-in players on a made-up clock (no site needed)
+python3 tests/athlete_review_test.py   # needs Playwright: Athlete Review, from the connection and the import to the two players, French and a phone
 python3 tests/hof_portal_test.py      # needs Playwright: the Hall of Fame as a section of the portal, and the access grid
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
