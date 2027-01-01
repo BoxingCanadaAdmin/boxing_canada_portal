@@ -4782,5 +4782,21 @@
  "{x} coach evaluation request has waited more than a day for an evaluator.": "{1} demande d’évaluation d’entraîneur attend un évaluateur depuis plus d’un jour.",
  "{x} coach evaluation requests have waited more than a day for an evaluator.": "{1} demandes d’évaluation d’entraîneur attendent un évaluateur depuis plus d’un jour.",
  "{x}’s portal account was activated by {x}.": "Le compte du portail de {1} a été activé par {2}.",
- "The automatic Trackie import failed: {x} Registered Participants › Automatic Trackie import has the details.": "L’importation Trackie automatique a échoué : {1} Les détails sont dans Participants inscrits › Importation Trackie automatique."
+ "The automatic Trackie import failed: {x} Registered Participants › Automatic Trackie import has the details.": "L’importation Trackie automatique a échoué : {1} Les détails sont dans Participants inscrits › Importation Trackie automatique.",
+ "My Club": "Mon club",
+ "Registrations by club": "Inscriptions par club",
+ "The {x} season so far, most registrations first. Choose a club to see its registrations by week.": "La saison {1} jusqu’à maintenant, du plus grand au plus petit nombre d’inscriptions. Choisissez un club pour voir ses inscriptions par semaine.",
+ "{x} registrations": "Inscriptions {1}",
+ "{x} at week {x}": "{1} à la semaine {2}",
+ "{x} in all": "{1} en tout",
+ "Clubs: {x}. Registrations: {x}.": "Clubs : {1}. Inscriptions : {2}.",
+ "not in the Clubs list": "absent de la liste des clubs",
+ "Search by club name": "Rechercher par nom de club",
+ "Registrations without a club, or that name none we can count: {x}.": "Inscriptions sans club, ou sans club que nous pouvons compter : {1}.",
+ "Counted from the club named on each Trackie registration, with the club’s other spellings.": "Comptées d’après le club nommé dans chaque inscription Trackie, y compris les autres graphies du club.",
+ "Registered participants, {x} season so far": "Participants inscrits, saison {1} jusqu’à maintenant",
+ "Without a registration date, so not in the graph: {x}.": "Sans date d’inscription, donc absentes du graphique : {1}.",
+ "Your club’s registrations this season, week by week, next to earlier seasons. Counted from the club named on each Trackie registration.": "Les inscriptions de votre club cette saison, semaine par semaine, à côté des saisons antérieures. Comptées d’après le club nommé dans chaque inscription Trackie.",
+ "These numbers are for the people who run the club.": "Ces chiffres sont réservés aux personnes qui dirigent le club.",
+ "My Club works on the website only.": "Mon club fonctionne seulement sur le site Web."
 }
