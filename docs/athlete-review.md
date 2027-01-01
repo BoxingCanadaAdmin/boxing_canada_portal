@@ -171,6 +171,12 @@ Manage > Referee tags, or `GET bcar/v1/referee-tags/export` (`?bout=<tag>`), giv
 format `bcar-referee-tags/1`, for each bout its `events` with `t`, `t_end`, `round`, `clock`, `found`, and `tags` with
 `tagger`, `verdict` (`step` or `none`), `action`, `directed_at` and `reason` (null when not said).
 
+**Referee review** is the same pages with `?for=referee`: named so, and showing only what is about the referee, whoever
+opens them. `BCAR_Page::referee_link()` gives its address to the people who tag the referee and null to everyone else.
+The Member Portal asks for it and shows it under Officials Programs (`refereeReview` in `class-bcp-frontend.php`,
+`RefereeReviewSection` in `portal-app.jsx`). Someone on the list whose type of access doesn't include Officials Programs
+gets that section with Referee review alone in it.
+
 Not built: saying whether the referee was right, or where they should have stepped in and did not.
 
 ## The two players

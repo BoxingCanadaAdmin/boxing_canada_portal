@@ -7449,7 +7449,7 @@ function CoachProgramsView() {
 function OfficialsProgramsView() {
   const { data, viewer } = useApp();
   const prog = offProgram(data);
-  if (!prog) return <Banner tone="warn">No certification program is set up yet.</Banner>;
+  if (!prog) return <div className="space-y-4"><Banner tone="warn">No certification program is set up yet.</Banner><RefereeReviewSection /></div>;
   const q = offQualsOf(data, viewer), held = prog.levels.filter(l => q[l.id]);
   return <div className="space-y-4">
     {(hasRole(viewer, 'official') || held.length > 0) && <Section title="My officiating qualifications" sub="Recorded by Boxing Canada or your PTSO when you complete an officials course.">
@@ -7457,6 +7457,7 @@ function OfficialsProgramsView() {
     </Section>}
     <MyConnectionsSection kinds={['official']} />
     <Section title="Officials pathway" sub="Levels, names, requirements and evaluation tasks set by Boxing Canada."><ProgramReadOnly prog={prog} /></Section>
+    <RefereeReviewSection />
   </div>;
 }
 /* =========================================================
@@ -8004,6 +8005,7 @@ function EvalAdminView({ kind = 'coach' }) {
     <Section title={kind === 'coach' ? 'Coaching pathway' : 'Officials pathway'} sub={ro ? 'Levels, names, requirements and evaluation tasks set by Boxing Canada.' : 'Levels, names and scheduled renames (for example the 2027 names), readiness requirements and evaluation tasks. Add a level for a new course.'}>
       <div className="space-y-4">{progs.map(p => ro ? <ProgramReadOnly key={p.id} prog={p} /> : <ProgramEditor key={p.id} prog={p} />)}</div>
     </Section>
+    {kind === 'official' && <RefereeReviewSection />}
     {review && <AssignModal req={review} onClose={() => setReview(null)} />}
     {removeReq && <RemoveEvalModal req={removeReq} onClose={() => setRemoveReq(null)} />}
     {profile && <MembershipProfileModal userId={profile} onClose={() => setProfile(null)} />}
@@ -8046,7 +8048,19 @@ function NotificationBell() {
     </div>}
   </div>;
 }
-const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS')) base.splice(Math.min(1, base.length), 0, 'AUDITS'); ['COACHPROG', 'OFFPROG'].forEach(t => { if (!base.includes(t) && typeGives(v, t)) base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, t); }); if (CLUB_RUNNERS.has(v.id) && !tabHidden(v, 'MYCLUB')) base.splice(Math.max(...['DASHBOARD', 'COACHES', 'BOXERS', 'CLUB'].map(t => base.indexOf(t))) + 1, 0, 'MYCLUB'); if (MYCOM.state.length) base.splice(Math.max(...['DASHBOARD', 'EVENTS', 'COACHES', 'BOXERS'].map(t => base.indexOf(t))) + 1 || Math.min(1, base.length), 0, 'COMMITTEES'); return base; };
+/* Referee review: tagging the referee's interventions on bout videos, in the Athlete Review plugin. WP.refereeReview is there
+   only for the people on that plugin's list. It is under Officials Programs; someone on the list who isn't given that
+   section (Sections by type of access) gets it with Referee review alone in it. */
+const REF_REVIEW = (typeof window !== 'undefined' && window.BCP_WP && window.BCP_WP.refereeReview) || null;
+const offProgGiven = v => (ROLES[v.role].tabs.includes('OFFPROG') && !tabHidden(v, 'OFFPROG')) || typeGives(v, 'OFFPROG');
+function RefereeReviewSection() {
+  if (!REF_REVIEW || !REF_REVIEW.url) return null;
+  return <Section title="Referee review" sub="Open to the people Boxing Canada has chosen.">
+    <p className="mb-3 text-sm">Watch the analysed bouts beside their ring map, and tag what the referee did each time they stepped in.</p>
+    <LinkBtn variant="primary" size="md" href={REF_REVIEW.url}>Open Referee review</LinkBtn>
+  </Section>;
+}
+const tabsFor = v => { const base = ROLES[v.role].tabs.filter(t => !tabHidden(v, t)); if (v.role !== 'nsoadmin' && SCREENING_USERS.has(v.id) && !tabHidden(v, 'SCREENING')) base.splice(Math.min(1, base.length), 0, 'SCREENING'); if (isClubManager(v) && !base.includes('CLUB') && !tabHidden(v, 'CLUB')) base.splice(Math.min(1, base.length), 0, 'CLUB'); if ((v.evaluatorPrograms || []).length && !base.includes('EVALUATOR') && !tabHidden(v, 'EVALUATOR')) { const at = v.role === 'evaluator' ? 0 : base.includes('EVALS') ? base.indexOf('EVALS') + 1 : base.includes('COACHPROG') ? base.indexOf('COACHPROG') + 1 : base.length; base.splice(at, 0, 'EVALUATOR'); } if (AUDIT_VIEWERS.has(v.id) && !base.includes('AUDITS') && !tabHidden(v, 'AUDITS')) base.splice(Math.min(1, base.length), 0, 'AUDITS'); ['COACHPROG', 'OFFPROG'].forEach(t => { if (!base.includes(t) && typeGives(v, t)) base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, t); }); if (CLUB_RUNNERS.has(v.id) && !tabHidden(v, 'MYCLUB')) base.splice(Math.max(...['DASHBOARD', 'COACHES', 'BOXERS', 'CLUB'].map(t => base.indexOf(t))) + 1, 0, 'MYCLUB'); if (REF_REVIEW && !base.includes('OFFPROG')) base.splice(base.includes('CALENDAR') ? base.indexOf('CALENDAR') : base.length, 0, 'OFFPROG'); if (MYCOM.state.length) base.splice(Math.max(...['DASHBOARD', 'EVENTS', 'COACHES', 'BOXERS'].map(t => base.indexOf(t))) + 1 || Math.min(1, base.length), 0, 'COMMITTEES'); return base; };
 
 /* =========================================================
    NCCP transcripts from The Locker (Coaching Association of
@@ -12102,6 +12116,10 @@ const FR_DICT = {
 "Coach Programs": "Programmes des entraîneurs",
 "Officials Programs": "Programmes des officiels",
 "Officials pathway": "Parcours des officiels",
+"Referee review": "Revue de l’arbitrage",
+"Open Referee review": "Ouvrir la Revue de l’arbitrage",
+"Open to the people Boxing Canada has chosen.": "Ouverte aux personnes choisies par Boxe Canada.",
+"Watch the analysed bouts beside their ring map, and tag what the referee did each time they stepped in.": "Regardez les combats analysés à côté de leur plan du ring et annotez ce que l’arbitre a fait à chaque intervention.",
 "Coaching pathway": "Parcours des entraîneurs",
 "Judging practice: pass marks": "Pratique du jugement : notes de passage",
 "Percentage of rounds scored like the reference judges, over all the training bouts of the level together. A single bout is never passed or failed.": "Pourcentage des reprises pointées comme les juges de référence, pour tous les combats de formation du niveau ensemble. Un combat seul n’est jamais réussi ni échoué.",
@@ -15747,7 +15765,7 @@ function App() {
   if (tab === 'SAFESPORT') main = <SafeSportView />;
   if (tab === 'EVALS') main = <MyEvaluationsView />;
   if (tab === 'COACHPROG') main = isAdmin(viewer) ? <EvalAdminView kind="coach" /> : <CoachProgramsView />;
-  if (tab === 'OFFPROG') main = isAdmin(viewer) ? <EvalAdminView kind="official" /> : <OfficialsProgramsView />;
+  if (tab === 'OFFPROG') main = !offProgGiven(viewer) ? <RefereeReviewSection /> : isAdmin(viewer) ? <EvalAdminView kind="official" /> : <OfficialsProgramsView />;
   if (tab === 'SSPROG' && viewer.role === 'nsoadmin') main = <SafeSportProgramsView />;
   if (tab === 'UPLOADS' && viewer.role === 'nsoadmin') main = <NsoUploadsView />;
   if (tab === 'SCREENING') main = viewer.role === 'nsoadmin' ? <ScreeningAdminView /> : <MyScreeningView />;

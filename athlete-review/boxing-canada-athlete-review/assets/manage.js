@@ -80,7 +80,7 @@
     h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-access">' + esc(t('Save')) + '</button></div></section>';
 
     h += '<section class="bcu-card"><h2>' + esc(t('Who tags the referee')) + '</h2>';
-    h += '<p class="bcar-small">' + esc(t('These people open every shown bout from the same menu and tag only what the referee did. They don’t see the boxers’ statistics and can’t tag punches, unless they are also in the list above.')) + '</p>';
+    h += '<p class="bcar-small">' + esc(t('These people open every shown bout, from the same menu or from Officials Programs in the Member Portal, and tag only what the referee did. They don’t see the boxers’ statistics and can’t tag punches, unless they are also in the list above.')) + '</p>';
     h += '<label>' + esc(t('Email addresses of their accounts on this website, one on each line')) + '<textarea class="bcu-field" id="m-referees" spellcheck="false">' + esc((s.referees || []).join('\n')) + '</textarea></label>';
     h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-ref-access">' + esc(t('Save')) + '</button></div></section>';
 
