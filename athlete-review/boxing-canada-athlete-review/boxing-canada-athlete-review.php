@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Boxing Canada Athlete Review
  * Description:       Bout reviews for coaches and boxers in English and French: the bout video and its ring-map animation side by side, played from one set of controls, with punch, distance and referee statistics. The bouts come from the bout-analysis repository.
- * Version:           0.5.0
+ * Version:           0.6.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Boxing Canada
@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BCAR_VERSION', '0.5.0' );
-define( 'BCAR_DB_VERSION', '3' );
+define( 'BCAR_VERSION', '0.6.0' );
+define( 'BCAR_DB_VERSION', '4' );
 define( 'BCAR_FILE', __FILE__ );
 define( 'BCAR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCAR_URL', plugin_dir_url( __FILE__ ) );

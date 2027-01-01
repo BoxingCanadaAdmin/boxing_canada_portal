@@ -101,7 +101,7 @@ class BCAR_REST {
 		// tagging: each person reads and changes their own tags only. The punches and the referee are tagged by different
 		// people, and each has its own part of the server
 		self::tags( '/tags', 'BCAR_Tags', 'athlete', array( 'kind', 'who', 't', 'end', 'verdict', 'landed', 'type' ) );
-		self::tags( '/referee-tags', 'BCAR_Referee', 'referee', array( 't', 'verdict', 'action', 'to', 'reason' ) );
+		self::tags( '/referee-tags', 'BCAR_Referee', 'referee', array( 't', 'verdict', 'action', 'to', 'reason', 'start', 'end' ) );
 
 		self::add( 'GET', '/state', function () {
 			return self::state();

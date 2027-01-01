@@ -35,6 +35,8 @@ global $wpdb; BCAR_Store::install(); foreach(["bcar_settings","bcar_log","bcar_l
 $wpdb->query("DELETE FROM ".BCAR_Tags::t()); $wpdb->query("DELETE FROM ".BCAR_Store::t()); $wpdb->query("DROP TABLE IF EXISTS ".BCAR_Referee::t()); update_option("bcar_db_version", "2");
 $u=get_user_by("login","ann")->ID; $wpdb->insert(BCAR_Tags::t(), ["bout"=>"bout-TESTvideo01","user_id"=>$u,"kind"=>"punch","who"=>"red","t_cs"=>20000,"src"=>"hand","verdict"=>"punch","updated_at"=>"2027-01-01 00:00:00"]);''')
 ok('the new version makes its table by itself and leaves the punches\u2019 tags alone', (js('BCAR_Referee::totals()'), js('BCAR_Tags::totals()')), ({'tags': 0, 'bouts': 0, 'people': 0}, {'tags': 1, 'bouts': 1, 'people': 1}))
+wp('''global $wpdb; foreach (["start_cs","end_cs"] as $c) $wpdb->query("ALTER TABLE ".BCAR_Referee::t()." DROP COLUMN $c"); $wpdb->insert(BCAR_Referee::t(), ["bout"=>"bout-X","user_id"=>1,"t_cs"=>5000,"action"=>"count","updated_at"=>"2027-01-01 00:00:00"]); update_option("bcar_db_version", "3");''')
+ok('a site with tags from 0.5.0 gets the columns for the times and keeps its tags', js('$GLOBALS["wpdb"]->get_results("SELECT t_cs, action, start_cs, end_cs FROM ".BCAR_Referee::t(), ARRAY_A)'), [{'t_cs': '5000', 'action': 'count', 'start_cs': None, 'end_cs': None}]); wp('$GLOBALS["wpdb"]->query("DELETE FROM ".BCAR_Referee::t());')
 wp('''BCAR_Store::save_settings(["viewers"=>"ann@example.org dot@example.org"]);
 $f = ["title"=>"Ana Rouge (AAA) v Bea Bleu (BBB)","event"=>"Test Cup","red"=>"Ana Rouge","blue"=>"Bea Bleu","referee"=>"Ref Example","result"=>"Win on points 5:0","animation_timeline"=>"source","analysed"=>"2026-12-31","data_sha"=>"first-1"];
 BCAR_Store::put("%s", $f + ["source_video"=>"TESTvideo01","animation_video"=>"ANIMATION01"], file_get_contents("%s"));
@@ -143,6 +145,30 @@ try:
     p.evaluate('BCARReview.cfg.ref.nonce = "stale"'); press(p, '2', 1500); ok('a page left open overnight still saves', (len(tags()), p.locator(R + '.bcar-tag-msg').is_hidden()), (n + 1, True)); press(p, 'u')
     ok('U removes the tag', len(tags()), n)
 
+    # ---- a start or an end that is off
+    S, E = ST[4]['t_start'], ST[4]['t_end']; L = E - S
+    times = lambda: [(r['t_cs'], r['start_cs'] and round(int(r['start_cs']) / 100, 1), r['end_cs'] and round(int(r['end_cs']) / 100, 1)) for r in js('$GLOBALS["wpdb"]->get_results("SELECT t_cs, start_cs, end_cs FROM ".BCAR_Referee::t()." WHERE t_cs = %s", ARRAY_A)' % T(4))]
+    near = lambda a, b: len(a) == 1 and a[0][0] == T(4) and abs(a[0][1] - b[0]) < .11 and abs(a[0][2] - b[1]) < .11
+    clock = lambda x: (lambda d: '%d:%02d.%d' % (d // 600, d // 10 % 60, d % 10))(int(round(x * 100) / 10 + .5))
+    left = lambda: p.evaluate('n => parseFloat(document.querySelector(`.bcar-ref[data-i="${n}"]`).style.left)', 4); was_left = left()
+    ok('its start and end are said, to a tenth of a second', p.inner_text(R + '.bcar-ref-times').split(' (')[0], clock(S) + ' to ' + clock(E))
+    goto(p, S + .4); p.locator(R + 'button', has_text='Ahead 0.2 s').click(); p.wait_for_timeout(500); ok('the buttons move the video a fifth of a second', abs(both(p)[0] - S - .6) < .06); press(p, ',', 500)
+    press(p, 'y'); ok('Y: it starts where the video is, and the end stays', near(times(), (S + .4, E)), True)
+    ok('with what the analysis said beside it', (p.inner_text(R + '.bcar-ref-was'), p.locator('.bcar-ref-retime').is_visible(), done(p)), ('the analysis said %s to %s' % (clock(S), clock(E)), True, '%d of %d tagged' % (n, N + 1)))
+    goto(p, E + 1); press(p, 'z'); ok('Z: it ends where the video is', near(times(), (S + .4, E + 1)), True)
+    press(p, '4'); press(p, 'b'); ok('saying what it was keeps the times', near(times(), (S + .4, E + 1)) and [x[3:5] for x in tags() if x[0] == T(4)] == [('caution', 'blue')], True); shot(p, 'referee-times')
+    press(p, 'i', 700); ok('played again from a little before the new start', S + .4 - 3.2 < both(p)[0] < S + .4 - 1.5, True)
+    p.reload(); ready(p); p.wait_for_timeout(600); p.locator(R + '.bcar-tag-chip button', has_text='Caution').last.click(); p.wait_for_timeout(500)
+    ok('after a reload the times are still the new ones', p.inner_text(R + '.bcar-ref-times').split(' (')[0], clock(times()[0][1]) + ' to ' + clock(times()[0][2]))
+    far = E + 1 + 15; goto(p, far); press(p, 'y'); ok('a start past the end takes the end along', (near(times(), (far, far + L + .6)), 'The end moved along' in p.inner_text(R + '.bcar-tag-msg'), left() > was_left), (True, True, True))
+    goto(p, S); press(p, 'm'); ok('where it was before, another can be added, and the moved one stays', (len(tags()), near(times(), (far, far + L + .6)), head(p).endswith('added by hand')), (n + 2, True, True)); press(p, 'u'); ok('and removed', len(tags()), n + 1)
+    p.locator(R + '.bcar-tag-chip button', has_text='Caution').last.click(); p.wait_for_timeout(500); press(p, 'q')
+    ok('Q: back to the times of the analysis, and what was said stays', (times(), [x[3:5] for x in tags() if x[0] == T(4)], p.locator('.bcar-ref-retime').is_hidden(), abs(left() - was_left) < .01), ([(T(4), None, None)], [('caution', 'blue')], True, True))
+    press(p, 'u'); goto(p, S + .4); press(p, 'y'); press(p, 'q'); ok('with nothing else said, the tag goes', len(tags()), n)
+    t0 = ST[4]['t_start']; ok('times that make no sense are refused', [post({'t': t0, 'verdict': 'step', 'start': a, 'end': z}) for a, z in ((t0, None), (None, t0), (t0 + 2, t0), ('soon', t0), (t0, 99999), ([1], [2]))] + [len(tags())], [400] * 6 + [n])
+    goto(p, 600); p.locator(R + '.bcar-tag-chip button', has_text='Eight count').click(); p.wait_for_timeout(400); goto(p, 604); press(p, 'z')
+    ok('one added by hand gets an end too', p.inner_text(R + '.bcar-ref-times').endswith('(4.0 s)'), True)
+
     # ---- someone who does both: one panel at a time, and the keys go to the open one
     q = open_as('dot'); q.goto('/athlete-review/%s/' % TAG); q.wait_for_selector('.bcar-ready')
     ok('someone on both lists has both buttons, and nothing opens by itself', (q.inner_text('.bcar-ref-on'), q.inner_text('.bcar-tag-on'), q.locator('.bcar-tagging:visible').count(), q.locator('#bcar-punches').count()), ('Tag the referee', 'Tag punches', 0, 1))
@@ -159,6 +185,7 @@ try:
     f = json.load(open(dl.value.path())); e = f['bouts'][0]['events']
     ok('the file: what each person said of each moment', (dl.value.suggested_filename, f['format'], f['bouts'][0]['referee'], f['bouts'][0]['found'], [(x['tagger'], x['action'], x['directed_at'], x['reason']) for x in e[0]['tags']], [x['found'] for x in e]),
        ('referee-tags.json', 'bcar-referee-tags/1', 'Ref Example', N, [(UID['rae'], 'break', 'both', 'holding'), (UID['dot'], 'word', None, 'holding')], [True, True, False, True, True]))
+    ok('with the times a person gave', [(x['tags'][0]['t_start'] and round(x['tags'][0]['t_start']), x['tags'][0]['t_end'] and round(x['tags'][0]['t_end'])) for x in e], [(None, None), (None, None), (600, 604), (None, None), (None, None)])
     ok('people are a number there', [w in json.dumps(f) for w in ('Rae', 'Dot', 'example.org')], [False] * 3)
     ok('only for the people who manage', (rest('rae', 'GET', '/referee-tags/export')[0], rest('ann', 'GET', '/referee-tags/export')[0]), (403, 403))
     ok('and the punches’ file has none of them', [x['tags'][0]['verdict'] for x in rest('admin', 'GET', '/tags/export')[1]['bouts'][0]['events']], ['punch'])
@@ -166,7 +193,7 @@ try:
 
     # ---- French, and a phone
     f = open_as('rae', lang='fr'); f.goto('/athlete-review/%s/' % TAG); ready(f, 'Intervention'); f.wait_for_timeout(600); body = f.locator('.bcar-stage').inner_text()
-    ok('in French', [x for x in ['Arrêter d’annoter l’arbitre', '« Break »', 'Observation', 'Compte de huit', 'Tenue ou accrochage', 'Coup bas', 'Les deux', 'Ce que l’arbitre a fait', 'Pour qui', 'Pourquoi', 'Retirer mon annotation', 'Touches : 1 à 9'] if x not in body], [])
+    ok('in French', [x for x in ['Arrêter d’annoter l’arbitre', '« Break »', 'Observation', 'Compte de huit', 'Tenue ou accrochage', 'Coup bas', 'Les deux', 'Ce que l’arbitre a fait', 'Pour qui', 'Pourquoi', 'Retirer mon annotation', 'Touches : 1 à 9', 'Quand', 'Commence ici', 'Se termine ici', 'Reculer de 0,2 s'] if x not in body], [])
     shot(f, 'referee-fr')
     fm = open_as('admin', lang='fr'); fm.goto('/athlete-review/manage/'); fm.wait_for_selector('#m-ref-tags'); ok('the manage page in French', all(x in fm.inner_text('#bcar-manage') for x in ['Qui annote l’arbitre', 'Annotations de l’arbitre', 'Télécharger les annotations de l’arbitre']), True)
     ok('no word is missing in French', warns, [])

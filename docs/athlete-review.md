@@ -160,7 +160,10 @@ the page opens (the video waits: browsers refuse to start one unasked).
 | `J` `L` `I` | previous, next, play it again |
 | `N` | not a step-in (the analysis was wrong), and on to the next |
 | `M` | add a step-in the analysis missed, at the moment the video shows (within 1 s of another it goes to that one) |
-| `U` | remove the tag |
+| `Y` `Z` | the step-in starts, ends at the moment the video shows (one that passes the other takes it along, keeping the length) |
+| `Q` | undo the new times |
+| `,` `.` | move the video a fifth of a second |
+| `U` | remove the tag, its times too |
 
 The same key again takes an answer back. The actions and reasons are `BCAR_Referee::ACTIONS` and `REASONS`; the reasons
 put the fouls of the World Boxing Competition Rules (March 2026, 8.5) in groups.
@@ -169,7 +172,9 @@ put the fouls of the World Boxing Competition Rules (March 2026, 8.5) in groups.
 punches' tags. Each person reads and changes their own only (`GET` and `POST bcar/v1/bouts/<tag>/referee-tags`).
 Manage > Referee tags, or `GET bcar/v1/referee-tags/export` (`?bout=<tag>`), gives everyone's for the people who manage:
 format `bcar-referee-tags/1`, for each bout its `events` with `t`, `t_end`, `round`, `clock`, `found`, and `tags` with
-`tagger`, `verdict` (`step` or `none`), `action`, `directed_at` and `reason` (null when not said).
+`tagger`, `verdict` (`step` or `none`), `action`, `directed_at` and `reason` (null when not said), and `t_start` and
+`t_end`: the times this person gave the step-in, null when they left them. The event's own `t` stays what the step-in is
+known by (the analysis's start, or the moment it was added at), so where a tag has times of its own, use those.
 
 **Referee review** is the same pages with `?for=referee`: named so, and showing only what is about the referee, whoever
 opens them. `BCAR_Page::referee_link()` gives its address to the people who tag the referee and null to everyone else.
