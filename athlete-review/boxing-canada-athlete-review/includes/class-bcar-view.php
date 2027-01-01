@@ -57,14 +57,15 @@ class BCAR_View {
 
 	/* ------------------------------------------------ the list */
 
-	public static function listing( $link, $manage = '' ) {
+	/** $referee: the list as Referee review, for tagging the referee only. */
+	public static function listing( $link, $manage = '', $referee = false ) {
 		$staff = BCAR_Access::settings();
 		$bouts = BCAR_Store::all( $staff );
-		$h     = '<div class="bcar"><div class="bcar-top"><h1 class="bcu-title" data-bcu="title">' . esc_html( self::t( 'Athlete review' ) ) . '</h1>';
+		$h     = '<div class="bcar"><div class="bcar-top"><h1 class="bcu-title" data-bcu="title">' . esc_html( self::t( $referee ? 'Referee review' : 'Athlete review' ) ) . '</h1>';
 		if ( $manage ) {
 			$h .= '<a class="bcu-btn bcu-btn-sm" data-bcu="more" href="' . esc_url( $manage ) . '">' . esc_html( self::t( 'Manage' ) ) . '</a>';
 		}
-		$h .= '</div><p class="bcar-lead">' . esc_html( BCAR_Access::athlete() ? self::t( 'Each bout video plays beside its ring map, from one set of controls, with the punch, distance and referee statistics.' ) : self::t( 'Choose a bout to watch its video beside the ring map and tag what the referee did.' ) ) . '</p>';
+		$h .= '</div><p class="bcar-lead">' . esc_html( ! $referee && BCAR_Access::athlete() ? self::t( 'Each bout video plays beside its ring map, from one set of controls, with the punch, distance and referee statistics.' ) : self::t( 'Choose a bout to watch its video beside the ring map and tag what the referee did.' ) ) . '</p>';
 		if ( ! $bouts ) {
 			$h .= '<p class="bcu-note bcu-note-info">' . esc_html( self::t( 'No bouts yet.' ) . ( $staff ? ' ' . self::t( 'Connect the repository under Manage, then import.' ) : '' ) ) . '</p>';
 			return $h . '</div>';
@@ -93,12 +94,13 @@ class BCAR_View {
 
 	/**
 	 * $b: a bout with its data. $list: the address of the list. $report: the address of the PDF report, or ''.
+	 * $referee: opened as Referee review, so only what is about the referee, for someone who may see the rest too.
 	 * Returns the HTML; the script it needs is assets/review.js (and sync.js before it).
 	 */
-	public static function bout( $b, $list, $report = '', $manage = '' ) {
+	public static function bout( $b, $list, $report = '', $manage = '', $referee = false ) {
 		$d      = $b['data'];
 		$staff  = BCAR_Access::settings();
-		$ath    = BCAR_Access::athlete();   // the boxers' statistics and tagging the punches
+		$ath    = ! $referee && BCAR_Access::athlete();   // the boxers' statistics and tagging the punches
 		$ref    = BCAR_Access::referee();   // tagging the referee
 		$rounds = array();
 		foreach ( (array) self::get( $d, array( 'timeline' ), array() ) as $r ) {
@@ -116,7 +118,7 @@ class BCAR_View {
 		$short         = (string) self::get( $d, array( 'meta', 'bout_short' ), '' );
 
 		$h  = '<div class="bcar bcar-bout" id="bcar-review">';
-		$h .= '<p class="bcu-crumbs"><a href="' . esc_url( $list ) . '" data-bcu="up">' . esc_html( self::t( 'Athlete review' ) ) . '</a><span class="bcu-sep">›</span><span aria-current="page">' . esc_html( $short ? $short : $b['tag'] ) . '</span></p>';
+		$h .= '<p class="bcu-crumbs"><a href="' . esc_url( $list ) . '" data-bcu="up">' . esc_html( self::t( $referee ? 'Referee review' : 'Athlete review' ) ) . '</a><span class="bcu-sep">›</span><span aria-current="page">' . esc_html( $short ? $short : $b['tag'] ) . '</span></p>';
 		$h .= '<div class="bcar-top"><h1 class="bcu-title" data-bcu="title">' . esc_html( $b['title'] ? $b['title'] : $b['tag'] ) . '</h1>';
 		if ( $manage ) {
 			$h .= '<a class="bcu-btn bcu-btn-sm" data-bcu="more" href="' . esc_url( $manage ) . '">' . esc_html( self::t( 'Manage' ) ) . '</a>';

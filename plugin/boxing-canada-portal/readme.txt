@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.41.0
+Stable tag: 0.42.0
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,9 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.42.0 =
+* Officials Programs has a way into Referee review (Boxing Canada Athlete Review 0.5.0 or later), only for the people on its list under Athlete review › Manage › "Who tags the referee". Someone on that list whose type of access doesn't include Officials Programs gets the section with Referee review alone in it.
 
 = 0.41.0 =
 * National Overview has a new "Clubs" sub-tab after "Weekly, by province": every club with its registrations this season, most first, next to last season at the same week and in all, with a filter by province and a search. Choosing a club shows its registrations by week, each season over the others, and its registrations by category.

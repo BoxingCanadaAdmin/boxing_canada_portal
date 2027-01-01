@@ -251,6 +251,8 @@ class BCP_Frontend {
 			'links'        => BCP_View_As::run_as( $view, function () use ( $as, $doc, $view ) { return self::member_links( $as, $doc, $view ); } ),
 			'apps'         => BCP_View_As::run_as( $view, function () { return self::bcu_apps(); } ),
 			'myCommittees' => BCP_View_As::run_as( $view, function () { return BCP_REST::my_committees(); } ),
+			// Referee review (the Athlete Review plugin), under Officials Programs: only for the people on its list, null for everyone else
+			'refereeReview' => BCP_View_As::run_as( $view, function () { return class_exists( 'BCAR_Page' ) && method_exists( 'BCAR_Page', 'referee_link' ) ? BCAR_Page::referee_link() : null; } ),
 			// the Boxing Canada Calendar plugin, if active: the portal's calendar sections open it
 			'calendar'     => function_exists( 'bccal_url' ) ? BCP_View_As::run_as( $view, function () { return array( 'url' => bccal_url(), 'pending' => bccal_pending() ); } ) : null,
 			'home'         => home_url( '/' ),

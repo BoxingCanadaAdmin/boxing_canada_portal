@@ -2,6 +2,7 @@
 /**
  * Where Athlete review can be seen:
  *  - /athlete-review/ (the list), /athlete-review/bout-<YouTube video ID>/ (one bout) and /athlete-review/manage/
+ *  - the same with ?for=referee: Referee review, for the people who tag the referee
  *  - in any page, with [boxing_canada_athlete_review] (and bout="bout-…" for one bout)
  * Every page asks for a sign-in first; who may see what is in class-bcar-access.php.
  */
@@ -25,6 +26,18 @@ class BCAR_Page {
 				self::assets();   // in the head, so the page doesn't jump
 			}
 		} );
+	}
+
+	/**
+	 * Referee review: the same bouts, opened for the referee only, whoever opens them (?for=referee). The Member Portal
+	 * links here from Officials Programs, for the people who tag the referee. Null for anyone else.
+	 */
+	public static function referee_link() {
+		return BCAR_Access::referee() ? array( 'url' => self::url( '', array( 'for' => 'referee' ) ) ) : null;
+	}
+
+	private static function for_referee() {
+		return 'referee' === self::q( 'for' ) && BCAR_Access::referee();
 	}
 
 	public static function url( $slug = '', $args = array() ) {
@@ -120,7 +133,8 @@ class BCAR_Page {
 		status_header( 200 );   // WordPress itself found no page at this address
 		nocache_headers();      // everything here depends on who is signed in
 		$lang = BCAR_Text::lang();
-		$here = self::url( '?' === $slug ? '' : $slug );
+		$keep = 'referee' === self::q( 'for' ) && 'manage' !== $slug ? array( 'for' => 'referee' ) : array();   // kept through the sign-in, the language buttons and the links
+		$here = self::url( '?' === $slug ? '' : $slug, $keep );
 		if ( '' !== self::q( 'lang' ) && ! headers_sent() && ! function_exists( 'btm_request_lang' ) ) {
 			setcookie( 'btm_lang', $lang, time() + YEAR_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false );
 		}
@@ -154,9 +168,9 @@ class BCAR_Page {
 		}
 		$manage = BCAR_Access::settings() ? self::url( 'manage' ) : '';
 		if ( '' === $slug ) {
-			self::html( BCAR_View::listing( function ( $tag ) {
-				return self::url( $tag );
-			}, $manage ), '', $lang, $here, 'review' );
+			self::html( BCAR_View::listing( function ( $tag ) use ( $keep ) {
+				return self::url( $tag, $keep );
+			}, $manage, self::for_referee() ), '', $lang, $here, 'review' );
 			exit;
 		}
 		$b = '?' === $slug ? null : BCAR_Store::by_tag( $slug );
@@ -170,7 +184,7 @@ class BCAR_Page {
 			exit;
 		}
 		$title = (string) ( $b['data']['meta']['bout_short'] ?? '' );
-		self::html( BCAR_View::bout( $b, self::url(), self::url( $b['tag'], array( 'report' => 1 ) ), $manage ), $title ? $title : $b['title'], $lang, $here, 'review' );
+		self::html( BCAR_View::bout( $b, self::url( '', $keep ), self::url( $b['tag'], array( 'report' => 1 ) ), $manage, self::for_referee() ), $title ? $title : $b['title'], $lang, $here, 'review' );
 		exit;
 	}
 
@@ -209,7 +223,7 @@ class BCAR_Page {
 		} );
 		$name = $fr ? 'Ring – Services en ligne de Boxe Canada' : 'Ring – Boxing Canada’s Online Services';
 		$home = $fr ? add_query_arg( 'lang', 'fr', home_url( '/' ) ) : home_url( '/' );
-		$app  = BCAR_Text::t( 'Athlete review' );
+		$app  = BCAR_Text::t( self::for_referee() ? 'Referee review' : 'Athlete review' );
 		$out  = '<div class="bcu-appbar" role="banner" data-title="' . esc_attr( $title ? $title : $app ) . '" data-parent="' . esc_attr( $title ? $app : $name ) . '" data-me="' . esc_attr( wp_json_encode( self::me( $lang, $here ) ) ) . '"><a class="bcu-site" href="' . esc_url( $home ) . '" rel="home"><img class="bcu-logo" src="' . esc_url( BCAR_URL . 'assets/boxing-canada-logo.png' ) . '" alt="" width="40" height="40"><span class="bcu-name">' . esc_html( $name ) . '</span></a>';
 		$out .= '<nav class="bcu-apps" aria-label="' . ( $fr ? 'Applications de Boxe Canada' : 'Boxing Canada apps' ) . '">';
 		foreach ( $list as $a ) {
@@ -228,7 +242,7 @@ class BCAR_Page {
 
 	/** A whole page of ours. $scripts: 'review', 'manage' or '' for none. */
 	private static function html( $body, $title, $lang, $here, $scripts ) {
-		$name = BCAR_Text::t( 'Athlete review' );
+		$name = BCAR_Text::t( self::for_referee() ? 'Referee review' : 'Athlete review' );
 		$at   = function ( $f ) {
 			return esc_url( BCAR_URL . 'assets/' . $f . '?ver=' . self::ver() );
 		};

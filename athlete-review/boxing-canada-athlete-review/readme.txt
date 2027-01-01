@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.5.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -32,6 +32,9 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.5.0 =
+* Referee review: the list of bouts and each bout opened only for the referee (/athlete-review/?for=referee). The Member Portal (0.42.0 or later) links to it from Officials Programs, for the people listed under "Who tags the referee".
 
 = 0.4.0 =
 * Tag the referee, on a bout's page. Each step-in the analysis found is played. The digits 1 to 9 say what the referee did, R, B or X for which boxer, and a letter why. Step-ins the analysis missed are added by hand.
