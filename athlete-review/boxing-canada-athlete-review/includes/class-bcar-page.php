@@ -77,6 +77,7 @@ class BCAR_Page {
 		wp_enqueue_script( 'bcar-sync', BCAR_URL . 'assets/sync.js', array(), self::ver(), true );
 		wp_enqueue_script( 'bcar', BCAR_URL . 'assets/review.js', array( 'bcar-sync' ), self::ver(), true );
 		wp_enqueue_script( 'bcar-tagging', BCAR_URL . 'assets/tagging.js', array( 'bcar' ), self::ver(), true );
+		wp_enqueue_script( 'bcar-referee', BCAR_URL . 'assets/referee.js', array( 'bcar' ), self::ver(), true );
 	}
 
 	/** [boxing_canada_athlete_review], with bout="bout-…" for one bout and lang="fr" when wanted. Managing stays at /athlete-review/manage/. */
@@ -164,7 +165,7 @@ class BCAR_Page {
 			self::html( '<div class="bcar"><h1 class="bcu-title" data-bcu="title">' . esc_html( BCAR_Text::t( 'Athlete review' ) ) . '</h1><p class="bcu-note bcu-note-warn">' . esc_html( BCAR_Text::t( 'This bout doesn’t exist.' ) ) . '</p><p><a href="' . esc_url( self::url() ) . '">' . esc_html( BCAR_Text::t( 'All bouts' ) ) . '</a></p></div>', BCAR_Text::t( 'Athlete review' ), $lang, $here, '' );
 			exit;
 		}
-		if ( '' !== self::q( 'report' ) ) {
+		if ( '' !== self::q( 'report' ) && BCAR_Access::athlete() ) {   // it holds the boxers' statistics
 			self::report( $b );
 			exit;
 		}
@@ -250,7 +251,7 @@ echo self::appbar( $lang, $here, $title && $title !== $name ? $title : '' );
 echo '<script src="' . $at( 'bcu.js' ) . '"></script>';   // phones: one bar
 echo '<main>' . $body . '</main>';
 if ( 'review' === $scripts ) {
-	echo '<script src="' . $at( 'sync.js' ) . '"></script><script src="' . $at( 'review.js' ) . '"></script><script src="' . $at( 'tagging.js' ) . '"></script>';
+	echo '<script src="' . $at( 'sync.js' ) . '"></script><script src="' . $at( 'review.js' ) . '"></script><script src="' . $at( 'tagging.js' ) . '"></script><script src="' . $at( 'referee.js' ) . '"></script>';
 } elseif ( 'manage' === $scripts ) {
 	echo '<script src="' . $at( 'manage.js' ) . '"></script>';
 }

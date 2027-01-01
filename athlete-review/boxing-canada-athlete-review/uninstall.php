@@ -19,4 +19,5 @@ if ( ! defined( 'BCAR_REMOVE_ALL_DATA' ) || ! BCAR_REMOVE_ALL_DATA ) {
 global $wpdb;
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}bcar_bouts" ); // phpcs:ignore
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}bcar_tags" ); // phpcs:ignore
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}bcar_ref_tags" ); // phpcs:ignore
 delete_option( 'bcar_db_version' );

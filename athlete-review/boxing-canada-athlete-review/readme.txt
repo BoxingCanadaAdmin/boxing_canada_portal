@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.4.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -13,6 +13,7 @@ Bout reviews for coaches and boxers: the bout video and its ring-map animation s
 * On the bar: a band for each round, a tick for every punch counted (red above, blue below) and a marker where the referee stepped in.
 * Under the players: punches and combinations for each boxer by round, the distance between the boxers and the punches per minute at each distance, and the referee's step-ins. Pressing a step-in plays it.
 * Tag punches: the page goes through the punches one at a time. A digit says which punch it was, by the number coaches call it (1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut), and a letter says what came of it (landed, didn't land, a punch that can't be told, a feint, not a punch). Punches the analysis missed are added by hand, and clinches are marked by their start and end. Each person's tags are their own. The analysis learns from them.
+* Tag the referee: the same videos and controls, with tools only for the referee's interventions: what the referee did, for which boxer and why. Done by people with a list of their own, who see every shown bout but not the boxers' statistics or the punches' tags.
 * The bouts come from the private bout-analysis repository on GitHub, which the analysis agent fills. The plugin looks there every hour. The only thing it ever writes there is a request for an analysis, when a manager asks for one. The videos stay on YouTube.
 * Everyone signs in. NSO Administrators of the Member Portal and WordPress administrators manage it and see every bout; they choose who else may see the reviews.
 * In English and French.
@@ -25,11 +26,17 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 2. On GitHub, make a fine-grained personal access token: "Only select repositories" > bout-analysis, Repository permissions > Contents: Read-only. To ask for analyses from the Manage page as well, also give it Issues: Read and write.
 3. Open /athlete-review/manage/, paste the token under Connection, save, then Import now.
 4. Under "Who can see the reviews", add the email addresses of the coaches' accounts on the website.
-5. For each bout, upload its ring-map animation to YouTube as unlisted and paste the link beside the bout. Until then the bout video plays alone, with the statistics.
+5. Under "Who tags the referee", add the email addresses of the people who do that.
+6. For each bout, upload its ring-map animation to YouTube as unlisted and paste the link beside the bout. Until then the bout video plays alone, with the statistics.
 
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.4.0 =
+* Tag the referee, on a bout's page. Each step-in the analysis found is played. The digits 1 to 9 say what the referee did, R, B or X for which boxer, and a letter why. Step-ins the analysis missed are added by hand.
+* Who tags the referee is a list of its own under Manage. Someone only on that list opens every shown bout for the referee, without the boxers' statistics, the report or the tagging of punches.
+* Manage counts the referee tags and gives them as a file.
 
 = 0.3.0 =
 * Tag punches, on a bout's page, for everyone who may see the reviews. Each punch the analysis found is played. The digits 1 to 6 say which punch it was, by the number coaches call it: 1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut (odd numbers the lead hand, even numbers the rear hand). A letter says what came of it and goes to the next: H landed, M didn't land, T a punch that can't be told, F a feint, N not a punch. J and L go to the punch before and after, I plays it again, U removes the tag.

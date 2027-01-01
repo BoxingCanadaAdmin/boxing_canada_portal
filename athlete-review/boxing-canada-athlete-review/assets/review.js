@@ -1,6 +1,7 @@
 /* Boxing Canada Athlete Review: the list's search, and the review page. The bout video and the animation are two
    YouTube players; sync.js keeps them in step, this file is the one set of controls and what the page shows.
-   The words come from the page (English, or French from class-bcar-text.php). Tagging (tagging.js) builds on
+   The words come from the page (English, or French from class-bcar-text.php). Tagging (tagging.js for the
+   punches, referee.js for the referee) builds on
    window.BCARReview, at the end of this file. */
 (function () {
   'use strict';
@@ -40,7 +41,7 @@
       playB = $('.bcar-play'), timeL = $('.bcar-time'), whereL = $('.bcar-where'), rateS = $('.bcar-rate'), msg = $('.bcar-msg'),
       syncL = $('.bcar-sync'), fullB = $('.bcar-full');
   var sync = null, dur = cfg.duration || 0, players = {}, ok = { main: false, anim: !cfg.anim }, drag = null, shown = {}, hint = false;
-  var hooks = { draw: [], paint: [] };   // what tagging.js adds to the bar and to each tick of the clock
+  var hooks = { draw: [], paint: [], mode: [], ready: [] };   // what tagging.js and referee.js add to the bar and to each tick of the clock
 
   /* A bout inside a longer video: everything (the bar, the time shown, the jumps) is kept to its part of the video. */
   function lo() { return cfg.span ? cfg.span[0] : 0; }
@@ -95,7 +96,7 @@
     if (!dur) return;
     (cfg.rounds || []).forEach(function (r) { mark('bcar-band', r.start, r.end - r.start); });
     (cfg.punches || []).forEach(function (p, n) { var e = mark(p[1] === 'b' ? 'bcar-tick bcar-b' : 'bcar-tick bcar-r', p[0]); if (e) e.setAttribute('data-i', n); });
-    (cfg.stepins || []).forEach(function (s) { mark('bcar-ref', s); });
+    (cfg.stepins || []).forEach(function (s, n) { var e = mark('bcar-ref', s); if (e) e.setAttribute('data-i', n); });
     seek.setAttribute('aria-valuemin', Math.round(lo())); seek.setAttribute('aria-valuemax', Math.round(hi()));
     hooks.draw.forEach(function (f) { f(); });
   }
@@ -203,8 +204,9 @@
     if (cfg.span) sync.seek(cfg.span[0]);
     var rates = []; try { rates = players.main.getAvailablePlaybackRates() || []; } catch (e) {}
     all('.bcar-rate option').forEach(function (o) { if (rates.length && rates.indexOf(parseFloat(o.value)) < 0) o.remove(); });
-    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate, .bcar-tag-on').forEach(function (b) { b.disabled = false; });
+    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate, .bcar-tag-on, .bcar-ref-on').forEach(function (b) { b.disabled = false; });
     root.classList.add('bcar-ready');
+    hooks.ready.forEach(function (f) { f(); });
   }
 
   /* ---- the one set of controls ---- */
@@ -254,11 +256,48 @@
   function fullNow() { var on = (document.fullscreenElement || document.webkitFullscreenElement) === stage; stage.classList.toggle('bcar-isfull', on); fullB.textContent = on ? t('Leave full screen') : t('Full screen'); }
   document.addEventListener('fullscreenchange', fullNow); document.addEventListener('webkitfullscreenchange', fullNow);
 
-  /* What tagging.js builds on: the page's words, the bar and the one set of controls. */
+  /* One call to the server for a kind of tags (c: its address, its pass and where to get a new pass). A page left open
+     overnight gets a new pass and tries once more. */
+  function caller(c) {
+    return function api(method, body, again) {
+      return fetch(c.rest, {
+        method: method, credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': c.nonce },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.ok) return j;
+          if (r.status === 403 && j && j.code === 'rest_cookie_invalid_nonce' && !again) {
+            return fetch(c.fresh, { credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (n) {
+              if (!n.nonce) throw new Error(t('You are signed out. Sign in again, then reload this page.'));
+              c.nonce = n.nonce; return api(method, body, true);
+            });
+          }
+          throw new Error((j && j.message) || t('That didn’t work (error {c}).', { c: r.status }));
+        });
+      });
+    };
+  }
+  /* A button of a tagging panel, with its key. */
+  function button(key, text, cls, fn) {
+    var b = el('button', 'bcu-btn bcu-btn-sm' + (cls ? ' ' + cls : ''));
+    b.type = 'button'; b.appendChild(el('kbd', '', key)); b.appendChild(el('span', '', text));
+    b.addEventListener('click', function (ev) { fn(); if (ev.detail) b.blur(); });   // after a press of the mouse, the space bar is the player's again
+    return b;
+  }
+  /* A key that is not for tagging: a shortcut of the browser, or typed in a field. */
+  function typing(ev) {
+    var x = ev.target, tag = x && x.tagName;
+    return ev.altKey || ev.ctrlKey || ev.metaKey || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !!(x && x.isContentEditable);
+  }
+
+  /* What tagging.js and referee.js build on: the page's words, the bar and the one set of controls. Only one of their
+     panels is open at a time: mode() tells the others which one opens. */
   window.BCARReview = {
     cfg: cfg, root: root, t: t, fmt: fmt, lo: lo, hi: hi, where: where, mark: mark, go: go2,
     sync: function () { return sync; },
-    redraw: draw,
+    redraw: draw, make: el, button: button, caller: caller, typing: typing,
+    mode: function (m) { hooks.mode.forEach(function (f) { f(m); }); },
     on: function (what, fn) { if (hooks[what]) hooks[what].push(fn); }
   };
 

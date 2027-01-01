@@ -48,7 +48,7 @@ class BCAR_Tags {
 		) $c;" );
 	}
 
-	private static function cs( $s ) {
+	public static function cs( $s ) {
 		return (int) round( (float) $s * 100 );
 	}
 
@@ -76,7 +76,7 @@ class BCAR_Tags {
 	}
 
 	/** The part of the video a tag may sit in: the bout's own part of a longer video, else the whole video. */
-	private static function span( $d ) {
+	public static function span( $d ) {
 		$s = $d['video_span_s'] ?? null;
 		if ( is_array( $s ) && isset( $s[0], $s[1] ) && is_numeric( $s[0] ) && is_numeric( $s[1] ) && $s[1] > $s[0] ) {
 			return array( (float) $s[0], (float) $s[1] );
@@ -99,7 +99,7 @@ class BCAR_Tags {
 		return $out;
 	}
 
-	private static function round_of( $d, $t ) {
+	public static function round_of( $d, $t ) {
 		foreach ( (array) ( $d['timeline'] ?? array() ) as $r ) {
 			if ( is_array( $r ) && isset( $r['round'], $r['video_start_s'], $r['video_end_s'] ) && $t >= (float) $r['video_start_s'] && $t < (float) $r['video_end_s'] ) {
 				return array( (int) $r['round'], round( (float) $r['video_end_s'] - $t, 2 ) );

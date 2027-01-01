@@ -79,6 +79,11 @@
     h += '<label>' + esc(t('Email addresses of their accounts on this website, one on each line')) + '<textarea class="bcu-field" id="m-viewers" spellcheck="false">' + esc((s.viewers || []).join('\n')) + '</textarea></label>';
     h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-access">' + esc(t('Save')) + '</button></div></section>';
 
+    h += '<section class="bcu-card"><h2>' + esc(t('Who tags the referee')) + '</h2>';
+    h += '<p class="bcar-small">' + esc(t('These people open every shown bout from the same menu and tag only what the referee did. They don’t see the boxers’ statistics and can’t tag punches, unless they are also in the list above.')) + '</p>';
+    h += '<label>' + esc(t('Email addresses of their accounts on this website, one on each line')) + '<textarea class="bcu-field" id="m-referees" spellcheck="false">' + esc((s.referees || []).join('\n')) + '</textarea></label>';
+    h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-ref-access">' + esc(t('Save')) + '</button></div></section>';
+
     if (state.judging) {
       h += '<section class="bcu-card" id="m-judging"><h2>' + esc(t('Ask for an analysis')) + ' <span class="bcu-count">' + state.judging.length + '</span></h2>';
       h += '<p class="bcar-small">' + esc(t('The bouts of Judging practice are already on YouTube, with their round times and the judges’ scores. Asking puts a bout in the analysis queue. It shows among the bouts below once it is analysed.')) + '</p>';
@@ -122,6 +127,12 @@
       h += '<p>' + esc(t('Tags: {n} · Bouts tagged: {b} · People tagging: {p}', { n: state.tags.tags, b: state.tags.bouts, p: state.tags.people })) + '</p>';
       h += '<div class="bcar-row"><button type="button" class="bcu-btn" id="m-tags-get"' + (state.tags.tags ? '' : ' disabled') + '>' + esc(t('Download the tags')) + '</button></div></section>';
     }
+    if (state.ref_tags) {
+      h += '<section class="bcu-card" id="m-ref-tags"><h2>' + esc(t('Referee tags')) + ' <span class="bcu-count">' + state.ref_tags.tags + '</span></h2>';
+      h += '<p class="bcar-small">' + esc(t('On a bout’s page, “Tag the referee” lets the people listed for it say what the referee did each time they stepped in, for which boxer and why, and add the step-ins the analysis missed.')) + '</p>';
+      h += '<p>' + esc(t('Tags: {n} · Bouts tagged: {b} · People tagging: {p}', { n: state.ref_tags.tags, b: state.ref_tags.bouts, p: state.ref_tags.people })) + '</p>';
+      h += '<div class="bcar-row"><button type="button" class="bcu-btn" id="m-ref-tags-get"' + (state.ref_tags.tags ? '' : ' disabled') + '>' + esc(t('Download the referee tags')) + '</button></div></section>';
+    }
     h += '<p class="bcar-small">' + esc(t('Version {v}. New versions install by themselves.', { v: state.version })) + '</p>';
     box.innerHTML = h;
     find();
@@ -162,15 +173,16 @@
       if (window.confirm(t('Remove the token? Nothing is imported until a new one is saved. The bouts already here stay.'))) run(api('POST', '/settings', { clear_token: true }), function () { return t('The token is removed.'); });
     } else if (b.id === 'm-import') imported(api('POST', '/import', {}));
     else if (b.id === 'm-again') imported(api('POST', '/import', { again: true }));
-    else if (b.id === 'm-access') {
+    else if (b.id === 'm-access' || b.id === 'm-ref-access') {
       var open = box.querySelector('input[name="m-open"]:checked');
-      run(api('POST', '/settings', { viewers: val('m-viewers'), open_to: open ? open.value : 'listed' }), function (s) { var n = s.settings.viewers.length; return n === 1 ? t('Saved: 1 person listed.') : t('Saved: {n} people listed.', { n: n }); });
-    } else if (b.id === 'm-tags-get') {
+      // both lists go along, so what was typed in the other one isn't lost
+      run(api('POST', '/settings', { viewers: val('m-viewers'), referees: val('m-referees'), open_to: open ? open.value : 'listed' }), function (s) { var n = s.settings[b.id === 'm-access' ? 'viewers' : 'referees'].length; return n === 1 ? t('Saved: 1 person listed.') : t('Saved: {n} people listed.', { n: n }); });
+    } else if (b.id === 'm-tags-get' || b.id === 'm-ref-tags-get') {
       // everyone's tags as one file, the same the analysis fetches
       busy(true); note = null;
-      api('GET', '/tags/export').then(function (j) {
+      api('GET', b.id === 'm-tags-get' ? '/tags/export' : '/referee-tags/export').then(function (j) {
         var a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
-        a.href = url; a.download = 'athlete-review-tags.json'; document.body.appendChild(a); a.click(); a.remove();
+        a.href = url; a.download = b.id === 'm-tags-get' ? 'athlete-review-tags.json' : 'referee-tags.json'; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
         draw();
       }).catch(function (e) { note = { ok: false, text: e.message }; draw(); });

@@ -1,7 +1,8 @@
 <?php
 /**
  * Draws the pages: the list of bouts, one bout (the two players, the controls and the statistics) and the shell of
- * the manage page. The players and the controls come alive in assets/review.js and the tagging in assets/tagging.js;
+ * the manage page. The players and the controls come alive in assets/review.js, the tagging in assets/tagging.js
+ * (the punches) and assets/referee.js (the referee);
  * everything else is plain HTML.
  * All times in a bout's data are seconds of the bout video.
  */
@@ -63,7 +64,7 @@ class BCAR_View {
 		if ( $manage ) {
 			$h .= '<a class="bcu-btn bcu-btn-sm" data-bcu="more" href="' . esc_url( $manage ) . '">' . esc_html( self::t( 'Manage' ) ) . '</a>';
 		}
-		$h .= '</div><p class="bcar-lead">' . esc_html( self::t( 'Each bout video plays beside its ring map, from one set of controls, with the punch, distance and referee statistics.' ) ) . '</p>';
+		$h .= '</div><p class="bcar-lead">' . esc_html( BCAR_Access::athlete() ? self::t( 'Each bout video plays beside its ring map, from one set of controls, with the punch, distance and referee statistics.' ) : self::t( 'Choose a bout to watch its video beside the ring map and tag what the referee did.' ) ) . '</p>';
 		if ( ! $bouts ) {
 			$h .= '<p class="bcu-note bcu-note-info">' . esc_html( self::t( 'No bouts yet.' ) . ( $staff ? ' ' . self::t( 'Connect the repository under Manage, then import.' ) : '' ) ) . '</p>';
 			return $h . '</div>';
@@ -97,6 +98,8 @@ class BCAR_View {
 	public static function bout( $b, $list, $report = '', $manage = '' ) {
 		$d      = $b['data'];
 		$staff  = BCAR_Access::settings();
+		$ath    = BCAR_Access::athlete();   // the boxers' statistics and tagging the punches
+		$ref    = BCAR_Access::referee();   // tagging the referee
 		$rounds = array();
 		foreach ( (array) self::get( $d, array( 'timeline' ), array() ) as $r ) {
 			if ( is_array( $r ) && isset( $r['round'], $r['video_start_s'], $r['video_end_s'] ) ) {
@@ -157,34 +160,29 @@ class BCAR_View {
 			$h .= '<option value="' . $x . '"' . ( '1' === $x ? ' selected' : '' ) . '>' . esc_html( self::n( $x, strlen( $x ) > 2 ? strlen( $x ) - 2 : 0 ) ) . '×</option>';
 		}
 		$h .= '</select></label><button type="button" class="bcu-btn bcar-full">' . esc_html( self::t( 'Full screen' ) ) . '</button>';
-		// tagging (assets/tagging.js): saying of each punch what it was, for the analysis to learn from
-		$h .= '' !== $b['source_video'] ? '<button type="button" class="bcu-btn bcar-tag-on" aria-pressed="false" disabled>' . esc_html( self::t( 'Tag punches' ) ) . '</button>' : '';
+		// tagging: what each punch was (assets/tagging.js) and what the referee did (assets/referee.js), each for its own people
+		$h .= $ref && '' !== $b['source_video'] ? '<button type="button" class="bcu-btn bcar-ref-on" aria-pressed="false" disabled>' . esc_html( self::t( 'Tag the referee' ) ) . '</button>' : '';
+		$h .= $ath && '' !== $b['source_video'] ? '<button type="button" class="bcu-btn bcar-tag-on" aria-pressed="false" disabled>' . esc_html( self::t( 'Tag punches' ) ) . '</button>' : '';
 		$h .= '</div>';
-		$h .= '<p class="bcar-legend"><span class="bcar-k bcar-k-red"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['red'] ) ) ) . '<span class="bcar-k bcar-k-blue"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['blue'] ) ) ) . '<span class="bcar-k bcar-k-ref"></span>' . esc_html( self::t( 'referee steps in' ) ) . '<span class="bcar-k bcar-k-round"></span>' . esc_html( self::t( 'round' ) ) . '</p>';
-		$h .= '</div><div class="bcar-tagging" hidden></div></div>';
+		$h .= '<p class="bcar-legend">' . ( $ath ? '<span class="bcar-k bcar-k-red"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['red'] ) ) ) . '<span class="bcar-k bcar-k-blue"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['blue'] ) ) ) : '' ) . '<span class="bcar-k bcar-k-ref"></span>' . esc_html( self::t( 'referee steps in' ) ) . '<span class="bcar-k bcar-k-round"></span>' . esc_html( self::t( 'round' ) ) . '</p>';
+		$h .= '</div><div class="bcar-tagging" hidden></div><div class="bcar-tagging bcar-reftagging" hidden></div></div>';
 
-		$jv = BCAR_Judging::for_bout( $b );
+		$jv = $ath ? BCAR_Judging::for_bout( $b ) : null;
 		$h .= $jv ? self::scores( $jv, $names ) : '';
-		$h .= self::punches( $d, $names, $rounds );
-		$h .= self::distance( $d, $names, $rounds );
+		$h .= $ath ? self::punches( $d, $names, $rounds ) . self::distance( $d, $names, $rounds ) : '';
 		$h .= self::referee( $d, $names );
-		if ( $report ) {
+		if ( $report && $ath ) {
 			$h .= '<p class="bcar-report"><a class="bcu-btn" href="' . esc_url( $report ) . '">' . esc_html( self::t( 'Full report (PDF): heat maps and charts' ) ) . '</a></p>';
 		}
 
 		// what the script needs
 		$ev = array();
-		foreach ( (array) self::get( $d, array( 'punch_events' ), array() ) as $p ) {
+		foreach ( $ath ? (array) self::get( $d, array( 'punch_events' ), array() ) : array() as $p ) {
 			if ( is_array( $p ) && isset( $p['t'], $p['who'] ) && is_numeric( $p['t'] ) ) {
 				$ev[] = array( round( (float) $p['t'], 2 ), 'blue' === $p['who'] ? 'b' : 'r' );
 			}
 		}
-		$steps = array();
-		foreach ( (array) self::get( $d, array( 'referee', 'interventions' ), array() ) as $i ) {
-			if ( is_array( $i ) && isset( $i['t_start'] ) && is_numeric( $i['t_start'] ) ) {
-				$steps[] = round( (float) $i['t_start'], 2 );
-			}
-		}
+		$found = BCAR_Referee::found( $d );
 		$span = self::get( $d, array( 'video_span_s' ) );
 		$span = is_array( $span ) && isset( $span[0], $span[1] ) && is_numeric( $span[0] ) && is_numeric( $span[1] ) && $span[1] > $span[0] ? array( (float) $span[0], (float) $span[1] ) : null;
 		$cfg  = array(
@@ -196,18 +194,31 @@ class BCAR_View {
 			'span'     => $span,
 			'offset'   => (float) self::get( $d, array( 'animation_offset_s' ), 0 ),
 			'names'    => array( $names['red'], $names['blue'] ),
-			'panels'   => $synced ? self::panels( $d, $rounds, $jv, $span ) : array(),
+			'panels'   => $synced && $ath ? self::panels( $d, $rounds, $jv, $span ) : array(),
 			'rounds'   => $rounds,
 			'punches'  => $ev,
-			'stepins'  => $steps,
+			'stepins'  => array_column( $found, 't' ),
 			'lang'     => BCAR_Text::lang(),
 			'watch'    => $b['source_video'] ? 'https://www.youtube.com/watch?v=' . $b['source_video'] : '',
 			// where this person's tags of the bout are read and saved, the pass for it, and where a page left open gets a new pass
-			'tags'     => array( 'rest' => esc_url_raw( rest_url( BCAR_REST::NS . '/bouts/' . $b['tag'] . '/tags' ) ), 'nonce' => wp_create_nonce( 'wp_rest' ), 'fresh' => BCAR_Page::url( 'manage', array( 'fresh' => 1 ) ) ),
+			'tags'     => $ath ? self::tags( $b, '/tags' ) : null,
+			// the same for the referee's tags, with the step-ins of the analysis and the words; open: nothing else to do here
+			'ref'      => $ref ? self::tags( $b, '/referee-tags' ) + array(
+				'found'   => array_map( function ( $i ) {
+					return array( $i['t'], $i['end'] );
+				}, $found ),
+				'actions' => BCAR_Referee::ACTIONS,
+				'reasons' => BCAR_Referee::REASONS,
+				'open'    => ! $ath,
+			) : null,
 			't'        => BCAR_Text::js(),
 		);
 		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';
 		return $h . '</div>';
+	}
+
+	private static function tags( $b, $path ) {
+		return array( 'rest' => esc_url_raw( rest_url( BCAR_REST::NS . '/bouts/' . $b['tag'] . $path ) ), 'nonce' => wp_create_nonce( 'wp_rest' ), 'fresh' => BCAR_Page::url( 'manage', array( 'fresh' => 1 ) ) );
 	}
 
 	/* ---- between rounds: what covers the animation's window. One panel for the break after each round (that round's

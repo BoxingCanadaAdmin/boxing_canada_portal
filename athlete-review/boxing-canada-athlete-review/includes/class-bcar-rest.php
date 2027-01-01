@@ -27,6 +27,9 @@ class BCAR_REST {
 
 	private static function open( $b ) {
 		unset( $b['data_sha'], $b['animation_by'] );
+		if ( isset( $b['data'] ) && ! BCAR_Access::athlete() ) {
+			unset( $b['data']['punches'], $b['data']['punch_events'], $b['data']['distance'] );   // only here for the referee
+		}
 		return $b + array( 'url' => BCAR_Page::url( $b['tag'] ) );
 	}
 
@@ -44,15 +47,45 @@ class BCAR_REST {
 		$s    = BCAR_Store::settings();
 		$next = wp_next_scheduled( BCAR_Source::HOOK );
 		return $extra + array(
-			'settings' => array( 'repo' => $s['repo'], 'has_token' => '' !== $s['token'], 'auto' => $s['auto'], 'open_to' => $s['open_to'], 'viewers' => $s['viewers'] ),
+			'settings' => array( 'repo' => $s['repo'], 'has_token' => '' !== $s['token'], 'auto' => $s['auto'], 'open_to' => $s['open_to'], 'viewers' => $s['viewers'], 'referees' => $s['referees'] ),
 			'log'      => array_reverse( BCAR_Store::log() ),
 			'last'     => get_option( 'bcar_last_import' ) ? get_option( 'bcar_last_import' ) : null,
 			'next'     => $next ? gmdate( 'Y-m-d\TH:i:s\Z', $next ) : null,
 			'bouts'    => BCAR_Store::all( true ),
 			'judging'  => BCAR_Judging::listing(),   // null when the Competitions plugin isn't here
 			'tags'     => BCAR_Tags::totals(),
+			'ref_tags' => BCAR_Referee::totals(),
 			'version'  => BCAR_VERSION,
 		);
+	}
+
+	/** One kind of tags: a person's own on a bout (read, save, remove), and everyone's as one file. */
+	private static function tags( $path, $class, $who, $fields ) {
+		self::add( 'GET', '/bouts/' . self::TAG . $path, function ( $r ) use ( $class ) {
+			$b = self::seen( $r['tag'] );
+			return is_wp_error( $b ) ? $b : array( 'tags' => $class::mine( $b['tag'], get_current_user_id() ) );
+		}, $who );
+
+		self::add( 'POST', '/bouts/' . self::TAG . $path, function ( $r ) use ( $class, $fields ) {
+			$b = self::seen( $r['tag'] );
+			if ( is_wp_error( $b ) ) {
+				return $b;
+			}
+			$in = (array) $r->get_json_params();
+			if ( isset( $in['remove'] ) ) {
+				$gone = $class::remove( $b['tag'], get_current_user_id(), $in['remove'] );
+				return is_wp_error( $gone ) ? $gone : array( 'removed' => true );
+			}
+			$saved = $class::save( $b, get_current_user_id(), array_intersect_key( $in, array_flip( $fields ) ) );
+			return is_wp_error( $saved ) ? $saved : array( 'saved' => $saved );
+		}, $who );
+
+		// what the analysis learns from: for the people who manage (and for the analysis itself, signed in as one of them
+		// with an application password)
+		self::add( 'GET', $path . '/export', function ( $r ) use ( $class ) {
+			$only = is_string( $r['bout'] ) && preg_match( BCAR_Store::TAG, $r['bout'] ) ? $r['bout'] : '';
+			return $class::export( $only );
+		}, 'export' );
 	}
 
 	public static function routes() {
@@ -65,32 +98,10 @@ class BCAR_REST {
 			return is_wp_error( $b ) ? $b : self::open( $b );
 		}, 'views' );
 
-		// tagging: each person reads and changes their own tags only
-		self::add( 'GET', '/bouts/' . self::TAG . '/tags', function ( $r ) {
-			$b = self::seen( $r['tag'] );
-			return is_wp_error( $b ) ? $b : array( 'tags' => BCAR_Tags::mine( $b['tag'], get_current_user_id() ) );
-		}, 'views' );
-
-		self::add( 'POST', '/bouts/' . self::TAG . '/tags', function ( $r ) {
-			$b = self::seen( $r['tag'] );
-			if ( is_wp_error( $b ) ) {
-				return $b;
-			}
-			$in = (array) $r->get_json_params();
-			if ( isset( $in['remove'] ) ) {
-				$gone = BCAR_Tags::remove( $b['tag'], get_current_user_id(), $in['remove'] );
-				return is_wp_error( $gone ) ? $gone : array( 'removed' => true );
-			}
-			$saved = BCAR_Tags::save( $b, get_current_user_id(), array_intersect_key( $in, array_flip( array( 'kind', 'who', 't', 'end', 'verdict', 'landed', 'type' ) ) ) );
-			return is_wp_error( $saved ) ? $saved : array( 'saved' => $saved );
-		}, 'views' );
-
-		// what the analysis learns from: everyone's tags, for the people who manage (and for the analysis itself, signed
-		// in as one of them with an application password)
-		self::add( 'GET', '/tags/export', function ( $r ) {
-			$only = is_string( $r['bout'] ) && preg_match( BCAR_Store::TAG, $r['bout'] ) ? $r['bout'] : '';
-			return BCAR_Tags::export( $only );
-		}, 'export' );
+		// tagging: each person reads and changes their own tags only. The punches and the referee are tagged by different
+		// people, and each has its own part of the server
+		self::tags( '/tags', 'BCAR_Tags', 'athlete', array( 'kind', 'who', 't', 'end', 'verdict', 'landed', 'type' ) );
+		self::tags( '/referee-tags', 'BCAR_Referee', 'referee', array( 't', 'verdict', 'action', 'to', 'reason' ) );
 
 		self::add( 'GET', '/state', function () {
 			return self::state();
@@ -98,7 +109,7 @@ class BCAR_REST {
 
 		self::add( 'POST', '/settings', function ( $r ) {
 			$in = (array) $r->get_json_params();
-			$s  = BCAR_Store::save_settings( array_intersect_key( $in, array_flip( array( 'repo', 'token', 'clear_token', 'auto', 'open_to', 'viewers' ) ) ) );
+			$s  = BCAR_Store::save_settings( array_intersect_key( $in, array_flip( array( 'repo', 'token', 'clear_token', 'auto', 'open_to', 'viewers', 'referees' ) ) ) );
 			return is_wp_error( $s ) ? $s : self::state();
 		} );
 

@@ -43,7 +43,7 @@ global $wpdb; foreach(["bcar_settings","bcar_log","bcar_last_import"] as $o) del
 update_option("bcar_db_version", "1"); $wpdb->query("DROP TABLE IF EXISTS ".BCAR_Tags::t()); $wpdb->query("DELETE FROM ".BCAR_Store::t());''')
 there = lambda t: '$GLOBALS["wpdb"]->get_var("SHOW TABLES LIKE \'".%s."\'")' % t
 # the site is now as the version before tagging left it: no table for the tags. The next time WordPress loads...
-ok('the new version makes the tags’ table by itself, without the plugin being switched off and on', (js(there('BCAR_Tags::t()')) is not None, js('get_option("bcar_db_version")'), js('BCAR_Tags::totals()')), (True, '2', {'tags': 0, 'bouts': 0, 'people': 0}))
+ok('the new version makes the tags’ table by itself, without the plugin being switched off and on', (js(there('BCAR_Tags::t()')) is not None, js('get_option("bcar_db_version")'), js('BCAR_Tags::totals()')), (True, '3', {'tags': 0, 'bouts': 0, 'people': 0}))
 wp('''BCAR_Store::save_settings(["viewers"=>"ann@example.org cal@example.org"]);
 $f = ["title"=>"Women’s 60 kg quarterfinal — Ana Rouge (AAA) v Bea Bleu (BBB)","event"=>"Test Cup","red"=>"Ana Rouge","blue"=>"Bea Bleu","referee"=>"Ref Example","result"=>"Win on points 5:0","animation_timeline"=>"source","analysed"=>"2026-12-31","data_sha"=>"first-1"];
 echo BCAR_Store::put("%s", $f + ["source_video"=>"TESTvideo01","animation_video"=>"ANIMATION01"], file_get_contents("%s"));
@@ -97,7 +97,7 @@ try:
 
     # ---- a coach tags
     p = open_as('ann'); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-ready')
-    ok('the bout’s page has a Tag punches button, and the panel stays away until it is pressed', (p.inner_text('.bcar-tag-on'), p.get_attribute('.bcar-tag-on', 'aria-pressed'), p.locator('.bcar-tagging').is_hidden(), both(p)[2:]), ('Tag punches', 'false', True, [5, 5]))
+    ok('the bout’s page has a Tag punches button, and the panel stays away until it is pressed', (p.inner_text('.bcar-tag-on'), p.get_attribute('.bcar-tag-on', 'aria-pressed'), p.locator('.bcar-tagging:not(.bcar-reftagging)').is_hidden(), both(p)[2:]), ('Tag punches', 'false', True, [5, 5]))
     p.locator('.bcar-tag-on').click(); p.wait_for_function('document.querySelector(".bcar-tag-now") && document.querySelector(".bcar-tag-now").textContent.indexOf("Punch") >= 0')
     ok('pressing it opens the panel at the first punch, with who threw it and when', (p.inner_text('.bcar-tag-on'), head(p), done(p)), ('Stop tagging', 'Punch 1 of %d · %s · Round 1 · 2:58 left' % (N, side(EV[0])), '0 of %d tagged' % N))
     ok('with the six punches by the numbers coaches call them', [x.replace('\n', ' ') for x in p.locator('.bcar-tag-t').all_inner_texts()], ['1 Jab', '2 Cross', '3 Lead hook', '4 Rear hook', '5 Lead uppercut', '6 Rear uppercut'])
@@ -182,7 +182,7 @@ try:
     p.locator('.bcar-tag-chip .bcar-tag-x').click(); p.wait_for_timeout(600)
     ok('a clinch is removed with its ×', (len(tags('kind = \'clinch\'')), p.locator('.bcar-clinch').count(), p.inner_text('.bcar-tag-sum')), (0, 0, 'No clinch marked yet.'))
     p.locator('.bcar-tag-on').click()
-    ok('Stop tagging puts the page back as it was', (p.inner_text('.bcar-tag-on'), p.locator('.bcar-tagging').is_hidden(), p.locator('.bcar-cur, .bcar-hand, [class*="bcar-v-"]').count(), p.locator('.bcar-tick').count()), ('Tag punches', True, 0, N))
+    ok('Stop tagging puts the page back as it was', (p.inner_text('.bcar-tag-on'), p.locator('.bcar-tagging:not(.bcar-reftagging)').is_hidden(), p.locator('.bcar-cur, .bcar-hand, [class*="bcar-v-"]').count(), p.locator('.bcar-tick').count()), ('Tag punches', True, 0, N))
 
     # ---- a second coach has his own tags of the same bout
     q = open_as('cal'); start(q)
