@@ -40,6 +40,7 @@ class BCAR_REST {
 			'last'     => get_option( 'bcar_last_import' ) ? get_option( 'bcar_last_import' ) : null,
 			'next'     => $next ? gmdate( 'Y-m-d\TH:i:s\Z', $next ) : null,
 			'bouts'    => BCAR_Store::all( true ),
+			'judging'  => BCAR_Judging::listing(),   // null when the Competitions plugin isn't here
 			'version'  => BCAR_VERSION,
 		);
 	}
@@ -70,6 +71,11 @@ class BCAR_REST {
 		self::add( 'POST', '/import', function ( $r ) {
 			$in = (array) $r->get_json_params();
 			return self::state( array( 'import' => BCAR_Source::import( ! empty( $in['again'] ) ) ) );
+		} );
+
+		self::add( 'POST', '/judging/(?P<id>\d+)/request', function ( $r ) {
+			$v = BCAR_Judging::request( (int) $r['id'] );
+			return is_wp_error( $v ) ? $v : self::state();
 		} );
 
 		self::add( 'POST', '/bouts/' . self::TAG, function ( $r ) {

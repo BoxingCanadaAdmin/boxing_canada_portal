@@ -7,7 +7,7 @@
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
-foreach ( array( 'bcar_settings', 'bcar_log', 'bcar_last_import' ) as $bcar_o ) {
+foreach ( array( 'bcar_settings', 'bcar_log', 'bcar_last_import', 'bcar_queue' ) as $bcar_o ) {
 	delete_option( $bcar_o );
 }
 delete_site_option( 'bcar_auto_update_set' );

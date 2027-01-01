@@ -21,13 +21,37 @@ The analysis agent publishes each bout to the private repository `BoxingCanadaAd
 "Import everything again" fetches every bout whatever its hash. A bout that leaves the index stays on the website: hide
 it under Manage.
 
-The plugin only reads. It asks `api.github.com/repos/<repo>/contents/<path>` with the token of the settings, never
-follows a redirect with it, and never writes to the repository. The token needs Contents: Read-only on that one
-repository. It is kept in the option `bcar_settings` (not loaded with every page), is never sent to a browser, and is
+The import only reads. It asks `api.github.com/repos/<repo>/contents/<path>` with the token of the settings and never
+follows a redirect with it. The token needs Contents: Read-only on that one repository, and Issues: Read and write if
+analyses are asked for from the Manage page (below): a request is the one thing the plugin writes there. It is kept in the option `bcar_settings` (not loaded with every page), is never sent to a browser, and is
 removed when the plugin is deleted.
 
 No bout data is in this public repository. `tests/athlete_review_data/` is one bout with made-up names and a made-up
 video ID.
+
+## Judging practice
+
+Judging practice (the Competitions plugin, `BTM_Remote`) keeps training videos: bouts on YouTube with the time each
+round starts and ends in the video, every judge's scores and the warnings. `BCAR_Judging` reads its table
+(`btm_training_videos`) and writes nothing to it. Without the Competitions plugin, all of this is absent.
+
+- **Manage > Ask for an analysis** lists those videos. The button adds an issue labelled `queue` to the repository, with
+  a JSON block for the analysis agent: `tag`, `youtube_id`, `rounds` (start and end in the video), `scores`, `warnings`,
+  names. The request is remembered in the option `bcar_queue` until the bout arrives.
+- One YouTube video can hold a whole day of bouts, so a bout asked for from here is tagged
+  `bout-<YouTube video ID>-<second its first round starts at>`. Its `bout-data.json` then carries `video_span_s`
+  (the part of the video that is this bout) and `animation_offset_s` (the video time at which its animation starts).
+  The page keeps to that part of the video and plays the animation shifted by the offset.
+- **Judges' scores** show on a bout's page when Judging practice has the bout: the video with the bout's tag, else the
+  one in the same YouTube video whose rounds overlap the bout's. Everyone who may see the review sees them, also
+  someone who has not yet scored that bout in Judging practice.
+
+## Between rounds
+
+While the bout video is between two rounds, the animation's window is covered by the figures of the round that just
+ended: one row for each measure, the red boxer's bar to the left and the blue boxer's to the right, each row on its own
+scale, and the judges' scores of that round when they are known. After the last round it shows the whole bout. The page
+draws this from the bout's data (`panels` in `BCAR_View`); nothing of it is in the animation video.
 
 ## The two players
 

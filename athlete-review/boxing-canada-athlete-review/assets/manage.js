@@ -5,7 +5,7 @@
   'use strict';
   var box = document.getElementById('bcar-manage'), cfgEl = document.getElementById('bcar-config');
   if (!box || !cfgEl) return;
-  var cfg = JSON.parse(cfgEl.textContent), T = cfg.t || {}, state = null, note = null;
+  var cfg = JSON.parse(cfgEl.textContent), T = cfg.t || {}, state = null, note = null, jq = '';
 
   function t(s, vars) {
     var out = T[s] || s, k;
@@ -57,6 +57,7 @@
     h += '<label>' + esc(t('Repository')) + '<input class="bcu-field" id="m-repo" value="' + esc(s.repo) + '" autocomplete="off" spellcheck="false"></label>';
     h += '<label>' + esc(t('GitHub token')) + '<input class="bcu-field" id="m-token" type="password" autocomplete="off" spellcheck="false" placeholder="' + esc(s.has_token ? t('A token is saved. Paste a new one to replace it.') : t('Paste the token here')) + '"></label>';
     h += '<p class="bcar-small">' + esc(t('To make one: on GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens. Choose “Only select repositories” and pick bout-analysis. Under Repository permissions set Contents to “Read-only”. Copy the token and paste it here.')) + '</p>';
+    h += '<p class="bcar-small">' + esc(t('To ask for analyses from this page as well, also set Issues to “Read and write”.')) + '</p>';
     h += '<label class="bcar-check"><input type="checkbox" id="m-auto"' + (s.auto ? ' checked' : '') + '> ' + esc(t('Look for new bouts every hour')) + '</label>';
     h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-save">' + esc(t('Save')) + '</button>';
     h += '<button type="button" class="bcu-btn" id="m-import"' + (s.has_token ? '' : ' disabled title="' + esc(t('Save a token first')) + '"') + '>' + esc(t('Import now')) + '</button>';
@@ -78,6 +79,26 @@
     h += '<label>' + esc(t('Email addresses of their accounts on this website, one on each line')) + '<textarea class="bcu-field" id="m-viewers" spellcheck="false">' + esc((s.viewers || []).join('\n')) + '</textarea></label>';
     h += '<div class="bcar-row"><button type="button" class="bcu-btn bcu-btn-primary" id="m-access">' + esc(t('Save')) + '</button></div></section>';
 
+    if (state.judging) {
+      h += '<section class="bcu-card" id="m-judging"><h2>' + esc(t('Ask for an analysis')) + ' <span class="bcu-count">' + state.judging.length + '</span></h2>';
+      h += '<p class="bcar-small">' + esc(t('The bouts of Judging practice are already on YouTube, with their round times and the judges’ scores. Asking puts a bout in the analysis queue. It shows among the bouts below once it is analysed.')) + '</p>';
+      if (!state.judging.length) h += '<p>' + esc(t('Judging practice has no videos yet.')) + '</p>';
+      else {
+        if (state.judging.length > 8) h += '<p class="bcar-find"><input class="bcu-field" type="search" id="m-jq" value="' + esc(jq) + '" placeholder="' + esc(t('Search the videos')) + '" aria-label="' + esc(t('Search the videos')) + '"></p>';
+        h += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Video')) + '</th><th scope="col">' + esc(t('Analysis')) + '</th></tr></thead><tbody>';
+        state.judging.forEach(function (v) {
+          h += '<tr data-find="' + esc(plain(v.title + ' ' + v.who)) + '"><th scope="row">' + esc(v.title) + (v.who ? '<small>' + esc(v.who) + '</small>' : '') + (v.published ? '' : '<small>' + esc(t('Draft in Judging practice')) + '</small>') + '</th>';
+          h += '<td class="bcar-num"><a href="https://youtu.be/' + esc(v.yt) + '?t=' + v.at + '" target="_blank" rel="noopener">' + esc(t('YouTube, from {t}', { t: clock(v.at) })) + '</a><small>' + esc(v.rounds === 1 ? t('1 round') : t('{n} rounds', { n: v.rounds })) + '</small></td><td class="bcar-num">';
+          if (v.state === 'analysed') h += '<a href="' + esc(cfg.bout.replace('TAG', v.tag)) + '">' + esc(t('Analysed: open it')) + '</a>';
+          else if (v.state === 'asked') h += esc(t('Asked {d}', { d: when(v.asked.at) })) + (v.asked.url ? '<small><a href="' + esc(v.asked.url) + '" target="_blank" rel="noopener">' + esc(t('Queue item {n}', { n: v.asked.number })) + '</a></small>' : '');
+          else h += '<button type="button" class="bcu-btn bcu-btn-sm m-ask" data-id="' + v.id + '"' + (s.has_token ? '' : ' disabled title="' + esc(t('Save a token first')) + '"') + '>' + esc(t('Ask for an analysis')) + '</button>';
+          h += '</td></tr>';
+        });
+        h += '</tbody></table></div><p class="bcu-note bcu-note-info" id="m-jnone" hidden>' + esc(t('No video matches.')) + '</p>';
+      }
+      h += '</section>';
+    }
+
     h += '<section class="bcu-card"><h2>' + esc(t('Bouts')) + ' <span class="bcu-count">' + state.bouts.length + '</span></h2>';
     if (!state.bouts.length) h += '<p>' + esc(t('No bouts yet.')) + '</p>';
     else {
@@ -95,10 +116,23 @@
     }
     h += '</section><p class="bcar-small">' + esc(t('Version {v}. New versions install by themselves.', { v: state.version })) + '</p>';
     box.innerHTML = h;
+    find();
     if (note) { var n = document.getElementById('m-note'); if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
   }
 
   function val(id) { return document.getElementById(id).value; }
+  function plain(x) { return String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function clock(x) { x = Math.max(0, Math.floor(x)); var h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), c = ('0' + (x % 60)).slice(-2); return h ? h + ':' + ('0' + m).slice(-2) + ':' + c : m + ':' + c; }
+  /* The Judging practice list, narrowed to what was typed. */
+  function find() {
+    var words = plain(jq).split(' ').filter(Boolean), shown = 0, none = document.getElementById('m-jnone');
+    Array.prototype.forEach.call(box.querySelectorAll('#m-judging tbody tr'), function (tr) {
+      var hay = tr.getAttribute('data-find') || '', hit = words.every(function (w) { return hay.indexOf(w) >= 0; });
+      tr.hidden = !hit; shown += hit ? 1 : 0;
+    });
+    if (none) none.hidden = shown > 0 || !words.length;
+  }
+  box.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'm-jq') { jq = ev.target.value; find(); } });
   function imported(promise) {
     busy(true); note = null;
     promise.then(function (s) {
@@ -123,6 +157,8 @@
     else if (b.id === 'm-access') {
       var open = box.querySelector('input[name="m-open"]:checked');
       run(api('POST', '/settings', { viewers: val('m-viewers'), open_to: open ? open.value : 'listed' }), function (s) { var n = s.settings.viewers.length; return n === 1 ? t('Saved: 1 person listed.') : t('Saved: {n} people listed.', { n: n }); });
+    } else if (b.classList.contains('m-ask')) {
+      run(api('POST', '/judging/' + b.getAttribute('data-id') + '/request', {}), function () { return t('Asked: the bout is in the analysis queue.'); });
     } else if ((row = b.closest('tr[data-tag]'))) {
       tag = row.getAttribute('data-tag');
       if (b.classList.contains('m-anim-save')) run(api('POST', '/bouts/' + tag, { animation: row.querySelector('.m-anim').value }), function () { return t('Saved.'); });
