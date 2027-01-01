@@ -1,7 +1,8 @@
 <?php
 /**
  * Draws the pages: the list of bouts, one bout (the two players, the controls and the statistics) and the shell of
- * the manage page. The players and the controls come alive in assets/review.js; everything else is plain HTML.
+ * the manage page. The players and the controls come alive in assets/review.js and the tagging in assets/tagging.js;
+ * everything else is plain HTML.
  * All times in a bout's data are seconds of the bout video.
  */
 
@@ -155,9 +156,12 @@ class BCAR_View {
 		foreach ( array( '0.25', '0.5', '1' ) as $x ) {
 			$h .= '<option value="' . $x . '"' . ( '1' === $x ? ' selected' : '' ) . '>' . esc_html( self::n( $x, strlen( $x ) > 2 ? strlen( $x ) - 2 : 0 ) ) . '×</option>';
 		}
-		$h .= '</select></label><button type="button" class="bcu-btn bcar-full">' . esc_html( self::t( 'Full screen' ) ) . '</button></div>';
+		$h .= '</select></label><button type="button" class="bcu-btn bcar-full">' . esc_html( self::t( 'Full screen' ) ) . '</button>';
+		// tagging (assets/tagging.js): saying of each punch what it was, for the analysis to learn from
+		$h .= '' !== $b['source_video'] ? '<button type="button" class="bcu-btn bcar-tag-on" aria-pressed="false" disabled>' . esc_html( self::t( 'Tag punches' ) ) . '</button>' : '';
+		$h .= '</div>';
 		$h .= '<p class="bcar-legend"><span class="bcar-k bcar-k-red"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['red'] ) ) ) . '<span class="bcar-k bcar-k-blue"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['blue'] ) ) ) . '<span class="bcar-k bcar-k-ref"></span>' . esc_html( self::t( 'referee steps in' ) ) . '<span class="bcar-k bcar-k-round"></span>' . esc_html( self::t( 'round' ) ) . '</p>';
-		$h .= '</div></div>';
+		$h .= '</div><div class="bcar-tagging" hidden></div></div>';
 
 		$jv = BCAR_Judging::for_bout( $b );
 		$h .= $jv ? self::scores( $jv, $names ) : '';
@@ -198,6 +202,8 @@ class BCAR_View {
 			'stepins'  => $steps,
 			'lang'     => BCAR_Text::lang(),
 			'watch'    => $b['source_video'] ? 'https://www.youtube.com/watch?v=' . $b['source_video'] : '',
+			// where this person's tags of the bout are read and saved, the pass for it, and where a page left open gets a new pass
+			'tags'     => array( 'rest' => esc_url_raw( rest_url( BCAR_REST::NS . '/bouts/' . $b['tag'] . '/tags' ) ), 'nonce' => wp_create_nonce( 'wp_rest' ), 'fresh' => BCAR_Page::url( 'manage', array( 'fresh' => 1 ) ) ),
 			't'        => BCAR_Text::js(),
 		);
 		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';

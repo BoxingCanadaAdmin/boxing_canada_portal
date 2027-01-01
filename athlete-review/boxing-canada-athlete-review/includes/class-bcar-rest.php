@@ -1,7 +1,7 @@
 <?php
 /**
- * The server side: bcar/v1. Reading the bouts is for the people who may see the reviews; everything else is for
- * the people who manage Athlete review. The GitHub token goes in and never comes out.
+ * The server side: bcar/v1. Reading the bouts, and tagging them, is for the people who may see the reviews;
+ * everything else is for the people who manage Athlete review. The GitHub token goes in and never comes out.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -30,6 +30,15 @@ class BCAR_REST {
 		return $b + array( 'url' => BCAR_Page::url( $b['tag'] ) );
 	}
 
+	/** The bout, for someone who may see it; otherwise the same answer as for a bout that doesn't exist. */
+	private static function seen( $tag ) {
+		$b = BCAR_Store::by_tag( $tag );
+		if ( ! $b || ( 'hidden' === $b['status'] && ! BCAR_Access::settings() ) ) {
+			return new WP_Error( 'gone', BCAR_Text::t( 'This bout doesn’t exist.' ), array( 'status' => 404 ) );
+		}
+		return $b;
+	}
+
 	/** Everything the manage page shows. */
 	private static function state( $extra = array() ) {
 		$s    = BCAR_Store::settings();
@@ -41,6 +50,7 @@ class BCAR_REST {
 			'next'     => $next ? gmdate( 'Y-m-d\TH:i:s\Z', $next ) : null,
 			'bouts'    => BCAR_Store::all( true ),
 			'judging'  => BCAR_Judging::listing(),   // null when the Competitions plugin isn't here
+			'tags'     => BCAR_Tags::totals(),
 			'version'  => BCAR_VERSION,
 		);
 	}
@@ -51,12 +61,36 @@ class BCAR_REST {
 		}, 'views' );
 
 		self::add( 'GET', '/bouts/' . self::TAG, function ( $r ) {
-			$b = BCAR_Store::by_tag( $r['tag'] );
-			if ( ! $b || ( 'hidden' === $b['status'] && ! BCAR_Access::settings() ) ) {
-				return new WP_Error( 'gone', BCAR_Text::t( 'This bout doesn’t exist.' ), array( 'status' => 404 ) );
-			}
-			return self::open( $b );
+			$b = self::seen( $r['tag'] );
+			return is_wp_error( $b ) ? $b : self::open( $b );
 		}, 'views' );
+
+		// tagging: each person reads and changes their own tags only
+		self::add( 'GET', '/bouts/' . self::TAG . '/tags', function ( $r ) {
+			$b = self::seen( $r['tag'] );
+			return is_wp_error( $b ) ? $b : array( 'tags' => BCAR_Tags::mine( $b['tag'], get_current_user_id() ) );
+		}, 'views' );
+
+		self::add( 'POST', '/bouts/' . self::TAG . '/tags', function ( $r ) {
+			$b = self::seen( $r['tag'] );
+			if ( is_wp_error( $b ) ) {
+				return $b;
+			}
+			$in = (array) $r->get_json_params();
+			if ( isset( $in['remove'] ) ) {
+				$gone = BCAR_Tags::remove( $b['tag'], get_current_user_id(), $in['remove'] );
+				return is_wp_error( $gone ) ? $gone : array( 'removed' => true );
+			}
+			$saved = BCAR_Tags::save( $b, get_current_user_id(), array_intersect_key( $in, array_flip( array( 'kind', 'who', 't', 'end', 'verdict', 'landed', 'type' ) ) ) );
+			return is_wp_error( $saved ) ? $saved : array( 'saved' => $saved );
+		}, 'views' );
+
+		// what the analysis learns from: everyone's tags, for the people who manage (and for the analysis itself, signed
+		// in as one of them with an application password)
+		self::add( 'GET', '/tags/export', function ( $r ) {
+			$only = is_string( $r['bout'] ) && preg_match( BCAR_Store::TAG, $r['bout'] ) ? $r['bout'] : '';
+			return BCAR_Tags::export( $only );
+		}, 'export' );
 
 		self::add( 'GET', '/state', function () {
 			return self::state();

@@ -1,5 +1,5 @@
 /* Boxing Canada Athlete Review: /athlete-review/manage/. The connection to the bout-analysis repository, who may see
-   the reviews, and the bouts (each one's animation link, and whether it shows). Talks to bcar/v1.
+   the reviews, the bouts (each one's animation link, and whether it shows) and what has been tagged. Talks to bcar/v1.
    The token is typed here and sent once: the server never sends it back. */
 (function () {
   'use strict';
@@ -114,7 +114,15 @@
       });
       h += '</tbody></table></div>';
     }
-    h += '</section><p class="bcar-small">' + esc(t('Version {v}. New versions install by themselves.', { v: state.version })) + '</p>';
+    h += '</section>';
+
+    if (state.tags) {
+      h += '<section class="bcu-card" id="m-tags"><h2>' + esc(t('Tags')) + ' <span class="bcu-count">' + state.tags.tags + '</span></h2>';
+      h += '<p class="bcar-small">' + esc(t('On a bout’s page, “Tag punches” lets the people who see the reviews say what each punch was (landed, didn’t land, a feint, not a punch), add the punches the analysis missed and mark the clinches. The analysis learns from these tags.')) + '</p>';
+      h += '<p>' + esc(t('Tags: {n} · Bouts tagged: {b} · People tagging: {p}', { n: state.tags.tags, b: state.tags.bouts, p: state.tags.people })) + '</p>';
+      h += '<div class="bcar-row"><button type="button" class="bcu-btn" id="m-tags-get"' + (state.tags.tags ? '' : ' disabled') + '>' + esc(t('Download the tags')) + '</button></div></section>';
+    }
+    h += '<p class="bcar-small">' + esc(t('Version {v}. New versions install by themselves.', { v: state.version })) + '</p>';
     box.innerHTML = h;
     find();
     if (note) { var n = document.getElementById('m-note'); if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
@@ -157,6 +165,15 @@
     else if (b.id === 'm-access') {
       var open = box.querySelector('input[name="m-open"]:checked');
       run(api('POST', '/settings', { viewers: val('m-viewers'), open_to: open ? open.value : 'listed' }), function (s) { var n = s.settings.viewers.length; return n === 1 ? t('Saved: 1 person listed.') : t('Saved: {n} people listed.', { n: n }); });
+    } else if (b.id === 'm-tags-get') {
+      // everyone's tags as one file, the same the analysis fetches
+      busy(true); note = null;
+      api('GET', '/tags/export').then(function (j) {
+        var a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
+        a.href = url; a.download = 'athlete-review-tags.json'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        draw();
+      }).catch(function (e) { note = { ok: false, text: e.message }; draw(); });
     } else if (b.classList.contains('m-ask')) {
       run(api('POST', '/judging/' + b.getAttribute('data-id') + '/request', {}), function () { return t('Asked: the bout is in the analysis queue.'); });
     } else if ((row = b.closest('tr[data-tag]'))) {

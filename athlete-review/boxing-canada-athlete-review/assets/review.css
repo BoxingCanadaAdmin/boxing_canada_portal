@@ -93,12 +93,72 @@
 .bcar-over-l b{text-align:right}
 .bcar-over-note{margin:0 !important;text-align:center;color:#AEB9C8;font-size:clamp(11px,2.3cqw,15px)}
 
+/* ---- tagging: the panel under the controls, and what it adds to the bar ---- */
+.bcar-tag-on[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important}
+.bcar-tagging{margin-top:10px;padding:10px 12px 8px;border:1px solid #33415A;border-radius:8px;background:#172031}
+.bcar-tag-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
+.bcar-tag-now{font:700 19px/1.2 var(--ar-display);color:#fff;border-left:5px solid #5B6B82;padding-left:8px;transition:background-color .1s}
+.bcar-tag-now.bcar-tag-red{border-left-color:#FF5A6E}
+.bcar-tag-now.bcar-tag-blue{border-left-color:#6FB1FF}
+.bcar-tag-now.bcar-tag-flash{background:#EAB352;color:#172031}   /* the moment of the punch itself */
+.bcar-tag-done{color:#9BA7B8;font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.bcar-tag-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+.bcar-tagging kbd{display:inline-block;min-width:1.5em;padding:1px 5px;border:1px solid currentColor;border-radius:4px;font:700 12px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:center;opacity:.75}
+.bcar-tag-t kbd{min-width:1.7em;font-size:14px;opacity:1}   /* the number is the punch's name */
+.bcar-tag-t[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important}
+.bcar-tag-c[aria-pressed="true"]{outline:3px solid #fff;outline-offset:1px}
+.bcar-tag-c-yes{background:#1F8A4D;border-color:#1F8A4D;color:#fff !important}
+.bcar-tag-c-no{background:#A33B2A;border-color:#A33B2A;color:#fff !important}
+.bcar-tag-c-maybe{background:#5B6B82;border-color:#5B6B82;color:#fff !important}
+.bcar-tag-c-feint{background:#7A4FB0;border-color:#7A4FB0;color:#fff !important}
+.bcar-tag-c-yes:hover,.bcar-tag-c-no:hover,.bcar-tag-c-maybe:hover,.bcar-tag-c-feint:hover{filter:brightness(1.12)}
+.bcar-tag-c-yes:hover{background:#1F8A4D}.bcar-tag-c-no:hover{background:#A33B2A}.bcar-tag-c-maybe:hover{background:#5B6B82}.bcar-tag-c-feint:hover{background:#7A4FB0}
+.bcar-tag-undo{margin-left:auto}
+.bcar-tag-label{color:#C9D2DE;font-size:14px;font-weight:600}
+.bcar-tag-add-red{border-color:#FF5A6E;border-width:2px}
+.bcar-tag-add-blue{border-color:#6FB1FF;border-width:2px}
+.bcar-tag-add span{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcar-tag-clinch{margin-left:auto}
+.bcar-tag-clinch[aria-pressed="true"]{background:#EAB352;border-color:#EAB352;color:#172031 !important}
+.bcar-tag-msg{margin:0 0 8px !important;color:#C9D2DE;font-weight:600;font-size:14px}
+.bcar-tag-msg.bcar-tag-bad{color:#FFB4A8}
+.bcar-tag-tally{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 28px;font-size:14px;color:#C9D2DE}
+.bcar-tag-table{border-collapse:collapse;margin:0;border:0;width:auto;font-size:14px;line-height:1.3}
+.bcar-tag-table th,.bcar-tag-table td{padding:2px 14px 2px 0;border:0;background:none;color:#C9D2DE;text-align:left;font-weight:500}
+.bcar-tag-table td{text-align:right;font-variant-numeric:tabular-nums;color:#fff;font-weight:700}
+.bcar-tag-table tr:first-child th{color:#9BA7B8;font-weight:700;font-size:13px}
+.bcar-tag-table th.bcar-tag-red,.bcar-tag-table th.bcar-tag-blue{text-align:right;max-width:18ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcar-tag-table th.bcar-tag-red{color:#FF8794}
+.bcar-tag-table th.bcar-tag-blue{color:#8FC2FF}
+.bcar-tag-sum{margin:2px 0 0 !important;font-variant-numeric:tabular-nums}
+.bcar-tag-clinches{display:flex;flex-wrap:wrap;gap:6px;margin:0 !important;flex-basis:100%}
+.bcar-tag-chip{display:inline-flex;border:1px solid #EAB352;border-radius:999px;overflow:hidden}
+.bcar-tag-chip button{padding:2px 9px;border:0;background:none;color:#F3D69A;font:600 13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer}
+.bcar-tag-chip button:hover{background:#2A3447}
+.bcar-tag-chip button:focus-visible{outline:2px solid #86B6F2;outline-offset:-2px}
+.bcar-tag-chip .bcar-tag-x{border-left:1px solid #EAB352;font-weight:700}
+.bcar-tag-help{margin:8px 0 0 !important;color:#8391A5;font-size:13px;line-height:1.45;max-width:none}
+/* on the bar: a tag on its tick, the punches added by hand, the clinches, and the punch being tagged */
+.bcar-tag .bcar-tick{opacity:.55}
+.bcar-tag .bcar-tick.bcar-v-yes{opacity:1;width:3px;height:15px;background:#3FD07F}
+.bcar-tag .bcar-tick.bcar-v-no{opacity:1;background:#E0705D}
+.bcar-tag .bcar-tick.bcar-v-maybe{opacity:1}
+.bcar-tag .bcar-tick.bcar-v-feint{opacity:1;height:6px;background:#B38CE6}
+.bcar-tag .bcar-tick.bcar-v-none{opacity:.9;height:4px;background:#7C8799}
+.bcar-hand{box-shadow:0 0 0 1px #fff}
+.bcar-clinch{top:14px;height:6px;border-radius:3px;background:#EAB352;min-width:2px}
+.bcar-clinch-open{top:9px;width:3px;height:16px;margin-left:-1.5px;background:#EAB352}
+.bcar-cur{top:0;bottom:0;width:11px;margin-left:-5.5px;border:2px solid #fff;border-radius:3px}
+
 /* full screen: the players take the height that is left above the controls */
 .bcar-stage.bcar-isfull{display:flex;flex-direction:column;justify-content:center;width:100%;height:100%;margin:0;border-radius:0;padding:10px 14px}
 .bcar-stage.bcar-isfull .bcar-players{align-items:center}
 .bcar-stage.bcar-isfull .bcar-frame{max-height:calc(100vh - 170px)}
 .bcar-stage.bcar-isfull.bcar-one .bcar-players{grid-template-columns:minmax(0,calc((100vh - 170px) * 16 / 9))}
 .bcar-stage.bcar-isfull .bcar-legend,.bcar-stage.bcar-isfull .bcar-noanim{display:none}
+.bcar-stage.bcar-isfull.bcar-tag .bcar-frame{max-height:calc(100vh - 330px)}   /* while tagging, the panel stays on the screen too */
+.bcar-stage.bcar-isfull.bcar-tag.bcar-one .bcar-players{grid-template-columns:minmax(0,calc((100vh - 330px) * 16 / 9))}
+.bcar-stage.bcar-isfull .bcar-tag-tally,.bcar-stage.bcar-isfull .bcar-tag-help{display:none}
 
 /* ---- the statistics ---- */
 .bcar-sec{margin:0 0 14px}
@@ -151,6 +211,9 @@
   .bcar-table{font-size:14px}
   .bcar-table th,.bcar-table td{padding:6px 5px}
   .bcar-table tbody th{min-width:118px}
+  .bcar-tagging{padding:8px}
+  .bcar-tag-undo,.bcar-tag-clinch{margin-left:0}
+  .bcar-tag-label{flex-basis:100%}
 }
 @media (max-width:900px) and (orientation:landscape){
   .bcar-stage.bcar-isfull .bcar-players{grid-template-columns:1fr 1fr}

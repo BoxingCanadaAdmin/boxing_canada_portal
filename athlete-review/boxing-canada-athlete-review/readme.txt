@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -12,6 +12,7 @@ Bout reviews for coaches and boxers: the bout video and its ring-map animation s
 * Two YouTube players side by side, the bout video and the ring-map animation, kept in step. One set of controls for both: play, pause, 5 seconds back or forward, speed (quarter, half, full), a bar to jump anywhere, a button for each round, full screen.
 * On the bar: a band for each round, a tick for every punch counted (red above, blue below) and a marker where the referee stepped in.
 * Under the players: punches and combinations for each boxer by round, the distance between the boxers and the punches per minute at each distance, and the referee's step-ins. Pressing a step-in plays it.
+* Tag punches: the page goes through the punches one at a time. A digit says which punch it was, by the number coaches call it (1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut), and a letter says what came of it (landed, didn't land, a punch that can't be told, a feint, not a punch). Punches the analysis missed are added by hand, and clinches are marked by their start and end. Each person's tags are their own. The analysis learns from them.
 * The bouts come from the private bout-analysis repository on GitHub, which the analysis agent fills. The plugin looks there every hour. The only thing it ever writes there is a request for an analysis, when a manager asks for one. The videos stay on YouTube.
 * Everyone signs in. NSO Administrators of the Member Portal and WordPress administrators manage it and see every bout; they choose who else may see the reviews.
 * In English and French.
@@ -29,6 +30,12 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.3.0 =
+* Tag punches, on a bout's page, for everyone who may see the reviews. Each punch the analysis found is played. The digits 1 to 6 say which punch it was, by the number coaches call it: 1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut (odd numbers the lead hand, even numbers the rear hand). A letter says what came of it and goes to the next: H landed, M didn't land, T a punch that can't be told, F a feint, N not a punch. J and L go to the punch before and after, I plays it again, U removes the tag.
+* R or B adds a punch the analysis missed, at the moment the video shows. G marks where a clinch starts, then where it ends; the panel counts the clinches and their time in each round.
+* Each person's tags are kept for that person, so two people can tag the same bout. They are kept when the plugin is deleted.
+* Manage > Tags: how much has been tagged, and "Download the tags", the file the analysis learns from (also at bcar/v1/tags/export for the people who manage).
 
 = 0.2.0 =
 * Between rounds, the animation's window is covered with the finished round's figures, the red boxer's bars beside the blue boxer's, with the judges' scores of the round. After the last round it shows the whole bout.
