@@ -3823,6 +3823,124 @@ function PasskeyOffer() {
     <div className="text-xs font-normal">{err || 'Only set this up on your own device, not a shared one.'}</div>
   </Banner>;
 }
+/* =========================================================
+   Notifications on this phone or computer (includes/class-bcp-push.php): what is under the bell also arrives as a
+   notification, with the number of unread ones on the icon of the portal's app.
+   iPhones and iPads allow it only once the portal has been added to the Home Screen and opened from there.
+   ========================================================= */
+const PUSH_ON = 'bcp.push.on.', PUSH_LATER = 'bcp.push.later.';   // + the person's id: on for them on this device; not now
+const pushOffered = () => !!(WP && !VIEW_AS && WP.push && WP.push.on);
+const pushSupported = () => pushOffered() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const asApp = () => navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const isApple = () => ['iPhone', 'iPad'].includes(pkDevice());
+const isPhone = () => isApple() || pkDevice() === 'Android';
+const pushReg = () => navigator.serviceWorker.getRegistration(WP.push.scope).then(r => r && new URL(r.scope).pathname === WP.push.scope ? r : null);
+const pushSave = sub => { const k = sub.toJSON(); return wpApi('push/add', { endpoint: k.endpoint, p256dh: k.keys.p256dh, auth: k.keys.auth, lang: UI_LANG, label: pkDevice() }); };
+const sha256hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+async function pushTurnOn(userId) {
+  const ok = await Notification.requestPermission();   // first, while the tap still counts as one
+  if (ok !== 'granted') throw new Error(ok === 'denied' ? 'Notifications are blocked for the portal on this device. Allow them in its settings, then try again.' : 'Nothing was turned on: notifications weren’t allowed.');
+  await navigator.serviceWorker.register(WP.push.worker, { scope: WP.push.scope, updateViaCache: 'none' });
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(WP.push.key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options.applicationServerKey && pkText(sub.options.applicationServerKey) !== WP.push.key) { await sub.unsubscribe(); sub = null; }
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const r = await pushSave(sub);
+  LS.set(PUSH_ON + userId, '1'); window.dispatchEvent(new Event('bcp-push'));
+  return r.devices;
+}
+async function pushTurnOff(userId) {
+  LS.del(PUSH_ON + userId); LS.set(PUSH_LATER + userId, String(Date.now() + 365 * DAY));   // they decided: don't offer it again
+  const reg = await pushReg(), sub = reg && await reg.pushManager.getSubscription();
+  const r = sub ? await wpApi('push/remove', { endpoint: sub.endpoint }) : await wpApi('push/list');
+  if (sub) await sub.unsubscribe();
+  appBadge(0); window.dispatchEvent(new Event('bcp-push'));
+  return r.devices;
+}
+const appBadge = n => { try { const p = n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); p.catch(() => {}); } catch (e) { /* not on this device */ } };
+/* While the portal is open: the icon shows the bell's number, and what has been read leaves the phone's list of notifications. */
+function useAppBadge(mine, unread, userId) {
+  const ids = unread.map(n => n.id).join();
+  useEffect(() => {
+    if (!WP || VIEW_AS) return;
+    appBadge(unread.length);
+    if (!pushSupported() || LS.get(PUSH_ON + userId) !== '1') return;
+    const known = new Set(mine.map(n => n.id)), open = new Set(unread.map(n => n.id));
+    pushReg().then(r => r ? r.getNotifications() : []).then(l => l.forEach(x => { const id = (x.data || {}).id; if ((known.has(id) && !open.has(id)) || (id === 'several' && !open.size)) x.close(); })).catch(() => {});
+  }, [ids, userId]);
+  // each time the portal opens: keep this device's sign-in and language right. Somebody else signed in here? Then the first
+  // person's notifications stop on this device.
+  useEffect(() => {
+    if (!pushSupported()) return;
+    pushReg().then(async r => {
+      const sub = r && await r.pushManager.getSubscription(); if (!sub) return;
+      if (LS.get(PUSH_ON + userId) === '1') { await pushSave(sub); await r.update(); } else await wpApi('push/remove', { endpoint: sub.endpoint });
+    }).catch(() => {});
+  }, [userId, UI_LANG]);
+}
+/* Adding the portal to the Home Screen: Android's own button when the browser offers it, or the steps. */
+let INSTALL = null;
+if (typeof window !== 'undefined') window.addEventListener('beforeinstallprompt', e => { if (!WP) return; e.preventDefault(); INSTALL = e; window.dispatchEvent(new Event('bcp-push')); });
+function HomeScreenSteps() {
+  const apple = isApple();
+  return <div className="space-y-2" data-testid="home-screen-steps">
+    {!apple && INSTALL && <Btn size="sm" variant="rope" onClick={() => { INSTALL.prompt(); INSTALL = null; }}>Add to the Home Screen</Btn>}
+    <ol className="list-decimal space-y-1 pl-5 text-sm">{apple ? <>
+      <li>Open the portal in Safari and tap the Share button (a square with an arrow). On some iPhones it is behind the ••• button.</li>
+      <li>Choose “Add to Home Screen”. You may need to scroll down. If there is “Open as Web App”, leave it on.</li>
+      <li>Open the portal from its new icon and sign in. Then turn on notifications there.</li></> : <>
+      <li>In Chrome, tap the menu (three dots).</li>
+      <li>Choose “Add to Home screen” or “Install app”.</li></>}</ol>
+    {apple && <p className="text-xs text-muted">Already have the portal’s icon from before January 2027? Remove it and add it again, or notifications won’t be offered.</p>}
+  </div>;
+}
+/* My profile: on or off for this device, a test, and the person's other devices. */
+function PushSettings() {
+  const { viewer, notify } = useApp();
+  const [devices, setDevices] = useState(null); const [here, setHere] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const can = pushSupported();
+  const look = useCallback(async () => {
+    try { const r = can && await pushReg(), sub = r && await r.pushManager.getSubscription(); setHere(sub ? await sha256hex(sub.endpoint) : ''); setDevices((await wpApi('push/list')).devices); } catch (e) { setErr(e.message); setDevices(d => d || []); }
+  }, [can]);
+  useEffect(() => { look(); window.addEventListener('bcp-push', look); return () => window.removeEventListener('bcp-push', look); }, [look]);
+  const on = !!here && (devices || []).some(d => d.hash === here) && Notification.permission === 'granted';
+  const run = async (fn, done) => { setBusy(true); setErr(''); try { const d = await fn(); if (Array.isArray(d)) setDevices(d); if (done) notify(done); } catch (e) { setErr(e.message); } setBusy(false); };
+  const test = async () => { const sub = await (await pushReg()).pushManager.getSubscription(); await wpApi('push/test', { endpoint: sub.endpoint }); };
+  const others = (devices || []).filter(d => d.hash !== here);
+  return <div className="space-y-2 rounded-md border border-line p-3 text-sm" data-testid="push">
+    <div className="flex flex-wrap items-center gap-2"><h4 className="min-w-0 flex-1 font-display text-base font-bold">Notifications on this device</h4>
+      {can && devices && (on ? <><Btn size="sm" disabled={busy} onClick={() => run(test, 'Test sent. It should arrive in a few seconds.')}>Send a test</Btn><Btn size="sm" variant="ghost" disabled={busy} onClick={() => run(() => pushTurnOff(viewer.id), 'Notifications are off on this device.')}>Turn off</Btn></>
+        : <Btn size="sm" variant="primary" disabled={busy} onClick={() => run(() => pushTurnOn(viewer.id), 'Notifications are on for this device.')}>Turn on notifications</Btn>)}</div>
+    <p className="text-xs text-muted">What shows under the 🔔 bell also arrives on your phone, and the portal’s icon on your Home Screen shows how many are unread.</p>
+    {on && <p className="text-xs font-semibold text-ok">✓ On for this device</p>}
+    {err && <Banner tone="bad" onClose={() => setErr('')}>{err}</Banner>}
+    {!can && (isApple() && !asApp() ? <><p className="text-sm">On an iPhone or iPad, notifications need the portal on your Home Screen:</p><HomeScreenSteps /></>
+      : isApple() ? <p className="text-sm">Remove the portal’s icon from your Home Screen and add it again. If that doesn’t help, update your device: notifications need iOS 16.4 or later.</p>
+      : <p className="text-xs">This browser doesn’t support notifications.</p>)}
+    {can && !isApple() && isPhone() && !asApp() && <details><summary className="cursor-pointer text-sm font-semibold">Put the portal on your Home Screen</summary><div className="mt-2"><HomeScreenSteps /></div></details>}
+    {others.length > 0 && <div><div className="text-xs font-semibold text-muted">Also on for</div><ul className="divide-y divide-line">{others.map(d => <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+      <span className="font-semibold">{d.label || 'Another device'}</span><span className="min-w-0 flex-1 text-xs text-muted"><span>Added</span> {fmtStamp(d.createdAt)}</span>
+      <Btn size="sm" variant="ghost" disabled={busy} onClick={() => run(async () => (await wpApi('push/remove', { id: d.id })).devices)}>Remove</Btn></li>)}</ul></div>}
+  </div>;
+}
+/* On phones, until it is on or they say "Not now": turn on notifications, or first add the portal to the Home Screen.
+   One offer at a time: the passkey's comes after this one. */
+function PushOffer({ otherwise }) {
+  const { viewer, notify } = useApp();
+  const [, redraw] = useState(0); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [steps, setSteps] = useState(false);
+  useEffect(() => { const h = () => redraw(n => n + 1); window.addEventListener('bcp-push', h); return () => window.removeEventListener('bcp-push', h); }, []);
+  const can = pushSupported();
+  const show = pushOffered() && isPhone() && (can || isApple()) && LS.get(PUSH_ON + viewer.id) !== '1' && !(can && Notification.permission === 'denied') && Date.now() > Number(LS.get(PUSH_LATER + viewer.id) || 0);
+  if (!show) return otherwise || null;
+  const on = async () => { setBusy(true); setErr(''); try { await pushTurnOn(viewer.id); notify('Notifications are on for this device.'); } catch (e) { setErr(e.message); } setBusy(false); };
+  const later = () => { LS.set(PUSH_LATER + viewer.id, String(Date.now() + 30 * DAY)); setSteps(false); redraw(n => n + 1); };
+  return <div data-testid="push-offer"><Banner tone="info" className="mb-4" action={<div className="flex gap-2">{can ? <Btn size="sm" variant="rope" disabled={busy} onClick={on}>Turn on notifications</Btn> : <Btn size="sm" variant="rope" onClick={() => setSteps(true)}>Show me how</Btn>}<Btn size="sm" variant="ghost" onClick={later}>Not now</Btn></div>}>
+    <div>{can ? 'Get the portal’s notifications on this phone.' : 'Add the portal to your Home Screen to get its notifications on this phone.'}</div>
+    {err && <div className="text-xs font-normal">{err}</div>}
+  </Banner>
+    {steps && <Modal size="md" title="Notifications on your phone" onClose={() => setSteps(false)} footer={<Btn variant="primary" onClick={() => setSteps(false)}>Done</Btn>}><HomeScreenSteps /></Modal>}</div>;
+}
 function AuthPortalView({ users, onSignIn, onRegister, nav, children }) {
   const [tab, setTab] = useState('signin');
   const cardParam = (() => { try { return new URLSearchParams(window.location.search).get('cardsignin') || ''; } catch (e) { return ''; } })();
@@ -5083,6 +5201,7 @@ function MembershipProfileModal({ userId, onClose }) {
         <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={showEmpty || editing} disabled={editing} onChange={e => setShowEmpty(e.target.checked)} />Show empty fields</label>{canEditT && (editing ? <><Btn size="sm" onClick={() => { setEditing(false); setDraft({}); }}>Cancel</Btn><Btn size="sm" variant="primary" onClick={saveT}>Save record</Btn></> : <Btn size="sm" onClick={() => setEditing(true)}>Edit record</Btn>)}{(self || adminHere) && (hasRole(u, 'coach') || hasRole(u, 'official') || nccpOf(u)) && <Btn size="sm" onClick={() => setChart(true)}>{self ? 'My connections' : 'Connections'}</Btn>}</div>
       {chart && <ConnectionsModal start={{ type: 'person', key: u.id }} kinds={['coach', 'official']} province={viewer.role === 'ptso' ? viewer.province : null} onClose={() => setChart(false)} />}
       {self && WP && WP.passkeys && WP.passkeys.on && <PasskeySettings />}
+      {self && pushOffered() && <PushSettings />}
       {(self || adminHere) && (() => { const ss = safeSportOf(data, u); const c = u.cssp; return <div className={cx('flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm', ss ? 'border-ok bg-oksoft' : 'border-line')}><b>Safe Sport education:</b>{ss ? <span>✓ {ss.level}{ss.date ? `, ${fmtDate(ss.date)}` : ''}</span> : c ? <span>In progress ({CSSP_SOURCE})</span> : <span className="text-muted">Not on record (Sport Integrity Canada report or The Locker)</span>}</div>; })()}
       {nccpOf(u) && (self || adminHere || (viewer.evaluatorPrograms || []).length > 0) && <div className="rounded-md border border-line p-3"><h4 className="mb-2 font-display text-base font-bold">NCCP transcript (The Locker){u.nccpLinked && <span className="ml-2 text-xs font-normal text-muted">NCCP # {u.nccpLinked}, matched to this registered participant by Boxing Canada{trackieOf(u)['NCCP #'] && trackieOf(u)['NCCP #'] !== u.nccpLinked ? ` (Trackie has ${trackieOf(u)['NCCP #']})` : ''}</span>}</h4><NccpSummaryBlock no={nccpOf(u)} /></div>}
       {(self || adminHere) && hasRole(u, 'official') && (() => { const prog = offProgram(data); const q = offQualsOf(data, u); const held = prog ? prog.levels.filter(l => q[l.id]) : []; return held.length ? <div className="rounded-md border border-line p-3 text-sm"><h4 className="mb-1 font-display text-base font-bold">Officiating qualifications</h4><ul className="space-y-0.5">{held.map(l => { const c = q[l.id].courseId ? (data.offCourses || []).find(x => x.id === q[l.id].courseId) : null; return <li key={l.id}><b>{lvName(l)}</b>{q[l.id].at ? <span className="text-muted"> · {fmtDate(q[l.id].at)}</span> : null}{c ? <span className="text-muted"> · {c.name} course{c.instructorId ? `, instructor ${fullName(getUser(data, c.instructorId) || {})}` : c.instructorName ? `, instructor ${c.instructorName}` : ''}</span> : null}</li>; })}</ul></div> : null; })()}
@@ -7881,20 +8000,32 @@ function NotificationBell() {
   const comps = !isAdmin(viewer) && tabsFor(viewer).includes('EVENTS');
   const ring = useRing(comps);
   const forms = comps ? ringForms(ring).filter(x => x.b.form.open).map(x => ({ id: `ring-form-${x.r.id}-${x.b.id}`, to: viewer.id, text: '🩺 ' + ringFormText(x), tab: 'EVENTS', nav: { focusEventId: 'ring-' + x.r.id }, readBy: [], sticky: true })) : [];
-  const due = viewer.role === 'nsoadmin' ? [...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
+  const trackie = useMemo(() => viewer.role === 'nsoadmin' && trackieDue(data), [data.users, data.nccp, viewer.role]);
+  // things to do: BCP_Push::due() is the same list, for notifications on phones. Change both together.
+  const due = viewer.role === 'nsoadmin' ? [...(trackie ? [{ id: 'trackie-weekly', to: 'role:nsoadmin', text: TRACKIE_REMINDER_TEXT, tab: 'USERS', at: nowIso(), readBy: [], sticky: true }] : []), ...(nccpReminder(data).overdue ? [{ id: 'nccp-weekly', to: 'role:nsoadmin', text: NCCP_REMINDER_TEXT, tab: 'UPLOADS', at: nowIso(), readBy: [], sticky: true }] : []),
     ...cardTasks(data).map(r => ({ id: 'card-' + r.id, to: 'role:nsoadmin', text: `🪪 Mail an updated coach card to ${nameOf(data, r.requesterId)} (${levelName(data, r.programId, r.levelId)}).`, tab: 'DASHBOARD', at: r.cardMail.createdAt || nowIso(), readBy: [], sticky: true }))] : [];
   const mine = [...forms, ...due, ...(data.notifications || []).filter(n => n.to === viewer.id || n.to === 'role:' + viewer.role)];
   const unread = mine.filter(n => !(n.readBy || []).includes(viewer.id));
   const mark = ids => update(d => { (d.notifications || []).forEach(n => { if (ids.includes(n.id) && !(n.readBy || []).includes(viewer.id)) n.readBy = [...(n.readBy || []), viewer.id]; }); }, ['notifications']);
   usePhoneNav({ bell: { count: unread.length, go: () => setOpen(o => !o) } });
   useEffect(() => { try { if (WP && !VIEW_AS) localStorage.setItem('bcu.bell.' + viewer.id, String(unread.length)); } catch (e) { /* private window */ } }, [unread.length, viewer.id]); // the other apps' bar shows it
-  useEffect(() => { if (openParam() === 'alerts') { setOpen(true); dropOpenParam(); } }, []);
+  useAppBadge(mine, unread, viewer.id);
+  const follow = n => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) { location.href = n.url; return; } const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); };
+  // opened from a notification on the phone (?open=n:<id>), or tapped while the portal was open: straight to what it is about,
+  // as soon as it has arrived here; the list when it can't be found
+  const [want, setWant] = useState('');
+  const ask = o => { if (o === 'alerts') setOpen(true); else if (/^n:/.test(o)) setWant(o.slice(2)); };
+  useEffect(() => { const o = openParam(); if (o === 'alerts' || /^n:/.test(o)) { dropOpenParam(); ask(o); } }, []);
+  useEffect(() => { if (!WP || !navigator.serviceWorker) return undefined; const h = e => { if (e.data && typeof e.data.bcpOpen === 'string') { if (WP_LISTENERS.resync) WP_LISTENERS.resync(); ask(e.data.bcpOpen); } }; navigator.serviceWorker.addEventListener('message', h); return () => navigator.serviceWorker.removeEventListener('message', h); }, []);
+  const found = want && mine.find(n => n.id === want);
+  useEffect(() => { if (found) { setWant(''); follow(found); } }, [!!found]);
+  useEffect(() => { if (!want) return undefined; const t = setTimeout(() => { setWant(''); setOpen(true); }, 12000); return () => clearTimeout(t); }, [want]);
   return <div className="relative">
     {open && <div className="fixed inset-0 z-30 bg-black/20 md:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
     <Btn size="sm" className="max-md:!hidden" onClick={() => setOpen(o => !o)} aria-label={`Notifications, ${unread.length} unread`}>🔔{unread.length > 0 && <span className="rounded-full bg-maple px-1.5 text-[10px] font-bold text-white">{unread.length}</span>}</Btn>
     {open && <div className="absolute right-0 z-40 mt-1 w-80 max-w-[90vw] overflow-hidden max-md:fixed max-md:left-3 max-md:right-3 max-md:top-[calc(var(--bcu-top,56px)+4px)] max-md:w-auto max-md:max-w-none rounded-md border border-line bg-surface shadow-xl">
       <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-display text-base font-bold">Notifications</span>{unread.length > 0 && <button type="button" className={QUIET} onClick={() => { mark(unread.map(n => n.id)); setOpen(false); }}>Mark all read</button>}</div>
-      <ul className="max-h-80 divide-y divide-line overflow-y-auto max-md:max-h-[65dvh]">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => { mark([n.id]); setOpen(false); if (n.url && String(n.url).startsWith(location.origin + '/')) { location.href = n.url; return; } { const tg = n.tab === 'EVALS' && viewer.role === 'nsoadmin' ? 'COACHPROG' : n.tab; if (tg && tabsFor(viewer).includes(tg)) go(tg, n.nav || {}); }; }} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{noteText(n)}</span><span className="block text-xs text-muted">{n.at ? fmtStamp(n.at) : 'To do'}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
+      <ul className="max-h-80 divide-y divide-line overflow-y-auto max-md:max-h-[65dvh]">{mine.length ? mine.slice(0, 20).map(n => { const isNew = !(n.readBy || []).includes(viewer.id); return <li key={n.id}><button type="button" onClick={() => follow(n)} className={cx('block w-full px-3 py-2 text-left text-sm hover:bg-sunk', isNew && 'bg-ropesoft')}><span className={isNew ? 'font-semibold' : ''}>{noteText(n)}</span><span className="block text-xs text-muted">{n.at ? fmtStamp(n.at) : 'To do'}</span></button></li>; }) : <li className="px-3 py-4 text-center text-sm text-muted">No notifications.</li>}</ul>
     </div>}
   </div>;
 }
@@ -9080,7 +9211,7 @@ function NsoUploadsView() {
           <p className="mt-2 text-xs text-muted">No NCCP # or participant ID in this report, so people are matched by email, then name. Results are in <button type="button" className={QUIET} onClick={() => go('SSPROG')}>Safe Sport Programs</button>.</p>
         </UploadCard>
         <UploadCard title="Trackie (memberships)" who="Registered Participant registrations exported from Trackie (.csv)." button={<Btn onClick={() => go('USERS')}>Go to Import from Trackie</Btn>}>
-          <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = data.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, ''); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
+          <ul className="space-y-1 text-xs"><li className="flex justify-between gap-3"><span>Last import</span><span className="text-muted">{(() => { const t = lastTrackieImport(data); return t ? fmtStamp(t) : 'never'; })()}</span></li></ul>
           <p className="mt-2 text-xs text-muted">Trackie imports are in Registered Participants › Import from Trackie, where new registered participants can be added and differences reviewed.</p>
         </UploadCard>
       </div>
@@ -9239,6 +9370,10 @@ function nccpReminder(d) {
   return { lastMulti: lm, lastEvents: le, lastCssp: lc, oldest, dueAt, enabled, overdue: enabled && isOver, isOver, missing: [!lm && 'Multi-Sport – Detail', !le && 'Events – Detail', !lc && 'Sport Integrity Canada Safe Sport report'].filter(Boolean) };
 }
 const NCCP_REMINDER_TEXT = 'Weekly upload due: import this week’s Locker reports (Multi-Sport – Detail and Events – Detail) and the Sport Integrity Canada Safe Sport report.';
+/* The same for the Trackie registrations, with the same switch. BCP_Push::due_nso() works out both on the server, for phones. */
+const TRACKIE_REMINDER_TEXT = 'Weekly upload due: import this week’s Trackie registrations.';
+const lastTrackieImport = d => d.users.reduce((m, u) => u.trackieSyncedAt && u.trackieSyncedAt > m ? u.trackieSyncedAt : m, '');
+const trackieDue = d => !(d.nccp && d.nccp.reminder && d.nccp.reminder.enabled === false) && !(Date.parse(lastTrackieImport(d)) > Date.now() - 7 * DAY);
 function NccpUploadStatus() {
   const { data, update, notify } = useApp();
   const rm = nccpReminder(data);
@@ -9253,7 +9388,7 @@ function NccpUploadStatus() {
       {(() => { const lp = ((data.nccp || {}).imports || []).find(i => i.kind === 'pd'); return <span><span className="text-muted">Professional development (non-NCCP): </span>{lp ? `${fmtStamp(lp.at)} (${ago(lp.at)})` : 'never imported'}</span>; })()}
       <label className="ml-auto flex items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4" checked={rm.enabled} onChange={e => { update(d => { d.nccp = d.nccp || { records: {}, imports: [] }; d.nccp.reminder = { ...(d.nccp.reminder || {}), enabled: e.target.checked }; }); notify(e.target.checked ? 'Weekly upload reminders turned on.' : 'Weekly upload reminders turned off.', 'info'); }} />Weekly reminders for NSO Administrators</label>
     </div>
-    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the registered participant. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) too; it’s matched to registered participants by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old.</p>
+    <p className="mt-1 text-xs text-muted">The “Certification – Detail” report is the official NCCP status: where it lists a coach for a level, it decides whether they show as in training, trained or certified, and a certification there is recorded on the registered participant. Export both reports from The Locker for the last 12 months each week and import them here. Import “Non-NCCP External PD – Detail” too, for Respect in Sport and other courses outside the NCCP. Upload the weekly Sport Integrity Canada “Online Course Activities” report (.xlsx, the Safe Sport course) too; it’s matched to registered participants by email, then name. All of these are uploaded in NSO Uploads. Re-importing overlapping dates never creates duplicates. Reminders appear in the 🔔 bell, on the National Overview and on this tab once a report is more than 7 days old. The bell also reminds you when the last Trackie import is more than 7 days old.</p>
   </div>;
 }
 
@@ -15189,7 +15324,7 @@ const wpLogin = (login, password, ret) => wpApi('login', { login, password, retu
 // After signing in: back to the page of the website that sent the person here (?return=…), or the portal.
 const signInReturn = () => { try { const r = new URLSearchParams(window.location.search).get('return') || ''; if (!r) return ''; const u = new URL(r, window.location.href); return u.origin === window.location.origin && !/wp-login\.php/.test(u.pathname) ? u.toString() : ''; } catch (e) { return ''; } };
 const afterSignIn = (serverReturn) => { const r = serverReturn || signInReturn(); if (r) { window.location.href = r; return; } try { history.replaceState(null, '', window.location.pathname); } catch (e) {} window.scrollTo(0, 0); window.location.reload(); }; // from the top: on phones the sign-in form is further down the page
-const wpLogout = () => wpApi('logout', {}).catch(() => {}).then(() => { try { window.location.hash = ''; } catch (e) {} window.location.reload(); });
+const wpLogout = () => { appBadge(0); return wpApi('logout', {}).catch(() => {}).then(() => { try { window.location.hash = ''; } catch (e) {} window.location.reload(); }); };
 const WP_LISTENERS = { resync: null };
 function wpSetGuardian(code) { if (WP_GUARDIAN.code === code) return; WP_GUARDIAN.code = code || ''; if (WP_LISTENERS.resync) WP_LISTENERS.resync(); }
 
@@ -15546,7 +15681,7 @@ function App() {
         {backupOpen && <DataBackupModal store={store} onClose={() => setBackupOpen(false)} onReset={resetDemo} />}
         <ScreeningSignInReminder key={viewer.id} />
         <SubTabsHost key={tab} tabKey={tab} title={tabLabel(tab)} crumbs={[...(curGroup && curGroup.tabs.length > 1 ? [{ label: groupLabel(curGroup), go: () => pickGroup(curGroup.key) }] : []), { label: tabLabel(tab), go: () => openSubTab(tab, '') }]} notices={<>
-          {WP && <PasskeyOffer key={'pk' + viewer.id} />}
+          {WP && <PushOffer key={'push' + viewer.id} otherwise={<PasskeyOffer key={'pk' + viewer.id} />} />}
           {viewer.role === 'nsoadmin' && <PrintQueueAlert onOpen={() => { openSubTab('USERS', 'print-queue'); if (tab !== 'USERS') pickTab('USERS'); }} />}
           {tab !== 'SCREENING' && <ScreeningBanner />}
         </>}>{main}</SubTabsHost>

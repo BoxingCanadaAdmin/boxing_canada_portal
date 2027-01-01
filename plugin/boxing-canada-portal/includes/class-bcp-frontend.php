@@ -233,6 +233,7 @@ class BCP_Frontend {
 			// changes at every sign-in: dismissed warning banners come back at the next sign-in
 			'signIn'       => $wpid ? substr( wp_hash( (string) wp_get_session_token() ), 0, 12 ) : '',
 			'passkeys'     => $view ? array( 'on' => false, 'count' => 0, 'recent' => false ) : BCP_Passkeys::config( $wpid ),
+			'push'         => $view ? array( 'on' => false ) : BCP_Push::config( $wpid ),
 			'portalUserId' => $doc && 'approved' === $doc['status'] ? $doc['id'] : null,
 			'activeRole'   => $view ? $view['role'] : ( $doc && 'approved' === $doc['status'] ? BCP_Access::active_role( $doc, $wpid ) : null ),
 			'canViewAs'    => ! $view && BCP_View_As::allowed( $wpid ),
