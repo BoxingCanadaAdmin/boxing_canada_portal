@@ -21,6 +21,11 @@ $bcp_cfg = BCP_Frontend::config();
 <link rel="stylesheet" href="<?php echo esc_url( BCP_URL . 'assets/css/bcu.css?ver=' . $bcp_v ); ?>">
 <link rel="stylesheet" href="<?php echo esc_url( BCP_URL . 'assets/css/portal.css?ver=' . $bcp_v ); ?>">
 <link rel="icon" href="<?php echo esc_url( BCP_URL . 'assets/img/icon.png' ); ?>">
+<?php // the portal as an app on a phone: its name and icon on the Home Screen, and what notifications need (BCP_Push) ?>
+<link rel="manifest" href="<?php echo esc_url( BCP_Push::manifest_url() ); ?>">
+<link rel="apple-touch-icon" href="<?php echo esc_url( BCP_URL . 'assets/img/card-app-192.png' ); ?>">
+<meta name="apple-mobile-web-app-title" content="<?php echo 'fr' === BCP_Frontend::site_lang() ? 'Boxe Canada' : 'Boxing Canada'; ?>">
+<meta name="theme-color" content="#172031">
 </head>
 <body>
 <div id="root"><div id="boot">Loading the Boxing Canada National Portal…</div></div>

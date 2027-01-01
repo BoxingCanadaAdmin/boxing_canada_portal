@@ -270,6 +270,45 @@ class BCP_Ring_Events {
 		return $out;
 	}
 
+	/** The pre-bout forms open for somebody to do now, as under the bell (ringForms and ringFormText in portal-app.jsx): [ id, text, textFr ]. */
+	public static function forms_due( $doc, $wpid ) {
+		if ( ! self::available() || ! class_exists( 'BTM_Participant' ) || ! class_exists( 'BTM_Prebout' ) ) {
+			return array();
+		}
+		static $events = null;
+		if ( null === $events ) {
+			$events = array();
+			foreach ( BTM_DB::list_tournaments() as $r ) {
+				$s   = is_object( $r['summary'] ) ? $r['summary'] : (object) array();
+				$end = self::day( $s, 'end' ) ? self::day( $s, 'end' ) : self::day( $s, 'start' );
+				if ( ! empty( $r['published'] ) && ( '' === $end || $end >= wp_date( 'Y-m-d' ) ) ) {
+					$events[ (int) $r['id'] ] = (string) $r['name'];
+				}
+			}
+		}
+		$out = array();
+		$me  = $events ? self::identity( $doc, $wpid, BCP_Access::has_role( $doc, 'coach' ) ? self::coached_by( $doc['id'] ) : array() ) : null;
+		foreach ( $events as $tid => $name ) {
+			$part = self::my_part( $tid, $me );
+			foreach ( $part ? $part['boxers'] : array() as $b ) {
+				$f = $b['form'];
+				if ( ! $f || $f['done'] || ! $f['open'] ) {
+					continue;
+				}
+				$at    = strtotime( substr( $f['closes'], 0, 10 ) . ' 12:00 UTC' );
+				$time  = strtotime( '2000-01-01 ' . substr( $f['closes'], 11, 5 ) . ' UTC' );
+				$month = array( 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.' );
+				$by    = gmdate( 'M j', $at ) . ', ' . gmdate( 'g:i A', $time );
+				$le    = gmdate( 'j', $at ) . ' ' . $month[ gmdate( 'n', $at ) - 1 ] . ', ' . gmdate( 'G', $time ) . ' h ' . gmdate( 'i', $time );
+				$out[] = array( 'id' => 'ring-form-' . $tid . '-' . $b['id'] ) + ( $f['guardian']
+					? array( 'text' => "Your parent or guardian needs to complete your pre-bout medical form for $name by $by. The link was emailed to them.", 'textFr' => "Votre parent ou tuteur doit remplir votre formulaire médical d’avant-combat pour $name avant le $le. Le lien lui a été envoyé par courriel." )
+					: ( $b['self'] ? array( 'text' => "Complete your pre-bout medical form for $name by $by.", 'textFr' => "Remplissez votre formulaire médical d’avant-combat pour $name avant le $le." )
+					: array( 'text' => "Co-sign the pre-bout medical form of {$b['name']} for $name by $by.", 'textFr' => "Cosignez le formulaire médical d’avant-combat de {$b['name']} pour $name avant le $le." ) ) );
+			}
+		}
+		return $out;
+	}
+
 	/** Opens a pre-bout form: checks that it is this person's to do, then goes to its private page in the Events app. */
 	public static function open_form( WP_REST_Request $req ) {
 		$c   = BCP_Access::context();

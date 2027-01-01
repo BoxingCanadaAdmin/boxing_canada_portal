@@ -17,6 +17,9 @@ class BCP_Store {
 	/** Per-request cache of decoded collections. */
 	private static $cache = array();
 
+	/** True while a backup or the demo data is loaded: its old notifications aren't news. */
+	private static $loading = false;
+
 	public static function table() {
 		global $wpdb;
 		return $wpdb->prefix . 'bcp_records';
@@ -221,6 +224,9 @@ class BCP_Store {
 			$wpdb->update( $t, $row, array( 'id' => $id ) );
 		} elseif ( null !== $data ) {
 			$wpdb->insert( $t, array_merge( array( 'coll' => $coll, 'doc_id' => $doc_id ), $row ) );
+			if ( 's_notifications' === $coll && ! self::$loading ) {
+				do_action( 'bcp_notification_added' );   // also sent to phones (BCP_Push)
+			}
 		}
 		if ( 's_seasons' === $coll ) {
 			update_option( 'bcp_seasons_rev', (string) $rev, false ); // members' cached season history is stale now
@@ -260,6 +266,7 @@ class BCP_Store {
 	 * Passwords are never stored here: sign-in is handled by WordPress accounts.
 	 */
 	public static function import_dataset( $d ) {
+		self::$loading = true;
 		$meta_keys = array( 'version', 'membershipLinks', 'orgProfiles', 'safeSport' );
 		foreach ( $d as $key => $value ) {
 			if ( is_array( $value ) && array_keys( $value ) === range( 0, count( $value ) - 1 ) ) {
@@ -285,7 +292,9 @@ class BCP_Store {
 				self::put( 'meta', $key, array( 'v' => $value ) );
 			}
 		}
-		self::$cache = array();
+		self::$cache   = array();
+		self::$loading = false;
+		do_action( 'bcp_dataset_loaded' );
 	}
 
 	/** Rebuild a portal data set from the table (used for backups). */

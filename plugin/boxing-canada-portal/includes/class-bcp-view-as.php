@@ -169,7 +169,7 @@ class BCP_View_As {
 		}
 		$path = substr( $route, strlen( '/' . BCP_REST::NS . '/' ) );
 		$read = in_array( $req->get_method(), array( 'GET', 'HEAD' ), true );
-		if ( preg_match( '#^(passkeys|login|logout|me/role|register|activate|password|admin/password)(/|$)#', $path ) ) {
+		if ( preg_match( '#^(passkeys|push|login|logout|me/role|register|activate|password|admin/password)(/|$)#', $path ) ) {
 			return self::err( 'Signing in, passwords and Face ID belong to the participant: they aren’t available while viewing as them.' );
 		}
 		self::$view = $v;

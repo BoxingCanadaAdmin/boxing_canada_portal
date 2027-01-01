@@ -515,7 +515,7 @@ class BCP_Access {
 					return null;
 				}
 				$to = isset( $d['to'] ) ? $d['to'] : '';
-				return ( $to === $me || $to === 'role:' . $role ) ? $d : null;
+				return ( $to === $me || $to === 'role:' . $role ) && ! BCP_Push::about_updates( $d ) ? $d : null;
 
 			case 's_interests':
 				return ( 'nsoadmin' === $role || ( 'ptso' === $role && ( empty( $d['province'] ) || $d['province'] === $c['province'] ) ) ) ? $d : null;
