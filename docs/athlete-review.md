@@ -4,7 +4,8 @@ Pages: `/athlete-review/` (the bouts), `/athlete-review/bout-<YouTube video ID>/
 In a page of the website: `[boxing_canada_athlete_review]`, with `bout="bout-…"` for one bout and `lang="fr"` when wanted.
 
 A bout page shows two YouTube players side by side, the bout video and its ring-map animation, with one set of
-controls for both, and under them the punch, distance and referee statistics of the analysis.
+controls for both, and under them the punch, distance and referee statistics of the analysis. "Tag punches" on that
+page is where people say what each punch was (see Tagging).
 
 ## Where the bouts come from
 
@@ -52,6 +53,97 @@ While the bout video is between two rounds, the animation's window is covered by
 ended: one row for each measure, the red boxer's bar to the left and the blue boxer's to the right, each row on its own
 scale, and the judges' scores of that round when they are known. After the last round it shows the whole bout. The page
 draws this from the bout's data (`panels` in `BCAR_View`); nothing of it is in the animation video.
+
+## Tagging
+
+The analysis finds punch-like movements from how the arms move. It cannot tell a punch from a feint, which punch it
+was, nor whether it landed, and it misses some. People can: "Tag punches" is how they say it, while reviewing a bout they would watch
+anyway. Their tags are at once a coach's own count of the bout, and the examples the analysis learns from.
+
+**On the page** (`assets/tagging.js`, a panel under the controls, for everyone who may see the reviews):
+
+- The punches of the analysis are gone through one at a time. Each is played from 1.2 s before it to 0.7 s after it, in
+  both players, then the video waits. The panel's heading lights up at the moment of the punch itself.
+- A digit says which punch it was, by the number coaches call it:
+
+  | 1 | 2 | 3 | 4 | 5 | 6 |
+  |---|---|---|---|---|---|
+  | jab | cross | lead hook | rear hook | lead uppercut | rear uppercut |
+
+  The odd numbers are the lead hand and the even ones the rear hand, whatever the boxer's stance, so a southpaw's 1 is
+  the right hand. Numbers above 6 (punches to the body) differ from one gym to the next and are not used. The digit
+  stays on the punch: the same digit again takes it back. On a punch without a tag it makes a punch that can't be
+  told yet. The digits are read by their place on the keyboard, and the number pad works too.
+- A letter says what came of it and goes to the next: `H` landed (a hit), `M` didn't land (missed or blocked), `T` a
+  punch, but the camera doesn't show whether it landed (can't tell), `F` a feint (not meant to hit), `N` not a punch
+  (the analysis was wrong). So a cross that landed is `2` `H`. The number is not needed: `H` alone is a tag.
+  `J` / `L` previous and next, `I` play it again, `U` remove the tag.
+- `R` or `B` adds a punch of the red or blue boxer the analysis missed, at the moment the video shows (pause there;
+  `,` and `.` move 0.2 s). It counts as a punch; the digits and `H`, `M` and `F` then say more. Within 0.15 s of a
+  punch that is already there, it goes to that punch instead.
+- The panel counts the person's tags for each boxer: what came of the punches, and the punches by their number.
+- `G` marks where a clinch starts, then where it ends. The panel counts the clinches, their time in each round and
+  their average length. A clinch is kept when it lasts 0.3 s to 3 minutes and doesn't overlap another of the same person.
+- The bar shows each tag on its tick, the punches added by hand, the clinches and the punch being tagged. Tagging
+  takes up at the first punch without a tag. "Stop tagging" puts the page back as it was.
+
+**What is kept** (`BCAR_Tags`, table `bcar_tags`): one row for each person, bout and moment. A punch: the boxer, the time
+in hundredths of a second of the bout video, whether the analysis found it (`src` `analysis`) or it was added by hand
+(`hand`), the verdict (`punch`, `feint`, `none`), for a punch whether it landed (`yes`, `no`, or nothing) and, for a punch
+or a feint, its number (`ptype`, 1 to 6, or 0 while it hasn't been said). A clinch: its start and end. Tagging the same moment again replaces the tag. Each person reads and changes their own tags only
+(`GET` and `POST bcar/v1/bouts/<tag>/tags`), so two people can tag the same bout without seeing each other's answers,
+and where they agree says how far a tag can be trusted. A tag is tied to a boxer and a time, not to a place in the
+analysis's list: when a bout is analysed again, a tag whose punch is still found at that time (within 0.03 s) stays
+with it, and the others show as punches of their own. Deleting the plugin keeps the tags (`BCAR_REMOVE_ALL_DATA`
+removes them with the bouts).
+
+**What the analysis reads**: Manage > Tags > "Download the tags", or `GET bcar/v1/tags/export` (`?bout=<tag>` for one
+bout), for the people who manage (`BCAR_Access::export()`, filter `bcar_export_access`):
+
+```json
+{ "format": "bcar-tags/1", "exported": "2027-01-01T06:00:00Z", "plugin": "0.3.0",
+  "types": { "1": "jab", "2": "cross", "3": "lead hook", "4": "rear hook", "5": "lead uppercut", "6": "rear uppercut" },
+  "bouts": [ { "tag": "bout-…", "source_video": "<YouTube ID>", "analysed": "2026-12-31", "data_sha": "…",
+    "rounds":   [ { "round": 1, "video_start_s": 190.16, "video_end_s": 369.71 } ],
+    "events":   [ { "who": "red", "t": 191.68, "round": 1, "clock": 178.03, "dist_ft": 5.24, "found": true,
+                    "tags": [ { "tagger": 12, "verdict": "punch", "landed": true, "type": 2, "at": "2027-01-01T05:58:10Z" } ] } ],
+    "clinches": [ { "tagger": 12, "t_start": 310.0, "t_end": 316.5, "round": 1 } ],
+    "coverage": [ { "tagger": 12, "round": 1, "found": 69, "tagged": 69 } ] } ] }
+```
+
+`t` is the moment the arm is out, in seconds of the bout video. `found` is false for a punch added by hand. `landed` is
+true, false or null (a feint, a "not a punch", or a punch the camera didn't show). `type` is the punch's number, or null
+when it wasn't said. `clock` is the time left in the round
+and `dist_ft` the distance between the boxers that the analysis measured for that punch. A `tagger` is the number of an
+account on the website and nothing else about the person. `coverage` says how many of a round's punches each person
+tagged: a round gone through entirely is one whose quiet stretches can be trusted as "nothing happened here".
+
+How the things to learn are read from it:
+
+| To learn | Examples of yes | Examples of no |
+|---|---|---|
+| Is this a punch-like movement? | verdict `punch` or `feint`, found or added by hand | verdict `none`; the stretches without a punch in a round a person went through entirely |
+| A punch or a feint? | verdict `punch` | verdict `feint` |
+| Did the punch land? | `landed` true | `landed` false (null is left out) |
+| Which punch was it? | `type` 1 to 6, on a punch or a feint | (six kinds, not yes or no; null is left out) |
+
+The clinches are the examples for finding clinches, and already the coach's own figures.
+
+This is also the shape of the one public set of tagged boxing punches (BoxingWeb, with the paper "BoxMind",
+arXiv:2601.11492), so the two can be put together: its `side` is `who`, its `effect` (effective or not) is `landed`, its
+`frame_begin` and `frame_end` are a window around `t` at the video's frame rate, and its `distance` (long, medium, close)
+is a band of `dist_ft`. Its `technique` (straight, hook or uppercut, with the hand) is the number: 1 and 2 are the
+straights, 3 and 4 the hooks, 5 and 6 the uppercuts, odd for the lead hand and even for the rear one; which hand is the
+lead one comes from the boxer's stance. Its `target` (head, chest, abdomen) is not tagged here.
+
+**Not built yet**:
+
+- The analysis fetching the file by itself. It would sign in with an application password, which gives the analysis's
+  computer everything its account may do: an account that only the export is open to (the `bcar_export_access` filter)
+  is better than a manager's.
+- A person saying "I have gone through this round entirely" (today that is read from `coverage`).
+- Seeing where two people's tags of a bout differ, and the tags' own figures on the bout's page for everyone.
+- Tagging where a punch was aimed (head or body).
 
 ## The two players
 
@@ -104,7 +196,8 @@ branch) is not built yet.
 ```
 node tests/athlete_review_sync_test.js    # the two players in step: stand-in players on a made-up clock, no site needed
 python3 tests/athlete_review_test.py      # the whole plugin in a browser; GitHub and YouTube are stand-ins
+python3 tests/athlete_review_tagging_test.py   # tagging in a browser: two coaches, the keys, the export; YouTube is a stand-in
 ```
 
-The second needs the test site (`tests/setup-wordpress.sh`, then `sh tests/sync-plugin.sh`, served on localhost:8080)
+The second and third need the test site (`tests/setup-wordpress.sh`, then `sh tests/sync-plugin.sh`, served on localhost:8080)
 and Playwright. `SHOTS=/some/folder` keeps screenshots.

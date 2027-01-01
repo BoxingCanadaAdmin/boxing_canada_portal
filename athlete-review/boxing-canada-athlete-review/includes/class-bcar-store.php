@@ -2,6 +2,7 @@
 /**
  * What the plugin keeps: its settings, and one row for each analysed bout (the bout's details and its whole
  * bout-data.json, as the bout-analysis repository publishes it). The videos themselves stay on YouTube.
+ * What people tag on a bout is kept by class-bcar-tags.php, in a table of its own.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -42,6 +43,7 @@ class BCAR_Store {
 			PRIMARY KEY  (id),
 			UNIQUE KEY tag (tag)
 		) $c;" );
+		BCAR_Tags::install();
 		if ( false === get_option( 'bcar_settings' ) ) {
 			add_option( 'bcar_settings', array(), '', 'no' );   // holds the GitHub token: never loaded with every page
 		}

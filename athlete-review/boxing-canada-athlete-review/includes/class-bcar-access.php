@@ -33,6 +33,11 @@ class BCAR_Access {
 		return (bool) apply_filters( 'bcar_settings_access', $ok, $uid );
 	}
 
+	/** Fetching everyone's tags, for the analysis to learn from: the people who manage, unless a filter says otherwise. */
+	public static function export() {
+		return (bool) apply_filters( 'bcar_export_access', self::settings(), get_current_user_id() );
+	}
+
 	public static function views() {
 		$u = wp_get_current_user();
 		if ( ! $u->exists() ) {

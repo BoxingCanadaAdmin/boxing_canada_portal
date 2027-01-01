@@ -1,6 +1,7 @@
 /* Boxing Canada Athlete Review: the list's search, and the review page. The bout video and the animation are two
    YouTube players; sync.js keeps them in step, this file is the one set of controls and what the page shows.
-   The words come from the page (English, or French from class-bcar-text.php). */
+   The words come from the page (English, or French from class-bcar-text.php). Tagging (tagging.js) builds on
+   window.BCARReview, at the end of this file. */
 (function () {
   'use strict';
 
@@ -39,6 +40,7 @@
       playB = $('.bcar-play'), timeL = $('.bcar-time'), whereL = $('.bcar-where'), rateS = $('.bcar-rate'), msg = $('.bcar-msg'),
       syncL = $('.bcar-sync'), fullB = $('.bcar-full');
   var sync = null, dur = cfg.duration || 0, players = {}, ok = { main: false, anim: !cfg.anim }, drag = null, shown = {}, hint = false;
+  var hooks = { draw: [], paint: [] };   // what tagging.js adds to the bar and to each tick of the clock
 
   /* A bout inside a longer video: everything (the bar, the time shown, the jumps) is kept to its part of the video. */
   function lo() { return cfg.span ? cfg.span[0] : 0; }
@@ -81,19 +83,21 @@
   }
 
   /* The bar: a band for each round, a tick for each punch (red above, blue below), a marker where the referee stepped in. */
+  function mark(cls, at, width) {
+    if (!dur || at + (width || 0) < lo() || at > hi()) return null;
+    var e = document.createElement('div'); e.className = 'bcar-mark ' + cls; e.style.left = share(at) * 100 + '%';
+    if (width) e.style.width = Math.max(0, (share(at + width) - share(at)) * 100) + '%';
+    track.insertBefore(e, fill);
+    return e;
+  }
   function draw() {
     all('.bcar-mark').forEach(function (e) { e.remove(); });
     if (!dur) return;
-    function mark(cls, at, width) {
-      if (at + (width || 0) < lo() || at > hi()) return;
-      var e = document.createElement('div'); e.className = 'bcar-mark ' + cls; e.style.left = share(at) * 100 + '%';
-      if (width) e.style.width = Math.max(0, (share(at + width) - share(at)) * 100) + '%';
-      track.insertBefore(e, fill);
-    }
     (cfg.rounds || []).forEach(function (r) { mark('bcar-band', r.start, r.end - r.start); });
-    (cfg.punches || []).forEach(function (p) { mark(p[1] === 'b' ? 'bcar-tick bcar-b' : 'bcar-tick bcar-r', p[0]); });
+    (cfg.punches || []).forEach(function (p, n) { var e = mark(p[1] === 'b' ? 'bcar-tick bcar-b' : 'bcar-tick bcar-r', p[0]); if (e) e.setAttribute('data-i', n); });
     (cfg.stepins || []).forEach(function (s) { mark('bcar-ref', s); });
     seek.setAttribute('aria-valuemin', Math.round(lo())); seek.setAttribute('aria-valuemax', Math.round(hi()));
+    hooks.draw.forEach(function (f) { f(); });
   }
 
   function where(s) {
@@ -131,6 +135,7 @@
       if (shown.sync !== state) { shown.sync = state; syncL.textContent = state; syncL.className = 'bcar-sync' + (state && !i.inStep ? ' bcar-sync-off' : ''); }
     }
     if (i.playing && hint) say('');
+    hooks.paint.forEach(function (f) { f(i); });
   }
 
   /* ---- YouTube ---- */
@@ -198,7 +203,7 @@
     if (cfg.span) sync.seek(cfg.span[0]);
     var rates = []; try { rates = players.main.getAvailablePlaybackRates() || []; } catch (e) {}
     all('.bcar-rate option').forEach(function (o) { if (rates.length && rates.indexOf(parseFloat(o.value)) < 0) o.remove(); });
-    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate').forEach(function (b) { b.disabled = false; });
+    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate, .bcar-tag-on').forEach(function (b) { b.disabled = false; });
     root.classList.add('bcar-ready');
   }
 
@@ -248,6 +253,14 @@
   });
   function fullNow() { var on = (document.fullscreenElement || document.webkitFullscreenElement) === stage; stage.classList.toggle('bcar-isfull', on); fullB.textContent = on ? t('Leave full screen') : t('Full screen'); }
   document.addEventListener('fullscreenchange', fullNow); document.addEventListener('webkitfullscreenchange', fullNow);
+
+  /* What tagging.js builds on: the page's words, the bar and the one set of controls. */
+  window.BCARReview = {
+    cfg: cfg, root: root, t: t, fmt: fmt, lo: lo, hi: hi, where: where, mark: mark, go: go2,
+    sync: function () { return sync; },
+    redraw: draw,
+    on: function (what, fn) { if (hooks[what]) hooks[what].push(fn); }
+  };
 
   draw();
   paint({ time: lo(), playing: false, inStep: true });

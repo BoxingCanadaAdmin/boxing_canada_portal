@@ -61,6 +61,7 @@ python3 tests/feedback_test.py   # needs Playwright: Feedback, from making a for
 python3 tests/hall_of_fame_test.py   # needs Playwright: Hall of Fame, from the list to suggestions, approval and another website
 node tests/athlete_review_sync_test.js   # Athlete Review: the two players stay in step, with stand-in players on a made-up clock (no site needed)
 python3 tests/athlete_review_test.py   # needs Playwright: Athlete Review, from the connection and the import to the two players, French and a phone
+python3 tests/athlete_review_tagging_test.py   # needs Playwright: Athlete Review's tagging, with two coaches, the keys, a clinch and the export
 python3 tests/hof_portal_test.py      # needs Playwright: the Hall of Fame as a section of the portal, and the access grid
 php tests/wpcli.php 'require "tests/parse_test.php";'   # reads the Square order emails in tests/fixtures
 ```
