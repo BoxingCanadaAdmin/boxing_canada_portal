@@ -2,7 +2,7 @@
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.40.0
+Stable tag: 0.40.1
 License: GPLv2 or later
 
 The Boxing Canada National Portal as a WordPress plugin: Digital Record Books, Annual Medicals, ringside checks, pre-bout forms, sanctions, events, travel passes, coach relationships, club managers, certification and Safe Sport.
@@ -20,6 +20,10 @@ The portal runs full-screen on its own page (it does not use the theme), and kee
 Full instructions are in INSTALL.md inside the plugin folder.
 
 == Changelog ==
+
+= 0.40.1 =
+* The footer reads "Online services for members" (French: "Services en ligne pour les membres"), with the current year.
+* No footer on phones, in the portal and on the website's own pages (Events, Calendar, Governance).
 
 = 0.40.0 =
 * Notifications on phones: what shows under the bell also arrives as a notification on each phone or computer where the person turns it on, and the portal's icon on the Home Screen shows how many are unread. On an iPhone or iPad (iOS 16.4 or later), the portal first has to be added to the Home Screen and opened from there; an icon added before this version has to be removed and added again. The portal offers it on phones, and My profile has the switch, a test and the person's other devices.

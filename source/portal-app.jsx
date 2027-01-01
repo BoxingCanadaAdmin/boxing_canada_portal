@@ -12755,8 +12755,6 @@ const FR_DICT = {
 "Automatic reading": "Lecture automatique",
 "No pages to verify.": "Aucune page à vérifier.",
 "Check and verify": "Examiner et vérifier",
-"© 2026 Boxing Canada": "© 2026 Boxe Canada",
-"© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.": "© 2026 Boxe Canada. Carnets numériques des compétiteurs, formulaires médicaux et sanctions.",
 "Boxing Canada’s Screening Policy applies to staff, coaches, board and committee members. Answer the questions, then upload each document Boxing Canada needs.": "La politique de filtrage de Boxe Canada s’applique au personnel, aux entraîneurs et aux membres du conseil et des comités. Répondez aux questions, puis téléversez chaque document demandé par Boxe Canada.",
 "Registrations by season": "Inscriptions par saison",
 "Registered participants (people)": "Participants inscrits (personnes)",
@@ -15686,10 +15684,10 @@ function App() {
           {tab !== 'SCREENING' && <ScreeningBanner />}
         </>}>{main}</SubTabsHost>
       </main>
-      <footer className="border-t border-line bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted max-md:gap-2 max-md:px-3 max-md:py-2">
-          <span className="hidden md:contents"><BoxingCanadaLogo size="xs" /></span>
-          <span className="md:hidden">© 2026 Boxing Canada</span><span className="hidden md:inline">© 2026 Boxing Canada. Digital Competitor Record Books, medical forms and sanctions.</span>
+      <footer className="border-t border-line bg-surface max-md:hidden">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 text-xs text-muted">
+          <BoxingCanadaLogo size="xs" />
+          <span>{`© ${new Date().getFullYear()} Boxing Canada. Online services for members`}</span>
           {!WP && <><StorageMeter store={store} onOpen={viewer.role === 'nsoadmin' ? () => setBackupOpen(true) : null} />
           <Btn size="xs" variant="ghost" onClick={resetDemo}>Reset demo data</Btn></>}
           {WP && <span className="ml-auto">Portal {WP.version}</span>}
