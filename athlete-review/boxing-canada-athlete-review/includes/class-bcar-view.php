@@ -131,7 +131,7 @@ class BCAR_View {
 		$h .= '<div class="bcar-stage' . ( $synced ? '' : ' bcar-one' ) . '"><div class="bcar-players">';
 		$h .= '<figure class="bcar-player bcar-main"><div class="bcar-frame"><div id="bcar-p1"></div></div><figcaption>' . esc_html( self::t( 'Bout video' ) ) . '</figcaption></figure>';
 		if ( $synced ) {
-			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame"><div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
+			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame"><div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div><div class="bcar-over" hidden></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
 		}
 		$h .= '</div>';
 		if ( ! $synced ) {
@@ -159,6 +159,8 @@ class BCAR_View {
 		$h .= '<p class="bcar-legend"><span class="bcar-k bcar-k-red"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['red'] ) ) ) . '<span class="bcar-k bcar-k-blue"></span>' . esc_html( self::t( 'punch by {n}', array( 'n' => $names['blue'] ) ) ) . '<span class="bcar-k bcar-k-ref"></span>' . esc_html( self::t( 'referee steps in' ) ) . '<span class="bcar-k bcar-k-round"></span>' . esc_html( self::t( 'round' ) ) . '</p>';
 		$h .= '</div></div>';
 
+		$jv = BCAR_Judging::for_bout( $b );
+		$h .= $jv ? self::scores( $jv, $names ) : '';
 		$h .= self::punches( $d, $names, $rounds );
 		$h .= self::distance( $d, $names, $rounds );
 		$h .= self::referee( $d, $names );
@@ -179,10 +181,18 @@ class BCAR_View {
 				$steps[] = round( (float) $i['t_start'], 2 );
 			}
 		}
-		$cfg = array(
+		$span = self::get( $d, array( 'video_span_s' ) );
+		$span = is_array( $span ) && isset( $span[0], $span[1] ) && is_numeric( $span[0] ) && is_numeric( $span[1] ) && $span[1] > $span[0] ? array( (float) $span[0], (float) $span[1] ) : null;
+		$cfg  = array(
 			'main'     => $b['source_video'],
 			'anim'     => $synced ? $b['animation_video'] : '',
 			'duration' => (float) self::get( $d, array( 'video_duration_s' ), 0 ),
+			// a bout inside a longer video (a day of competition): the part of the video that is this bout, and the
+			// video time at which its animation starts
+			'span'     => $span,
+			'offset'   => (float) self::get( $d, array( 'animation_offset_s' ), 0 ),
+			'names'    => array( $names['red'], $names['blue'] ),
+			'panels'   => $synced ? self::panels( $d, $rounds, $jv, $span ) : array(),
 			'rounds'   => $rounds,
 			'punches'  => $ev,
 			'stepins'  => $steps,
@@ -192,6 +202,101 @@ class BCAR_View {
 		);
 		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';
 		return $h . '</div>';
+	}
+
+	/* ---- between rounds: what covers the animation's window. One panel for the break after each round (that round's
+	        figures, red beside blue) and one after the last round (the whole bout). */
+
+	private static function panels( $d, $rounds, $jv, $span ) {
+		$P   = self::get( $d, array( 'punches' ), array() );
+		$D   = self::get( $d, array( 'distance', 'punches' ), array() );
+		$out = array();
+		$row = function ( $label, $r, $b, $dec = 0, $unit = '' ) {
+			if ( ! is_numeric( $r ) && ! is_numeric( $b ) ) {
+				return null;
+			}
+			$show = function ( $v ) use ( $dec, $unit ) {
+				return is_numeric( $v ) ? self::n( $v, $dec ) . ( $unit ? ' ' . $unit : '' ) : '–';
+			};
+			return array( 'label' => $label, 'r' => is_numeric( $r ) ? (float) $r : 0, 'b' => is_numeric( $b ) ? (float) $b : 0, 'rs' => $show( $r ), 'bs' => $show( $b ) );
+		};
+		$rows = function ( $red, $blue, $dr, $db, $whole ) use ( $row ) {
+			$g = function ( $a, $k ) {
+				return is_array( $a ) && isset( $a[ $k ] ) ? $a[ $k ] : null;
+			};
+			return array_values( array_filter( array(
+				$row( self::t( 'Punches counted' ), $g( $red, 'punches' ), $g( $blue, 'punches' ) ),
+				$row( $whole ? self::t( 'Estimate for the whole time' ) : self::t( 'Estimate for the whole round' ), $g( $red, 'est_punches' ), $g( $blue, 'est_punches' ) ),
+				$row( self::t( 'Punches per minute' ), $g( $red, 'punches_per_minute' ), $g( $blue, 'punches_per_minute' ) ),
+				$row( self::t( 'Single punches' ), $g( $red, 'singles' ), $g( $blue, 'singles' ) ),
+				$row( self::t( 'Combinations' ), $g( $red, 'combinations' ), $g( $blue, 'combinations' ) ),
+				$row( self::t( 'Longest combination' ), $g( $red, 'longest_combination' ), $g( $blue, 'longest_combination' ) ),
+				$row( self::t( 'Usual punch distance' ), self::get( $dr, array( 'percentiles_ft', 2 ) ), self::get( $db, array( 'percentiles_ft', 2 ) ), 1, self::t( 'ft' ) ),
+			) ) );
+		};
+		$n = count( $rounds );
+		foreach ( $rounds as $i => $r ) {
+			$k    = (string) $r['round'];
+			$list = $rows( self::get( $P, array( 'red', 'rounds', $k ) ), self::get( $P, array( 'blue', 'rounds', $k ) ), self::get( $D, array( 'red', 'rounds', $k ) ), self::get( $D, array( 'blue', 'rounds', $k ) ), false );
+			if ( $i < $n - 1 && $list ) {
+				$cards = array();
+				foreach ( $jv ? $jv['ref'] : array() as $x ) {
+					if ( isset( $x[ $i + 1 ] ) ) {
+						$cards[] = $x[ $i + 1 ]['red'] . '–' . $x[ $i + 1 ]['blue'];
+					}
+				}
+				$out[] = array( 'from' => $r['end'], 'to' => $rounds[ $i + 1 ]['start'], 'title' => self::t( 'Round {n}', array( 'n' => $r['round'] ) ), 'rows' => $list, 'note' => $cards ? self::t( 'Judges this round: {s}', array( 's' => implode( ' · ', $cards ) ) ) : '' );
+			}
+		}
+		if ( $n ) {
+			$list = $rows( self::get( $P, array( 'red', 'bout' ) ), self::get( $P, array( 'blue', 'bout' ) ), self::get( $D, array( 'red', 'bout' ) ), self::get( $D, array( 'blue', 'bout' ) ), true );
+			if ( $list ) {
+				$cards = array();
+				foreach ( $jv ? BCAR_Judging::totals( $jv ) : array() as $x ) {
+					$cards[] = $x['red'] . '–' . $x['blue'];
+				}
+				$out[] = array( 'from' => $rounds[ $n - 1 ]['end'], 'to' => $span ? $span[1] + 3600 : 1e9, 'title' => self::t( 'Whole bout' ), 'rows' => $list, 'note' => $cards ? self::t( 'Judges’ totals: {s}', array( 's' => implode( ' · ', $cards ) ) ) : '' );
+			}
+		}
+		return $out;
+	}
+
+	/* ---- the judges' scores, from Judging practice */
+
+	private static function scores( $v, $names ) {
+		$head = array( '' );
+		foreach ( $v['rounds'] as $i => $unused ) {
+			$head[] = self::t( 'R{n}', array( 'n' => $i + 1 ) );
+		}
+		$head[] = self::t( 'Total' );
+		$tot    = BCAR_Judging::totals( $v );
+		$rows   = array();
+		$for    = array( 'red' => 0, 'blue' => 0 );
+		foreach ( $v['ref'] as $p => $rs ) {
+			$r = array( esc_html( self::t( 'Judge {n}', array( 'n' => $p ) ) ) );
+			foreach ( $v['rounds'] as $i => $unused ) {
+				$r[] = isset( $rs[ $i + 1 ] ) ? esc_html( $rs[ $i + 1 ]['red'] . '–' . $rs[ $i + 1 ]['blue'] ) : '–';
+			}
+			$r[]    = '<strong>' . esc_html( $tot[ $p ]['red'] . '–' . $tot[ $p ]['blue'] ) . '</strong>';
+			$rows[] = $r;
+			if ( $tot[ $p ]['red'] !== $tot[ $p ]['blue'] ) {
+				++$for[ $tot[ $p ]['red'] > $tot[ $p ]['blue'] ? 'red' : 'blue' ];
+			}
+		}
+		if ( ! $rows ) {
+			return '';
+		}
+		$h    = self::table( $head, $rows, 'bcar-scores' );
+		$note = self::t( 'Each score is red – blue: {red} – {blue}.', array( 'red' => $names['red'], 'blue' => $names['blue'] ) ) . ' ' . self::t( 'Cards for {red}: {r}. Cards for {blue}: {b}.', array( 'red' => $names['red'], 'blue' => $names['blue'], 'r' => $for['red'], 'b' => $for['blue'] ) );
+		if ( $v['warnings'] ) {
+			$w = array();
+			foreach ( $v['warnings'] as $x ) {
+				$w[] = self::t( 'round {n}, {who}', array( 'n' => $x['round'], 'who' => $names[ $x['corner'] ] ) );
+			}
+			$note .= ' ' . self::t( 'Warning with a point off: {list}. The totals include it.', array( 'list' => implode( '; ', $w ) ) );
+		}
+		$h .= '<p class="bcar-small">' . esc_html( $note . ' ' . self::t( 'From Judging practice.' ) ) . '</p>';
+		return self::section( 'scores', self::t( 'Judges’ scores' ), $h );
 	}
 
 	private static function result_line( $d, $b, $names ) {

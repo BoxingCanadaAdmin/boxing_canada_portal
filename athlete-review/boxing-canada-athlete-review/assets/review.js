@@ -40,6 +40,36 @@
       syncL = $('.bcar-sync'), fullB = $('.bcar-full');
   var sync = null, dur = cfg.duration || 0, players = {}, ok = { main: false, anim: !cfg.anim }, drag = null, shown = {}, hint = false;
 
+  /* A bout inside a longer video: everything (the bar, the time shown, the jumps) is kept to its part of the video. */
+  function lo() { return cfg.span ? cfg.span[0] : 0; }
+  function hi() { return cfg.span ? Math.min(cfg.span[1], dur || cfg.span[1]) : dur; }
+  function share(s) { var a = lo(), b = hi(); return b > a ? Math.max(0, Math.min(1, (s - a) / (b - a))) : 0; }
+  function go2(s) { if (sync) sync.seek(Math.max(lo(), Math.min(s, hi() || s))); }
+
+  /* Between rounds the animation has nothing to show, so its window is covered with the round's figures: a row for each
+     measure, the red boxer's bar growing to the left and the blue boxer's to the right, each row on its own scale. */
+  var over = $('.bcar-over'), overNow = -1;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function panel(s) {
+    var ps = cfg.panels || [], i, n = -1;
+    for (i = 0; i < ps.length; i++) if (s >= ps[i].from && s < ps[i].to) n = i;
+    if (!over || n === overNow) return;
+    overNow = n; over.hidden = n < 0; over.textContent = '';
+    if (n < 0) return;
+    var p = ps[n], head = el('div', 'bcar-over-head'), rows = el('div', 'bcar-over-rows');
+    head.appendChild(el('span', 'bcar-over-red', cfg.names[0])); head.appendChild(el('strong', '', p.title)); head.appendChild(el('span', 'bcar-over-blue', cfg.names[1]));
+    p.rows.forEach(function (r) {
+      var max = Math.max(r.r, r.b, 1e-9), row = el('div', 'bcar-over-row'), left = el('div', 'bcar-over-l'), right = el('div', 'bcar-over-r'), a = el('i'), b = el('i');
+      a.style.width = Math.round(r.r / max * 100) + '%'; b.style.width = Math.round(r.b / max * 100) + '%';
+      var ta = el('span', 'bcar-over-t'), tb = el('span', 'bcar-over-t'); ta.appendChild(a); tb.appendChild(b);
+      left.appendChild(el('b', '', r.rs)); left.appendChild(ta); right.appendChild(tb); right.appendChild(el('b', '', r.bs));
+      row.appendChild(el('div', 'bcar-over-label', r.label)); row.appendChild(left); row.appendChild(right); rows.appendChild(row);
+    });
+    over.appendChild(head); over.appendChild(rows);
+    if (p.note) over.appendChild(el('p', 'bcar-over-note', p.note));
+    over.setAttribute('role', 'group'); over.setAttribute('aria-label', p.title);
+  }
+
   function say(text, link) {
     hint = false;
     msg.textContent = text || '';
@@ -55,14 +85,15 @@
     all('.bcar-mark').forEach(function (e) { e.remove(); });
     if (!dur) return;
     function mark(cls, at, width) {
-      var e = document.createElement('div'); e.className = 'bcar-mark ' + cls; e.style.left = Math.max(0, Math.min(100, at / dur * 100)) + '%';
-      if (width) e.style.width = Math.max(0, width / dur * 100) + '%';
+      if (at + (width || 0) < lo() || at > hi()) return;
+      var e = document.createElement('div'); e.className = 'bcar-mark ' + cls; e.style.left = share(at) * 100 + '%';
+      if (width) e.style.width = Math.max(0, (share(at + width) - share(at)) * 100) + '%';
       track.insertBefore(e, fill);
     }
     (cfg.rounds || []).forEach(function (r) { mark('bcar-band', r.start, r.end - r.start); });
     (cfg.punches || []).forEach(function (p) { mark(p[1] === 'b' ? 'bcar-tick bcar-b' : 'bcar-tick bcar-r', p[0]); });
     (cfg.stepins || []).forEach(function (s) { mark('bcar-ref', s); });
-    seek.setAttribute('aria-valuemax', Math.round(dur));
+    seek.setAttribute('aria-valuemin', Math.round(lo())); seek.setAttribute('aria-valuemax', Math.round(hi()));
   }
 
   function where(s) {
@@ -82,8 +113,10 @@
 
   function paint(i) {
     if (!dur && sync) { dur = sync.duration(); if (dur) draw(); }
-    var at = drag !== null ? drag : i.time, w = where(at), pct = dur ? Math.max(0, Math.min(100, at / dur * 100)) : 0;
-    put('time', timeL, fmt(at) + (dur ? ' / ' + fmt(dur) : ''));
+    var at = drag !== null ? drag : i.time, w = where(at), pct = dur ? share(at) * 100 : 0;
+    put('time', timeL, fmt(at - lo()) + (dur ? ' / ' + fmt(hi() - lo()) : ''));
+    panel(at);
+    if (cfg.span && i.playing && drag === null && i.time >= cfg.span[1] && sync) sync.pause();   // the next bout of the video is not this one
     put('where', whereL, w.text);
     put('play', playB, i.playing ? t('Pause') : t('Play'));
     put('now', seek, String(Math.round(at)), 'aria-valuenow');
@@ -126,8 +159,20 @@
     say(why, cfg.watch);
   }
 
+  /* The animation of a bout inside a longer video starts at that bout: its time 0 is the video's time cfg.offset. */
+  function shifted(p, off) {
+    if (!off) return p;
+    var w = {};
+    ['getPlayerState', 'getPlaybackRate', 'getAvailablePlaybackRates', 'playVideo', 'pauseVideo', 'setPlaybackRate'].forEach(function (k) { w[k] = function (a, b) { return p[k](a, b); }; });
+    w.getCurrentTime = function () { return p.getCurrentTime() + off; };
+    w.getDuration = function () { var d = p.getDuration(); return d > 0 ? d + off : d; };
+    w.seekTo = function (t, ahead) { return p.seekTo(Math.max(0, t - off), ahead); };
+    return w;
+  }
+
   function player(id, video, main) {
     var vars = main ? { playsinline: 1, rel: 0 } : { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, mute: 1 };
+    if (main && cfg.span) vars.start = Math.floor(cfg.span[0]);
     vars.origin = location.origin;
     return new window.YT.Player(id, {
       videoId: video, width: '100%', height: '100%', playerVars: vars,
@@ -148,8 +193,9 @@
   }
 
   function go() {
-    sync = new window.BCARSync(players.main, players.anim || null, { onTick: paint }).start();
+    sync = new window.BCARSync(players.main, players.anim ? shifted(players.anim, cfg.offset) : null, { onTick: paint }).start();
     dur = sync.duration() || dur; draw();
+    if (cfg.span) sync.seek(cfg.span[0]);
     var rates = []; try { rates = players.main.getAvailablePlaybackRates() || []; } catch (e) {}
     all('.bcar-rate option').forEach(function (o) { if (rates.length && rates.indexOf(parseFloat(o.value)) < 0) o.remove(); });
     all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate').forEach(function (b) { b.disabled = false; });
@@ -158,8 +204,8 @@
 
   /* ---- the one set of controls ---- */
   playB.addEventListener('click', function () { if (sync) sync.toggle(); });
-  $('.bcar-back').addEventListener('click', function () { if (sync) sync.step(-5); });
-  $('.bcar-fwd').addEventListener('click', function () { if (sync) sync.step(5); });
+  $('.bcar-back').addEventListener('click', function () { if (sync) go2(sync.time() - 5); });
+  $('.bcar-fwd').addEventListener('click', function () { if (sync) go2(sync.time() + 5); });
   rateS.addEventListener('change', function () { if (sync) sync.setRate(parseFloat(rateS.value)); });
   all('.bcar-goto').forEach(function (b) { b.addEventListener('click', function () { if (sync) sync.seek(parseFloat(b.getAttribute('data-t'))); }); });
   all('.bcar-at').forEach(function (b) {
@@ -170,25 +216,25 @@
     });
   });
 
-  function at(ev) { var r = track.getBoundingClientRect(); return dur ? Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * dur : 0; }
+  function at(ev) { var r = track.getBoundingClientRect(); return dur ? lo() + Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))) * (hi() - lo()) : 0; }
   seek.addEventListener('pointerdown', function (ev) {
     if (!sync || !dur || (ev.button !== undefined && ev.button > 0)) return;
     drag = at(ev); try { seek.setPointerCapture(ev.pointerId); } catch (e) {}
     paint(sync.info); ev.preventDefault(); seek.focus();
   });
   seek.addEventListener('pointermove', function (ev) { if (drag !== null) { drag = at(ev); paint(sync.info); } });
-  function drop(ev) { if (drag === null) return; var to = ev.type === 'pointerup' ? at(ev) : null; drag = null; if (to !== null) sync.seek(to); paint(sync.info); }
+  function drop(ev) { if (drag === null) return; var to = ev.type === 'pointerup' ? at(ev) : null; drag = null; if (to !== null) go2(to); paint(sync.info); }
   seek.addEventListener('pointerup', drop); seek.addEventListener('pointercancel', drop);
   seek.addEventListener('keydown', function (ev) {
     if (!sync) return;
     var k = ev.key, d = k === 'ArrowRight' || k === 'ArrowUp' ? 5 : k === 'ArrowLeft' || k === 'ArrowDown' ? -5 : k === 'PageUp' ? 30 : k === 'PageDown' ? -30 : 0;
-    if (d) sync.step(d); else if (k === 'Home') sync.seek(0); else if (k === 'End') sync.seek(dur); else if (k === ' ' || k === 'Enter') sync.toggle(); else return;
+    if (d) go2(sync.time() + d); else if (k === 'Home') go2(lo()); else if (k === 'End') go2(hi()); else if (k === ' ' || k === 'Enter') sync.toggle(); else return;
     ev.preventDefault(); ev.stopPropagation();
   });
   document.addEventListener('keydown', function (ev) {
     var el = ev.target, tag = el && el.tagName;
     if (!sync || ev.altKey || ev.ctrlKey || ev.metaKey || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || (el && el.isContentEditable)) return;
-    if (ev.key === ' ' || ev.key === 'k') sync.toggle(); else if (ev.key === 'ArrowLeft') sync.step(-5); else if (ev.key === 'ArrowRight') sync.step(5); else return;
+    if (ev.key === ' ' || ev.key === 'k') sync.toggle(); else if (ev.key === 'ArrowLeft') go2(sync.time() - 5); else if (ev.key === 'ArrowRight') go2(sync.time() + 5); else return;
     ev.preventDefault();
   });
 
@@ -204,7 +250,7 @@
   document.addEventListener('fullscreenchange', fullNow); document.addEventListener('webkitfullscreenchange', fullNow);
 
   draw();
-  paint({ time: 0, playing: false, inStep: true });
+  paint({ time: lo(), playing: false, inStep: true });
   api(function () {
     players.main = player('bcar-p1', cfg.main, true);
     if (cfg.anim) players.anim = player('bcar-p2', cfg.anim, false);

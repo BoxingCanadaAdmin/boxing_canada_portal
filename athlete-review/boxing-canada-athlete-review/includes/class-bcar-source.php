@@ -2,7 +2,7 @@
 /**
  * Where the bouts come from: the private bout-analysis repository on GitHub, read with a token that is kept in the
  * settings. bouts/index.json lists the analysed bouts; each has a folder bouts/<tag>/ with bout-data.json and report.pdf.
- * The import runs every hour and on request. It only reads: nothing is ever written to the repository.
+ * The import runs every hour and on request, and only reads. The one thing ever written is a request for an analysis (issue()).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -157,6 +157,45 @@ class BCAR_Source {
 		BCAR_Store::log( $line . ( $out['errors'] ? ' ' . implode( ' ', array_slice( $out['errors'], 0, 3 ) ) : '' ) );
 		update_option( 'bcar_last_import', array( 'at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'ok' => $out['ok'] && ! $out['errors'] ), false );
 		return $out;
+	}
+
+	/**
+	 * Adds a queue item for the analysis agent: an issue labelled "queue". The one thing this plugin writes to the
+	 * repository, and only when someone who manages Athlete Review asks for an analysis. Needs a token with
+	 * Issues: Read and write. Returns array( 'number', 'url' ) or a WP_Error in plain words.
+	 */
+	public static function issue( $title, $body ) {
+		$s = BCAR_Store::settings();
+		if ( '' === $s['token'] ) {
+			return new WP_Error( 'token', BCAR_Text::t( 'There is no GitHub token yet. Paste one under Connection.' ), array( 'status' => 400 ) );
+		}
+		$res = wp_remote_post( self::api() . '/repos/' . $s['repo'] . '/issues', array(
+			'timeout'     => 20,
+			'redirection' => 0,
+			'headers'     => array(
+				'Authorization'        => 'Bearer ' . $s['token'],
+				'Accept'               => 'application/vnd.github+json',
+				'Content-Type'         => 'application/json',
+				'X-GitHub-Api-Version' => '2022-11-28',
+				'User-Agent'           => 'BoxingCanadaAthleteReview/' . BCAR_VERSION,
+			),
+			'body'        => wp_json_encode( array( 'title' => mb_substr( (string) $title, 0, 240 ), 'body' => (string) $body, 'labels' => array( 'queue' ) ) ),
+		) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'net', BCAR_Text::t( 'GitHub could not be reached: {why}', array( 'why' => $res->get_error_message() ) ), array( 'status' => 502 ) );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$j    = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+		if ( 201 === $code && is_array( $j ) && isset( $j['number'] ) ) {
+			return array( 'number' => (int) $j['number'], 'url' => isset( $j['html_url'] ) ? (string) $j['html_url'] : '' );
+		}
+		if ( 401 === $code ) {
+			return new WP_Error( 'http', BCAR_Text::t( 'GitHub refused the token (401). It may have expired: make a new one and paste it under Connection.' ), array( 'status' => 502 ) );
+		}
+		if ( 403 === $code || 404 === $code ) {
+			return new WP_Error( 'http', BCAR_Text::t( 'GitHub did not accept the request ({code}). To ask for analyses, the token also needs “Issues: Read and write” on {repo}. Change the token’s permissions on GitHub, or make a new one, then try again.', array( 'code' => $code, 'repo' => $s['repo'] ) ), array( 'status' => 502 ) );
+		}
+		return new WP_Error( 'http', BCAR_Text::t( 'GitHub answered {code} for {path}.', array( 'code' => $code, 'path' => 'issues' ) ), array( 'status' => 502 ) );
 	}
 
 	/** The bout's PDF report, straight from the repository. */
