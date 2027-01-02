@@ -3,7 +3,7 @@
 Pages: `/athlete-review/` (the bouts), `/athlete-review/bout-<YouTube video ID>/` (one bout) and `/athlete-review/manage/`.
 In a page of the website: `[boxing_canada_athlete_review]`, with `bout="bout-…"` for one bout and `lang="fr"` when wanted.
 
-A bout page shows two YouTube players side by side, the bout video and its ring-map animation, with one set of
+A bout page shows the bout video (YouTube) and its ring map side by side, with one set of
 controls for both, and under them the punch, distance and referee statistics of the analysis. "Tag punches" on that
 page is where people say what each punch was (see Tagging).
 
@@ -184,7 +184,26 @@ gets that section with Referee review alone in it.
 
 Not built: saying whether the referee was right, or where they should have stepped in and did not.
 
+## The ring map, drawn live
+
+`assets/ringmap.js` draws the map as vector graphics (SVG, 1280 x 720 units) for the time the bout video is at, from
+`movement` in `bout-data.json`. A bout that has it needs no animation on YouTube; one that is linked is not played.
+
+`movement`: `ring_ft`, `grid_ft`, `accuracy_ft`, `corners` (which pad is red and which blue: FL, FR, NR, NL as the main
+camera sees the ring), `camera_side`, and per round `t` (milliseconds after the round's start, about six a second),
+`zero_s` (the video time at which the broadcast's round clock reaches 0, when it could be read) and for `red`, `blue`
+and `ref` the lists `x`, `y` (hundredths of a foot from the far left corner, null when unknown) and `m` ("1" measured,
+"0" estimated). Between two samples the page draws a straight line. Punches, clear view, distances, punch range and
+stoppages come from where the statistics already are. `BCAR_View::map()` picks out what the page needs, drops what does
+not add up, and leaves the boxers' figures out for someone who only tags the referee.
+
+The map keeps a clock of its own that runs at the video's speed and leans towards what the player reports, so it moves
+smoothly although YouTube reports its time only a few times a second. A jump, or a difference over a third of a second,
+is followed at once. With a stand-in player it stays within 0.15 s of the video.
+
 ## The two players
+
+This is for a bout without saved positions, whose ring map is an animation on YouTube.
 
 `assets/sync.js` keeps the animation in step with the bout video; `assets/review.js` is the page around it.
 
@@ -227,7 +246,7 @@ bouts linked to members of the Portal: not built yet.
 
 ## The animation's link
 
-The two players show once the bout has the YouTube ID of its animation. Two ways:
+Only for a bout without `movement` in its data. The two players show once the bout has the YouTube ID of its animation. Two ways:
 
 - by hand: upload the animation to YouTube as unlisted and paste its link on the bout's page (the box shows to
   the people who manage, until there is an animation that plays in step) or beside the bout at the top of Manage;

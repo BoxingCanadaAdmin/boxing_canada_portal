@@ -57,14 +57,14 @@
     b += '<section class="bcu-card" id="m-bouts"><h2>' + esc(t('Bouts')) + ' <span class="bcu-count">' + state.bouts.length + '</span></h2>';
     if (!state.bouts.length) b += '<p>' + esc(t('No bouts yet.')) + '</p>';
     else {
-      b += '<p class="bcar-small">' + esc(t('The bout video and the animation play side by side once the animation is on YouTube. Upload it there as unlisted, then paste its link here.')) + '</p>';
+      b += '<p class="bcar-small">' + esc(t('The ring map plays beside the bout video. Bouts analysed since January 2027 have it built in. An older bout needs its animation on YouTube: upload it there as unlisted, then paste its link here.')) + '</p>';
       b += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts bcar-links"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Animation on YouTube')) + '</th><th scope="col">' + esc(t('Shown')) + '</th></tr></thead><tbody>';
       state.bouts.forEach(function (x) {
         b += '<tr data-tag="' + esc(x.tag) + '"><th scope="row"><a href="' + esc(cfg.bout.replace('TAG', x.tag)) + '">' + esc(x.title || x.tag) + '</a><small>' + esc([x.event, x.analysed ? t('Analysed {d}', { d: x.analysed }) : ''].filter(Boolean).join(' · ')) + '</small>';
         b += x.source_video ? '<small><a href="https://www.youtube.com/watch?v=' + esc(x.source_video) + '" target="_blank" rel="noopener">' + esc(t('Bout video on YouTube')) + '</a></small>' : '';
-        b += '</th><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-anim" aria-label="' + esc(t('Link of the animation on YouTube')) + '" placeholder="https://youtu.be/…" value="' + esc(x.animation_video ? 'https://youtu.be/' + x.animation_video : '') + '" spellcheck="false">';
-        b += '<button type="button" class="bcu-btn bcu-btn-sm m-anim-save">' + esc(t('Save')) + '</button></div>';
-        b += x.animation_timeline === 'rounds' ? '<small>' + esc(t('Older short animation: it can’t play in step with the video.')) + '</small>' : '';
+        b += x.live ? '</th><td class="bcar-num">' + esc(t('Not needed: the ring map is drawn on the bout’s page.')) : '</th><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-anim" aria-label="' + esc(t('Link of the animation on YouTube')) + '" placeholder="https://youtu.be/…" value="' + esc(x.animation_video ? 'https://youtu.be/' + x.animation_video : '') + '" spellcheck="false">';
+        if (!x.live) b += '<button type="button" class="bcu-btn bcu-btn-sm m-anim-save">' + esc(t('Save')) + '</button></div>';
+        b += x.animation_timeline === 'rounds' && !x.live ? '<small>' + esc(t('Older short animation: it can’t play in step with the video.')) + '</small>' : '';
         b += '</td><td class="bcar-num"><button type="button" class="bcu-btn bcu-btn-sm m-show" aria-pressed="' + (x.status === 'shown') + '">' + esc(x.status === 'shown' ? t('Shown: hide it') : t('Hidden: show it')) + '</button></td></tr>';
       });
       b += '</tbody></table></div>';
