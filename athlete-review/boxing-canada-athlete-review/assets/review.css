@@ -155,7 +155,7 @@
 .bcar-stage.bcar-isfull .bcar-players{align-items:center}
 .bcar-stage.bcar-isfull .bcar-frame{max-height:calc(100vh - 170px)}
 .bcar-stage.bcar-isfull.bcar-one .bcar-players{grid-template-columns:minmax(0,calc((100vh - 170px) * 16 / 9))}
-.bcar-stage.bcar-isfull .bcar-legend,.bcar-stage.bcar-isfull .bcar-noanim{display:none}
+.bcar-stage.bcar-isfull .bcar-legend,.bcar-stage.bcar-isfull .bcar-noanim,.bcar-stage.bcar-isfull .bcar-addanim{display:none}
 .bcar-stage.bcar-isfull.bcar-tag .bcar-frame{max-height:calc(100vh - 330px)}   /* while tagging, the panel stays on the screen too */
 .bcar-stage.bcar-isfull.bcar-tag.bcar-one .bcar-players{grid-template-columns:minmax(0,calc((100vh - 330px) * 16 / 9))}
 .bcar-stage.bcar-isfull .bcar-tag-tally,.bcar-stage.bcar-isfull .bcar-tag-help{display:none}
@@ -218,6 +218,16 @@
 .bcar-bouts .bcar-num{text-align:left;white-space:normal}
 .bcar-bouts small{display:block;color:var(--ar-muted)}
 .bcar-link{display:flex;gap:6px;align-items:center}
+.bcar-addanim{margin:10px 0}
+.bcar-addanim label{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
+.bcar-addanim .bcu-field{flex:1 1 auto;min-width:0;max-width:420px}
+.bcar-addanim .bcu-note{margin:8px 0 0}
+@media (max-width:700px){   /* phones: each bout is a block, so the link's box is in sight without sliding the table */
+  .bcar-links,.bcar-links tbody,.bcar-links tr,.bcar-links tbody th,.bcar-links td{display:block;width:auto}
+  .bcar-links thead{display:none}
+  .bcar-links tbody th,.bcar-links tbody tr > td:not(:last-child){border-bottom:0}
+  .bcar-links td .bcu-field{flex:1 1 auto;min-width:0}
+}
 
 @media (max-width:900px){
   .bcar{padding:4px 12px 32px}

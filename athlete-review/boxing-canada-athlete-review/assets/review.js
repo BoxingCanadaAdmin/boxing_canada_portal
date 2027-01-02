@@ -278,6 +278,19 @@
       });
     };
   }
+  /* No animation yet: a manager pastes its YouTube link here, and the page comes back with both players. */
+  var addF = $('.bcar-addanim');
+  if (addF && cfg.link) {
+    addF.addEventListener('submit', function (ev) {
+      var link = addF.querySelector('input'), b = addF.querySelector('button'), bad = addF.querySelector('.bcu-note');
+      ev.preventDefault(); bad.hidden = true;
+      if (!link.value.trim()) { link.focus(); return; }
+      b.disabled = true;
+      caller(cfg.link)('POST', { animation: link.value }).then(function () { window.location.reload(); })
+        .catch(function (e) { b.disabled = false; bad.textContent = e.message; bad.hidden = false; });
+    });
+  }
+
   /* A button of a tagging panel, with its key. */
   function button(key, text, cls, fn) {
     var b = el('button', 'bcu-btn bcu-btn-sm' + (cls ? ' ' + cls : ''));
