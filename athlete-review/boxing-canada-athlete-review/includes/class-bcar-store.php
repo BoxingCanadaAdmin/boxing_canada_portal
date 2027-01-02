@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class BCAR_Store {
 
 	const TAG = '/^bout-[A-Za-z0-9_-]{5,40}$/';   // bout-<YouTube video ID>, as the repository names its folders
+	const MOVES = '"movement":{';   // how a bout's data holds the positions (wp_json_encode writes no spaces)
 
 	public static function t() {
 		global $wpdb;
@@ -158,6 +159,8 @@ class BCAR_Store {
 		foreach ( array( 'tag', 'status', 'title', 'event', 'red', 'blue', 'referee', 'result', 'source_video', 'animation_video', 'animation_by', 'animation_timeline', 'analysed', 'data_sha', 'imported_at' ) as $k ) {
 			$out[ $k ] = (string) $r[ $k ];
 		}
+		// the ring map is drawn live from the positions in the data, so the bout needs no animation on YouTube
+		$out['live'] = isset( $r['live'] ) ? (bool) $r['live'] : false !== strpos( (string) $r['data'], self::MOVES );
 		if ( $with_data ) {
 			$d           = json_decode( (string) $r['data'], true );
 			$out['data'] = is_array( $d ) ? $d : array();
@@ -169,6 +172,7 @@ class BCAR_Store {
 	public static function all( $hidden_too = false ) {
 		global $wpdb;
 		$cols = 'tag, status, title, event, red, blue, referee, result, source_video, animation_video, animation_by, animation_timeline, analysed, data_sha, imported_at';
+		$cols .= ", INSTR( data, '" . self::MOVES . "' ) > 0 AS live";
 		$rows = $wpdb->get_results( "SELECT $cols FROM " . self::t() . ( $hidden_too ? '' : " WHERE status = 'shown'" ) . ' ORDER BY analysed DESC, id DESC', ARRAY_A ); // phpcs:ignore
 		return array_map( array( __CLASS__, 'row' ), (array) $rows );
 	}

@@ -82,7 +82,7 @@ class BCAR_View {
 			$h   .= $meta ? '<span class="bcar-card-meta">' . esc_html( implode( ' · ', $meta ) ) . '</span>' : '';
 			if ( $staff ) {
 				$h .= 'hidden' === $b['status'] ? '<span class="bcar-flag">' . esc_html( self::t( 'Hidden' ) ) . '</span>' : '';
-				$h .= '' === $b['animation_video'] ? '<span class="bcar-flag bcar-flag-quiet">' . esc_html( self::t( 'No animation link yet' ) ) . '</span>' : '';
+				$h .= '' === $b['animation_video'] && ! $b['live'] ? '<span class="bcar-flag bcar-flag-quiet">' . esc_html( self::t( 'No animation link yet' ) ) . '</span>' : '';
 			}
 			$h .= '</a></li>';
 		}
@@ -114,7 +114,8 @@ class BCAR_View {
 		);
 		$names['red']  = '' !== $names['red'] ? $names['red'] : self::t( 'Red corner' );
 		$names['blue'] = '' !== $names['blue'] ? $names['blue'] : self::t( 'Blue corner' );
-		$synced        = '' !== $b['animation_video'] && 'source' === $b['animation_timeline'];
+		$map           = '' !== $b['source_video'] ? self::map( $d, $b, $names, $rounds, $ath ) : null;   // the ring map drawn live; an animation on YouTube only without it
+		$synced        = $map || ( '' !== $b['animation_video'] && 'source' === $b['animation_timeline'] );
 		$short         = (string) self::get( $d, array( 'meta', 'bout_short' ), '' );
 
 		$h  = '<div class="bcar bcar-bout" id="bcar-review">';
@@ -137,7 +138,7 @@ class BCAR_View {
 		$h .= '<div class="bcar-stage' . ( $synced ? '' : ' bcar-one' ) . '"><div class="bcar-players">';
 		$h .= '<figure class="bcar-player bcar-main"><div class="bcar-frame"><div id="bcar-p1"></div></div><figcaption>' . esc_html( self::t( 'Bout video' ) ) . '</figcaption></figure>';
 		if ( $synced ) {
-			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame"><div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div><div class="bcar-over" hidden></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
+			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame">' . ( $map ? '<div id="bcar-map"></div>' : '<div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div>' ) . '<div class="bcar-over" hidden></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
 		}
 		$h .= '</div>';
 		if ( ! $synced ) {
@@ -192,7 +193,8 @@ class BCAR_View {
 		$span = is_array( $span ) && isset( $span[0], $span[1] ) && is_numeric( $span[0] ) && is_numeric( $span[1] ) && $span[1] > $span[0] ? array( (float) $span[0], (float) $span[1] ) : null;
 		$cfg  = array(
 			'main'     => $b['source_video'],
-			'anim'     => $synced ? $b['animation_video'] : '',
+			'anim'     => $synced && ! $map ? $b['animation_video'] : '',
+			'map'      => $map,
 			'duration' => (float) self::get( $d, array( 'video_duration_s' ), 0 ),
 			// a bout inside a longer video (a day of competition): the part of the video that is this bout, and the
 			// video time at which its animation starts
@@ -226,6 +228,111 @@ class BCAR_View {
 
 	private static function tags( $b, $path ) {
 		return array( 'rest' => esc_url_raw( rest_url( BCAR_REST::NS . '/bouts/' . $b['tag'] . $path ) ), 'nonce' => wp_create_nonce( 'wp_rest' ), 'fresh' => BCAR_Page::url( 'manage', array( 'fresh' => 1 ) ) );
+	}
+
+	/* ---- the ring map, drawn live (assets/ringmap.js) from "movement" in the bout's data: where each person was, about six
+	        times a second. Returns null when the bout has no usable positions. Punches, distances and ranges go along
+	        only for someone who may see the boxers' statistics. */
+
+	private static function map( $d, $b, $names, $rounds, $stats ) {
+		$M = self::get( $d, array( 'movement' ) );
+		if ( ! is_array( $M ) || empty( $M['rounds'] ) || ! is_array( $M['rounds'] ) || ! $rounds ) {
+			return null;
+		}
+		$num  = function ( $v ) {
+			return is_numeric( $v ) ? $v + 0 : null;
+		};
+		$time = function ( $v ) {
+			return (int) round( (float) $v );
+		};
+		$pairs = function ( $list ) {
+			$out = array();
+			foreach ( is_array( $list ) ? $list : array() as $x ) {
+				if ( is_array( $x ) && isset( $x[0], $x[1] ) && is_numeric( $x[0] ) && is_numeric( $x[1] ) ) {
+					$out[] = array( (float) $x[0], (float) $x[1] );
+				}
+			}
+			return $out;
+		};
+		$out = array();
+		foreach ( $rounds as $r ) {
+			$k = (string) $r['round'];
+			$m = isset( $M['rounds'][ $k ] ) && is_array( $M['rounds'][ $k ] ) ? $M['rounds'][ $k ] : null;
+			$n = $m && isset( $m['t'] ) && is_array( $m['t'] ) ? count( $m['t'] ) : 0;
+			if ( $n < 2 ) {
+				continue;
+			}
+			$o = $r + array( 'zero' => $num( $m['zero_s'] ?? null ), 't' => array_map( $time, array_values( $m['t'] ) ) );
+			foreach ( array( 'red', 'blue', 'ref' ) as $w ) {
+				$p = $m[ $w ] ?? null;
+				if ( is_array( $p ) && isset( $p['x'], $p['y'], $p['m'] ) && is_array( $p['x'] ) && is_array( $p['y'] ) && count( $p['x'] ) === $n && count( $p['y'] ) === $n && is_string( $p['m'] ) && strlen( $p['m'] ) === $n ) {
+					$o[ $w ] = array( 'x' => array_map( $num, array_values( $p['x'] ) ), 'y' => array_map( $num, array_values( $p['y'] ) ), 'm' => $p['m'] );
+				}
+			}
+			if ( $stats ) {
+				$s = self::get( $d, array( 'distance', 'series', $k ) );
+				if ( is_array( $s ) && isset( $s['t'], $s['d'], $s['basis'] ) && is_array( $s['t'] ) && is_array( $s['d'] ) && is_array( $s['basis'] ) && count( $s['t'] ) === count( $s['d'] ) && count( $s['t'] ) === count( $s['basis'] ) ) {
+					$q = array( 't' => array(), 'd' => array(), 'k' => array() );
+					foreach ( $s['t'] as $i => $at ) {
+						$v        = $num( $s['d'][ $i ] );
+						$q['t'][] = $time( ( (float) $at - $r['start'] ) * 1000 );
+						$q['d'][] = null === $v ? null : round( $v, 2 );
+						$q['k'][] = null === $v ? 0 : ( in_array( $s['basis'][ $i ], array( 'ring', 'pic' ), true ) ? 1 : ( 'rough' === $s['basis'][ $i ] ? 2 : 0 ) );
+					}
+					$o['dist'] = $q;
+				}
+				$c = self::get( $d, array( 'clear_view', $k ) );
+				if ( is_array( $c ) ) {
+					$o['clear'] = array( 'red' => $pairs( $c['red'] ?? null ), 'blue' => $pairs( $c['blue'] ?? null ) );
+				}
+			}
+			$out[] = $o;
+		}
+		if ( ! $out ) {
+			return null;
+		}
+		$zones = array();
+		$stops = array();
+		foreach ( array( 'red', 'blue' ) as $w ) {
+			$z = $stats ? self::get( $d, array( 'distance', 'punch_range', $w ) ) : null;
+			if ( is_array( $z ) && isset( $z['longest_ft'], $z['most_frequent_ft'], $z['shortest_ft'] ) ) {
+				$zones[ $w ] = array( (float) $z['longest_ft'], (float) $z['most_frequent_ft'], (float) $z['shortest_ft'] );
+			}
+		}
+		foreach ( (array) self::get( $d, array( 'stoppages' ), array() ) as $x ) {
+			if ( is_array( $x ) && isset( $x['t_start'], $x['t_end'] ) ) {
+				$stops[] = array( (float) $x['t_start'], (float) $x['t_end'] );
+			}
+		}
+		$corners = array();
+		foreach ( is_array( $M['corners'] ?? null ) ? $M['corners'] : array() as $at => $w ) {
+			if ( in_array( $at, array( 'FL', 'FR', 'NR', 'NL' ), true ) && in_array( $w, array( 'red', 'blue' ), true ) ) {
+				$corners[ $at ] = $w;
+			}
+		}
+		$who = array();
+		foreach ( array( 'red', 'blue' ) as $w ) {
+			$team  = (string) self::get( $d, array( 'meta', $w, 'team' ), '' );
+			$who[] = $names[ $w ] . ( '' !== $team ? ' (' . $team . ')' : '' );
+		}
+		$short = (string) self::get( $d, array( 'meta', 'bout_short' ), '' );
+		$ring  = (float) ( $num( $M['ring_ft'] ?? null ) ?? 20 );
+		$grid  = (float) ( $num( $M['grid_ft'] ?? null ) ?? 2 );
+		return array(
+			'ring'    => $ring > 5 ? $ring : 20,
+			'grid'    => $grid >= 0.5 ? $grid : 2,
+			'near'    => (float) ( $num( $M['accuracy_ft'] ?? null ) ?? 0.5 ),   // how exact the distance between the boxers is
+			'corners' => (object) $corners,
+			'side'    => self::t( 'main camera side' === ( $M['camera_side'] ?? '' ) ? 'main camera side' : 'main broadcast camera side' ),
+			'title'   => '' !== $short ? $short : $b['title'],
+			'event'   => $b['event'],
+			'who'     => $who,
+			'result'  => self::result_line( $d, $b, $names ),
+			'stats'   => $stats,
+			'zones'   => $zones ? $zones : null,
+			'stops'   => $stops,
+			'rounds'  => $out,
+		);
 	}
 
 	/* ---- between rounds: what covers the animation's window. One panel for the break after each round (that round's

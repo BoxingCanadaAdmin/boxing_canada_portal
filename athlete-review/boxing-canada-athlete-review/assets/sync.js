@@ -85,6 +85,11 @@
 
   Sync.prototype.duration = function () { var d = Number(call(this.m, 'getDuration')); return d > 0 ? d : 0; };
   Sync.prototype.time = function () { return this.info.time; };
+  /* For what is drawn at every frame of the screen (the live ring map): the bout video's time right now, whether that
+     time is running, and how fast. */
+  Sync.prototype.live = function () { return this.seeking ? this.seeking.t : this.em.time(this.now()); };
+  Sync.prototype.moving = function () { return !this.seeking && this.em.moving(this.now()); };
+  Sync.prototype.speed = function () { return this.em.rate; };
 
   Sync.prototype.play = function () { call(this.m, 'playVideo'); };
   Sync.prototype.pause = function () {

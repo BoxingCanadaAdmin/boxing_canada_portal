@@ -2,14 +2,14 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.6.1
+Stable tag: 0.7.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
 
 == Description ==
 
-* Two YouTube players side by side, the bout video and the ring-map animation, kept in step. One set of controls for both: play, pause, 5 seconds back or forward, speed (quarter, half, full), a bar to jump anywhere, a button for each round, full screen.
+* The bout video from YouTube and the ring map side by side, in step. The map is drawn live from the positions the analysis saved. One set of controls for both: play, pause, 5 seconds back or forward, speed (quarter, half, full), a bar to jump anywhere, a button for each round, full screen.
 * On the bar: a band for each round, a tick for every punch counted (red above, blue below) and a marker where the referee stepped in.
 * Under the players: punches and combinations for each boxer by round, the distance between the boxers and the punches per minute at each distance, and the referee's step-ins. Pressing a step-in plays it.
 * Tag punches: the page goes through the punches one at a time. A digit says which punch it was, by the number coaches call it (1 jab, 2 cross, 3 lead hook, 4 rear hook, 5 lead uppercut, 6 rear uppercut), and a letter says what came of it (landed, didn't land, a punch that can't be told, a feint, not a punch). Punches the analysis missed are added by hand, and clinches are marked by their start and end. Each person's tags are their own. The analysis learns from them.
@@ -27,11 +27,16 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 3. Open /athlete-review/manage/, paste the token under Connection, save, then Import now.
 4. Under "Who can see the reviews", add the email addresses of the coaches' accounts on the website.
 5. Under "Who tags the referee", add the email addresses of the people who do that.
-6. For each bout, upload its ring-map animation to YouTube as unlisted and paste the link on the bout's page, or beside the bout under Manage. Until then the bout video plays alone, with the statistics.
+6. Bouts analysed since January 2027 need nothing more: the page draws their ring map. For an older bout, upload its animation to YouTube as unlisted and paste the link on the bout's page, or beside the bout under Manage. Until then its video plays alone, with the statistics.
 
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.7.0 =
+* The ring map is drawn live beside the bout video, from the positions saved with the analysis, in the same layout as the animation videos. Nothing has to be uploaded to YouTube and no link pasted. It follows play, pause, jumps, slow motion and dragging the bar, is sharp at any size, and is in French when the page is.
+* Bouts analysed before, without saved positions, still play their animation from YouTube.
+* Someone who only tags the referee sees the three positions and the clock on the map, without the boxers' figures.
 
 = 0.6.1 =
 * The box for the animation's YouTube link is on the bout's own page too, for the people who manage, as long as the bout has no animation that plays in step.

@@ -309,6 +309,7 @@
   window.BCARReview = {
     cfg: cfg, root: root, t: t, fmt: fmt, lo: lo, hi: hi, share: share, where: where, mark: mark, go: go2,
     sync: function () { return sync; },
+    dragging: function () { return drag; },   // the moment under the finger while the bar is dragged, or null
     redraw: draw, make: el, button: button, caller: caller, typing: typing,
     mode: function (m) { hooks.mode.forEach(function (f) { f(m); }); },
     on: function (what, fn) { if (hooks[what]) hooks[what].push(fn); }

@@ -307,6 +307,49 @@ try:
     wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["animation_video"=>"OLDSHORT001","animation_timeline"=>"rounds"], ["tag"=>"%s"]);' % TAG2)
     p.goto('/athlete-review/%s/' % TAG2); ok('the older short animation is not played beside the video', (p.locator('#bcar-p2').count(), 'older short form' in p.inner_text('.bcar-noanim')), (0, True))
 
+    # ---- the ring map drawn live: a bout whose data holds the positions (here two boxers walking circles, a referee standing still)
+    import math
+    d4 = json.load(open(os.path.join(DATA, 'bouts', TAG, 'bout-data.json'))); TAGL = 'bout-LIVEvideo01'; W = lambda a, r: [round(1000 + r * math.cos(a + i / 20)) for i in range(1080)]
+    move = {}
+    for r in d4['timeline']:
+        m = '1' * 600 + '0' * 480
+        move[str(r['round'])] = {'t': [round(i * 1000 / 6) for i in range(1080)], 'zero_s': r['video_end_s'] + 0.6 if r['round'] == 1 else None, 'red': {'x': W(0, 400), 'y': W(-math.pi / 2, 400), 'm': m},
+                                 'blue': {'x': W(math.pi, 200), 'y': W(math.pi / 2, 200), 'm': m}, 'ref': {'x': [300] * 1080, 'y': [None] * 5 + [1500] * 1075, 'm': '1' * 1080}}
+    d4['movement'] = {'version': 1, 'ring_ft': 20, 'grid_ft': 2, 'accuracy_ft': 1, 'corners': {'NL': 'red', 'FR': 'blue'}, 'camera_side': 'main camera side', 'rounds': move}
+    d4['distance']['punch_range'] = {w: {'longest_ft': 5.5, 'most_frequent_ft': 4.2, 'shortest_ft': 2.1} for w in ('red', 'blue')}
+    def store(d):
+        json.dump(d, open(os.path.join(repo, 'live.json'), 'w'))
+        wp('echo BCAR_Store::put("%s", ["title"=>"Live bout","event"=>"Test","red"=>"Ana","blue"=>"Bea","source_video"=>"LIVEvideo01","animation_video"=>"ANIMATION01","data_sha"=>"l","analysed"=>"2026-12-02"], wp_json_encode(json_decode(file_get_contents("%s"), true)));' % (TAGL, os.path.join(repo, 'live.json')))
+    store(d4); R1 = d4['timeline'][0]['video_start_s']
+    p = open_as('ann'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('.bcar-ready'); p.wait_for_selector('#bcar-map svg')
+    ok('a bout with positions: one video and the map, even when an animation is on YouTube too', (p.locator('#bcar-p1').count(), p.locator('#bcar-p2').count(), p.locator('.bcar-noanim').count()), (1, 0, 0))
+    mapt = lambda p: float(p.get_attribute('#bcar-map svg', 'data-t')); words = lambda p: p.evaluate('[].filter.call(document.querySelectorAll("#bcar-map text"), function(e){return e.getAttribute("visibility")!=="hidden"}).map(function(e){return e.textContent}).join("|")')
+    dot = lambda p, c: p.evaluate('(function(c){var e=[].filter.call(document.querySelectorAll("#bcar-map circle"),function(e){return e.getAttribute("visibility")==="visible"&&(e.getAttribute("r")==="13"||e.getAttribute("r")==="12")&&(e.getAttribute("fill")===c||e.getAttribute("stroke")===c)})[0];return e&&[+e.getAttribute("cx"),+e.getAttribute("cy"),e.getAttribute("fill")]})(%s)' % json.dumps(c))
+    def at(p, s): p.wait_for_selector('.bcar-ready'); p.evaluate('BCARReview.sync().seek(%f)' % s); p.wait_for_timeout(700)
+    at(p, R1 + 20); i = 120 / 20; want = [60 + 31 * (10 + 4 * math.cos(i)), 50 + 31 * (10 + 4 * math.cos(i - math.pi / 2))]; got = dot(p, '#E03131')
+    ok('each boxer stands where the positions say, at the time the video shows', got and (abs(got[0] - want[0]) < 1.5, abs(got[1] - want[1]) < 1.5, got[2]), (True, True, '#E03131'))
+    w = words(p); n = len([1 for e in d4['punch_events'] if e['who'] == 'red' and e['t'] <= R1 + 20]); ok('the round, its clock fitted to the broadcast, the names and the counts', ('ROUND 1' in w, '2:40' in w or '2:39' in w, 'Distance between boxers' in w, '|%d|%d|' % (n, n) in w, '5.5 · 4.2 · 2.1' in w), (True,) * 5)
+    at(p, R1 + 130); ok('a place that was estimated is drawn hollow', dot(p, '#E03131')[2], 'none')
+    at(p, R1 + 20); p.locator('.bcar-play').click(); p.wait_for_timeout(2500); gaps = []
+    for _ in range(12): gaps.append(p.evaluate('Math.abs(TP["bcar-p1"].real() - document.querySelector("#bcar-map svg").getAttribute("data-t"))')); p.wait_for_timeout(130)
+    ok('while it plays the map stays within 0.15 s of the video', max(gaps) <= 0.15 or gaps, True)
+    steps = p.evaluate('new Promise(function(done){var a=[],s=document.querySelector("#bcar-map svg");(function f(){a.push(+s.getAttribute("data-t"));a.length<60?requestAnimationFrame(f):done(a)})()})'); ok('and runs forward smoothly', all(0 <= b - a < 0.2 for a, b in zip(steps, steps[1:])) and len(set(steps)) > 30, True)
+    p.select_option('.bcar-rate', '0.25'); p.wait_for_timeout(800); a = mapt(p); p.wait_for_timeout(2000); ok('in slow motion too', 0.3 < mapt(p) - a < 0.8, True)
+    p.evaluate('TP["bcar-p1"].stall(2500)'); p.evaluate('TP["bcar-p1"].pauseVideo()'); p.wait_for_timeout(900); a = mapt(p); p.wait_for_timeout(600); ok('paused, it stands still', mapt(p), a)
+    bar = p.locator('.bcar-seek').bounding_box(); p.mouse.move(bar['x'] + bar['width'] * .3, bar['y'] + 8); p.mouse.down(); p.mouse.move(bar['x'] + bar['width'] * .5, bar['y'] + 8); p.wait_for_timeout(200); a = mapt(p); p.mouse.move(bar['x'] + bar['width'] * .6, bar['y'] + 8); p.wait_for_timeout(200); ok('while the bar is dragged the map shows the moment under the finger', mapt(p) > a + 20, True); p.mouse.up(); p.wait_for_timeout(500)
+    at(p, d4['timeline'][0]['video_end_s'] + 10); ok('between the rounds the round’s figures cover it', p.locator('.bcar-over').is_visible()); at(p, R1 + 20); ok('and back in the round the map shows', p.locator('.bcar-over').is_hidden()); shot(p, 'bout-live')
+    p.click('.bcar-full'); p.wait_for_timeout(700); a, c = p.locator('#bcar-map svg').bounding_box(), p.locator('.bcar-main .bcar-frame').bounding_box(); ok('in full screen the map is beside the video', a['width'] > 500 and a['x'] >= c['x'] + c['width'] - 1, True); shot(p, 'bout-live-full')
+    p = open_as('ann', size=(390, 844)); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); a, c = p.locator('.bcar-main .bcar-frame').bounding_box(), p.locator('#bcar-map svg').bounding_box()
+    ok('on a phone it is under the video', (c['y'] > a['y'] + a['height'] - 1, abs(c['width'] / c['height'] - 16 / 9) < .03, p.evaluate('document.scrollingElement.scrollWidth <= window.innerWidth')), (True, True, True)); shot(p, 'bout-live-phone')
+    p = open_as('ann', lang='fr'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); w = words(p); ok('the map in French', all(x in w for x in ['COIN ROUGE', 'COUPS COMPTÉS', 'Arbitre', '5,5 · 4,2 · 2,1', 'vidéo source', 'côté de la caméra principale', 'ring de 20 pi']) and ' ft' not in w, True); shot(p, 'bout-live-fr')
+    wide = p.evaluate('[].filter.call(document.querySelectorAll("#bcar-map text"),function(e){var b=e.getBBox();return e.getAttribute("visibility")!=="hidden"&&(b.x<0||b.x+b.width>1280)}).map(function(e){return e.textContent})'); ok('no line of it runs off the map', wide, [])
+    wp('BCAR_Store::save_settings(["referees"=>"bob@example.org"]);'); p = open_as('bob'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); w = words(p); cfg = p.evaluate('BCARReview.cfg.map')
+    ok('someone who only tags the referee sees where the three stand, and no figures of the boxers', (bool(dot(p, '#338AED')), 'PUNCHES' in w, 'Distance' in w, 'Punch range' in w, cfg['stats'], cfg['zones'], any('dist' in r or 'clear' in r for r in cfg['rounds'])), (True, False, False, False, False, None, False)); wp('BCAR_Store::save_settings(["referees"=>""]);')
+    m = open_as('admin'); m.goto('/athlete-review/manage/'); m.wait_for_selector('#m-bouts'); row = m.locator('tr[data-tag="%s"]' % TAGL); ok('under Manage it asks for no animation link', ('Not needed' in row.inner_text(), row.locator('.m-anim').count()), (True, 0))
+    d4['movement']['rounds']['1']['red']['x'].pop(); d4['movement']['rounds']['2']['t'] = 'x'; store(d4); p = open_as('ann'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20)
+    ok('positions that don’t add up are left out, the rest is drawn', (dot(p, '#E03131'), bool(dot(p, '#338AED')), [r['round'] for r in p.evaluate('BCARReview.cfg.map.rounds')]), (None, True, [1, 3]))
+    wp('$GLOBALS["wpdb"]->delete(BCAR_Store::t(), ["tag"=>"%s"]);' % TAGL)
+
     # ---- French
     p = open_as('ann', lang='fr'); p.goto('/athlete-review/%s/' % TAG); p.wait_for_selector('.bcar-ready'); body = p.locator('main').inner_text()
     ok('the review in French', all(x in body for x in ['Revue des athlètes', 'Lecture', 'Vidéo du combat', 'Plan du ring', 'Coups comptés', '4,7 pi (4,0–5,2)', 'L’arbitre est intervenu 5 fois', 'Plein écran', 'Résultat : Ana Rouge, victoire aux points 5:0', 'Notes des juges', 'Avertissement avec un point en moins : round 2, Bea Bleu.']), True)
