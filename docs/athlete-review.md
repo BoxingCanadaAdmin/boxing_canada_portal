@@ -229,7 +229,8 @@ bouts linked to members of the Portal: not built yet.
 
 The two players show once the bout has the YouTube ID of its animation. Two ways:
 
-- by hand: upload the animation to YouTube as unlisted and paste its link beside the bout under Manage;
+- by hand: upload the animation to YouTube as unlisted and paste its link on the bout's page (the box shows to
+  the people who manage, until there is an animation that plays in step) or beside the bout at the top of Manage;
 - from the repository: an `animation_video_id` in the index fills an empty link at the next import. A link typed by hand
   is never overwritten.
 

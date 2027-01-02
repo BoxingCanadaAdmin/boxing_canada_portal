@@ -142,9 +142,12 @@ class BCAR_View {
 		$h .= '</div>';
 		if ( ! $synced ) {
 			$why = '' === $b['animation_video']
-				? self::t( 'The ring-map animation of this bout is not on YouTube yet, so the bout video plays alone.' ) . ( $staff ? ' ' . self::t( 'Once it is uploaded, paste its link under Manage.' ) : '' )
+				? self::t( 'The ring-map animation of this bout is not on YouTube yet, so the bout video plays alone.' )
 				: self::t( 'The animation of this bout is the older short form, which can’t be played in step with the video. A new analysis makes one that can.' );
 			$h  .= '<p class="bcu-note bcu-note-info bcar-noanim">' . esc_html( $why ) . '</p>';
+			if ( $staff && '' !== $b['source_video'] ) {   // the same box as beside the bout under Manage
+				$h .= '<form class="bcar-addanim"><label for="bcar-anim-link">' . esc_html( self::t( 'Upload the animation to YouTube as unlisted, then paste its link here:' ) ) . '</label><div class="bcar-link"><input class="bcu-field" id="bcar-anim-link" placeholder="https://youtu.be/…" autocomplete="off" spellcheck="false"><button class="bcu-btn bcu-btn-primary">' . esc_html( self::t( 'Save' ) ) . '</button></div><p class="bcu-note bcu-note-bad" role="alert" hidden></p></form>';
+			}
 		}
 		$h .= '<p class="bcu-note bcu-note-warn bcar-msg" role="alert" hidden></p>';
 		$h .= '<div class="bcar-bar"><div class="bcar-seek" role="slider" tabindex="0" aria-label="' . esc_attr( self::t( 'Position in the bout video' ) ) . '" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00"><div class="bcar-track"><div class="bcar-fill"></div><div class="bcar-knob"></div></div></div>';
@@ -213,6 +216,8 @@ class BCAR_View {
 				'reasons' => BCAR_Referee::REASONS,
 				'open'    => ! $ath,
 			) : null,
+			// where the animation's link is saved, for the people who manage
+			'link'     => $staff && ! $synced ? self::tags( $b, '' ) : null,
 			't'        => BCAR_Text::js(),
 		);
 		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';

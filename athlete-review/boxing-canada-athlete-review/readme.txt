@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -27,11 +27,15 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 3. Open /athlete-review/manage/, paste the token under Connection, save, then Import now.
 4. Under "Who can see the reviews", add the email addresses of the coaches' accounts on the website.
 5. Under "Who tags the referee", add the email addresses of the people who do that.
-6. For each bout, upload its ring-map animation to YouTube as unlisted and paste the link beside the bout. Until then the bout video plays alone, with the statistics.
+6. For each bout, upload its ring-map animation to YouTube as unlisted and paste the link on the bout's page, or beside the bout under Manage. Until then the bout video plays alone, with the statistics.
 
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.6.1 =
+* The box for the animation's YouTube link is on the bout's own page too, for the people who manage, as long as the bout has no animation that plays in step.
+* Manage: the bouts and their animation links come first, before the connection and the long list of Judging practice videos. On a phone the link's box shows without sliding the table sideways.
 
 = 0.6.0 =
 * Tag the referee: the start and the end of a step-in can be moved to the moment the video shows ("Starts here", key Y, and "Ends here", key Z), for those the analysis found and those added by hand. "Undo the new times" (Q) goes back. Buttons move the video a fifth of a second, for phones and tablets. Each person's times are their own, and are in the downloaded file as t_start and t_end.

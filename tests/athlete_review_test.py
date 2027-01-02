@@ -297,7 +297,13 @@ try:
     wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["status"=>"shown","animation_video"=>"","animation_by"=>""], ["tag"=>"%s"]);' % TAG2)
     p = open_as('ann'); p.goto('/athlete-review/%s/' % TAG2); p.wait_for_selector('.bcar-ready')
     ok('no animation yet: the bout video alone, and the page says why', (p.locator('#bcar-p2').count(), 'not on YouTube yet, so the bout video plays alone' in p.inner_text('.bcar-noanim'), 'paste its link' in p.inner_text('.bcar-noanim')), (0, True, False))
+    ok('and no box for its link, for someone who doesn’t manage', p.locator('.bcar-addanim').count(), 0)
     p.locator('.bcar-play').click(); p.wait_for_timeout(1500); p.locator('.bcar-fwd').click(); p.wait_for_timeout(1500); ok('and the controls work on it', (p.evaluate('TP["bcar-p1"].getPlayerState()'), p.evaluate('TP["bcar-p1"].real()') > 5), (1, True))
+    m = open_as('admin'); m.goto('/athlete-review/%s/' % TAG2); m.wait_for_selector('.bcar-ready'); shot(m, 'bout-add-animation')
+    m.fill('#bcar-anim-link', 'not a link'); m.click('.bcar-addanim button'); m.wait_for_selector('.bcar-addanim .bcu-note:not([hidden])'); ok('a manager can paste the animation’s link on the bout’s page; a wrong one is refused', 'doesn’t look like a YouTube link' in m.inner_text('.bcar-addanim'))
+    m.fill('#bcar-anim-link', 'https://youtu.be/PASTEDHERE1'); m.press('#bcar-anim-link', 'Enter'); m.wait_for_selector('#bcar-p2'); ok('the right one is kept and the page comes back with both players', (js('BCAR_Store::by_tag("%s", false)["animation_video"]' % TAG2), m.locator('.bcar-addanim').count()), ('PASTEDHERE1', 0))
+    m.goto('/athlete-review/manage/'); m.wait_for_selector('#m-bouts'); ok('the bouts come first under Manage', m.locator('#bcar-manage section').first.get_attribute('id'), 'm-bouts')
+    m.set_viewport_size({'width': 390, 'height': 844}); bx = m.locator('.m-anim').first.bounding_box(); sv = m.locator('.m-anim-save').first.bounding_box(); ok('on a phone the link’s box and its button are in sight', bx['x'] >= 0 and sv['x'] + sv['width'] <= 390, True); shot(m, 'manage-phone')
     wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["animation_video"=>"OLDSHORT001","animation_timeline"=>"rounds"], ["tag"=>"%s"]);' % TAG2)
     p.goto('/athlete-review/%s/' % TAG2); ok('the older short animation is not played beside the video', (p.locator('#bcar-p2').count(), 'older short form' in p.inner_text('.bcar-noanim')), (0, True))
 

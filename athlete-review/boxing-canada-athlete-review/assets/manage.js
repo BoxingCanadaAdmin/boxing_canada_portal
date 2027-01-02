@@ -52,6 +52,27 @@
     var s = state.settings, h = '';
     if (note) h += '<p class="bcu-note ' + (note.ok ? 'bcu-note-ok' : 'bcu-note-bad') + '" role="status" id="m-note">' + esc(note.text) + '</p>';
 
+    // the bouts, with the boxes for their animations' links: first on the page once there are any
+    var b = '';
+    b += '<section class="bcu-card" id="m-bouts"><h2>' + esc(t('Bouts')) + ' <span class="bcu-count">' + state.bouts.length + '</span></h2>';
+    if (!state.bouts.length) b += '<p>' + esc(t('No bouts yet.')) + '</p>';
+    else {
+      b += '<p class="bcar-small">' + esc(t('The bout video and the animation play side by side once the animation is on YouTube. Upload it there as unlisted, then paste its link here.')) + '</p>';
+      b += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts bcar-links"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Animation on YouTube')) + '</th><th scope="col">' + esc(t('Shown')) + '</th></tr></thead><tbody>';
+      state.bouts.forEach(function (x) {
+        b += '<tr data-tag="' + esc(x.tag) + '"><th scope="row"><a href="' + esc(cfg.bout.replace('TAG', x.tag)) + '">' + esc(x.title || x.tag) + '</a><small>' + esc([x.event, x.analysed ? t('Analysed {d}', { d: x.analysed }) : ''].filter(Boolean).join(' · ')) + '</small>';
+        b += x.source_video ? '<small><a href="https://www.youtube.com/watch?v=' + esc(x.source_video) + '" target="_blank" rel="noopener">' + esc(t('Bout video on YouTube')) + '</a></small>' : '';
+        b += '</th><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-anim" aria-label="' + esc(t('Link of the animation on YouTube')) + '" placeholder="https://youtu.be/…" value="' + esc(x.animation_video ? 'https://youtu.be/' + x.animation_video : '') + '" spellcheck="false">';
+        b += '<button type="button" class="bcu-btn bcu-btn-sm m-anim-save">' + esc(t('Save')) + '</button></div>';
+        b += x.animation_timeline === 'rounds' ? '<small>' + esc(t('Older short animation: it can’t play in step with the video.')) + '</small>' : '';
+        b += '</td><td class="bcar-num"><button type="button" class="bcu-btn bcu-btn-sm m-show" aria-pressed="' + (x.status === 'shown') + '">' + esc(x.status === 'shown' ? t('Shown: hide it') : t('Hidden: show it')) + '</button></td></tr>';
+      });
+      b += '</tbody></table></div>';
+    }
+    b += '</section>';
+
+    if (state.bouts.length) h += b;
+
     h += '<section class="bcu-card"><h2>' + esc(t('Connection')) + '</h2>';
     h += '<p class="bcar-small">' + esc(t('The bouts are read from the private bout-analysis repository on GitHub. This website only reads it: it needs a token that can read that one repository and nothing else.')) + '</p>';
     h += '<label>' + esc(t('Repository')) + '<input class="bcu-field" id="m-repo" value="' + esc(s.repo) + '" autocomplete="off" spellcheck="false"></label>';
@@ -86,7 +107,7 @@
 
     if (state.judging) {
       h += '<section class="bcu-card" id="m-judging"><h2>' + esc(t('Ask for an analysis')) + ' <span class="bcu-count">' + state.judging.length + '</span></h2>';
-      h += '<p class="bcar-small">' + esc(t('The bouts of Judging practice are already on YouTube, with their round times and the judges’ scores. Asking puts a bout in the analysis queue. It shows among the bouts below once it is analysed.')) + '</p>';
+      h += '<p class="bcar-small">' + esc(t('The bouts of Judging practice are already on YouTube, with their round times and the judges’ scores. Asking puts a bout in the analysis queue. It shows under Bouts once it is analysed.')) + '</p>';
       if (!state.judging.length) h += '<p>' + esc(t('Judging practice has no videos yet.')) + '</p>';
       else {
         if (state.judging.length > 8) h += '<p class="bcar-find"><input class="bcu-field" type="search" id="m-jq" value="' + esc(jq) + '" placeholder="' + esc(t('Search the videos')) + '" aria-label="' + esc(t('Search the videos')) + '"></p>';
@@ -104,22 +125,7 @@
       h += '</section>';
     }
 
-    h += '<section class="bcu-card"><h2>' + esc(t('Bouts')) + ' <span class="bcu-count">' + state.bouts.length + '</span></h2>';
-    if (!state.bouts.length) h += '<p>' + esc(t('No bouts yet.')) + '</p>';
-    else {
-      h += '<p class="bcar-small">' + esc(t('The bout video and the animation play side by side once the animation is on YouTube. Upload it there as unlisted, then paste its link here.')) + '</p>';
-      h += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Animation on YouTube')) + '</th><th scope="col">' + esc(t('Shown')) + '</th></tr></thead><tbody>';
-      state.bouts.forEach(function (b) {
-        h += '<tr data-tag="' + esc(b.tag) + '"><th scope="row"><a href="' + esc(cfg.bout.replace('TAG', b.tag)) + '">' + esc(b.title || b.tag) + '</a><small>' + esc([b.event, b.analysed ? t('Analysed {d}', { d: b.analysed }) : ''].filter(Boolean).join(' · ')) + '</small>';
-        h += b.source_video ? '<small><a href="https://www.youtube.com/watch?v=' + esc(b.source_video) + '" target="_blank" rel="noopener">' + esc(t('Bout video on YouTube')) + '</a></small>' : '';
-        h += '</th><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-anim" aria-label="' + esc(t('Link of the animation on YouTube')) + '" placeholder="https://youtu.be/…" value="' + esc(b.animation_video ? 'https://youtu.be/' + b.animation_video : '') + '" spellcheck="false">';
-        h += '<button type="button" class="bcu-btn bcu-btn-sm m-anim-save">' + esc(t('Save')) + '</button></div>';
-        h += b.animation_timeline === 'rounds' ? '<small>' + esc(t('Older short animation: it can’t play in step with the video.')) + '</small>' : '';
-        h += '</td><td class="bcar-num"><button type="button" class="bcu-btn bcu-btn-sm m-show" aria-pressed="' + (b.status === 'shown') + '">' + esc(b.status === 'shown' ? t('Shown: hide it') : t('Hidden: show it')) + '</button></td></tr>';
-      });
-      h += '</tbody></table></div>';
-    }
-    h += '</section>';
+    if (!state.bouts.length) h += b;
 
     if (state.tags) {
       h += '<section class="bcu-card" id="m-tags"><h2>' + esc(t('Tags')) + ' <span class="bcu-count">' + state.tags.tags + '</span></h2>';
