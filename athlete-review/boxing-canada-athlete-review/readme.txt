@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.7.0
+Stable tag: 0.8.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -32,6 +32,14 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.8.0 =
+* The punch range round each boxer is half a circle, turned toward the other boxer.
+* "Wireframe" under the ring map shows each person's body lines, seen from the camera, in place of the map. It can be switched while the video plays.
+* The map shows the referee's distance to each boxer as the bout goes, and the line of sight while one boxer hides the other.
+* Movement: how far each boxer travelled in each round, in metres, per minute and for each punch thrown.
+* Referee: how often the referee crossed the line through both boxers (each can be played), how often and for how long one boxer hid the other, the usual distance to each boxer, and how far the referee moved.
+* Bouts analysed before keep working without these until their data is published again.
 
 = 0.7.0 =
 * The ring map is drawn live beside the bout video, from the positions saved with the analysis, in the same layout as the animation videos. Nothing has to be uploaded to YouTube and no link pasted. It follows play, pause, jumps, slow motion and dragging the bar, is sharp at any size, and is in French when the page is.

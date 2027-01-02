@@ -1,5 +1,5 @@
 /* Boxing Canada Athlete Review: the ring map, drawn live beside the bout video from the positions the analysis saved
-   (cfg.map, see BCAR_View::map). Nothing is played: at every moment it is drawn for the time the bout video is at, so
+   (cfg.map, see BCAR_View::map), or in its place the wireframes, chosen with the two buttons under it. Nothing is played: at every moment it is drawn for the time the bout video is at, so
    it follows play, pause, jumps and slow motion by itself. Vector graphics, 1280 x 720 units, the same layout as the
    animations that used to be video files. Built on window.BCARReview (review.js). */
 (function () {
@@ -60,14 +60,34 @@
     for (i = 0; i < 2; i++) { f = i ? b : a; if (d.k[f] && Math.abs(s - d.at[f]) < 0.12) return [d.d[f], d.k[f]]; }
     return null;
   }
-  function stopped(s) { return (M.stops || []).some(function (q) { return s >= q[0] && s <= q[1]; }); }
+  function stopped(s) { return between(M.stops, s); }
   /* the round clock: fitted to the broadcast's own clock when that could be read, otherwise what is left to box */
   function clock(r, s) {
     if (r.zero !== null && r.zero !== undefined) return Math.min(Math.round(r.end - r.start), Math.max(0, Math.floor(r.zero - s)));
     var left = r.end - s; (M.stops || []).forEach(function (q) { left -= Math.max(0, Math.min(r.end, q[1]) - Math.max(s, q[0])); });
     return Math.max(0, Math.ceil(left - 1e-6));
   }
+  function between(list, s) { return (list || []).some(function (q) { return s >= q[0] && s <= q[1]; }); }
   function clear(r, w, s) { return !r.clear || !r.clear[w] || r.clear[w].some(function (q) { return s >= q[0] && s < q[1]; }); }
+
+  /* half a circle, turned toward +x: the side a boxer can punch to, which is always drawn toward the other boxer */
+  function half(r) { return 'M0 ' + -r + 'A' + r + ' ' + r + ' 0 0 1 0 ' + r + 'Z'; }
+  /* which way the other boxer is, in degrees, a little steadied so that it doesn't shake in a clinch */
+  function toward(a, b, s) {
+    var x = 0, y = 0, i, p, q;
+    for (i = -2; i <= 2; i++) { p = place(a, s + i * 0.12); q = place(b, s + i * 0.12); x += q[0] - p[0]; y += q[1] - p[1]; }
+    return Math.atan2(y, x) * 180 / Math.PI;
+  }
+  /* feet from the referee to each boxer, or null while one of the two isn't measured */
+  function fromRef(r, s) {
+    var f = r && r.p.ref, o = {};
+    ['red', 'blue'].forEach(function (w) { var k = r && r.p[w], a, b; o[w] = null; if (f && k && sure(r, f, s) && sure(r, k, s)) { a = place(f, s); b = place(k, s); o[w] = Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); } });
+    return o;
+  }
+  function farText(o, hid) {
+    var f = function (v) { return v === null ? '–' : ft(v) + ' ' + t('ft'); };
+    return t('to red {a} · to blue {b}', { a: f(o.red), b: f(o.blue) }) + (hid ? ' · ' + t('view blocked') : '');
+  }
 
   /* ---- what stands still ---- */
   var svg = make('svg', { viewBox: '0 0 1280 720', role: 'img', 'aria-label': t('Ring map') }), i, x;
@@ -94,12 +114,13 @@
     if (stats && w !== 'ref') count[w] = [write(CX1, y, 22, '', { bold: 1, at: 'end' }), write(CX2, y, 22, '', { bold: 1, at: 'end' })];
     y += 40;
   });
+  var far = write(PX + 42, y - 18, 15, '', { fill: C.muted }); y += 20;   // the referee's distance to each boxer
   if (stats) {
     make('path', { d: 'M' + (PX + 6) + ' ' + y + 'h14', stroke: '#C8CED6', 'stroke-width': 2 }, svg); dot(PX + 5, y, 5, C.red).setAttribute('stroke-width', 1); dot(PX + 21, y, 5, C.blue).setAttribute('stroke-width', 1);
     write(PX + 42, y - 3, 19, t('Distance between boxers')); distT = write(CX2, y - 3, 22, '', { bold: 1, at: 'end' });
     write(PX + 42, y + 22, 13, t('centre to centre, about ± {n} ft · ≈ rough value in a close-up', { n: M.near === 0.5 ? '½' : M.near }), { fill: C.muted }); y += 58;
     if (M.zones) {
-      [[13, 0.22], [9, 0.31], [5, 0.45]].forEach(function (z) { make('circle', { cx: PX + 13, cy: y, r: z[0], fill: C.red, 'fill-opacity': z[1], stroke: C.red, 'stroke-opacity': 0.6 }, svg); });
+      [[13, 0.22], [9, 0.31], [5, 0.45]].forEach(function (z) { make('path', { d: half(z[0]), transform: 'translate(' + (PX + 7) + ' ' + y + ')', fill: C.red, 'fill-opacity': z[1], stroke: C.red, 'stroke-opacity': 0.6 }, svg); });
       write(PX + 42, y - 3, 15, t('Punch range: farthest · most frequent · closest punch'));
       write(PX + 42, y + 17, 13, ['red', 'blue'].filter(function (w) { return M.zones[w]; }).map(function (w) { return t(w === 'red' ? 'red {a} ft' : 'blue {a} ft', { a: M.zones[w].map(ft).join(' · ') }); }).join('\u2003') + '\u2003' + t('between the boxers'), { fill: C.muted }); y += 46;
     }
@@ -113,10 +134,10 @@
   var zone = {}, trail = {}, body = {};
   if (M.zones) ['blue', 'red'].forEach(function (w) {
     if (!M.zones[w]) return;
-    zone[w] = M.zones[w].map(function (r, n) { return make('circle', { r: r * K, fill: C[w], 'fill-opacity': n === 2 ? 0.14 : 0.1, stroke: C[w], 'stroke-opacity': 0.5 }, under); });
+    zone[w] = M.zones[w].map(function (r, n) { return make('path', { d: half(r * K), 'class': 'bcar-zone', fill: C[w], 'fill-opacity': n === 2 ? 0.14 : 0.1, stroke: C[w], 'stroke-opacity': 0.5 }, under); });
   });
   ['red', 'blue', 'ref'].forEach(function (w) { trail[w] = make('polyline', { fill: 'none', stroke: C[w], 'stroke-width': 2, 'stroke-opacity': 0.45, 'stroke-linejoin': 'round' }, svg); });
-  var line = make('line', { stroke: '#C8CED6', 'stroke-width': 2 }, svg);
+  var line = make('line', { stroke: '#C8CED6', 'stroke-width': 2 }, svg), sight = make('line', { 'class': 'bcar-sight', stroke: '#EAB352', 'stroke-width': 3, 'stroke-dasharray': '8 6' }, svg);
   WHO.forEach(function (w) { body[w] = { c: make('circle', {}, svg), halo: make('circle', { fill: 'none', stroke: C.flash, 'stroke-width': 2 }, svg), spark: make('circle', { r: 8, fill: C.flash }, svg) }; });
   host.appendChild(svg);
 
@@ -131,7 +152,8 @@
       if (!k) { show(b.halo, false); show(b.spark, false); return; }
       p = place(k, s); p = [(X0 + p[0] * K).toFixed(2), (Y0 + p[1] * K).toFixed(2)]; ok = sure(r, k, s); on[w] = p; good[w] = ok;
       put(b.c, p); set(b.c, 'r', ok ? 13 : 12); set(b.c, 'fill', ok ? C[w] : 'none'); set(b.c, 'stroke', ok ? '#000' : C[w]); set(b.c, 'stroke-width', ok ? 2 : 3);
-      (zone[w] || []).forEach(function (z) { put(z, p); });
+      a = zone[w] && r.p[w === 'red' ? 'blue' : 'red'];
+      if (zone[w]) { g = 'translate(' + p.join(' ') + ') rotate(' + (a ? toward(k, a, s) : 0).toFixed(1) + ')'; zone[w].forEach(function (z) { set(z, 'transform', g); show(z, !!a); }); }
       for (pts = [], a = Math.max(r.start, s - TRAIL); a < s; a += 0.1) { g = place(k, a); pts.push((X0 + g[0] * K).toFixed(1) + ',' + (Y0 + g[1] * K).toFixed(1)); }
       pts.push(p.join(',')); set(trail[w], 'points', pts.join(' '));
       last = -1; if (stats && thrown[w]) { n = upto(thrown[w], s); if (n && s - thrown[w][n - 1] < FLASH && thrown[w][n - 1] >= r.start) last = (s - thrown[w][n - 1]) / FLASH; }
@@ -141,6 +163,10 @@
     d = r && stats ? apart(r, s) : null;
     c = !!(d && d[1] === 1 && good.red && good.blue); show(line, c);
     if (c) { set(line, 'x1', on.red[0]); set(line, 'y1', on.red[1]); set(line, 'x2', on.blue[0]); set(line, 'y2', on.blue[1]); }
+    // the referee: how far from each boxer, and the line of sight while one boxer hides the other
+    var away = fromRef(r, s), hid = !!r && between(M.hidden, s), back = away.red !== null && away.blue !== null && away.red > away.blue ? 'red' : 'blue', see = hid && on.ref && on[back];
+    show(sight, !!see); if (see) { set(sight, 'x1', on.ref[0]); set(sight, 'y1', on.ref[1]); set(sight, 'x2', on[back][0]); set(sight, 'y2', on[back][1]); }
+    if (!r || hid !== far._hid || Math.abs(s - (far._t || 0)) >= 0.25) { far._t = s; far._hid = hid; say(far, r ? farText(away, hid) : ''); set(far, 'fill', hid ? '#EAB352' : C.muted); }
     if (r) {
       say(big, t('ROUND {n}', { n: r.round })); say(clockT, ms(clock(r, s))); say(small, stopped(s) ? t('clock stopped') : t('source video {t}', { t: hms(s) }));
     } else if (next) {
@@ -157,6 +183,99 @@
     svg.setAttribute('data-t', s.toFixed(2));
   }
 
+  /* ---- the wireframes: each person's body points, seen from the camera in the same picture as the bout video. They are
+     fetched the first time they are asked for (about 1.5 MB before the server packs them). Between two samples the points
+     move in straight lines; at a camera cut they jump. Each camera shot is enlarged to the part people were in. ---- */
+  var LIMBS = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
+  var AB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', wire = null, view = 'map';
+  function unpack(q, n) {   // per sample: 17 points [x, y] (0 to 1) or null, or null for nobody
+    var out = [], at = 0, i, j, v, two = function (k) { return AB.indexOf(q.xy.charAt(k)) * 64 + AB.indexOf(q.xy.charAt(k + 1)); };
+    for (i = 0; i < n; i++) {
+      if (q.on.charAt(i) !== '1') { out.push(null); continue; }
+      for (v = [], j = 0; j < 17; j++, at += 4) v.push(two(at) > 4000 ? null : [two(at) / 4000, two(at + 2) / 4000]);
+      out.push(v);
+    }
+    return out;
+  }
+  function buildWire(P) {
+    var W = { aspect: P.size[0] / P.size[1], rounds: [] }, TOP = 84, H = 720 - TOP, x, i;
+    M.rounds.forEach(function (r) {
+      var q = P.rounds[r.round], o, shots = [0], end; if (!q) return;
+      o = { start: r.start, end: r.end, t: q.t.map(function (v) { return r.start + v / 1000; }), shot: [], box: [] };
+      WHO.forEach(function (w) { if (q[w]) o[w] = unpack(q[w], q.t.length); });
+      shots = shots.concat(q.cut || []);
+      shots.forEach(function (a, n) {
+        var x0 = 1, x1 = 0, y0 = 1, y1 = 0, z, cx, cy; end = n + 1 < shots.length ? shots[n + 1] : q.t.length;
+        for (i = a; i < end; i++) { o.shot.push(n); WHO.forEach(function (w) { ((o[w] || [])[i] || []).forEach(function (k) { if (!k) return; x0 = Math.min(x0, k[0]); x1 = Math.max(x1, k[0]); y0 = Math.min(y0, k[1]); y1 = Math.max(y1, k[1]); }); }); }
+        if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 1; }
+        // the scale that fits everyone in this shot (with room for the heads), at most 2.5 times the whole picture
+        z = Math.min(1180 / ((x1 - x0) * W.aspect), (H - 90) / (y1 - y0), 2.5 * H); cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
+        o.box.push([640 - cx * W.aspect * z, TOP + H / 2 + 20 - cy * z, W.aspect * z, z]);
+      });
+      W.rounds.push(o);
+    });
+    var g = W.svg = make('svg', { viewBox: '0 0 1280 720', role: 'img', 'aria-label': t('Wireframe'), 'class': 'bcar-wire' });
+    make('rect', { width: 1280, height: 720, fill: C.bg }, g); make('path', { d: 'M0 ' + TOP + 'H1280', stroke: C.grid }, g);
+    W.round = write(36, 42, 34, '', { bold: 1, into: g }); W.sub = write(250, 42, 30, '', { into: g });
+    W.n = {}; x = 410;
+    if (stats) ['red', 'blue'].forEach(function (w) { make('circle', { cx: x, cy: 42, r: 11, fill: C[w], stroke: '#000', 'stroke-width': 2 }, g); W.n[w] = write(x + 22, 42, 24, '', { bold: 1, into: g }); x += 110; });
+    W.far = write(1244, 42, 19, '', { fill: C.muted, at: 'end', into: g });
+    W.none = write(640, 400, 24, '', { fill: C.muted, at: 'middle', into: g });
+    W.who = {};
+    WHO.forEach(function (w) {
+      var b = W.who[w] = { g: make('g', { 'data-who': w, fill: 'none', stroke: C[w], 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g) };
+      b.limb = make('path', {}, b.g); b.hand = [0, 1].map(function () { return make('circle', { fill: C[w], stroke: 'none' }, b.g); }); b.head = make('circle', { 'stroke-width': 5 }, b.g);
+    });
+    host.appendChild(g); return W;
+  }
+  function person(o, w, s) {   // that person's points at a moment, or null
+    var q = o[w], i, a, b, f; if (!q) return null;
+    i = Math.max(1, Math.min(upto(o.t, s), q.length - 1)); a = q[i - 1]; b = q[i]; f = Math.max(0, Math.min(1, (s - o.t[i - 1]) / (o.t[i] - o.t[i - 1] || 1)));
+    if (o.shot[i - 1] !== o.shot[i] || !a || !b) return f < 0.5 ? a : b;
+    return a.map(function (k, n) { var m = b[n]; return k && m ? [k[0] + f * (m[0] - k[0]), k[1] + f * (m[1] - k[1])] : f < 0.5 ? k : m; });
+  }
+  function drawWire(s) {
+    var o = null, r = null, W = wire, any = false, i, box;
+    for (i = 0; i < W.rounds.length; i++) if (s >= W.rounds[i].start && s < W.rounds[i].end) o = W.rounds[i];
+    rounds.forEach(function (x) { if (s >= x.start && s < x.end) r = x; });
+    if (o) { i = Math.max(1, Math.min(upto(o.t, s), o.t.length - 1)); box = o.box[o.shot[s - o.t[i - 1] < o.t[i] - s ? i - 1 : i]]; }
+    WHO.forEach(function (w) {
+      var b = W.who[w], k = o && person(o, w, s), d = '', face, neck, hip, size, n, hot = false, mid = function (a, c) { return a && c ? [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2] : a || c; }, near;
+      show(b.g, !!k); if (!k) return; any = true;
+      k = k.map(function (p) { return p && [box[0] + p[0] * box[2], box[1] + p[1] * box[3]]; });
+      LIMBS.forEach(function (l) { if (k[l[0]] && k[l[1]]) d += 'M' + k[l[0]][0].toFixed(1) + ' ' + k[l[0]][1].toFixed(1) + 'L' + k[l[1]][0].toFixed(1) + ' ' + k[l[1]][1].toFixed(1); });
+      neck = mid(k[5], k[6]); hip = mid(k[11], k[12]); size = neck && hip ? Math.max(24, Math.hypot(neck[0] - hip[0], neck[1] - hip[1])) : 60;
+      face = k.slice(0, 5).filter(Boolean); near = face.length ? [face.reduce(function (a, p) { return a + p[0]; }, 0) / face.length, face.reduce(function (a, p) { return a + p[1]; }, 0) / face.length] : null;
+      if (near && neck) { n = Math.hypot(near[0] - neck[0], near[1] - neck[1]) || 1; if (n > size * 0.24) d += 'M' + neck[0].toFixed(1) + ' ' + neck[1].toFixed(1) + 'L' + (near[0] + (neck[0] - near[0]) * size * 0.24 / n).toFixed(1) + ' ' + (near[1] + (neck[1] - near[1]) * size * 0.24 / n).toFixed(1); }
+      set(b.limb, 'd', d); show(b.head, !!near);
+      if (stats && thrown[w]) { n = upto(thrown[w], s); hot = n > 0 && s - thrown[w][n - 1] < FLASH && thrown[w][n - 1] >= o.start; }
+      if (near) { put(b.head, [near[0].toFixed(1), near[1].toFixed(1)]); set(b.head, 'r', (size * 0.24).toFixed(1)); set(b.head, 'fill', hot ? C.flash : 'none'); }
+      [9, 10].forEach(function (j, h) { var p = k[j], e = b.hand[h]; set(e, 'visibility', p ? 'inherit' : 'hidden'); if (p) { put(e, [p[0].toFixed(1), p[1].toFixed(1)]); set(e, 'r', (w === 'ref' ? 6 : Math.max(8, size * 0.13)).toFixed(1)); } });
+    });
+    say(W.round, r ? t('ROUND {n}', { n: r.round }) : ''); say(W.sub, r ? ms(clock(r, s)) : '');
+    say(W.none, any ? '' : r ? t('No clear view of anyone at this moment') : t('The wireframe shows during the rounds'));
+    if (stats) ['red', 'blue'].forEach(function (w) { var all = upto(thrown[w], s); say(W.n[w], r ? String(all - upto(thrown[w], r.start - 1e-6)) : String(all)); set(W.n[w], 'fill', !r || clear(r, w, s) ? C.ink : C.grey); });
+    var hid = !!r && between(M.hidden, s);
+    if (!r || hid !== W._hid || Math.abs(s - (W._t || 0)) >= 0.25) { W._t = s; W._hid = hid; say(W.far, r ? t('Referee') + ' ' + farText(fromRef(r, s), hid) : ''); set(W.far, 'fill', hid ? '#EAB352' : C.muted); }
+    W.svg.setAttribute('data-t', s.toFixed(2));
+  }
+  var picks = Array.prototype.slice.call(document.querySelectorAll('.bcar-view button')), note = document.querySelector('.bcar-view-note');
+  function choose(v) {
+    view = v; svg.style.display = v === 'map' ? '' : 'none'; if (wire) wire.svg.style.display = v === 'map' ? 'none' : '';
+    picks.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === v ? 'true' : 'false'); });
+    frame.last = null;
+  }
+  picks.forEach(function (b) {
+    b.addEventListener('click', function (ev) {
+      var v = b.getAttribute('data-view'); if (ev.detail) b.blur();   // after a press of the mouse, the space bar is the player's again
+      if (v === 'map' || wire) { choose(v); return; }
+      if (b.disabled) return;
+      b.disabled = true; note.textContent = t('Loading…');
+      R.caller(M.poses)('GET').then(function (P) { wire = buildWire(P); note.textContent = ''; b.disabled = false; choose('wire'); })
+        .catch(function (e) { note.textContent = e.message; b.disabled = false; });
+    });
+  });
+
   /* The bout video says its time only now and then, so the map keeps a clock of its own that runs at the video's speed
      and leans towards what the video says; a jump, or being off by more than a third of a second, is followed at once. */
   var at = null, before = 0;
@@ -165,7 +284,7 @@
     before = now;
     if (at === null || !run || Math.abs(want - at) > 0.35) at = want;
     else { at += dt * y.speed(); at += (want - at) * Math.min(1, dt * 3); }
-    if (frame.last !== at) { frame.last = at; draw(at); }
+    if (frame.last !== at) { frame.last = at; if (view === 'wire' && wire) drawWire(at); else draw(at); }
     window.requestAnimationFrame(frame);
   }
   window.requestAnimationFrame(frame);

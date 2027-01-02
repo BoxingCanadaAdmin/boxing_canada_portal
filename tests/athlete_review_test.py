@@ -317,6 +317,18 @@ try:
                                  'blue': {'x': W(math.pi, 200), 'y': W(math.pi / 2, 200), 'm': m}, 'ref': {'x': [300] * 1080, 'y': [None] * 5 + [1500] * 1075, 'm': '1' * 1080}}
     d4['movement'] = {'version': 1, 'ring_ft': 20, 'grid_ft': 2, 'accuracy_ft': 1, 'corners': {'NL': 'red', 'FR': 'blue'}, 'camera_side': 'main camera side', 'rounds': move}
     d4['distance']['punch_range'] = {w: {'longest_ft': 5.5, 'most_frequent_ft': 4.2, 'shortest_ft': 2.1} for w in ('red', 'blue')}
+    # the wireframes: everyone standing still, red at 30%, blue at 60%, the referee at 80% of the picture's width, and a camera cut in the middle
+    AB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; c2 = lambda v: AB[int(v * 4000) >> 6] + AB[int(v * 4000) & 63]
+    BODY = [(0, .3), (0, .29), (0, .29), (.01, .3), None, (-.03, .38), (.03, .38), (-.05, .45), (.05, .45), (-.06, .4), (.06, .4), (-.02, .55), (.02, .55), (-.03, .67), (.03, .67), (-.04, .8), (.04, .8)]
+    stand = lambda x: ''.join('____' if q is None else c2(x + q[0]) + c2(q[1]) for q in BODY)
+    d4['poses'] = {'version': 1, 'size': [1600, 900], 'rounds': {str(r['round']): {'t': [round(i * 1000 / 15) for i in range(2700)], 'cut': [1350], 'red': {'on': '1' * 2700, 'xy': stand(.3) * 2700}, 'blue': {'on': '1' * 2700, 'xy': stand(.6) * 2700},
+                                                                             'ref': {'on': '1' * 1000 + '0' * 1700, 'xy': stand(.8) * 1000}} for r in d4['timeline']}}
+    cr = lambda a, c: {'crossings': {'behind': a, 'between': 0}, 'hidden_times': c, 'hidden_s': c * .6, 'hidden_share': c / 100, 'seconds_measured': 90.0, 'to_red_ft': [7.1, 8.2, 9.3], 'to_blue_ft': [7.0, 9.4, 9.9]}
+    mm = lambda a, pp: {'metres': a, 'per_minute': a / 3, 'per_punch': pp}
+    first_s = d4['timeline'][0]['video_start_s']
+    d4['measures'] = {'version': 1, 'movement': {'red': {'rounds': {'1': mm(58.2, .78), '2': mm(67.1, .83), '3': {'metres': None, 'per_minute': None, 'per_punch': None}}, 'bout': mm(190.0, 1.01)},
+                                                 'blue': {'rounds': {k: mm(71.0, 1.4) for k in '123'}, 'bout': mm(213.0, 1.42)}, 'ref': {'rounds': {k: mm(109.0, None) for k in '123'}, 'bout': mm(327.0, None)}},
+                      'referee': {'rounds': {'1': cr(1, 2), '2': cr(2, 2), '3': cr(4, 5)}, 'bout': cr(7, 9), 'crossings': [{'t': first_s + 30, 'kind': 'behind', 'round': 1, 'clock': 150.0}], 'hidden': [[first_s + 29.5, first_s + 31]]}}
     def store(d):
         json.dump(d, open(os.path.join(repo, 'live.json'), 'w'))
         wp('echo BCAR_Store::put("%s", ["title"=>"Live bout","event"=>"Test","red"=>"Ana","blue"=>"Bea","source_video"=>"LIVEvideo01","animation_video"=>"ANIMATION01","data_sha"=>"l","analysed"=>"2026-12-02"], wp_json_encode(json_decode(file_get_contents("%s"), true)));' % (TAGL, os.path.join(repo, 'live.json')))
@@ -329,6 +341,31 @@ try:
     at(p, R1 + 20); i = 120 / 20; want = [60 + 31 * (10 + 4 * math.cos(i)), 50 + 31 * (10 + 4 * math.cos(i - math.pi / 2))]; got = dot(p, '#E03131')
     ok('each boxer stands where the positions say, at the time the video shows', got and (abs(got[0] - want[0]) < 1.5, abs(got[1] - want[1]) < 1.5, got[2]), (True, True, '#E03131'))
     w = words(p); n = len([1 for e in d4['punch_events'] if e['who'] == 'red' and e['t'] <= R1 + 20]); ok('the round, its clock fitted to the broadcast, the names and the counts', ('ROUND 1' in w, '2:40' in w or '2:39' in w, 'Distance between boxers' in w, '|%d|%d|' % (n, n) in w, '5.5 · 4.2 · 2.1' in w), (True,) * 5)
+    zone = lambda p: p.evaluate('[].filter.call(document.querySelectorAll("#bcar-map .bcar-zone"), function(e){return e.getAttribute("visibility")==="visible"}).map(function(e){return [e.getAttribute("fill"), +e.getAttribute("transform").split("rotate(")[1].slice(0,-1), e.getAttribute("d").split("A").length]})')
+    b2 = [60 + 31 * (10 + 2 * math.cos(i + math.pi)), 50 + 31 * (10 + 2 * math.cos(i + math.pi / 2))]; turn = math.degrees(math.atan2(b2[1] - want[1], b2[0] - want[0])); z = zone(p); off = lambda a, b: abs((a - b + 180) % 360 - 180)
+    ok('the punch ranges are half circles, each boxer’s turned toward the other', (len(z), all(off(v[1], turn if v[0] == '#E03131' else turn + 180) < 3 and v[2] == 2 for v in z)), (6, True))
+    gap = lambda q: ((300 - (q[0] - 60) / 31 * 100) ** 2 + (1500 - (q[1] - 50) / 31 * 100) ** 2) ** .5 / 100; sight = '#bcar-map .bcar-sight'
+    say = [x for x in w.split('|') if x.startswith('to red')][0]; num = [float(x.split(' ft')[0].split(' ')[-1]) for x in say.split(' · ')]
+    ok('the referee’s distance to each boxer, live', (abs(num[0] - gap(want)) < .15, abs(num[1] - gap(b2)) < .15, 'blocked' in say, p.get_attribute(sight, 'visibility')), (True, True, False, 'hidden'))
+    at(p, R1 + 30); ok('while one boxer hides the other: said, with the line of sight', ('view blocked' in words(p), p.get_attribute(sight, 'visibility')), (True, 'visible')); shot(p, 'bout-live-blocked')
+    at(p, R1 + 130); ok('with a place that is only estimated the distance is left open', 'to red – · to blue –' in words(p), True)
+    t = lambda sel, n: p.locator(sel + ' tbody tr').nth(n).inner_text().split('\t'); ok('the distances travelled, and a round without one', (t('#bcar-movement', 0), t('#bcar-movement', 2)), (['Distance travelled', '58 m', '67 m', '–', '190 m'], ['Metres for each punch thrown', '0.8', '0.8', '–', '1.0']))
+    ok('what the referee could see', [t('.bcar-sightings', n) for n in (0, 1, 2, 4, 5)], [['Crossed the line through both boxers', '1', '2', '4', '7'], ['Times one boxer hid the other', '2', '2', '5', '9'], ['Share of the time', '2%', '2%', '5%', '9%'], ['Usual distance to the blue boxer'] + ['9.4 ft'] * 4, ['Distance travelled'] + ['109 m'] * 3 + ['327 m']])
+    p.locator('.bcar-crossings .bcar-at').click(); p.wait_for_timeout(900); ok('a crossing can be played, from two seconds before it', 27.5 < p.evaluate('TP["bcar-p1"].real()') - R1 < 29.5, True); p.evaluate('TP["bcar-p1"].pauseVideo()')
+    # the wireframe in place of the map, and back, while the video is anywhere
+    asked = []; p.on('request', lambda r: '/poses' in r.url and asked.append(r.url)); wirebtn = p.locator('.bcar-view button[data-view=wire]'); mapbtn = p.locator('.bcar-view button[data-view=map]')
+    ok('the wireframes are not fetched before they are asked for', (len(asked), p.evaluate('JSON.stringify(BCARReview.cfg).indexOf("\\"xy\\"")'), mapbtn.get_attribute('aria-pressed')), (0, -1, 'true'))
+    at(p, R1 + 20); p.locator('.bcar-play').click(); p.wait_for_timeout(500); wirebtn.click(); p.wait_for_selector('.bcar-wire'); p.wait_for_timeout(700)
+    ok('the wireframe takes the map’s place while the video plays on', (p.locator('.bcar-wire').is_visible(), p.locator('#bcar-map svg').first.is_visible(), wirebtn.get_attribute('aria-pressed'), p.evaluate('TP["bcar-p1"].getPlayerState()')), (True, False, 'true', 1))
+    ok('and runs with the video', max(p.evaluate('Math.abs(TP["bcar-p1"].real() - document.querySelector(".bcar-wire").getAttribute("data-t"))') for _ in range(5)) <= .15, True); p.locator('.bcar-play').click(); at(p, R1 + 20)
+    head = lambda who: p.evaluate('(function(w){var g=document.querySelector(".bcar-wire g[data-who="+w+"]"),c=g.lastChild;return g.getAttribute("visibility")==="visible"?[+c.getAttribute("cx"),+c.getAttribute("cy")]:null})(%s)' % json.dumps(who)); h = [head(x) for x in ('red', 'blue', 'ref')]
+    ok('three people, as far apart as in the picture', h[0][0] < h[1][0] < h[2][0] and abs((h[1][0] - h[0][0]) / (h[2][0] - h[1][0]) - 1.5) < .02 and abs(h[0][1] - h[2][1]) < 1, True)
+    box = p.evaluate('(function(){var b=document.querySelector(".bcar-wire g[data-who=red]").getBBox(),c=document.querySelector(".bcar-wire g[data-who=ref]").getBBox();return [b.x,b.y,c.x+c.width,b.y+b.height]})()'); ok('all of them inside the picture, under the heading', box[0] > 0 and box[1] > 84 and box[2] < 1280 and box[3] < 720, True)
+    ok('with the round and the clock', ('ROUND 1' in words(p), p.locator('.bcar-wire text').nth(1).text_content() in ('2:40', '2:39')), (True, True)); shot(p, 'bout-wire')
+    at(p, R1 + 100); ok('someone the camera didn’t show is left out', (bool(head('red')), head('ref')), (True, None))
+    at(p, d4['timeline'][0]['video_end_s'] + 10); ok('the figures between the rounds still cover it', p.locator('.bcar-over').is_visible())
+    at(p, R1 + 20); mapbtn.click(); p.wait_for_timeout(200); wirebtn.click(); mapbtn.click(); p.wait_for_timeout(300); ok('back to the map, fetched once in all', (p.locator('.bcar-wire').is_visible(), p.locator('#bcar-map svg').first.is_visible(), len(asked)), (False, True, 1))
+    p.evaluate('document.querySelector(".bcar-wire").remove()')
     at(p, R1 + 130); ok('a place that was estimated is drawn hollow', dot(p, '#E03131')[2], 'none')
     at(p, R1 + 20); p.locator('.bcar-play').click(); p.wait_for_timeout(2500); gaps = []
     for _ in range(12): gaps.append(p.evaluate('Math.abs(TP["bcar-p1"].real() - document.querySelector("#bcar-map svg").getAttribute("data-t"))')); p.wait_for_timeout(130)
@@ -342,12 +379,18 @@ try:
     p = open_as('ann', size=(390, 844)); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); a, c = p.locator('.bcar-main .bcar-frame').bounding_box(), p.locator('#bcar-map svg').bounding_box()
     ok('on a phone it is under the video', (c['y'] > a['y'] + a['height'] - 1, abs(c['width'] / c['height'] - 16 / 9) < .03, p.evaluate('document.scrollingElement.scrollWidth <= window.innerWidth')), (True, True, True)); shot(p, 'bout-live-phone')
     p = open_as('ann', lang='fr'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); w = words(p); ok('the map in French', all(x in w for x in ['COIN ROUGE', 'COUPS COMPTÉS', 'Arbitre', '5,5 · 4,2 · 2,1', 'vidéo source', 'côté de la caméra principale', 'ring de 20 pi']) and ' ft' not in w, True); shot(p, 'bout-live-fr')
+    txt = p.locator('main').inner_text(); ok('the new figures in French', all(x in txt for x in ['Distance parcourue', 'Passages par la ligne', 'Mètres par coup lancé', '0,8', 'Silhouettes filaires']) and 'au rouge' in w, True); p.locator('.bcar-view button[data-view=wire]').click(); p.wait_for_selector('.bcar-wire'); p.wait_for_timeout(300); ok('the wireframe’s words too', 'au rouge' in p.locator('.bcar-wire').text_content(), True); shot(p, 'bout-wire-fr')
     wide = p.evaluate('[].filter.call(document.querySelectorAll("#bcar-map text"),function(e){var b=e.getBBox();return e.getAttribute("visibility")!=="hidden"&&(b.x<0||b.x+b.width>1280)}).map(function(e){return e.textContent})'); ok('no line of it runs off the map', wide, [])
     wp('BCAR_Store::save_settings(["referees"=>"bob@example.org"]);'); p = open_as('bob'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20); w = words(p); cfg = p.evaluate('BCARReview.cfg.map')
-    ok('someone who only tags the referee sees where the three stand, and no figures of the boxers', (bool(dot(p, '#338AED')), 'PUNCHES' in w, 'Distance' in w, 'Punch range' in w, cfg['stats'], cfg['zones'], any('dist' in r or 'clear' in r for r in cfg['rounds'])), (True, False, False, False, False, None, False)); wp('BCAR_Store::save_settings(["referees"=>""]);')
+    ok('someone who only tags the referee sees where the three stand, and no figures of the boxers', (bool(dot(p, '#338AED')), 'PUNCHES' in w, 'Distance' in w, 'Punch range' in w, cfg['stats'], cfg['zones'], any('dist' in r or 'clear' in r for r in cfg['rounds'])), (True, False, False, False, False, None, False))
+    got = js('(function(){wp_set_current_user(get_user_by("login","bob")->ID); return rest_do_request(new WP_REST_Request("GET","/bcar/v1/bouts/%s"))->get_data()["data"];})()' % TAGL)
+    ok('nor how far they moved, on the page or from the server; the referee’s figures are there', (p.locator('#bcar-movement').count(), p.locator('.bcar-sightings tbody tr').count(), list(got['measures']['movement']), 'poses' in got), (0, 7, ['ref'], False))
+    p.locator('.bcar-view button[data-view=wire]').click(); p.wait_for_selector('.bcar-wire'); p.wait_for_timeout(300); ok('the wireframe is for them too, without a count of punches', p.locator('.bcar-wire text').count(), 4)
+    ok('signed out, nobody gets the wireframes', (rest(None, 'GET', '/bouts/%s/poses' % TAGL), rest('ann', 'GET', '/bouts/%s/poses' % TAGL), rest('ann', 'GET', '/bouts/%s/poses' % TAG)), (401, 200, 404)); wp('BCAR_Store::save_settings(["referees"=>""]);')
     m = open_as('admin'); m.goto('/athlete-review/manage/'); m.wait_for_selector('#m-bouts'); row = m.locator('tr[data-tag="%s"]' % TAGL); ok('under Manage it asks for no animation link', ('Not needed' in row.inner_text(), row.locator('.m-anim').count()), (True, 0))
-    d4['movement']['rounds']['1']['red']['x'].pop(); d4['movement']['rounds']['2']['t'] = 'x'; store(d4); p = open_as('ann'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20)
+    d4['movement']['rounds']['1']['red']['x'].pop(); d4['movement']['rounds']['2']['t'] = 'x'; [r['red'].update(xy='short') for r in d4['poses']['rounds'].values()]; d4['measures']['referee']['hidden'] = 'x'; store(d4); p = open_as('ann'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('#bcar-map svg'); at(p, R1 + 20)
     ok('positions that don’t add up are left out, the rest is drawn', (dot(p, '#E03131'), bool(dot(p, '#338AED')), [r['round'] for r in p.evaluate('BCARReview.cfg.map.rounds')]), (None, True, [1, 3]))
+    p.locator('.bcar-view button[data-view=wire]').click(); p.wait_for_selector('.bcar-wire'); p.wait_for_timeout(300); ok('nor is a wireframe that doesn’t add up drawn', p.evaluate('["red","blue"].map(function(w){return document.querySelector(".bcar-wire g[data-who="+w+"]").getAttribute("visibility")})'), ['hidden', 'visible'])
     wp('$GLOBALS["wpdb"]->delete(BCAR_Store::t(), ["tag"=>"%s"]);' % TAGL)
 
     # ---- French
