@@ -26,9 +26,9 @@ class BCAR_REST {
 	}
 
 	private static function open( $b ) {
-		unset( $b['data_sha'], $b['animation_by'] );
+		unset( $b['data_sha'], $b['animation_by'], $b['data']['poses'] );   // the wireframes have an address of their own
 		if ( isset( $b['data'] ) && ! BCAR_Access::athlete() ) {
-			unset( $b['data']['punches'], $b['data']['punch_events'], $b['data']['distance'] );   // only here for the referee
+			unset( $b['data']['punches'], $b['data']['punch_events'], $b['data']['distance'], $b['data']['measures']['movement']['red'], $b['data']['measures']['movement']['blue'] );   // only here for the referee
 		}
 		return $b + array( 'url' => BCAR_Page::url( $b['tag'] ) );
 	}
@@ -96,6 +96,16 @@ class BCAR_REST {
 		self::add( 'GET', '/bouts/' . self::TAG, function ( $r ) {
 			$b = self::seen( $r['tag'] );
 			return is_wp_error( $b ) ? $b : self::open( $b );
+		}, 'views' );
+
+		// the wireframes, which the page fetches only when someone asks to see them
+		self::add( 'GET', '/bouts/' . self::TAG . '/poses', function ( $r ) {
+			$b = self::seen( $r['tag'] );
+			if ( is_wp_error( $b ) ) {
+				return $b;
+			}
+			$p = BCAR_View::poses( $b['data'] );
+			return $p ? $p : new WP_Error( 'none', BCAR_Text::t( 'This bout has no wireframes.' ), array( 'status' => 404 ) );
 		}, 'views' );
 
 		// tagging: each person reads and changes their own tags only. The punches and the referee are tagged by different

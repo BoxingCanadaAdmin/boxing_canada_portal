@@ -201,6 +201,41 @@ The map keeps a clock of its own that runs at the video's speed and leans toward
 smoothly although YouTube reports its time only a few times a second. A jump, or a difference over a third of a second,
 is followed at once. With a stand-in player it stays within 0.15 s of the video.
 
+Punch range is drawn as half-circles that always face the other boxer, because the ranges are measured along the line
+between the two. They don't claim which way a head, shoulders or hips point.
+
+Under "Referee" the map shows the distance to each boxer while all are measured, and a dashed line with "view blocked"
+while one boxer hides the other from the referee.
+
+## The wireframe
+
+Buttons under the map switch it for the wireframe and back, also while playing. It shows each person's 17 body points
+(COCO order) as the camera saw them, not from above, enlarged to where the people were in that camera shot. It has gaps
+when somebody is hidden or a body could not be told apart, mostly in clinches.
+
+`poses` in `bout-data.json`: `version`, `size` (the picture's width and height) and per round `t` (milliseconds after the
+round's start, about fifteen a second), `cut` (samples at which the camera changed) and for `red`, `blue` and `ref`:
+`on` ("1" seen, "0" not) and `xy`, the points of the seen samples packed in base-64 characters (`unpack()` in
+`ringmap.js`; `____` is a point not seen). It is over 1 MB, so the page leaves it out and fetches it on the first press of
+Wireframe: `GET bcar/v1/bouts/<tag>/poses`, for everyone who may open the bout.
+
+## Movement, and the referee's view
+
+`measures` in `bout-data.json`, worked out by the analysis (`measures.py`), with the limits it used in `params`:
+
+- `movement`: metres travelled per round and in the bout for `red`, `blue` and `ref`, per minute and, for the boxers, per
+  punch. Places averaged over one second, added up from second to second where the person was measured, then scaled up to
+  the round's boxing time. Errors in the places add distance, so compare people within a bout rather than between events.
+- `referee.crossings`: the referee ends up on the other side of the line through both boxers, whoever moved. It counts
+  once the referee is 15 degrees off the line on the new side, with the boxers at least 2.5 ft apart. Side changes while
+  somebody was out of view are in `not_followed` and are not counted.
+- `referee.hidden`: the stretches in which the nearer boxer stands within 0.75 ft of the referee's line of sight to the
+  other one; `hidden_share` is their share of the time all three were measured.
+- the referee's distance to each boxer: lower quartile, median, upper quartile.
+
+There is no single efficiency score for referees: one who stands still with a blocked view should not score well.
+Someone who only tags the referee gets the referee's figures, not the boxers' (`BCAR_Rest::open()`, `BCAR_View`).
+
 ## The two players
 
 This is for a bout without saved positions, whose ring map is an animation on YouTube.

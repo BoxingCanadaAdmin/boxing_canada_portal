@@ -138,7 +138,7 @@ class BCAR_View {
 		$h .= '<div class="bcar-stage' . ( $synced ? '' : ' bcar-one' ) . '"><div class="bcar-players">';
 		$h .= '<figure class="bcar-player bcar-main"><div class="bcar-frame"><div id="bcar-p1"></div></div><figcaption>' . esc_html( self::t( 'Bout video' ) ) . '</figcaption></figure>';
 		if ( $synced ) {
-			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame">' . ( $map ? '<div id="bcar-map"></div>' : '<div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div>' ) . '<div class="bcar-over" hidden></div></div><figcaption>' . esc_html( self::t( 'Ring map' ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
+			$h .= '<figure class="bcar-player bcar-anim"><div class="bcar-frame">' . ( $map ? '<div id="bcar-map"></div>' : '<div id="bcar-p2"></div><div class="bcar-shield" aria-hidden="true"></div>' ) . '<div class="bcar-over" hidden></div></div><figcaption>' . ( $map && $map['poses'] ? '<span class="bcar-view" role="group" aria-label="' . esc_attr( self::t( 'What to show beside the video' ) ) . '"><button type="button" data-view="map" aria-pressed="true">' . esc_html( self::t( 'Ring map' ) ) . '</button><button type="button" data-view="wire" aria-pressed="false">' . esc_html( self::t( 'Wireframe' ) ) . '</button></span><span class="bcar-view-note" role="status"></span>' : esc_html( self::t( 'Ring map' ) ) ) . ' <span class="bcar-sync" role="status"></span></figcaption></figure>';
 		}
 		$h .= '</div>';
 		if ( ! $synced ) {
@@ -175,8 +175,8 @@ class BCAR_View {
 
 		$jv = $ath ? BCAR_Judging::for_bout( $b ) : null;
 		$h .= $jv ? self::scores( $jv, $names ) : '';
-		$h .= $ath ? self::punches( $d, $names, $rounds ) . self::distance( $d, $names, $rounds ) : '';
-		$h .= self::referee( $d, $names );
+		$h .= $ath ? self::punches( $d, $names, $rounds ) . self::distance( $d, $names, $rounds ) . self::travelled( $d, $names, $rounds ) : '';
+		$h .= self::referee( $d, $names, $rounds );
 		if ( $report && $ath ) {
 			$h .= '<p class="bcar-report"><a class="bcu-btn" href="' . esc_url( $report ) . '">' . esc_html( self::t( 'Full report (PDF): heat maps and charts' ) ) . '</a></p>';
 		}
@@ -330,9 +330,38 @@ class BCAR_View {
 			'result'  => self::result_line( $d, $b, $names ),
 			'stats'   => $stats,
 			'zones'   => $zones ? $zones : null,
+			'hidden'  => $pairs( self::get( $d, array( 'measures', 'referee', 'hidden' ) ) ),   // while one boxer hid the other from the referee
+			'poses'   => self::poses( $d ) ? self::tags( $b, '/poses' ) : null,   // where the wireframes are fetched when asked for
 			'stops'   => $stops,
 			'rounds'  => $out,
 		);
+	}
+
+	/** The wireframes of a bout ("poses" in its data), for the page to draw: the parts that add up, or null. */
+	public static function poses( $d ) {
+		$P = self::get( $d, array( 'poses' ) );
+		if ( ! is_array( $P ) || ! isset( $P['size'][0], $P['size'][1], $P['rounds'] ) || ! is_array( $P['rounds'] ) || ! ( (int) $P['size'][0] > 0 && (int) $P['size'][1] > 0 ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $P['rounds'] as $k => $r ) {
+			$n = is_array( $r ) && isset( $r['t'] ) && is_array( $r['t'] ) ? count( $r['t'] ) : 0;
+			if ( $n < 2 || ! preg_match( '/^\d{1,2}$/', (string) $k ) ) {
+				continue;
+			}
+			$o = array( 't' => array_map( 'intval', array_values( $r['t'] ) ), 'cut' => array_values( array_filter( array_map( 'intval', (array) ( $r['cut'] ?? array() ) ), function ( $i ) use ( $n ) {
+				return $i > 0 && $i < $n;
+			} ) ) );
+			foreach ( array( 'red', 'blue', 'ref' ) as $w ) {
+				$p = $r[ $w ] ?? null;
+				// 17 points of four characters for each moment the person was found
+				if ( is_array( $p ) && isset( $p['on'], $p['xy'] ) && is_string( $p['on'] ) && is_string( $p['xy'] ) && strlen( $p['on'] ) === $n && strlen( $p['xy'] ) === 68 * substr_count( $p['on'], '1' ) && ! preg_match( '/[^A-Za-z0-9_-]/', $p['xy'] ) ) {
+					$o[ $w ] = array( 'on' => $p['on'], 'xy' => $p['xy'] );
+				}
+			}
+			$out[ (string) $k ] = $o;
+		}
+		return $out ? array( 'size' => array( (int) $P['size'][0], (int) $P['size'][1] ), 'rounds' => (object) $out ) : null;
 	}
 
 	/* ---- between rounds: what covers the animation's window. One panel for the break after each round (that round's
@@ -351,7 +380,8 @@ class BCAR_View {
 			};
 			return array( 'label' => $label, 'r' => is_numeric( $r ) ? (float) $r : 0, 'b' => is_numeric( $b ) ? (float) $b : 0, 'rs' => $show( $r ), 'bs' => $show( $b ) );
 		};
-		$rows = function ( $red, $blue, $dr, $db, $whole ) use ( $row ) {
+		$T    = self::get( $d, array( 'measures', 'movement' ), array() );
+		$rows = function ( $red, $blue, $dr, $db, $whole, $mr, $mb ) use ( $row ) {
 			$g = function ( $a, $k ) {
 				return is_array( $a ) && isset( $a[ $k ] ) ? $a[ $k ] : null;
 			};
@@ -363,12 +393,13 @@ class BCAR_View {
 				$row( self::t( 'Combinations' ), $g( $red, 'combinations' ), $g( $blue, 'combinations' ) ),
 				$row( self::t( 'Longest combination' ), $g( $red, 'longest_combination' ), $g( $blue, 'longest_combination' ) ),
 				$row( self::t( 'Usual punch distance' ), self::get( $dr, array( 'percentiles_ft', 2 ) ), self::get( $db, array( 'percentiles_ft', 2 ) ), 1, self::t( 'ft' ) ),
+				$row( self::t( 'Distance travelled' ), $g( $mr, 'metres' ), $g( $mb, 'metres' ), 0, 'm' ),
 			) ) );
 		};
 		$n = count( $rounds );
 		foreach ( $rounds as $i => $r ) {
 			$k    = (string) $r['round'];
-			$list = $rows( self::get( $P, array( 'red', 'rounds', $k ) ), self::get( $P, array( 'blue', 'rounds', $k ) ), self::get( $D, array( 'red', 'rounds', $k ) ), self::get( $D, array( 'blue', 'rounds', $k ) ), false );
+			$list = $rows( self::get( $P, array( 'red', 'rounds', $k ) ), self::get( $P, array( 'blue', 'rounds', $k ) ), self::get( $D, array( 'red', 'rounds', $k ) ), self::get( $D, array( 'blue', 'rounds', $k ) ), false, self::get( $T, array( 'red', 'rounds', $k ) ), self::get( $T, array( 'blue', 'rounds', $k ) ) );
 			if ( $i < $n - 1 && $list ) {
 				$cards = array();
 				foreach ( $jv ? $jv['ref'] : array() as $x ) {
@@ -380,7 +411,7 @@ class BCAR_View {
 			}
 		}
 		if ( $n ) {
-			$list = $rows( self::get( $P, array( 'red', 'bout' ) ), self::get( $P, array( 'blue', 'bout' ) ), self::get( $D, array( 'red', 'bout' ) ), self::get( $D, array( 'blue', 'bout' ) ), true );
+			$list = $rows( self::get( $P, array( 'red', 'bout' ) ), self::get( $P, array( 'blue', 'bout' ) ), self::get( $D, array( 'red', 'bout' ) ), self::get( $D, array( 'blue', 'bout' ) ), true, self::get( $T, array( 'red', 'bout' ) ), self::get( $T, array( 'blue', 'bout' ) ) );
 			if ( $list ) {
 				$cards = array();
 				foreach ( $jv ? BCAR_Judging::totals( $jv ) : array() as $x ) {
@@ -590,9 +621,105 @@ class BCAR_View {
 		return self::section( 'distance', self::t( 'Distance' ), $h );
 	}
 
+	/* ---- movement: how far each boxer travelled. The referee's own is with the referee */
+
+	/** The column headings of a table with the rounds and the bout, and a maker of its lines: $fn gets a round's figures. */
+	private static function by_round( $rounds, $set ) {
+		$head = array( '' );
+		$cols = array();
+		foreach ( $rounds as $r ) {
+			$head[] = self::t( 'R{n}', array( 'n' => $r['round'] ) );
+			$cols[] = self::get( $set, array( 'rounds', (string) $r['round'] ), array() );
+		}
+		$head[] = self::t( 'Bout' );
+		$cols[] = self::get( $set, array( 'bout' ), array() );
+		return array( $head, $cols );
+	}
+
+	private static function line( $label, $cols, $fn ) {
+		$r = array( esc_html( $label ) );
+		foreach ( $cols as $c ) {
+			$r[] = esc_html( (string) $fn( $c ) );
+		}
+		return $r;
+	}
+
+	private static function unit( $k, $dec, $unit ) {
+		return function ( $c ) use ( $k, $dec, $unit ) {
+			$v = self::get( $c, $k );
+			return is_numeric( $v ) ? self::n( $v, $dec ) . ( '' !== $unit ? ' ' . $unit : '' ) : '–';
+		};
+	}
+
+	private static function travelled( $d, $names, $rounds ) {
+		$M = self::get( $d, array( 'measures', 'movement' ) );
+		if ( ! is_array( $M ) || ! isset( $M['red'], $M['blue'] ) ) {
+			return '';
+		}
+		$h = '<div class="bcar-two">';
+		foreach ( array( 'red', 'blue' ) as $side ) {
+			list( $head, $cols ) = self::by_round( $rounds, $M[ $side ] );
+			$h .= '<div><h3 class="bcar-who bcar-who-' . $side . '">' . esc_html( $names[ $side ] ) . '</h3>' . self::table( $head, array(
+				self::line( self::t( 'Distance travelled' ), $cols, self::unit( 'metres', 0, 'm' ) ),
+				self::line( self::t( 'Metres per minute' ), $cols, self::unit( 'per_minute', 0, '' ) ),
+				self::line( self::t( 'Metres for each punch thrown' ), $cols, self::unit( 'per_punch', 1, '' ) ),
+			) ) . '</div>';
+		}
+		$h .= '</div><p class="bcar-small">' . esc_html( self::t( 'Measured from the boxers’ places on the canvas and scaled up for the moments the camera lost them. Small errors in those places add some distance, more so in a low-quality video, so compare boxers of the same bout rather than of different events. Metres for each punch uses the estimated number of punches, so it is as rough as that estimate.' ) ) . '</p>';
+		return self::section( 'movement', self::t( 'Movement' ), $h );
+	}
+
+	/** What the referee could see, and how far the referee moved: for the people who tag the referee too. */
+	private static function sight( $d, $rounds ) {
+		$R = self::get( $d, array( 'measures', 'referee' ) );
+		$M = self::get( $d, array( 'measures', 'movement', 'ref' ) );
+		if ( ! is_array( $R ) || ! is_array( $M ) ) {
+			return '';
+		}
+		list( $head, $cols ) = self::by_round( $rounds, $R );
+		list( , $move )      = self::by_round( $rounds, $M );
+		$q    = function ( $k ) {
+			return function ( $c ) use ( $k ) {
+				$v = self::get( $c, $k );
+				return is_array( $v ) && isset( $v[1] ) ? self::ft( $v[1] ) : '–';
+			};
+		};
+		$rows = array(
+			self::line( self::t( 'Crossed the line through both boxers' ), $cols, function ( $c ) {
+				$x = self::get( $c, 'crossings' );
+				return is_array( $x ) ? (string) array_sum( array_map( 'intval', $x ) ) : '–';
+			} ),
+			self::line( self::t( 'Times one boxer hid the other' ), $cols, self::unit( 'hidden_times', 0, '' ) ),
+			self::line( self::t( 'Share of the time' ), $cols, function ( $c ) {
+				return self::pct( self::get( $c, 'hidden_share' ) );
+			} ),
+			self::line( self::t( 'Usual distance to the red boxer' ), $cols, $q( 'to_red_ft' ) ),
+			self::line( self::t( 'Usual distance to the blue boxer' ), $cols, $q( 'to_blue_ft' ) ),
+			self::line( self::t( 'Distance travelled' ), $move, self::unit( 'metres', 0, 'm' ) ),
+			self::line( self::t( 'Metres per minute' ), $move, self::unit( 'per_minute', 0, '' ) ),
+		);
+		$h    = '<h3>' . esc_html( self::t( 'View and movement' ) ) . '</h3>' . self::table( $head, $rows, 'bcar-sightings' );
+		$at   = '';
+		foreach ( (array) self::get( $R, 'crossings', array() ) as $c ) {
+			if ( is_array( $c ) && isset( $c['t'] ) && is_numeric( $c['t'] ) ) {
+				$at .= ' <button type="button" class="bcar-at" data-t="' . esc_attr( (string) max( 0, $c['t'] - 2 ) ) . '">' . esc_html( self::t( 'R{n}', array( 'n' => (int) ( $c['round'] ?? 0 ) ) ) . ' ' . self::clock( $c['clock'] ?? 0 ) ) . '</button>';
+			}
+		}
+		$h   .= $at ? '<p class="bcar-crossings">' . esc_html( self::t( 'Play the crossings:' ) ) . $at . '</p>' : '';
+		$sec  = self::get( $R, array( 'bout', 'seconds_measured' ) );
+		$all  = array_sum( array_map( function ( $r ) {
+			return $r['end'] - $r['start'];
+		}, $rounds ) );
+		foreach ( (array) self::get( $d, array( 'stoppages' ), array() ) as $x ) {
+			$all -= is_array( $x ) && isset( $x['t_start'], $x['t_end'] ) ? $x['t_end'] - $x['t_start'] : 0;
+		}
+		$h   .= '<p class="bcar-small">' . esc_html( self::t( 'The referee crosses the line when they end up on the other side of it, whether they moved or the boxers turned. One boxer hides the other while standing in the referee’s line of sight. Boxers in a clinch, and moments when the camera did not show all three, are left out, so the true numbers are higher.' ) . ( is_numeric( $sec ) && $all > 0 ? ' ' . self::t( 'All three were measured for {p} of the round time.', array( 'p' => self::pct( min( 1, $sec / $all ) ) ) ) : '' ) ) . '</p>';
+		return $h;
+	}
+
 	/* ---- referee */
 
-	private static function referee( $d, $names ) {
+	private static function referee( $d, $names, $rounds ) {
 		$R = self::get( $d, array( 'referee' ) );
 		if ( ! is_array( $R ) ) {
 			return '';
@@ -605,7 +732,9 @@ class BCAR_View {
 			$h .= ' ' . esc_html( self::t( 'Usual distance from the referee to the point between the boxers: {d}.', array( 'd' => self::ft( $mid[2] ) ) ) );
 		}
 		$h .= '</p>';
+		$h .= self::sight( $d, $rounds );
 		if ( $list ) {
+			$h   .= self::get( $d, array( 'measures', 'referee' ) ) ? '<h3>' . esc_html( self::t( 'Step-ins' ) ) . '</h3>' : '';
 			$rows = array();
 			$who  = array( 'red' => $names['red'], 'blue' => $names['blue'], 'both' => self::t( 'Both boxers' ) );
 			foreach ( $list as $i ) {
