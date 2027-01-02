@@ -47,7 +47,17 @@
   function lo() { return cfg.span ? cfg.span[0] : 0; }
   function hi() { return cfg.span ? Math.min(cfg.span[1], dur || cfg.span[1]) : dur; }
   function share(s) { var a = lo(), b = hi(); return b > a ? Math.max(0, Math.min(1, (s - a) / (b - a))) : 0; }
-  function go2(s) { if (sync) sync.seek(Math.max(lo(), Math.min(s, hi() || s))); }
+  /* One picture of the video back or forward. It pauses, and aims at the middle of the picture so that rounding can't land
+     on the one before or after. While the player is still on its way, the next press counts on from where it is going. */
+  var aim = null;
+  function frame(by) {
+    if (!sync) return;
+    var fps = cfg.fps || 30, now = Date.now(), from = aim && now - aim.at < 1200 && Math.abs(sync.time() - aim.t) < 1 ? aim.t : sync.live();
+    if (sync.info.playing) { sync.pause(); }
+    var t = Math.max(lo(), Math.min((Math.floor(from * fps + 0.01) + by + 0.5) / fps, hi() || Infinity));
+    aim = { t: t, at: now }; sync.seek(t);
+  }
+  function go2(s) { aim = null; if (sync) sync.seek(Math.max(lo(), Math.min(s, hi() || s))); }
 
   /* Between rounds the animation has nothing to show, so its window is covered with the round's figures: a row for each
      measure, the red boxer's bar growing to the left and the blue boxer's to the right, each row on its own scale. */
@@ -204,13 +214,14 @@
     if (cfg.span) sync.seek(cfg.span[0]);
     var rates = []; try { rates = players.main.getAvailablePlaybackRates() || []; } catch (e) {}
     all('.bcar-rate option').forEach(function (o) { if (rates.length && rates.indexOf(parseFloat(o.value)) < 0) o.remove(); });
-    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-goto, .bcar-rate, .bcar-tag-on, .bcar-ref-on').forEach(function (b) { b.disabled = false; });
+    all('.bcar-back, .bcar-play, .bcar-fwd, .bcar-frame-by, .bcar-goto, .bcar-rate, .bcar-tag-on, .bcar-ref-on').forEach(function (b) { b.disabled = false; });
     root.classList.add('bcar-ready');
     hooks.ready.forEach(function (f) { f(); });
   }
 
   /* ---- the one set of controls ---- */
-  playB.addEventListener('click', function () { if (sync) sync.toggle(); });
+  playB.addEventListener('click', function () { aim = null; if (sync) sync.toggle(); });
+  all('.bcar-frame-by').forEach(function (b) { b.addEventListener('click', function () { frame(parseInt(b.getAttribute('data-by'), 10)); }); });
   $('.bcar-back').addEventListener('click', function () { if (sync) go2(sync.time() - 5); });
   $('.bcar-fwd').addEventListener('click', function () { if (sync) go2(sync.time() + 5); });
   rateS.addEventListener('change', function () { if (sync) sync.setRate(parseFloat(rateS.value)); });
@@ -241,7 +252,9 @@
   document.addEventListener('keydown', function (ev) {
     var el = ev.target, tag = el && el.tagName;
     if (!sync || ev.altKey || ev.ctrlKey || ev.metaKey || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A' || (el && el.isContentEditable)) return;
-    if (ev.key === ' ' || ev.key === 'k') sync.toggle(); else if (ev.key === 'ArrowLeft') go2(sync.time() - 5); else if (ev.key === 'ArrowRight') go2(sync.time() + 5); else return;
+    if (ev.key === ' ' || ev.key === 'k') sync.toggle(); else if (ev.key === 'ArrowLeft') go2(sync.time() - 5); else if (ev.key === 'ArrowRight') go2(sync.time() + 5);
+    else if ((ev.key === ',' || ev.key === '.') && !$('.bcar-tagging:not([hidden])')) frame(ev.key === ',' ? -1 : 1);   // while tagging, these keys move a fifth of a second
+    else return;
     ev.preventDefault();
   });
 

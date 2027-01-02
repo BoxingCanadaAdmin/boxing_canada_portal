@@ -57,8 +57,11 @@
 .bcar-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.14);pointer-events:none}
 .bcar-knob{position:absolute;top:0;bottom:0;left:0;width:3px;margin-left:-1.5px;background:#fff;pointer-events:none}
 .bcar-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:8px}
-.bcar-controls .bcu-btn{min-width:64px}
-.bcar-controls .bcar-play{min-width:96px}
+.bcar-controls .bcu-btn{min-width:52px}
+.bcar-controls .bcar-play{min-width:88px}
+.bcar-controls .bcu-btn{padding-left:12px;padding-right:12px}
+.bcar-move{display:inline-flex;gap:6px}
+.bcar-move .bcu-btn{white-space:nowrap}
 .bcar-time{font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;margin-left:4px}
 .bcar-where{min-width:9ch;color:#9BA7B8;font-weight:600}
 .bcar-jump{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:auto}
@@ -247,6 +250,9 @@
   .bcar-two{grid-template-columns:1fr}
   .bcar-stage{padding:8px;border-radius:8px}
   .bcar-jump{margin-left:0}
+  .bcar-move{flex:1 1 100%;gap:5px;max-width:460px}
+  .bcar-move .bcu-btn{flex:1 1 auto;min-width:0;padding-left:4px;padding-right:4px;font-size:14px}
+  .bcar-move .bcar-play{min-width:76px}
   .bcar-where{min-width:0}
   .bcar-sec.bcu-card{padding:14px 12px}
   .bcar-table{font-size:14px}

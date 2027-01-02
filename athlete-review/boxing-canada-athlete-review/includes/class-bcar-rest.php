@@ -28,7 +28,7 @@ class BCAR_REST {
 	private static function open( $b ) {
 		unset( $b['data_sha'], $b['animation_by'], $b['data']['poses'] );   // the wireframes have an address of their own
 		if ( isset( $b['data'] ) && ! BCAR_Access::athlete() ) {
-			unset( $b['data']['punches'], $b['data']['punch_events'], $b['data']['distance'], $b['data']['measures']['movement']['red'], $b['data']['measures']['movement']['blue'] );   // only here for the referee
+			unset( $b['data']['punches'], $b['data']['punch_events'], $b['data']['distance'], $b['data']['measures']['movement']['red'], $b['data']['measures']['movement']['blue'], $b['data']['measures']['steps'] );   // only here for the referee
 		}
 		return $b + array( 'url' => BCAR_Page::url( $b['tag'] ) );
 	}

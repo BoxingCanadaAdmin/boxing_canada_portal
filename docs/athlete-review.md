@@ -207,6 +207,11 @@ between the two. They don't claim which way a head, shoulders or hips point.
 Under "Referee" the map shows the distance to each boxer while all are measured, and a dashed line with "view blocked"
 while one boxer hides the other from the referee.
 
+## One picture at a time
+
+"−1 frame" and "+1 frame" (keys , and . unless someone is tagging) stop the video and aim at the middle of the picture
+before or after, so that rounding doesn't land on its neighbour. YouTube has no command for this; the page uses `seekTo`.
+
 ## The wireframe
 
 Buttons under the map switch it for the wireframe and back, also while playing. It shows each person's 17 body points
@@ -226,6 +231,13 @@ Wireframe: `GET bcar/v1/bouts/<tag>/poses`, for everyone who may open the bout.
 - `movement`: metres travelled per round and in the bout for `red`, `blue` and `ref`, per minute and, for the boxers, per
   punch. Places averaged over one second, added up from second to second where the person was measured, then scaled up to
   the round's boxing time. Errors in the places add distance, so compare people within a bout rather than between events.
+- `steps` (`steps.py`): for `red` and `blue`, per round and in the bout, `count` and its parts `toward`, `away` and `side`
+  as seen, and `est_*`, that pace over the whole round, which the page shows to the nearest ten. A step is one foot coming
+  to rest at least a foot (30 cm) from where it rested before, measured on the canvas; its direction is compared with the
+  line between the two bodies (within 60 degrees). Two ankles found on one foot, which low-quality video often gives,
+  count as one. No `est_*` (and `clear` false) when the feet were followed for under 45 s of the round or their places
+  shake by more than 0.45 ft: the page then says the video is not clear enough.
+- `video_fps`: pictures per second of the bout video, for the buttons that move one picture (30 when missing).
 - `referee.crossings`: the referee ends up on the other side of the line through both boxers, whoever moved. It counts
   once the referee is 15 degrees off the line on the new side, with the boxers at least 2.5 ft apart. Side changes while
   somebody was out of view are in `not_followed` and are not counted.
