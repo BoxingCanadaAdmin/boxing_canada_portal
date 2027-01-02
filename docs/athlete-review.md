@@ -207,6 +207,23 @@ between the two. They don't claim which way a head, shoulders or hips point.
 Under "Referee" the map shows the distance to each boxer while all are measured, and a dashed line with "view blocked"
 while one boxer hides the other from the referee.
 
+## The size of the ring
+
+The analysis places people between the ropes, so every distance depends on the ring it was told about, and rings differ
+by venue. `bout-data.json` says which size was used (`ring_ft` and `movement.ring_ft`, feet inside the ropes, 20 when
+missing) and whether a person gave it (`ring_ft_source`: `confirmed`, or `assumed`, also when missing).
+
+While a size is not confirmed, the people who manage are asked for it on the bout's page and in the bouts' table under
+Manage. The box offers the size confirmed for another bout of the same event, if there is one. The answer is kept in the
+bout's row (`ring_ft`), stays when the bout is imported again and comes before the size in the file. It can be changed
+later. Everyone else sees the size and whether it is confirmed.
+
+`BCAR_Ring::scale()` then works the distances out again each time the bout is read: positions, feet, metres, and the
+tables by distance, which are counted again from the distance at each moment. The imported data is not touched. Times,
+punches, step-ins, crossings, hidden views and steps stay as they were, because their limits are real distances only a
+new analysis can apply. The PDF report is a file of the analysis and keeps its size; the page says so when they differ.
+Compared with a real second analysis of one bout (20 ft corrected to 18 ft), usual distances differed by 0.1 ft at most.
+
 ## One picture at a time
 
 "−1 frame" and "+1 frame" (keys , and . unless someone is tagging) stop the video and aim at the middle of the picture

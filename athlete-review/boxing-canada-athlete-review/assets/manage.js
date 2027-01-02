@@ -58,13 +58,14 @@
     if (!state.bouts.length) b += '<p>' + esc(t('No bouts yet.')) + '</p>';
     else {
       b += '<p class="bcar-small">' + esc(t('The ring map plays beside the bout video. Bouts analysed since January 2027 have it built in. An older bout needs its animation on YouTube: upload it there as unlisted, then paste its link here.')) + '</p>';
-      b += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts bcar-links"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Animation on YouTube')) + '</th><th scope="col">' + esc(t('Shown')) + '</th></tr></thead><tbody>';
+      b += '<div class="bcar-scroll"><table class="bcar-table bcar-bouts bcar-links"><thead><tr><th scope="col">' + esc(t('Bout')) + '</th><th scope="col">' + esc(t('Animation on YouTube')) + '</th><th scope="col">' + esc(t('Ring, in feet')) + '</th><th scope="col">' + esc(t('Shown')) + '</th></tr></thead><tbody>';
       state.bouts.forEach(function (x) {
         b += '<tr data-tag="' + esc(x.tag) + '"><th scope="row"><a href="' + esc(cfg.bout.replace('TAG', x.tag)) + '">' + esc(x.title || x.tag) + '</a><small>' + esc([x.event, x.analysed ? t('Analysed {d}', { d: x.analysed }) : ''].filter(Boolean).join(' · ')) + '</small>';
         b += x.source_video ? '<small><a href="https://www.youtube.com/watch?v=' + esc(x.source_video) + '" target="_blank" rel="noopener">' + esc(t('Bout video on YouTube')) + '</a></small>' : '';
         b += x.live ? '</th><td class="bcar-num">' + esc(t('Not needed: the ring map is drawn on the bout’s page.')) : '</th><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-anim" aria-label="' + esc(t('Link of the animation on YouTube')) + '" placeholder="https://youtu.be/…" value="' + esc(x.animation_video ? 'https://youtu.be/' + x.animation_video : '') + '" spellcheck="false">';
         if (!x.live) b += '<button type="button" class="bcu-btn bcu-btn-sm m-anim-save">' + esc(t('Save')) + '</button></div>';
         b += x.animation_timeline === 'rounds' && !x.live ? '<small>' + esc(t('Older short animation: it can’t play in step with the video.')) + '</small>' : '';
+        b += '</td><td class="bcar-num"><div class="bcar-link"><input class="bcu-field m-ring" inputmode="decimal" autocomplete="off" aria-label="' + esc(t('Size of the ring inside the ropes, in feet')) + '" value="' + esc(size((x.ring_guess || x.ring).ft)) + '"><button type="button" class="bcu-btn bcu-btn-sm m-ring-save">' + esc(x.ring.sure ? t('Save') : t('Confirm')) + '</button></div><small>' + esc(x.ring.sure ? t('Ring size confirmed') : t('Ring not confirmed: {n} ft assumed', { n: size(x.ring.ft) })) + '</small>';
         b += '</td><td class="bcar-num"><button type="button" class="bcu-btn bcu-btn-sm m-show" aria-pressed="' + (x.status === 'shown') + '">' + esc(x.status === 'shown' ? t('Shown: hide it') : t('Hidden: show it')) + '</button></td></tr>';
       });
       b += '</tbody></table></div>';
@@ -145,6 +146,7 @@
     if (note) { var n = document.getElementById('m-note'); if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
   }
 
+  function size(ft) { return cfg.lang === 'fr' ? String(ft).replace('.', ',') : String(ft); }
   function val(id) { return document.getElementById(id).value; }
   function plain(x) { return String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function clock(x) { x = Math.max(0, Math.floor(x)); var h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), c = ('0' + (x % 60)).slice(-2); return h ? h + ':' + ('0' + m).slice(-2) + ':' + c : m + ':' + c; }
@@ -197,6 +199,7 @@
     } else if ((row = b.closest('tr[data-tag]'))) {
       tag = row.getAttribute('data-tag');
       if (b.classList.contains('m-anim-save')) run(api('POST', '/bouts/' + tag, { animation: row.querySelector('.m-anim').value }), function () { return t('Saved.'); });
+      else if (b.classList.contains('m-ring-save')) run(api('POST', '/bouts/' + tag, { ring_ft: row.querySelector('.m-ring').value }), function () { return t('Saved. The distances of this bout are worked out for that ring.'); });
       else if (b.classList.contains('m-show')) run(api('POST', '/bouts/' + tag, { status: b.getAttribute('aria-pressed') === 'true' ? 'hidden' : 'shown' }), function () { return t('Saved.'); });
     }
   });

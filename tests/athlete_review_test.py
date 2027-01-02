@@ -431,6 +431,34 @@ try:
     p.goto('/ar-one/'); p.wait_for_selector('.bcar-ready'); ok('one bout fixed by the shortcode, in the language it names', 'Revue des athlètes' in p.locator('#athlete-review').inner_text())
     p = open_as('bob'); p.goto('/ar-test/'); ok('the shortcode shows nothing to an account that isn’t listed', (p.locator('#athlete-review .bcar-card').count(), 'Ask Boxing Canada to add you' in p.locator('#athlete-review').inner_text()), (0, True))
 
+    # ---- the size of the ring: asked until someone confirms it, and every distance follows
+    one = lambda path: js('(function(){$d=BCAR_Store::by_tag("%s")["data"];foreach(explode("|","%s") as $k){$d=$d[$k]??null;}return $d;})()' % (TAGL, path)); near = lambda a, b, e=0.011: a is not None and abs(a - b) <= e
+    d4['distance']['series'] = {str(r['round']): {'t': [round(r['video_start_s'] + i / 6, 3) for i in range(1080)], 'd': [3.04 + .5 * (i % 7) for i in range(1080)], 'basis': ['ring'] * 1080} for r in d4['timeline']}
+    d4['clear_view'] = {str(r['round']): {w: [[r['video_start_s'], r['video_end_s']]] for w in ('red', 'blue')} for r in d4['timeline']}
+    for w in ('red', 'blue'): d4['distance']['punch_rate'][w]['seconds_by_band'] = [0, 0, 0, 1, 1, 1, 1, 0, 0]   # not what the moments add up to, so counting again shows
+    store(d4); mid0 = one('distance|time|bout|percentiles_ft|2'); x0 = one('movement|rounds|1|red|x|7'); kept = lambda: [one(k) for k in ('measures|referee|bout|crossings|behind', 'measures|steps', 'punches', 'timeline', 'poses|size')]; same0 = kept()
+    p = open_as('ann'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('.bcar-ready'); ok('someone who only looks sees that the ring is assumed, and no question', ('Ring: 20 ft × 20 ft assumed' in p.inner_text('.bcar-ring-line'), p.locator('.bcar-ringsize').count()), (True, 0))
+    got = p.evaluate('(async function(){var c=JSON.parse(document.getElementById("bcar-config").textContent);var r=await fetch(c.tags.rest.replace(/\\/tags$/,""),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-WP-Nonce":c.tags.nonce},body:JSON.stringify({ring_ft:18})});return [r.status,c.save]})()'); ok('and can’t set it', got, [403, None])
+    p = open_as('admin'); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('.bcar-ready'); ok('a manager is asked, with the assumed size filled in', ('How big was the ring?' in p.inner_text('.bcar-ring-ask'), p.input_value('#bcar-ring-ft')), (True, '20')); shot(p, 'ring-ask')
+    p.fill('#bcar-ring-ft', '180'); p.click('.bcar-ringsize button'); p.wait_for_selector('.bcar-ringsize .bcu-note:not([hidden])'); ok('a size no ring has is refused', 'from 12 to 26' in p.inner_text('.bcar-ringsize'))
+    p.fill('#bcar-ring-ft', '18'); p.click('.bcar-ringsize button'); p.wait_for_selector('details.bcar-ring-line'); p.wait_for_selector('.bcar-ready'); ok('the right one is kept, and the question goes', ('18 ft × 18 ft, confirmed' in p.inner_text('.bcar-ring-line'), p.locator('.bcar-ring-ask').count()), (True, 0))
+    ok('the map is drawn for it', '18 ft × 18 ft ring' in words(p)); shot(p, 'ring-confirmed')
+    ok('the distances, places and metres follow', (near(one('distance|time|bout|percentiles_ft|2'), mid0 * .9), near(one('movement|rounds|1|red|x|7'), x0 * .9, .51), near(one('measures|movement|red|bout|metres'), 190 * .9, .06), near(one('measures|referee|bout|to_red_ft|1'), 8.2 * .9), one('measures|movement|red|bout|per_punch')), (True, True, True, True, .91))
+    sec = sum(min(r['video_end_s'] - r['video_start_s'], 1e9) for r in d4['timeline']); rate1 = one('distance|punch_rate|red|seconds_by_band'); share = [0] * 9
+    for i in range(7): share[int((3.04 + .5 * i) * .9)] += 1 / 7
+    ok('the table by distance is counted again from the distance at each moment', all(near(v / sum(rate1), share[i], .01) for i, v in enumerate(rate1)) and sum(rate1) > .9 * sec)
+    ok('what doesn’t depend on it stays', kept(), same0)
+    store(d4); ok('a new import keeps the size', (js('BCAR_Store::by_tag("%s", false)["ring"]' % TAGL)), {'ft': 18, 'used': 20, 'sure': True})
+    wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["event"=>"Test"], ["tag"=>"%s"]);' % TAG2)
+    p.goto('/athlete-review/%s/' % TAG2); p.wait_for_selector('.bcar-ringsize'); ok('another bout of the event is offered the size confirmed there', (p.input_value('#bcar-ring-ft'), 'confirmed at 18 ft' in p.inner_text('.bcar-ring-ask')), ('18', True))
+    p.goto('/athlete-review/manage/'); row = 'tr[data-tag="%s"]' % TAG2; p.wait_for_selector(row); ok('under Manage it waits beside the bout', ('Ring not confirmed: 20 ft assumed' in p.inner_text(row), p.input_value(row + ' .m-ring')), (True, '18')); shot(p, 'ring-manage')
+    p.fill(row + ' .m-ring', '19,5'); p.click(row + ' .m-ring-save'); p.wait_for_selector('#m-note.bcu-note-ok'); ok('and can be confirmed there, also with a comma', (js('BCAR_Store::by_tag("%s", false)["ring"]["ft"]' % TAG2), 'Ring size confirmed' in p.inner_text(row)), (19.5, True))
+    d5 = dict(d4, ring_ft=18, ring_ft_source='confirmed'); d5['movement'] = dict(d4['movement'], ring_ft=18); wp('global $wpdb; $wpdb->update(BCAR_Store::t(), ["ring_ft"=>""], ["tag"=>"%s"]);' % TAGL); store(d5)
+    ok('a size confirmed in the analysis is not asked again, and nothing is changed twice', (js('BCAR_Store::by_tag("%s", false)["ring"]' % TAGL), one('distance|time|bout|percentiles_ft|2')), ({'ft': 18, 'used': 18, 'sure': True}, mid0)); ok('the list of bouts says the same', js('array_values(array_filter(BCAR_Store::all(true), function($b){return $b["tag"]==="%s";}))[0]["ring"]' % TAGL), {'ft': 18, 'used': 18, 'sure': True})
+    store(d4); p = open_as('admin', 'fr', (390, 844)); p.goto('/athlete-review/%s/' % TAGL); p.wait_for_selector('.bcar-ringsize'); ok('in French on a phone, without sliding sideways', ('Quelle était la taille du ring' in p.inner_text('.bcar-ring-ask'), p.evaluate('document.documentElement.scrollWidth<=innerWidth')), (True, True)); shot(p, 'ring-ask-fr-phone')
+    p.goto('/athlete-review/manage/'); p.wait_for_selector('.m-ring'); ok('nor under Manage', p.evaluate('document.documentElement.scrollWidth<=innerWidth')); shot(p, 'ring-manage-fr-phone')
+    js('$GLOBALS["wpdb"]->delete(BCAR_Store::t(), ["tag"=>"%s"])' % TAGL); p = open_as('bob')
+
     # ---- everyone with an account, when the settings say so
     wp('BCAR_Store::save_settings(["open_to"=>"signed_in"]);'); ok('"everyone with an account" lets the unlisted account in', p.goto('/athlete-review/').status, 200)
     ok('but still not into managing', p.goto('/athlete-review/manage/').status, 403); wp('BCAR_Store::save_settings(["open_to"=>"listed"]);')

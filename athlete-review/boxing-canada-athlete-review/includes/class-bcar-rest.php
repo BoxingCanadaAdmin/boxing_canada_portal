@@ -51,7 +51,9 @@ class BCAR_REST {
 			'log'      => array_reverse( BCAR_Store::log() ),
 			'last'     => get_option( 'bcar_last_import' ) ? get_option( 'bcar_last_import' ) : null,
 			'next'     => $next ? gmdate( 'Y-m-d\TH:i:s\Z', $next ) : null,
-			'bouts'    => BCAR_Store::all( true ),
+			'bouts'    => array_map( function ( $b ) {
+				return $b + array( 'ring_guess' => $b['ring']['sure'] ? null : BCAR_Store::ring_guess( $b ) );
+			}, BCAR_Store::all( true ) ),
 			'judging'  => BCAR_Judging::listing(),   // null when the Competitions plugin isn't here
 			'tags'     => BCAR_Tags::totals(),
 			'ref_tags' => BCAR_Referee::totals(),
@@ -135,7 +137,7 @@ class BCAR_REST {
 
 		self::add( 'POST', '/bouts/' . self::TAG, function ( $r ) {
 			$in = (array) $r->get_json_params();
-			$b  = BCAR_Store::change( $r['tag'], array_intersect_key( $in, array_flip( array( 'animation', 'status' ) ) ) );
+			$b  = BCAR_Store::change( $r['tag'], array_intersect_key( $in, array_flip( array( 'animation', 'status', 'ring_ft' ) ) ) );
 			return is_wp_error( $b ) ? $b : self::state();
 		} );
 	}
