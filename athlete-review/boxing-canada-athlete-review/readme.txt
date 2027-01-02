@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.8.0
+Stable tag: 0.9.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -32,6 +32,10 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.9.0 =
+* Buttons to move the bout video one picture back or forward, also with the keys , and . (while tagging, those keys still move a fifth of a second).
+* Movement: about how many steps each boxer took in each round, and how many went toward and away from the opponent. When the video doesn't show the feet clearly enough, the page says so instead.
 
 = 0.8.0 =
 * The punch range round each boxer is half a circle, turned toward the other boxer.

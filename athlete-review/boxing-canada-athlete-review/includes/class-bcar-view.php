@@ -153,9 +153,11 @@ class BCAR_View {
 		$h .= '<p class="bcu-note bcu-note-warn bcar-msg" role="alert" hidden></p>';
 		$h .= '<div class="bcar-bar"><div class="bcar-seek" role="slider" tabindex="0" aria-label="' . esc_attr( self::t( 'Position in the bout video' ) ) . '" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00"><div class="bcar-track"><div class="bcar-fill"></div><div class="bcar-knob"></div></div></div>';
 		$h .= '<div class="bcar-controls">';
-		$h .= '<button type="button" class="bcu-btn bcar-back" disabled>' . esc_html( self::t( '−5 s' ) ) . '</button>';
+		$h .= '<span class="bcar-move"><button type="button" class="bcu-btn bcar-back" disabled>' . esc_html( self::t( '−5 s' ) ) . '</button>';
+		$h .= '<button type="button" class="bcu-btn bcar-frame-by bcar-prev" data-by="-1" title="' . esc_attr( self::t( 'One picture back (key: ,)' ) ) . '" disabled>' . esc_html( self::t( '−1 frame' ) ) . '</button>';
 		$h .= '<button type="button" class="bcu-btn bcu-btn-primary bcar-play" disabled>' . esc_html( self::t( 'Play' ) ) . '</button>';
-		$h .= '<button type="button" class="bcu-btn bcar-fwd" disabled>' . esc_html( self::t( '+5 s' ) ) . '</button>';
+		$h .= '<button type="button" class="bcu-btn bcar-frame-by bcar-next" data-by="1" title="' . esc_attr( self::t( 'One picture forward (key: .)' ) ) . '" disabled>' . esc_html( self::t( '+1 frame' ) ) . '</button>';
+		$h .= '<button type="button" class="bcu-btn bcar-fwd" disabled>' . esc_html( self::t( '+5 s' ) ) . '</button></span>';
 		$h .= '<span class="bcar-time" aria-hidden="true">0:00</span><span class="bcar-where"></span>';
 		$h .= '<span class="bcar-jump" role="group" aria-label="' . esc_attr( self::t( 'Go to a round' ) ) . '">';
 		foreach ( $rounds as $r ) {
@@ -196,6 +198,7 @@ class BCAR_View {
 			'anim'     => $synced && ! $map ? $b['animation_video'] : '',
 			'map'      => $map,
 			'duration' => (float) self::get( $d, array( 'video_duration_s' ), 0 ),
+			'fps'      => self::fps( $d ),
 			// a bout inside a longer video (a day of competition): the part of the video that is this bout, and the
 			// video time at which its animation starts
 			'span'     => $span,
@@ -651,21 +654,56 @@ class BCAR_View {
 		};
 	}
 
+	/** Pictures per second of the bout video, for the buttons that move one picture: 30 when the analysis didn't say. */
+	private static function fps( $d ) {
+		$v = self::get( $d, array( 'measures', 'video_fps' ) );
+		return is_numeric( $v ) && $v >= 10 && $v <= 120 ? (float) $v : 30.0;
+	}
+
 	private static function travelled( $d, $names, $rounds ) {
 		$M = self::get( $d, array( 'measures', 'movement' ) );
 		if ( ! is_array( $M ) || ! isset( $M['red'], $M['blue'] ) ) {
 			return '';
 		}
-		$h = '<div class="bcar-two">';
+		$S     = self::get( $d, array( 'measures', 'steps' ) );
+		$S     = is_array( $S ) && isset( $S['red'], $S['blue'] ) ? $S : null;
+		$tens  = function ( $k ) {   // an estimate: to the nearest ten
+			return function ( $c ) use ( $k ) {
+				$v = self::get( $c, $k );
+				return is_numeric( $v ) ? self::n( 10 * round( $v / 10 ), 0 ) : '–';
+			};
+		};
+		$known = $gaps = 0;
+		foreach ( $S ? array( 'red', 'blue' ) : array() as $side ) {
+			foreach ( $rounds as $r ) {
+				is_numeric( self::get( $S[ $side ], array( 'rounds', (string) $r['round'], 'est_count' ) ) ) ? $known++ : $gaps++;
+			}
+		}
+		$h     = '<div class="bcar-two">';
 		foreach ( array( 'red', 'blue' ) as $side ) {
 			list( $head, $cols ) = self::by_round( $rounds, $M[ $side ] );
-			$h .= '<div><h3 class="bcar-who bcar-who-' . $side . '">' . esc_html( $names[ $side ] ) . '</h3>' . self::table( $head, array(
+			$steps = array();
+			if ( $known ) {
+				list( , $sc ) = self::by_round( $rounds, $S[ $side ] );
+				$steps = array(
+					self::line( self::t( 'Steps (estimate)' ), $sc, $tens( 'est_count' ) ),
+					self::line( self::t( 'Steps toward the opponent' ), $sc, $tens( 'est_toward' ) ),
+					self::line( self::t( 'Steps away from the opponent' ), $sc, $tens( 'est_away' ) ),
+				);
+			}
+			$h .= '<div><h3 class="bcar-who bcar-who-' . $side . '">' . esc_html( $names[ $side ] ) . '</h3>' . self::table( $head, array_merge( array(
 				self::line( self::t( 'Distance travelled' ), $cols, self::unit( 'metres', 0, 'm' ) ),
 				self::line( self::t( 'Metres per minute' ), $cols, self::unit( 'per_minute', 0, '' ) ),
 				self::line( self::t( 'Metres for each punch thrown' ), $cols, self::unit( 'per_punch', 1, '' ) ),
-			) ) . '</div>';
+			), $steps ) ) . '</div>';
 		}
 		$h .= '</div><p class="bcar-small">' . esc_html( self::t( 'Measured from the boxers’ places on the canvas and scaled up for the moments the camera lost them. Small errors in those places add some distance, more so in a low-quality video, so compare boxers of the same bout rather than of different events. Metres for each punch uses the estimated number of punches, so it is as rough as that estimate.' ) ) . '</p>';
+		if ( $S && $known ) {
+			$h .= '<p class="bcar-small">' . esc_html( self::t( 'A step is one foot coming to rest at least a foot (30 cm) from where it was. Smaller steps are not counted, and quick or hidden ones can be missed. The steps that are neither toward nor away went sideways. Trust the balance of toward and away more than the totals.' ) ) . '</p>';
+		}
+		if ( $S && $gaps ) {
+			$h .= '<p class="bcar-small bcar-steps-poor">' . esc_html( self::t( $known ? 'Where a dash stands for the steps, the video did not show the feet clearly enough to count them.' : 'This video does not show the feet clearly enough to count steps.' ) ) . '</p>';
+		}
 		return self::section( 'movement', self::t( 'Movement' ), $h );
 	}
 
