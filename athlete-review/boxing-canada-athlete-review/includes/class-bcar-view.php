@@ -81,6 +81,7 @@ class BCAR_View {
 			$h   .= $b['event'] ? '<span class="bcar-card-sub">' . esc_html( $b['event'] ) . '</span>' : '';
 			$h   .= $meta ? '<span class="bcar-card-meta">' . esc_html( implode( ' · ', $meta ) ) . '</span>' : '';
 			if ( $staff ) {
+				$h .= $b['ring']['sure'] ? '' : '<span class="bcar-flag bcar-flag-quiet">' . esc_html( self::t( 'Ring size to confirm' ) ) . '</span>';
 				$h .= 'hidden' === $b['status'] ? '<span class="bcar-flag">' . esc_html( self::t( 'Hidden' ) ) . '</span>' : '';
 				$h .= '' === $b['animation_video'] && ! $b['live'] ? '<span class="bcar-flag bcar-flag-quiet">' . esc_html( self::t( 'No animation link yet' ) ) . '</span>' : '';
 			}
@@ -130,6 +131,7 @@ class BCAR_View {
 		if ( 'hidden' === $b['status'] ) {
 			$h .= '<p class="bcu-note bcu-note-warn">' . esc_html( self::t( 'Hidden: only the people who manage Athlete review see this bout.' ) ) . '</p>';
 		}
+		$h .= self::ring( $b, $staff, (bool) $report );
 		if ( '' === $b['source_video'] ) {
 			$h .= '<p class="bcu-note bcu-note-bad">' . esc_html( self::t( 'This bout has no YouTube video to play.' ) ) . '</p>';
 		}
@@ -222,11 +224,33 @@ class BCAR_View {
 				'open'    => ! $ath,
 			) : null,
 			// where the animation's link is saved, for the people who manage
+			'save'     => $staff ? self::tags( $b, '' ) : null,   // the same address for the size of the ring
 			'link'     => $staff && ! $synced ? self::tags( $b, '' ) : null,
 			't'        => BCAR_Text::js(),
 		);
 		$h .= '<script type="application/json" id="bcar-config">' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) . '</script>';
 		return $h . '</div>';
+	}
+
+	/** 18 -> "18", 19.5 -> "19.5" ("19,5" in French). */
+	private static function size( $ft ) {
+		return self::n( $ft, floor( $ft ) === (float) $ft ? 0 : 1 );
+	}
+
+	/** The size of the ring: a question for the people who manage until someone confirmed it, then a line they can change. */
+	private static function ring( $b, $staff, $report ) {
+		$r    = $b['ring'];
+		$size = array( 'n' => self::size( $r['ft'] ) );
+		$pdf  = $report && abs( $r['ft'] - $r['used'] ) > 0.01 ? ' ' . self::t( 'The PDF report still uses {n} ft.', array( 'n' => self::size( $r['used'] ) ) ) : '';
+		if ( ! $staff ) {
+			return '<p class="bcar-small bcar-ring-line">' . esc_html( self::t( $r['sure'] ? 'Ring: {n} ft × {n} ft.' : 'Ring: {n} ft × {n} ft assumed, not confirmed yet.', $size ) . $pdf ) . '</p>';
+		}
+		$guess = $r['sure'] ? array( 'ft' => $r['ft'], 'event' => false ) : BCAR_Store::ring_guess( $b );
+		$form  = '<form class="bcar-ringsize"><div class="bcar-link"><label for="bcar-ring-ft">' . esc_html( self::t( 'Inside the ropes, each side:' ) ) . '</label><input class="bcu-field" id="bcar-ring-ft" inputmode="decimal" autocomplete="off" value="' . esc_attr( self::size( $guess['ft'] ) ) . '"><span>' . esc_html( self::t( 'ft' ) ) . '</span><button class="bcu-btn bcu-btn-rope">' . esc_html( self::t( $r['sure'] ? 'Save' : 'Confirm' ) ) . '</button></div><p class="bcu-note bcu-note-bad" role="alert" hidden></p></form>';
+		if ( $r['sure'] ) {
+			return '<details class="bcar-ring-line"><summary>' . esc_html( self::t( 'Ring: {n} ft × {n} ft, confirmed.', $size ) . $pdf ) . ' <span>' . esc_html( self::t( 'Change' ) ) . '</span></summary>' . $form . '</details>';
+		}
+		return '<div class="bcu-note bcu-note-warn bcar-ring-ask"><strong>' . esc_html( self::t( 'How big was the ring?' ) ) . '</strong> ' . esc_html( self::t( 'The distances below assume {n} ft × {n} ft. Confirm the size, or correct it and they are worked out again.', $size ) . ( $guess['event'] ? ' ' . self::t( 'Another bout of this event was confirmed at {n} ft.', array( 'n' => self::size( $guess['ft'] ) ) ) : '' ) ) . $form . '</div>';
 	}
 
 	private static function tags( $b, $path ) {

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class BCAR_Store {
 
 	const TAG = '/^bout-[A-Za-z0-9_-]{5,40}$/';   // bout-<YouTube video ID>, as the repository names its folders
+	const SURE  = '"ring_ft_source":"confirmed"';   // in a bout's data: the analysis was told the size of the ring by a person
 	const MOVES = '"movement":{';   // how a bout's data holds the positions (wp_json_encode writes no spaces)
 
 	public static function t() {
@@ -40,6 +41,7 @@ class BCAR_Store {
 			animation_timeline varchar(20) NOT NULL DEFAULT '',
 			analysed varchar(20) NOT NULL DEFAULT '',
 			data_sha varchar(80) NOT NULL DEFAULT '',
+			ring_ft varchar(8) NOT NULL DEFAULT '',
 			data longtext NOT NULL,
 			imported_at datetime NOT NULL,
 			PRIMARY KEY  (id),
@@ -161,9 +163,18 @@ class BCAR_Store {
 		}
 		// the ring map is drawn live from the positions in the data, so the bout needs no animation on YouTube
 		$out['live'] = isset( $r['live'] ) ? (bool) $r['live'] : false !== strpos( (string) $r['data'], self::MOVES );
+		// the ring: the size confirmed here comes before the one the analysis used (class-bcar-ring.php)
+		$used = isset( $r['ring_at'] ) ? (string) $r['ring_at'] : ( preg_match( '/"ring_ft":([\d.]{1,6})/', (string) $r['data'], $m ) ? $m[1] : '' );
+		$used = (float) $used > 5 ? (float) $used : (float) BCAR_Ring::USUAL;
+		$here = BCAR_Ring::size( $r['ring_ft'] ?? '' );
+		$out['ring'] = array(
+			'ft'   => $here ? (float) $here : $used,
+			'used' => $used,
+			'sure' => $here || ( isset( $r['ring_ok'] ) ? (bool) $r['ring_ok'] : false !== strpos( (string) $r['data'], self::SURE ) ),
+		);
 		if ( $with_data ) {
 			$d           = json_decode( (string) $r['data'], true );
-			$out['data'] = is_array( $d ) ? $d : array();
+			$out['data'] = BCAR_Ring::scale( is_array( $d ) ? $d : array(), $out['ring']['ft'] );
 		}
 		return $out;
 	}
@@ -171,8 +182,9 @@ class BCAR_Store {
 	/** Every bout, newest analysis first, without its data. */
 	public static function all( $hidden_too = false ) {
 		global $wpdb;
-		$cols = 'tag, status, title, event, red, blue, referee, result, source_video, animation_video, animation_by, animation_timeline, analysed, data_sha, imported_at';
+		$cols = 'tag, status, title, event, red, blue, referee, result, source_video, animation_video, animation_by, animation_timeline, analysed, data_sha, ring_ft, imported_at';
 		$cols .= ", INSTR( data, '" . self::MOVES . "' ) > 0 AS live";
+		$cols .= ", INSTR( data, '" . self::SURE . "' ) > 0 AS ring_ok, CASE WHEN INSTR( data, '\"ring_ft\":' ) > 0 THEN SUBSTR( data, INSTR( data, '\"ring_ft\":' ) + 10, 6 ) ELSE '' END AS ring_at";
 		$rows = $wpdb->get_results( "SELECT $cols FROM " . self::t() . ( $hidden_too ? '' : " WHERE status = 'shown'" ) . ' ORDER BY analysed DESC, id DESC', ARRAY_A ); // phpcs:ignore
 		return array_map( array( __CLASS__, 'row' ), (array) $rows );
 	}
@@ -187,7 +199,17 @@ class BCAR_Store {
 		return $r && $r['tag'] === $tag ? self::row( $r, $with_data ) : null;
 	}
 
-	/** Adds or refreshes a bout from the repository. An animation link typed here by hand is kept. */
+	/** What to offer for a ring nobody confirmed: the size last confirmed for a bout of the same event, or the one the analysis used. */
+	public static function ring_guess( $b ) {
+		foreach ( '' !== $b['event'] ? self::all( true ) : array() as $x ) {
+			if ( $x['tag'] !== $b['tag'] && $x['event'] === $b['event'] && $x['ring']['sure'] ) {
+				return array( 'ft' => $x['ring']['ft'], 'event' => true );
+			}
+		}
+		return array( 'ft' => $b['ring']['ft'], 'event' => false );
+	}
+
+	/** Adds or refreshes a bout from the repository. An animation link typed here by hand, and the ring's size, are kept. */
 	public static function put( $tag, $f, $data_json ) {
 		global $wpdb;
 		$old = self::by_tag( $tag, false );
@@ -216,7 +238,7 @@ class BCAR_Store {
 		return $wpdb->insert( self::t(), $row + array( 'tag' => $tag, 'status' => 'shown', 'animation_video' => '', 'animation_by' => '' ) ) ? 'added' : 'failed';
 	}
 
-	/** What a manager changes on a bout: the animation's YouTube link, and whether the bout shows. */
+	/** What a manager changes on a bout: the animation's YouTube link, the size of the ring, and whether the bout shows. */
 	public static function change( $tag, $in ) {
 		global $wpdb;
 		$old = self::by_tag( $tag, false );
@@ -235,6 +257,13 @@ class BCAR_Store {
 			}
 			$set['animation_video'] = $id;
 			$set['animation_by']    = $id ? 'manual' : '';
+		}
+		if ( isset( $in['ring_ft'] ) ) {
+			$ft = BCAR_Ring::size( $in['ring_ft'] );
+			if ( ! $ft ) {
+				return new WP_Error( 'ring', BCAR_Text::t( 'Write the size of the ring in feet, from {a} to {b}.', array( 'a' => BCAR_Ring::MIN, 'b' => BCAR_Ring::MAX ) ), array( 'status' => 400 ) );
+			}
+			$set['ring_ft'] = (string) $ft;
 		}
 		if ( isset( $in['status'] ) ) {
 			$set['status'] = 'hidden' === $in['status'] ? 'hidden' : 'shown';

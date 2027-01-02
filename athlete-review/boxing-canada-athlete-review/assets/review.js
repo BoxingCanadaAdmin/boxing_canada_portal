@@ -304,6 +304,17 @@
     });
   }
 
+  /* The size of the ring, which a manager confirms or corrects: the page comes back with the distances worked out again. */
+  var ringF = $('.bcar-ringsize');
+  if (ringF && cfg.save) {
+    ringF.addEventListener('submit', function (ev) {
+      var size = ringF.querySelector('input'), b = ringF.querySelector('button'), bad = ringF.querySelector('.bcu-note');
+      ev.preventDefault(); bad.hidden = true; b.disabled = true;
+      caller(cfg.save)('POST', { ring_ft: size.value }).then(function () { window.location.reload(); })
+        .catch(function (e) { b.disabled = false; bad.textContent = e.message; bad.hidden = false; });
+    });
+  }
+
   /* A button of a tagging panel, with its key. */
   function button(key, text, cls, fn) {
     var b = el('button', 'bcu-btn bcu-btn-sm' + (cls ? ' ' + cls : ''));

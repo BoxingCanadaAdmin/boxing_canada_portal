@@ -2,7 +2,7 @@
 Contributors: boxingcanada
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.9.0
+Stable tag: 0.10.0
 License: GPL-2.0-or-later
 
 Bout reviews for coaches and boxers: the bout video and its ring-map animation side by side, from one set of controls, with the statistics.
@@ -32,6 +32,10 @@ Athlete review is at /athlete-review/ on the website, its management at /athlete
 The token is kept in the website's database and is never shown again or sent to a browser. Deleting the plugin removes it.
 
 == Changelog ==
+
+= 0.10.0 =
+* Rings differ by venue, so each bout asks the people who manage for the size of its ring, on the bout's page and under Manage. Once it is confirmed or corrected, the ring map and every distance are worked out for it. It can be changed again at any time.
+* Everyone sees which size a bout uses, and whether it is confirmed.
 
 = 0.9.0 =
 * Buttons to move the bout video one picture back or forward, also with the keys , and . (while tagging, those keys still move a fifth of a second).
